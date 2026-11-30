@@ -147,6 +147,10 @@ impl GarageScene {
 }
 
 impl Scene for GarageScene {
+    fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
+    }
+
     fn enter(&mut self, ctx: &mut GameContext) {
         self.base.enter(ctx, SceneId::Garage, PLANT_SURFACES);
         self.dust = Self::new_dust(ctx.rng ^ 0x6A5_D057);

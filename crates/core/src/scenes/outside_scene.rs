@@ -262,6 +262,7 @@ impl Scene for OutsideScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
         crate::espnow_manager::stop_session(ctx);
     }
 

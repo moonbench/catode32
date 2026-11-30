@@ -433,17 +433,50 @@ impl BehaviorManager {
         ctx: &mut GameContext,
         character: &mut Character,
     ) {
-        self.current.as_dyn_mut().exit(ctx, false);
+        self.abort_current(ctx);
         self.after_climb = None;
         self.swap_to(next, ctx, character);
     }
 
     /// Skip the current behavior (debug / dev hook). Falls back to auto-select.
     pub fn skip(&mut self, ctx: &mut GameContext, character: &mut Character) {
-        self.current.as_dyn_mut().exit(ctx, false);
+        self.abort_current(ctx);
         self.after_climb = None;
         let next = auto_select(ctx);
         self.swap_to(next, ctx, character);
+    }
+
+    /// The scene is going away (room change, tool, minigame): pay out the
+    /// running behavior's partial reward. Safe to call more than once.
+    pub fn leave(&mut self, ctx: &mut GameContext) {
+        if !self.started {
+            return;
+        }
+        self.abort_current(ctx);
+        self.started = false;
+        self.after_climb = None;
+        self.current = ActiveBehavior::from_next(NextBehavior::Idle);
+    }
+
+    /// Cut the current behavior short, paying out a share of its reward
+    /// along `partial_reward_scale`.
+    fn abort_current(&mut self, ctx: &mut GameContext) {
+        let id = self.current.as_dyn().id();
+        let progress = self.current.as_dyn().progress();
+        self.current.as_dyn_mut().exit(ctx, false);
+        if id == BehaviorId::Climbing {
+            return;
+        }
+        let scale = partial_reward_scale(progress);
+        if scale > 0.0 {
+            println!(
+                "[\x1b[33mBehavior aborted\x1b[0m] {} {:.0}% -> {:.0}% reward",
+                id.name(),
+                progress * 100.0,
+                scale * 100.0
+            );
+            self.current.as_dyn().apply_completion_bonus(ctx, scale);
+        }
     }
 
     pub fn mark_almost_done(&mut self, ctx: &mut GameContext) {
@@ -625,6 +658,20 @@ impl BehaviorManager {
         self.after_climb = Some(next);
         NextBehavior::Climbing(true)
     }
+}
+
+/// Share of the linear part in `partial_reward_scale`. The rest is a p^5
+/// term that only catches up near the end.
+pub const PARTIAL_REWARD_LINEAR: f32 = 0.6;
+
+/// Fraction of a behavior's reward paid when it's cut short at `progress`.
+/// Trails linear until the end: 25% -> 15%, 50% -> 31%, 75% -> 54%,
+/// 90% -> 78%, 100% -> 100%.
+pub fn partial_reward_scale(progress: f32) -> f32 {
+    let p = progress.clamp(0.0, 1.0);
+    let p2 = p * p;
+    let p5 = p2 * p2 * p;
+    PARTIAL_REWARD_LINEAR * p + (1.0 - PARTIAL_REWARD_LINEAR) * p5
 }
 
 // Sickness gained per minute awake in each condition. Rates stack. An hour

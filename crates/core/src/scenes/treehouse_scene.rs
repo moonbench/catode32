@@ -102,6 +102,7 @@ impl Scene for TreehouseScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
         crate::espnow_manager::stop_session(ctx);

@@ -113,6 +113,7 @@ impl Scene for KitchenScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
         ctx.water_bowl_x = None;
     }
 

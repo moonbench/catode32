@@ -878,14 +878,20 @@ impl LocationScene {
         }
     }
 
-    /// World-tick used by callers (e.g. the big-menu overlay) that want the
-    /// scene to keep advancing while input is being consumed elsewhere. Runs
     /// Tell the active behavior to wind down quickly (wake from device sleep).
     /// Forwarded by the `Scene` trait method of the same name.
     pub fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
         self.behaviors.mark_almost_done(ctx);
     }
 
+    /// Per-scene exit hook. Call before the scene clears any ctx state, since
+    /// the interrupted behavior's partial reward reads the scene it ran in.
+    pub fn exit(&mut self, ctx: &mut GameContext) {
+        self.behaviors.leave(ctx);
+    }
+
+    /// World-tick used by callers (e.g. the big-menu overlay) that want the
+    /// scene to keep advancing while input is being consumed elsewhere. Runs
     /// the same world updates as `update` but without reading the player's
     /// buttons, dispatching menu/placement input, or returning a scene swap.
     pub fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {

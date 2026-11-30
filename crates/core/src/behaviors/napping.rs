@@ -196,11 +196,14 @@ impl Behavior for NappingBehavior {
         } else if sickness >= 2.0 {
             common::bonus_scale(&mut bonus, StatId::Energy, 0.7);
         }
-        if medicine {
+        // Medicine only works on a full rest; an interrupted one keeps it
+        // pending and recovers a share of the plain amount.
+        let use_medicine = medicine && progress >= 1.0;
+        if use_medicine {
             ctx.medicine_pending = false;
         }
         if sickness > 0.0 {
-            let recovery = if medicine { 3.0 } else { 1.0 };
+            let recovery = if use_medicine { 3.0 } else { 1.0 } * progress;
             ctx.sickness = (sickness - recovery).max(0.0);
         }
 

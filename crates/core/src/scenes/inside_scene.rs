@@ -88,6 +88,7 @@ impl InsideScene {
 
 impl Scene for InsideScene {
     fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
         ctx.bookshelf_right_x = None;
     }
 

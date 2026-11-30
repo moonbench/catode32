@@ -285,8 +285,11 @@ impl Behavior for HuntingBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let coins = rand::rand_range_u32(&mut ctx.rng, 1, 3) as i32;
-        ctx.coins = (ctx.coins + coins).min(9999);
+        // Coins only for a finished stalk, not a hunt cut short.
+        if progress >= 1.0 {
+            let coins = rand::rand_range_u32(&mut ctx.rng, 1, 3) as i32;
+            ctx.coins = (ctx.coins + coins).min(9999);
+        }
 
         let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
         common::bonus_add(&mut bonus, StatId::Fullness, -0.5);

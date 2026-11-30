@@ -1462,9 +1462,20 @@ impl Behavior for PlayingBehavior {
     }
 
     fn exit(&mut self, ctx: &mut GameContext, completed: bool) {
-        if completed && !self.rejecting {
+        if self.rejecting {
+            return;
+        }
+        if completed {
             ctx.milestone_played = true;
-            // Decrement durability on the toy that was used.
+        }
+        // A full session wears the toy by one. A cut-short one wears it with
+        // the same odds as its share of the reward, so wear averages out
+        // along the partial-reward curve without fractional durability.
+        let wear = completed || {
+            let chance = crate::behavior::partial_reward_scale(self.progress());
+            chance > 0.0 && rand::rand_bool(&mut ctx.rng, chance)
+        };
+        if wear {
             if let Some(tv) = self.variant.to_toy_variant() {
                 if let Some(idx) = ctx.find_toy(tv) {
                     let t = &mut ctx.toys[idx];

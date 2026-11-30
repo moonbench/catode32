@@ -216,6 +216,7 @@ impl<W: VacationWorld> Scene for VacationScene<W> {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
         self.state.on_exit(ctx);
         self.world.exit(ctx);
     }

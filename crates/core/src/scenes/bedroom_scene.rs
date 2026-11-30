@@ -102,6 +102,7 @@ impl Scene for BedroomScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
         ctx.bookshelf_right_x = None;
