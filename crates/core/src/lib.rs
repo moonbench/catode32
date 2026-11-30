@@ -64,5 +64,6 @@ pub mod temperature_system;
 pub mod time_system;
 pub mod transition;
 pub mod ui;
+pub mod units;
 pub mod weather_system;
 pub mod wifi_tracker;

@@ -57,6 +57,7 @@ const MINIGAMES: &[MenuItem<SceneId>] = &[
 
 const TOOLS: &[MenuItem<SceneId>] = &[
     MenuItem { label: t!("Calculator"),    icon: Some(icons::CALCULATOR), submenu: None, action: Some(SceneId::Calculator),   confirm: None, confirm_on_vacation: END_VAC },
+    MenuItem { label: t!("Unit Converter"), icon: Some(icons::CONVERT),  submenu: None, action: Some(SceneId::Converter),    confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Timer"),         icon: Some(icons::TIMER),      submenu: None, action: Some(SceneId::Timer),        confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Pomodoro"),      icon: Some(icons::TOMATO),     submenu: None, action: Some(SceneId::Pomodoro),     confirm: None, confirm_on_vacation: END_VAC },
    #[cfg(feature = "rgb-led")]

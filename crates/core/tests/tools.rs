@@ -10,8 +10,10 @@ use catode32_core::{
     led::Led,
     render::Renderer,
     scene::Scene,
+    units::{Kind, BASE_MAX, CATEGORIES},
     scenes::{
         calculator_scene::CalculatorScene,
+        converter_scene::{pad_cols, pad_keys, ConverterScene, Entry, PadKey},
         breathe_scene::{fullness, step_at, BreatheScene, PATTERNS},
         dice_scene::{flip, pick_in_range, roll, step_range_value, total, DiceScene, RANGE_MAX, SIDES},
         eightball_scene::EightBallScene,
@@ -281,6 +283,7 @@ fn tool_scenes_enter_run_and_exit() {
     exercise(&mut BreatheScene::new(), &mut ctx);
     exercise(&mut MetronomeScene::new(), &mut ctx);
     exercise(&mut MorseScene::new(), &mut ctx);
+    exercise(&mut ConverterScene::new(), &mut ctx);
     assert!(!ctx.keep_awake, "every tool lets the device sleep again on exit");
 }
 
@@ -476,4 +479,115 @@ fn signal_track_history_is_bounded() {
     assert_eq!(t.history().count(), TRACK_HISTORY);
     t.reset();
     assert_eq!(t.history().count(), 0);
+}
+
+// --- Unit converter ----------------------------------------------------------
+
+fn cat(kind: Kind, nth: usize) -> &'static catode32_core::units::Category {
+    CATEGORIES.iter().filter(|c| c.kind == kind).nth(nth).unwrap()
+}
+
+/// Index of the unit with symbol `sym` (first match) in `c`.
+fn unit(c: &catode32_core::units::Category, sym: &str) -> usize {
+    c.units.iter().position(|u| u.sym == sym).unwrap_or_else(|| panic!("no {sym}"))
+}
+
+fn conv(c: &catode32_core::units::Category, from: &str, to: &str, v: f64) -> String {
+    let (f, t) = (unit(c, from), unit(c, to));
+    c.format(t, c.convert(f, t, v)).as_str().to_string()
+}
+
+#[test]
+fn linear_units_convert_through_the_base_unit() {
+    let length = cat(Kind::Linear, 0);
+    assert_eq!(conv(length, "ft", "in", 1.0), "12");
+    assert_eq!(conv(length, "mi", "km", 1.0), "1.609344");
+    assert_eq!(conv(length, "km", "m", 2.5), "2500");
+    assert_eq!(conv(length, "m", "m", 7.0), "7");
+}
+
+#[test]
+fn every_linear_unit_round_trips() {
+    for c in CATEGORIES.iter().filter(|c| c.kind == Kind::Linear) {
+        for a in 0..c.units.len() {
+            for b in 0..c.units.len() {
+                let back = c.convert(b, a, c.convert(a, b, 3.7));
+                assert!((back - 3.7).abs() < 1e-9, "{} {a}->{b}: {back}", c.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn temperature_handles_offsets_exactly() {
+    let t = cat(Kind::Temperature, 0);
+    assert_eq!(conv(t, "°C", "°F", 100.0), "212");
+    assert_eq!(conv(t, "°F", "°C", 32.0), "0");
+    assert_eq!(conv(t, "°C", "K", 0.0), "273.15");
+    assert_eq!(conv(t, "°F", "K", 32.0), "273.15");
+    assert_eq!(conv(t, "K", "°F", 273.15), "32");
+    assert_eq!(conv(t, "°C", "°F", -40.0), "-40");
+}
+
+#[test]
+fn number_bases_format_and_parse() {
+    let b = cat(Kind::Base, 0);
+    let radix = |r: f64| b.units.iter().position(|u| u.factor == r).unwrap();
+    let (bin, oct, dec, hex) = (radix(2.0), radix(8.0), radix(10.0), radix(16.0));
+    assert_eq!(b.format(hex, 255.0).as_str(), "FF");
+    assert_eq!(b.format(bin, 255.0).as_str(), "11111111");
+    assert_eq!(b.format(oct, 255.0).as_str(), "377");
+    assert_eq!(b.format(bin, 0.0).as_str(), "0");
+    assert_eq!(b.format(bin, BASE_MAX as f64).len(), 32);
+    assert_eq!(b.parse(hex, "1F"), Some(31.0));
+    assert_eq!(b.parse(bin, "102"), None, "2 isn't a binary digit");
+    assert_eq!(b.parse(dec, ""), None);
+    assert_eq!(b.parse(dec, "99999999999"), Some(BASE_MAX as f64), "too big caps");
+    assert_eq!(b.max_entry(hex), 8);
+    assert_eq!(b.max_entry(bin), 32);
+}
+
+#[test]
+fn number_base_values_stay_whole_and_in_range() {
+    let b = cat(Kind::Base, 0);
+    assert_eq!(b.step(0.0, -1.0), 0.0);
+    assert_eq!(b.step(BASE_MAX as f64, 100.0), BASE_MAX as f64);
+    assert_eq!(b.normalise(12.7), 12.0);
+    assert_eq!(b.normalise(-3.0), 0.0);
+    let length = cat(Kind::Linear, 0);
+    assert_eq!(length.step(0.5, -1.0), -0.5, "other values may go negative");
+}
+
+#[test]
+fn every_number_pad_fills_its_grid() {
+    for c in CATEGORIES {
+        for u in 0..c.units.len() {
+            let keys = pad_keys(c, u);
+            let cols = pad_cols(keys.len());
+            assert!(cols >= 4 && keys.len() % cols == 0, "{} unit {u}: {} keys", c.name, keys.len());
+            assert_eq!(keys.iter().filter(|k| matches!(k, PadKey::Digit(_))).count() as u32, c.digits(u));
+            assert_eq!(keys.last(), Some(&PadKey::Ok));
+        }
+    }
+}
+
+fn typed(max: usize, keys: &[PadKey]) -> String {
+    let mut e = Entry::new(max);
+    for &k in keys {
+        e.press(k);
+    }
+    e.text.as_str().to_string()
+}
+
+#[test]
+fn pad_entry_rules() {
+    use PadKey::*;
+    assert_eq!(typed(12, &[Dot, Digit(5)]), "0.5", "a leading point gets a zero");
+    assert_eq!(typed(12, &[Digit(1), Dot, Digit(2), Dot]), "1.2", "one point only");
+    assert_eq!(typed(12, &[Digit(4), Sign]), "-4");
+    assert_eq!(typed(12, &[Digit(4), Sign, Sign]), "4");
+    assert_eq!(typed(12, &[Digit(4), Digit(2), Del]), "4");
+    assert_eq!(typed(2, &[Digit(1), Digit(2), Digit(3)]), "12", "capped at the unit's digits");
+    assert_eq!(typed(2, &[Sign, Digit(1), Dot, Digit(2), Digit(3)]), "-1.2", "sign and point don't count");
+    assert_eq!(typed(8, &[Digit(15), Digit(10)]), "FA");
 }

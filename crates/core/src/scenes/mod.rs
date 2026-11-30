@@ -5,6 +5,7 @@ pub mod boxedin_scene;
 pub mod breakout_scene;
 pub mod breathe_scene;
 pub mod calculator_scene;
+pub mod converter_scene;
 pub mod cattree_scene;
 pub mod credits_scene;
 pub mod debug_behaviors_scene;
@@ -145,6 +146,7 @@ use lucky_scene::LuckyScene;
 use flashlight_scene::FlashlightScene;
 use eightball_scene::EightBallScene;
 use calculator_scene::CalculatorScene;
+use converter_scene::ConverterScene;
 use wifiscan_scene::WifiScanScene;
 use timer_scene::TimerScene;
 use pomodoro_scene::PomodoroScene;
@@ -232,5 +234,6 @@ crate::dispatch_enum! {
         Metronome(MetronomeScene)                 = MetronomeScene::new(),
         Morse(MorseScene)                         = MorseScene::new(),
         Remote(RemoteScene)                       = RemoteScene::new(),
+        Converter(ConverterScene)                 = ConverterScene::new(),
     }
 }
