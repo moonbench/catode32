@@ -144,6 +144,10 @@ impl Scene for InsideScene {
         self.base.mark_behavior_almost_done(ctx);
     }
 
+    fn location_mut(&mut self) -> Option<&mut LocationScene> {
+        Some(&mut self.base)
+    }
+
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         if self.base.menu_active() {
             self.base.draw_menu(renderer);

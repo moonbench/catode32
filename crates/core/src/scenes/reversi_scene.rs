@@ -1,6 +1,7 @@
 //! Reversi minigame. Play against the pet on an 8x8 board. Pets with high
 //! intelligence look further ahead as the rounds progress.
 
+use crate::reward::Reward;
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
 #[cfg(not(feature = "desktop"))]
@@ -524,22 +525,7 @@ impl Scene for ReversiScene {
             State::PlayerWin | State::PetWin | State::Draw
         );
         let total_rounds = self.round_number + if current_ended { 1 } else { 0 };
-        if total_rounds == 0 {
-            return;
-        }
-        // Reversi games run longer than TicTacToe, so rounds count for more.
-        let scale = (total_rounds as f32 / 4.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Sociability,  3.0 * scale),
-            (StatId::Intelligence, 5.0 * scale),
-            (StatId::Focus,        4.0 * scale),
-            (StatId::Fulfillment,  3.0 * scale),
-            (StatId::Loyalty,      1.0 * scale),
-        ]);
-        let coins = 4 * total_rounds as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(total_rounds as u32).apply(ctx);
     }
 
     fn update(
@@ -603,4 +589,19 @@ impl Scene for ReversiScene {
         self.draw_state_message(renderer);
         self.character.draw(renderer, 0);
     }
+}
+
+/// Reward for a session of `rounds` rounds.
+pub fn rewards(rounds: u32) -> Reward {
+    if rounds == 0 {
+        return Reward::none();
+    }
+    let scale = (rounds as f32 / 4.0).sqrt();
+    Reward::new(&[
+        (StatId::Sociability,  3.0 * scale),
+        (StatId::Intelligence, 5.0 * scale),
+        (StatId::Focus,        4.0 * scale),
+        (StatId::Fulfillment,  3.0 * scale),
+        (StatId::Loyalty,      1.0 * scale),
+    ], 4 * rounds as i32)
 }

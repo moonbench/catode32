@@ -515,25 +515,10 @@ impl StoreScene {
                 if !Self::try_spend(ctx, cost) {
                     self.set_popup(t!("Can't afford!"));
                 } else {
+                    service_reward(kind).apply(ctx);
                     match kind {
-                        ServiceKind::Groom => {
-                            ctx.apply_stat_changes(&[
-                                (StatId::Cleanliness, 40.0),
-                                (StatId::Sociability, 8.0),
-                                (StatId::Courage, 6.0),
-                            ]);
-                            self.set_popup(t!("A luxurious spa day!"));
-                        }
-                        ServiceKind::Train => {
-                            ctx.apply_stat_changes(&[
-                                (StatId::Maturity, 5.0),
-                                (StatId::Sociability, 5.0),
-                                (StatId::Intelligence, 8.0),
-                                (StatId::Fitness, 6.0),
-                                (StatId::Mischievousness, -8.0),
-                            ]);
-                            self.set_popup(t!("Professional training done!"));
-                        }
+                        ServiceKind::Groom => self.set_popup(t!("A luxurious spa day!")),
+                        ServiceKind::Train => self.set_popup(t!("Professional training done!")),
                     }
                 }
             }
@@ -723,5 +708,23 @@ impl Scene for StoreScene {
         // Silence unused-import lint when ART_PANEL_X is not actively used as a
         // const expression at runtime. Kept as documentation of the layout.
         let _ = ART_PANEL_X;
+    }
+}
+
+/// What a store service does for the pet.
+pub fn service_reward(kind: ServiceKind) -> crate::reward::Reward {
+    match kind {
+        ServiceKind::Groom => crate::reward::Reward::new(&[
+            (StatId::Cleanliness, 40.0),
+            (StatId::Sociability, 8.0),
+            (StatId::Courage, 6.0),
+        ], 0),
+        ServiceKind::Train => crate::reward::Reward::new(&[
+            (StatId::Maturity, 5.0),
+            (StatId::Sociability, 5.0),
+            (StatId::Intelligence, 8.0),
+            (StatId::Fitness, 6.0),
+            (StatId::Mischievousness, -8.0),
+        ], 0),
     }
 }

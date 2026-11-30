@@ -3,6 +3,7 @@
 //! holds fewer strays (catching any inside). Fill 90% to clear the level.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -510,20 +511,7 @@ impl HerdingScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        if self.session_carved <= 0 {
-            return;
-        }
-        let progress = (self.session_carved as f32 / 6000.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Focus,        4.0 * progress),
-            (StatId::Intelligence, 2.0 * progress),
-            (StatId::Playfulness,  3.0 * progress),
-            (StatId::Loyalty,      0.5 * progress),
-        ]);
-        let coins = (3.0 * progress) as i32 + 2 * self.session_levels;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_carved as i32, self.session_levels as i32).apply(ctx);
     }
 
     /// Grid cells under the lit pixels of the cat head, centered on the cat.
@@ -871,4 +859,18 @@ mod tests {
         assert!(s.state == State::Win);
         assert!(s.filled * 100 >= CLEAR_PERCENT * INTERIOR);
     }
+}
+
+/// Reward for a session that carved `carved` cells over `levels` levels.
+pub fn rewards(carved: i32, levels: i32) -> Reward {
+    if carved <= 0 {
+        return Reward::none();
+    }
+    let progress = (carved as f32 / 6000.0).sqrt();
+    Reward::new(&[
+        (StatId::Focus,        4.0 * progress),
+        (StatId::Intelligence, 2.0 * progress),
+        (StatId::Playfulness,  3.0 * progress),
+        (StatId::Loyalty,      0.5 * progress),
+    ], (3.0 * progress) as i32 + 2 * levels)
 }

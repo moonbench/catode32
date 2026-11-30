@@ -6,6 +6,7 @@
 //!   x=4..67    board, nine 6px cells and ten 1px lines
 //!   x=68..127  number to place (top), lock when on a given, cat (bottom)
 
+use crate::reward::Reward;
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
 #[cfg(not(feature = "desktop"))]
@@ -670,17 +671,7 @@ impl Scene for SudokatScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_points == 0 {
-            return;
-        }
-        let reward = (self.session_points as f32 / 2.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 6.0 * reward),
-            (StatId::Focus,        5.0 * reward),
-            (StatId::Serenity,     3.0 * reward),
-            (StatId::Loyalty,      0.5 * reward),
-        ]);
-        ctx.coins += 5 * self.session_points as i32;
+        rewards(self.session_points as u32).apply(ctx);
     }
 
     fn update(
@@ -805,4 +796,18 @@ mod tests {
         assert!(s.place());
         assert_eq!(s.cells()[1], 0);
     }
+}
+
+/// Reward for a session that earned `points` puzzle points.
+pub fn rewards(points: u32) -> Reward {
+    if points == 0 {
+        return Reward::none();
+    }
+    let reward = (points as f32 / 2.0).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 6.0 * reward),
+        (StatId::Focus,        5.0 * reward),
+        (StatId::Serenity,     3.0 * reward),
+        (StatId::Loyalty,      0.5 * reward),
+    ], 5 * points as i32)
 }

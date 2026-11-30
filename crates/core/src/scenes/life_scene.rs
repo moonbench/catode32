@@ -1,6 +1,7 @@
 //! Game of Life toy. Draw on a full-screen 128x64 wrapping world and watch it
 //! evolve. No win or lose state.
 
+use crate::reward::Reward;
 use embedded_graphics::prelude::{Point, Size};
 #[cfg(not(feature = "desktop"))]
 use micromath::F32Ext;
@@ -349,17 +350,7 @@ impl Scene for LifeScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.cells_edited == 0 && self.generations_run == 0 {
-            return;
-        }
-        let gens = (self.generations_run as f32 / 500.0).min(1.0);
-        let edits = (self.cells_edited as f32 / 50.0).min(1.0);
-        let scale = (gens + edits).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Curiosity,    3.0 * scale),
-            (StatId::Intelligence, 2.0 * scale),
-            (StatId::Serenity,     1.0 * scale),
-        ]);
+        rewards(self.cells_edited as u32, self.generations_run as u32).apply(ctx);
     }
 
     fn update(
@@ -439,4 +430,19 @@ impl Scene for LifeScene {
             renderer.draw_text_small(label, Point::new(1, 1));
         }
     }
+}
+
+/// Reward for a session that edited `edited` cells and ran `generations`.
+pub fn rewards(edited: u32, generations: u32) -> Reward {
+    if edited == 0 && generations == 0 {
+        return Reward::none();
+    }
+    let gens = (generations as f32 / 500.0).min(1.0);
+    let edits = (edited as f32 / 50.0).min(1.0);
+    let scale = (gens + edits).sqrt();
+    Reward::new(&[
+        (StatId::Curiosity,    3.0 * scale),
+        (StatId::Intelligence, 2.0 * scale),
+        (StatId::Serenity,     1.0 * scale),
+    ], 0)
 }

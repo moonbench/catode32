@@ -11,6 +11,7 @@
 //! and move counter.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -786,18 +787,7 @@ impl Scene for LaserBounceScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_wins == 0 {
-            return;
-        }
-        let scale = (self.session_wins as f32 / 5.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 5.0 * scale),
-            (StatId::Focus,        5.0 * scale),
-            (StatId::Loyalty,      0.5 * scale),
-        ]);
-        if self.session_coins > 0 {
-            ctx.coins += self.session_coins;
-        }
+        rewards(self.session_wins as u32, self.session_coins as i32).apply(ctx);
     }
 
     fn update(
@@ -915,4 +905,17 @@ mod tests {
             }
         }
     }
+}
+
+/// Reward for a session of `solved` boards that earned `coins` along the way.
+pub fn rewards(solved: u32, coins: i32) -> Reward {
+    if solved == 0 {
+        return Reward::none();
+    }
+    let scale = (solved as f32 / 5.0).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 5.0 * scale),
+        (StatId::Focus,        5.0 * scale),
+        (StatId::Loyalty,      0.5 * scale),
+    ], coins)
 }

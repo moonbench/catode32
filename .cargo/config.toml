@@ -22,6 +22,11 @@ rustflags = [
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
+[alias]
+# Opt-in balance simulation: speed-runs pets over simulated weeks and writes
+# target/balance/report.html. See crates/core/tests/balance.rs.
+balance = "test -p catode32-core --features desktop,lang-en --target x86_64-unknown-linux-gnu --release --test balance -- --ignored --nocapture"
+
 [env]
 ESP_LOG = "info"
 # The Windows desktop build compiles the SDL2 that ships with sdl2-sys (2.26)

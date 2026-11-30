@@ -13,6 +13,7 @@
 //! birds, then stars come out, the moon rises, and shooting stars streak by.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -1063,21 +1064,7 @@ impl CatTreeScene {
         if matches!(self.state, State::Ready | State::Playing) {
             total += self.score();
         }
-        if total == 0 {
-            return;
-        }
-        // A decent run reaches the clouds, around 100-150 points.
-        let progress = (total as f32 / 150.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Fitness,     5.0 * progress),
-            (StatId::Playfulness, 4.0 * progress),
-            (StatId::Courage,     2.0 * progress),
-            (StatId::Focus,       1.0 * progress),
-        ]);
-        let coins = (4.0 * progress) as i32 + (self.fish_total / 3) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(total as u32, self.fish_total as u32).apply(ctx);
     }
 
     // -----------------------------------------------------------------------
@@ -1570,4 +1557,19 @@ mod tests {
         }
         assert!(saw_extra);
     }
+}
+
+/// Reward for a session scoring `total` points and catching `fish` fish.
+pub fn rewards(total: u32, fish: u32) -> Reward {
+    if total == 0 {
+        return Reward::none();
+    }
+    // A decent run reaches the clouds, around 100-150 points.
+    let progress = (total as f32 / 150.0).sqrt();
+    Reward::new(&[
+        (StatId::Fitness,     5.0 * progress),
+        (StatId::Playfulness, 4.0 * progress),
+        (StatId::Courage,     2.0 * progress),
+        (StatId::Focus,       1.0 * progress),
+    ], (4.0 * progress) as i32 + (fish / 3) as i32)
 }

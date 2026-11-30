@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>catode32 balance report</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface: #fcfcfb;
+  --surface-2: #f3f2ef;
+  --night: #efeeea;
+  --grid: #e4e3df;
+  --text-1: #0b0b0b;
+  --text-2: #52514e;
+  --text-3: #7a7974;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  --good: #0ca30c; --warning: #fab219; --critical: #d03b3b;
+  --seq-1: #cde2fb; --seq-2: #9ec5f4; --seq-3: #6da7ec; --seq-4: #3987e5;
+  --seq-5: #256abf; --seq-6: #184f95; --seq-7: #0d366b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface: #1a1a19; --surface-2: #232321; --night: #222220; --grid: #33332f;
+    --text-1: #f0efec; --text-2: #c3c2b7; --text-3: #8f8e86;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #1a1a19; --surface-2: #232321; --night: #222220; --grid: #33332f;
+  --text-1: #f0efec; --text-2: #c3c2b7; --text-3: #8f8e86;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #0ca30c; --s7: #9085e9; --s8: #e66767;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--surface); color: var(--text-1);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: 19px; margin: 44px 0 6px; font-weight: 620; }
+h3 { font-size: 15px; margin: 22px 0 8px; font-weight: 600; color: var(--text-2); }
+p.lede, .muted { color: var(--text-2); margin: 0 0 14px; max-width: 75ch; }
+.small { font-size: 12px; color: var(--text-3); }
+code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+/* Check summary */
+.checks { width: 100%; border-collapse: collapse; }
+.checks td { padding: 10px 10px 10px 0; vertical-align: top; border-top: 1px solid var(--grid); }
+.checks td.id { width: 44px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.checks td.st { width: 92px; }
+.checks .t { font-weight: 600; }
+.checks ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-2); }
+.checks li.problem { color: var(--text-1); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.pill i { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-size: 11px; color: #fff; }
+.pill.pass i { background: var(--good); }
+.pill.warn i { background: var(--warning); color: #0b0b0b; }
+.pill.fail i { background: var(--critical); }
+.pill.skip i { background: var(--text-3); }
+.tier { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.totals { display: flex; gap: 28px; flex-wrap: wrap; margin: 14px 0 18px; }
+.totals div { display: flex; flex-direction: column; }
+.totals b { font-size: 30px; font-weight: 620; }
+.totals span { font-size: 12.5px; color: var(--text-2); }
+
+/* Charts */
+.card { background: var(--surface); }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-3); font-size: 10px; }
+svg .lbl { fill: var(--text-2); font-size: 11px; }
+svg .lbl-strong { fill: var(--text-1); font-size: 11px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 10px; color: var(--text-2); font-size: 12.5px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key-line { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+.key-box { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px 22px; }
+.mult h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+.mult .sub { font-size: 11.5px; color: var(--text-3); margin-bottom: 2px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; }
+.tabs button {
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--grid); background: var(--surface); color: var(--text-2);
+}
+.tabs button[aria-pressed="true"] { background: var(--text-1); color: var(--surface); border-color: var(--text-1); }
+.heatmaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 22px; }
+.scroll { overflow-x: auto; }
+table.data { border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+table.data th, table.data td { padding: 5px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+table.data th { color: var(--text-2); font-weight: 600; }
+table.data th:first-child, table.data td:first-child { text-align: left; }
+table.data td.zero { color: var(--text-3); }
+
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface); color: var(--text-1); border: 1px solid var(--grid);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  max-width: 280px;
+}
+#tip .v { font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
+#tip .k { color: var(--text-2); }
+#tip .row { display: flex; align-items: center; gap: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>catode32 balance report</h1>
+  <p class="lede" id="meta"></p>
+
+  <section>
+    <h2>Checks</h2>
+    <p class="muted">Hard checks fail the run. Soft checks are warnings to look at. Thresholds live in <code>crates/core/tests/balance/expectations.rs</code>.</p>
+    <div class="totals" id="totals"></div>
+    <table class="checks" id="checks"></table>
+  </section>
+
+  <section>
+    <h2>Health along the care ladder</h2>
+    <p class="muted">Median health across seeds. Shaded columns are the player's night (23:00–07:00 real time), when nobody is caring for the pet.</p>
+    <div class="legend" id="ladder-legend"></div>
+    <div id="ladder"></div>
+  </section>
+
+  <section>
+    <h2>End health by scenario</h2>
+    <p class="muted">Median health over each run's last two days.</p>
+    <div id="endbars"></div>
+  </section>
+
+  <section id="sweep-section">
+    <h2>Cadence sweep</h2>
+    <p class="muted">End health when each need is met on its own fixed interval. Columns are hours between meals, rows are hours between affection (grooming happens at half that rate), one panel per play interval. Darker is healthier.</p>
+    <div class="heatmaps" id="heatmaps"></div>
+  </section>
+
+  <section>
+    <h2>One scenario in detail</h2>
+    <div class="tabs" id="tabs" role="group" aria-label="Scenario"></div>
+    <p class="muted" id="about"></p>
+    <h3>Player actions</h3>
+    <div id="actions"></div>
+    <h3>Health and sickness</h3>
+    <div class="grid" id="g-core"></div>
+    <h3>Fast stats: should swing within a day</h3>
+    <div class="grid" id="g-fast"></div>
+    <h3>Slow stats: should move with care sustained over days</h3>
+    <div class="grid" id="g-slow"></div>
+    <h3>Traits: should drift slowly</h3>
+    <div class="grid" id="g-trait"></div>
+    <h3>What moved each stat</h3>
+    <p class="muted">Average gain (right of zero) and loss (left) per real day, by what caused it.</p>
+    <div class="legend" id="attr-legend"></div>
+    <div id="attr"></div>
+    <h3>What the pet spent its time doing</h3>
+    <div id="behaviors"></div>
+  </section>
+
+  <section>
+    <h2>Minigame rewards</h2>
+    <p class="muted">One typical session of each game, as the harness models it (each formula's own reference session). Stat values are before the game's damping near 0 and 100.</p>
+    <div class="scroll"><table class="data" id="games"></table></div>
+  </section>
+
+  <p class="small" style="margin-top:40px">Raw samples for every run (every 15 real minutes = 1 game hour) are in <code>target/balance/csv/</code>.</p>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const NS = "http://www.w3.org/2000/svg";
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, s, cls, anchor = "start") {
+  const t = el("text", { x, y, "text-anchor": anchor }, parent);
+  if (cls) t.setAttribute("class", cls);
+  t.textContent = s;
+  return t;
+}
+function h(tag, cls, txt) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+const fmt = (v, d = 0) => (v == null ? "–" : v.toFixed(d));
+const clock = (t) => {
+  const c = (7 + t) % 24;
+  const hh = Math.floor(c), mm = Math.round((c - hh) * 60);
+  return `${String(hh).padStart(2, "0")}:${String(mm % 60).padStart(2, "0")}`;
+};
+const when = (t) => `Day ${Math.floor(t / 24) + 1}, ${clock(t)}`;
+
+// --- Tooltip --------------------------------------------------------------
+const tip = document.getElementById("tip");
+function showTip(ev, build) {
+  tip.replaceChildren();
+  build(tip);
+  tip.style.display = "block";
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function tipRow(parent, color, value, label) {
+  const row = h("div", "row");
+  if (color) { const k = h("span", "key-line"); k.style.background = color; row.append(k); }
+  row.append(h("span", "v", value), h("span", "k", label));
+  parent.append(row);
+}
+
+// --- Meta and checks ---------------------------------------------------------
+const m = DATA.meta;
+document.getElementById("meta").textContent =
+  `${DATA.scenarios.length} scenarios × ${m.seeds} seeds, base length ${m.days} real days (1 game day = 6 real hours). ${m.runs} simulated runs in ${m.elapsed} s.`;
+
+const counts = { fail: 0, warn: 0, pass: 0, skip: 0 };
+DATA.checks.forEach((c) => counts[c.status]++);
+const totals = document.getElementById("totals");
+for (const [k, label] of [["fail", "hard checks failing"], ["warn", "soft warnings"], ["pass", "passing"], ["skip", "skipped"]]) {
+  if (k === "skip" && !counts.skip) continue;
+  const d = h("div"); d.append(h("b", null, String(counts[k])), h("span", null, label)); totals.append(d);
+}
+const STATUS = { pass: ["✓", "Pass"], warn: ["!", "Warning"], fail: ["✕", "Fail"], skip: ["–", "Skipped"] };
+const checks = document.getElementById("checks");
+for (const c of DATA.checks) {
+  const tr = h("tr");
+  tr.append(h("td", "id", c.id));
+  const st = h("td", "st");
+  const pill = h("span", "pill " + c.status);
+  pill.append(h("i", null, STATUS[c.status][0]), h("span", null, STATUS[c.status][1]));
+  st.append(pill);
+  tr.append(st);
+  const body = h("td");
+  body.append(h("div", "t", c.title), h("div", "tier", c.hard ? "Hard check" : "Soft check"));
+  if (c.details.length) {
+    const ul = h("ul");
+    // Problems come first; notes after. A check that passes has only notes.
+    c.details.forEach((d) => ul.append(h("li", null, d)));
+    body.append(ul);
+  }
+  tr.append(body);
+  checks.append(tr);
+}
+
+// --- Shared time-series chart -------------------------------------------------
+const W = 320, H = 132, PAD = { l: 26, r: 8, t: 6, b: 18 };
+const charts = []; // synced crosshairs
+function timeChart(parent, opts) {
+  const { hours, step, ymax = 100, lines, height = H, width = W, labelEnds = false } = opts;
+  const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, role: "img" }, parent);
+  if (opts.title) el("title", {}, svg).textContent = opts.title;
+  const iw = width - PAD.l - PAD.r - (labelEnds ? 78 : 0), ih = height - PAD.t - PAD.b;
+  const x = (t) => PAD.l + (t / hours) * iw;
+  const y = (v) => PAD.t + ih - (Math.max(0, Math.min(ymax, v)) / ymax) * ih;
+  // Night (player asleep 23:00-07:00 = hours 16..24 of each day).
+  for (let d = 0; d * 24 < hours; d++) {
+    const a = d * 24 + 16, b = Math.min(hours, d * 24 + 24);
+    if (a < hours) el("rect", { x: x(a), y: PAD.t, width: x(b) - x(a), height: ih, fill: "var(--night)" }, svg);
+  }
+  for (const v of [0, ymax / 2, ymax]) {
+    el("line", { x1: PAD.l, x2: PAD.l + iw, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    text(svg, PAD.l - 4, y(v) + 3, String(v), null, "end");
+  }
+  const days = Math.round(hours / 24);
+  const every = days > 16 ? 4 : days > 8 ? 2 : 1;
+  for (let d = 0; d <= days; d += every) text(svg, x(d * 24), height - 4, d === 0 ? "day 0" : String(d), null, "middle");
+  for (const ln of lines) {
+    const s = ln.series;
+    if (ln.band !== false) {
+      let dpath = "";
+      s.hi.forEach((v, i) => (dpath += `${i ? "L" : "M"}${x(i * step).toFixed(1)},${y(v).toFixed(1)}`));
+      for (let i = s.lo.length - 1; i >= 0; i--) dpath += `L${x(i * step).toFixed(1)},${y(s.lo[i]).toFixed(1)}`;
+      el("path", { d: dpath + "Z", fill: ln.color, "fill-opacity": 0.12, stroke: "none" }, svg);
+    }
+    let d = "";
+    s.med.forEach((v, i) => (d += `${i ? "L" : "M"}${x(i * step).toFixed(1)},${y(v).toFixed(1)}`));
+    el("path", { d, fill: "none", stroke: ln.color, "stroke-width": ln.width || 1.6, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    if (labelEnds) {
+      const last = s.med[s.med.length - 1];
+      ln._endY = y(last);
+    }
+  }
+  if (labelEnds) {
+    // Leader-free end labels, spread apart if they collide.
+    const placed = lines.map((ln) => ({ ln, y: ln._endY })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < placed.length; i++) if (placed[i].y - placed[i - 1].y < 12) placed[i].y = placed[i - 1].y + 12;
+    for (const p of placed) {
+      const lx = PAD.l + iw + 6;
+      el("line", { x1: PAD.l + iw, x2: lx - 1, y1: p.ln._endY, y2: p.y, stroke: "var(--grid)" }, svg);
+      text(svg, lx + 2, p.y + 3.5, `${p.ln.name} ${fmt(p.ln.series.med[p.ln.series.med.length - 1])}`, "lbl");
+    }
+  }
+  const hair = el("line", { y1: PAD.t, y2: PAD.t + ih, stroke: "var(--text-3)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = lines.map((ln) => el("circle", { r: 3.5, fill: ln.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }, svg));
+  const hit = el("rect", { x: PAD.l, y: 0, width: iw, height: height, fill: "transparent" }, svg);
+  const chart = {
+    group: opts.group,
+    show(i) {
+      const t = i * step;
+      hair.setAttribute("x1", x(t)); hair.setAttribute("x2", x(t)); hair.setAttribute("visibility", "visible");
+      lines.forEach((ln, k) => {
+        const v = ln.series.med[i];
+        dots[k].setAttribute("cx", x(t)); dots[k].setAttribute("cy", y(v)); dots[k].setAttribute("visibility", v == null ? "hidden" : "visible");
+      });
+    },
+    hide() { hair.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); },
+  };
+  charts.push(chart);
+  const idxAt = (ev) => {
+    const r = svg.getBoundingClientRect();
+    const px = ((ev.clientX - r.left) / r.width) * width;
+    const t = ((px - PAD.l) / iw) * hours;
+    return Math.max(0, Math.min(lines[0].series.med.length - 1, Math.round(t / step)));
+  };
+  hit.addEventListener("pointermove", (ev) => {
+    const i = idxAt(ev);
+    charts.filter((c) => c.group === opts.group).forEach((c) => c.show(i));
+    showTip(ev, (tp) => {
+      tp.append(h("div", "k", when(i * step)));
+      for (const ln of lines) {
+        const s = ln.series;
+        tipRow(tp, ln.color, fmt(s.med[i], ymax <= 10 ? 1 : 0), `${ln.name}  (seeds ${fmt(s.lo[i], ymax <= 10 ? 1 : 0)}–${fmt(s.hi[i], ymax <= 10 ? 1 : 0)})`);
+      }
+    });
+  });
+  hit.addEventListener("pointerleave", () => {
+    charts.filter((c) => c.group === opts.group).forEach((c) => c.hide());
+    hideTip();
+  });
+  return svg;
+}
+
+// --- Care ladder ---------------------------------------------------------------
+const byKey = Object.fromEntries(DATA.scenarios.map((s) => [s.key, s]));
+{
+  const keys = ["devoted", "routine", "minimal", "neglect"].filter((k) => byKey[k]);
+  const colors = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s7)"];
+  const legend = document.getElementById("ladder-legend");
+  const lines = keys.map((k, i) => {
+    const sp = h("span"); const key = h("span", "key-line"); key.style.background = colors[i];
+    sp.append(key, document.createTextNode(byKey[k].title)); legend.append(sp);
+    return { name: byKey[k].title.split(/[ (,]/)[0], color: colors[i], series: byKey[k].series.health, band: false, width: 2 };
+  });
+  if (lines.length) {
+    const hours = Math.min(...keys.map((k) => byKey[k].hours));
+    timeChart(document.getElementById("ladder"), { hours, step: byKey[keys[0]].step, lines, width: 900, height: 260, labelEnds: true, group: "ladder", title: "Health over time for four levels of care" });
+  }
+}
+
+// --- End-health bars ----------------------------------------------------------------
+{
+  const host = document.getElementById("endbars");
+  const rows = DATA.scenarios.map((s) => [s.title, s.endHealth]).sort((a, b) => b[1] - a[1]);
+  const rowH = 22, lw = 210, bw = 600, width = lw + bw + 40;
+  const svg = el("svg", { viewBox: `0 0 ${width} ${rows.length * rowH + 20}`, role: "img" }, host);
+  el("title", {}, svg).textContent = "End health by scenario";
+  const x = (v) => lw + (v / 100) * bw;
+  for (const v of [0, 25, 50, 75, 100]) {
+    el("line", { x1: x(v), x2: x(v), y1: 0, y2: rows.length * rowH, stroke: "var(--grid)" }, svg);
+    text(svg, x(v), rows.length * rowH + 14, String(v), null, "middle");
+  }
+  rows.forEach(([name, v], i) => {
+    const yy = i * rowH + 4, bh = 14;
+    text(svg, lw - 8, yy + 11, name, "lbl", "end");
+    const w = Math.max(0, x(v) - lw);
+    const r = Math.min(4, w / 2);
+    el("path", { d: `M${lw},${yy}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${bh - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${w - r}Z`, fill: "var(--s1)" }, svg);
+    text(svg, x(v) + 5, yy + 11, fmt(v, 1), "lbl-strong");
+  });
+}
+
+// --- Cadence heatmaps --------------------------------------------------------------
+{
+  const sw = DATA.sweep;
+  if (!sw.cells.length) document.getElementById("sweep-section").hidden = true;
+  const ramp = ["--seq-1", "--seq-2", "--seq-3", "--seq-4", "--seq-5", "--seq-6", "--seq-7"];
+  const lo = Math.min(...sw.cells.map((c) => c[3])), hi = Math.max(...sw.cells.map((c) => c[3]));
+  for (const p of sw.play) {
+    const box = h("div", "card");
+    box.append(h("div", "mult", null));
+    box.firstChild.append(h("h4", null, `Play every ${p} h`));
+    const cw = 52, ch = 34, lw = 64, top = 18;
+    const width = lw + sw.feed.length * cw + 4, height = top + sw.care.length * ch + 26;
+    const svg = el("svg", { viewBox: `0 0 ${width} ${height}`, role: "img" }, box);
+    el("title", {}, svg).textContent = `End health, play every ${p} h`;
+    text(svg, lw + (sw.feed.length * cw) / 2, height - 2, "hours between meals", null, "middle");
+    text(svg, 0, 10, "affection every", null);
+    sw.feed.forEach((f, i) => text(svg, lw + i * cw + cw / 2, height - 14, String(f), "lbl", "middle"));
+    sw.care.forEach((c, j) => {
+      text(svg, lw - 8, top + j * ch + ch / 2 + 4, `${c} h`, "lbl", "end");
+      sw.feed.forEach((f, i) => {
+        const cell = sw.cells.find((z) => z[0] === f && z[1] === c && z[2] === p);
+        if (!cell) return;
+        const k = Math.round(((cell[3] - lo) / Math.max(1, hi - lo)) * (ramp.length - 1));
+        const g = el("g", {}, svg);
+        el("rect", { x: lw + i * cw + 1, y: top + j * ch + 1, width: cw - 2, height: ch - 2, rx: 3, fill: `var(${ramp[k]})` }, g);
+        const t = text(g, lw + i * cw + cw / 2, top + j * ch + ch / 2 + 4, fmt(cell[3]), null, "middle");
+        t.setAttribute("style", `fill:${k >= 4 ? "#ffffff" : "#0b0b0b"};font-size:11px;font-weight:600`);
+        g.addEventListener("pointermove", (ev) => showTip(ev, (tp) => {
+          tp.append(h("div", "k", `Meals every ${f} h · affection every ${c} h · play every ${p} h`));
+          tipRow(tp, null, fmt(cell[3], 1), "end health");
+          tipRow(tp, null, fmt(cell[4], 1), "end sickness");
+        }));
+        g.addEventListener("pointerleave", hideTip);
+      });
+    });
+    document.getElementById("heatmaps").append(box);
+  }
+}
+
+// --- Scenario detail --------------------------------------------------------------------
+const CATS = [
+  ["feed", "Feed", "var(--s1)"],
+  ["affection", "Affection", "var(--s2)"],
+  ["groom", "Groom", "var(--s3)"],
+  ["play", "Toy play", "var(--s4)"],
+  ["minigame", "Minigame", "var(--s5)"],
+  ["train", "Training", "var(--s6)"],
+  ["other", "Snack, plants, medicine", "var(--s7)"],
+];
+const catOf = (c) => (CATS.some((k) => k[0] === c) ? c : "other");
+const GROUP_COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)"];
+{
+  const lg = document.getElementById("attr-legend");
+  DATA.groups.forEach((g, i) => {
+    const sp = h("span"); const k = h("span", "key-box"); k.style.background = GROUP_COLORS[i];
+    sp.append(k, document.createTextNode(g)); lg.append(sp);
+  });
+}
+
+function renderScenario(key) {
+  const s = byKey[key];
+  for (let i = charts.length - 1; i >= 0; i--) if (charts[i].group === "detail") charts.splice(i, 1);
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === key)));
+  document.getElementById("about").textContent = `${s.about} End health ${fmt(s.endHealth, 1)}.`;
+
+  // Action strip: one row per category, labeled at the left.
+  const act = document.getElementById("actions");
+  act.replaceChildren();
+  const rowH = 14, lw = 150, width = 900, iw = width - lw - 86;
+  const svg = el("svg", { viewBox: `0 0 ${width} ${CATS.length * rowH + 18}`, role: "img" }, act);
+  el("title", {}, svg).textContent = "Player actions over time";
+  const x = (t) => lw + (t / s.hours) * iw;
+  for (let d = 0; d * 24 < s.hours; d++) {
+    const a = d * 24 + 16, b = Math.min(s.hours, d * 24 + 24);
+    if (a < s.hours) el("rect", { x: x(a), y: 0, width: x(b) - x(a), height: CATS.length * rowH, fill: "var(--night)" }, svg);
+  }
+  CATS.forEach(([c, label, color], j) => {
+    const yy = j * rowH;
+    text(svg, lw - 8, yy + 10, label, "lbl", "end");
+    el("line", { x1: lw, x2: lw + iw, y1: yy + rowH / 2, y2: yy + rowH / 2, stroke: "var(--grid)" }, svg);
+    const mine = s.actions.filter((a) => catOf(a[1]) === c);
+    for (const a of mine) {
+      const g = el("g", {}, svg);
+      el("rect", { x: x(a[0]) - 4, y: yy, width: 8, height: rowH, fill: "transparent" }, g);
+      el("rect", { x: x(a[0]) - 1, y: yy + 2, width: 2, height: rowH - 4, rx: 1, fill: color }, g);
+      g.addEventListener("pointermove", (ev) => showTip(ev, (tp) => { tp.append(h("div", "k", when(a[0]))); tipRow(tp, color, a[2], ""); }));
+      g.addEventListener("pointerleave", hideTip);
+    }
+    text(svg, lw + iw + 8, yy + 10, `${mine.length}×`, "lbl");
+  });
+  const days = Math.round(s.hours / 24);
+  for (let d = 0; d <= days; d += days > 16 ? 4 : days > 8 ? 2 : 1) text(svg, x(d * 24), CATS.length * rowH + 13, d === 0 ? "day 0" : String(d), null, "middle");
+
+  const mult = (host, name, label, sub, ymax = 100) => {
+    const card = h("div", "mult");
+    card.append(h("h4", null, label));
+    if (sub) card.append(h("div", "sub", sub));
+    timeChart(card, { hours: s.hours, step: s.step, ymax, group: "detail", title: label, lines: [{ name: label, color: "var(--s1)", series: s.series[name] }] });
+    host.append(card);
+  };
+  const core = document.getElementById("g-core");
+  core.replaceChildren();
+  mult(core, "health", "Health", "Weighted mix of the stats");
+  mult(core, "sickness", "Sickness", "0 to 10", 10);
+  for (const [cls, id] of [["fast", "g-fast"], ["slow", "g-slow"], ["trait", "g-trait"]]) {
+    const host = document.getElementById(id);
+    host.replaceChildren();
+    for (const st of DATA.classes[cls]) mult(host, st, st[0].toUpperCase() + st.slice(1), null);
+  }
+
+  // Attribution: diverging stacked bars per stat, one panel (and scale)
+  // per stat class so the slow stats aren't flattened by the fast ones.
+  const attr = document.getElementById("attr");
+  attr.replaceChildren();
+  for (const [cls, label] of [["fast", "Fast stats"], ["slow", "Slow stats"], ["trait", "Traits"]]) {
+    const list = DATA.classes[cls];
+    const rowH = 22, lw = 120, width = 900;
+    let maxv = 0.5;
+    for (const st of list) {
+      const g = s.attribution[st];
+      maxv = Math.max(maxv, g.reduce((a, v) => a + v[0], 0), -g.reduce((a, v) => a + v[1], 0));
+    }
+    const head = h("div", "sub", `${label} · scale ±${fmt(maxv, maxv < 10 ? 1 : 0)} per day`);
+    head.style.margin = "12px 0 2px";
+    attr.append(head);
+    const half = (width - lw - 70) / 2, zero = lw + half;
+    const sc = (v) => (v / maxv) * half;
+    const svg = el("svg", { viewBox: `0 0 ${width} ${list.length * rowH + 22}`, role: "img" }, attr);
+    el("title", {}, svg).textContent = `${label}: average daily gain and loss by source`;
+    el("line", { x1: zero, x2: zero, y1: 0, y2: list.length * rowH, stroke: "var(--text-3)" }, svg);
+    for (const v of [-1, -0.5, 0.5, 1]) {
+      const xx = zero + sc(v * maxv);
+      el("line", { x1: xx, x2: xx, y1: 0, y2: list.length * rowH, stroke: "var(--grid)" }, svg);
+      text(svg, xx, list.length * rowH + 14, (v > 0 ? "+" : "−") + fmt(Math.abs(v * maxv), maxv < 10 ? 1 : 0), null, "middle");
+    }
+    text(svg, zero, list.length * rowH + 14, "0/day", null, "middle");
+    list.forEach((st, j) => {
+      const yy = j * rowH + 4, bh = 14;
+      text(svg, lw - 8, yy + 11, st, "lbl", "end");
+      const groups = s.attribution[st];
+      let pos = zero, neg = zero;
+      groups.forEach(([gain, loss], gi) => {
+        const seg = (x0, w, val, dir) => {
+          if (w < 0.5) return;
+          const g = el("g", {}, svg);
+          el("rect", { x: x0, y: yy, width: Math.max(0.5, w - 2), height: bh, rx: 2, fill: GROUP_COLORS[gi] }, g);
+          g.addEventListener("pointermove", (ev) => showTip(ev, (tp) => {
+            tp.append(h("div", "k", `${st} · ${DATA.groups[gi]}`));
+            tipRow(tp, GROUP_COLORS[gi], (dir > 0 ? "+" : "−") + fmt(Math.abs(val), 1) + " /day", dir > 0 ? "gained" : "lost");
+          }));
+          g.addEventListener("pointerleave", hideTip);
+        };
+        const wg = sc(gain); seg(pos, wg, gain, 1); pos += wg;
+        const wl = sc(-loss); neg -= wl; seg(neg, wl, loss, -1);
+      });
+      const net = groups.reduce((a, v) => a + v[0] + v[1], 0);
+      text(svg, width - 4, yy + 11, `net ${net >= 0 ? "+" : "−"}${fmt(Math.abs(net), 1)}`, "lbl", "end");
+    });
+  }
+
+  // Behavior time.
+  const beh = document.getElementById("behaviors");
+  beh.replaceChildren();
+  {
+    const rows = s.behaviors.slice(0, 14);
+    const rowH = 20, lw = 120, bw = 520, width = lw + bw + 60;
+    const maxv = Math.max(...rows.map((r) => r[1]), 1);
+    const svg = el("svg", { viewBox: `0 0 ${width} ${rows.length * rowH + 4}`, role: "img" }, beh);
+    el("title", {}, svg).textContent = "Share of time per behavior";
+    rows.forEach(([name, permille], i) => {
+      const yy = i * rowH + 2, bh = 12, w = (permille / maxv) * bw, r = Math.min(4, w / 2);
+      text(svg, lw - 8, yy + 10, name.replace(/_/g, " "), "lbl", "end");
+      el("path", { d: `M${lw},${yy}h${Math.max(0, w - r)}a${r},${r} 0 0 1 ${r},${r}v${bh - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${Math.max(0, w - r)}Z`, fill: "var(--s1)" }, svg);
+      text(svg, lw + w + 5, yy + 10, `${(permille / 10).toFixed(1)}%`, "lbl");
+    });
+  }
+}
+
+{
+  const tabs = document.getElementById("tabs");
+  for (const s of DATA.scenarios) {
+    const b = h("button", null, s.title);
+    b.dataset.key = s.key;
+    b.addEventListener("click", () => renderScenario(s.key));
+    tabs.append(b);
+  }
+  if (DATA.scenarios.length) renderScenario(byKey.routine ? "routine" : DATA.scenarios[0].key);
+}
+
+// --- Minigame table -------------------------------------------------------------------
+{
+  const t = document.getElementById("games");
+  const stats = DATA.stats.filter((st) => DATA.minigames.some((g) => g.stats.some((x) => x[0] === st)));
+  const head = h("tr");
+  for (const c of ["Game", "Minutes", "Coins", "Total stat gain", ...stats]) head.append(h("th", null, c));
+  t.append(head);
+  const rows = DATA.minigames.map((g) => ({ g, total: g.stats.reduce((a, x) => a + Math.max(0, x[1]), 0) })).sort((a, b) => b.total - a.total);
+  for (const { g, total } of rows) {
+    const tr = h("tr");
+    tr.append(h("td", null, g.name), h("td", null, fmt(g.minutes)), h("td", null, String(g.coins)), h("td", null, fmt(total, 1)));
+    for (const st of stats) {
+      const v = g.stats.find((x) => x[0] === st);
+      tr.append(h("td", v ? "" : "zero", v ? (v[1] > 0 ? "+" : "") + fmt(v[1], 1) : "·"));
+    }
+    t.append(tr);
+  }
+}
+</script>
+</body>
+</html>

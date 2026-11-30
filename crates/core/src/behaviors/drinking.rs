@@ -137,11 +137,10 @@ impl Behavior for DrinkingBehavior {
         self.phase_timer += dt;
         match self.phase {
             Phase::Approaching => {
-                let dir = if character.pos.x < self.stand_x { 1 } else { -1 };
-                let bounced = common::step_walker(
+                let bounced = common::step_walker_to(
                     character,
                     ctx,
-                    dir,
+                    self.stand_x,
                     WALK_SPEED,
                     dt,
                     &mut self.walker_accum,

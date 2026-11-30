@@ -1,0 +1,66 @@
+//! Desktop-only hooks for the headless balance simulator
+//! (`crates/core/tests/balance.rs`). None of this exists on firmware.
+//!
+//! - A global switch that mutes the game's `println!` logging, which would
+//!   otherwise print millions of lines over a simulated month.
+//! - A per-thread observer that sees every stat change after damping, tagged
+//!   with what caused it, so the simulator can attribute stat movement to
+//!   behaviors and player actions.
+//! - A per-thread input override that replaces the button snapshot in
+//!   location scenes, so the simulator can steer a play session without
+//!   going through the (wall-clock debounced) button layer.
+
+use core::cell::{Cell, RefCell};
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use crate::context::{InputSnapshot, StatId};
+
+static LOG_QUIET: AtomicBool = AtomicBool::new(false);
+
+/// Mute (or unmute) the game's `println!` logging for the whole process.
+pub fn set_log_quiet(quiet: bool) {
+    LOG_QUIET.store(quiet, Ordering::Relaxed);
+}
+
+pub fn log_quiet() -> bool {
+    LOG_QUIET.load(Ordering::Relaxed)
+}
+
+/// Receives `(stat, applied delta, source)` for every stat change.
+pub type StatObserver = Box<dyn FnMut(StatId, f32, &'static str)>;
+
+std::thread_local! {
+    static OBSERVER: RefCell<Option<StatObserver>> = const { RefCell::new(None) };
+    static SOURCE: Cell<Option<&'static str>> = const { Cell::new(None) };
+    static INPUT: Cell<Option<InputSnapshot>> = const { Cell::new(None) };
+}
+
+/// Install (or with `None`, remove) this thread's stat observer.
+pub fn set_stat_observer(observer: Option<StatObserver>) {
+    OBSERVER.with(|o| *o.borrow_mut() = observer);
+}
+
+/// Label the stat changes made on this thread until cleared, overriding the
+/// running behavior's name (e.g. "minigame:zoomies").
+pub fn set_source(source: Option<&'static str>) {
+    SOURCE.with(|s| s.set(source));
+}
+
+/// Called by `GameContext::apply_stat_changes` for each applied change.
+pub(crate) fn notify_stat_change(stat: StatId, delta: f32, behavior: Option<&'static str>) {
+    OBSERVER.with(|o| {
+        if let Some(cb) = o.borrow_mut().as_mut() {
+            let source = SOURCE.with(|s| s.get()).or(behavior).unwrap_or("unknown");
+            cb(stat, delta, source);
+        }
+    });
+}
+
+/// Replace location-scene input with `input` on this thread until cleared.
+pub fn set_input_override(input: Option<InputSnapshot>) {
+    INPUT.with(|i| i.set(input));
+}
+
+pub(crate) fn input_override() -> Option<InputSnapshot> {
+    INPUT.with(|i| i.get())
+}

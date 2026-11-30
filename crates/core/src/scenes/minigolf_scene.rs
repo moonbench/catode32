@@ -10,6 +10,7 @@
 //! an 8px lattice.
 
 use core::f32::consts::PI;
+use crate::reward::Reward;
 use core::fmt::Write as _;
 
 use embedded_graphics::prelude::{Point, Size};
@@ -1530,19 +1531,7 @@ impl Scene for MiniGolfScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_holes == 0 {
-            return;
-        }
-        let progress = (self.session_holes as f32 / HOLES as f32).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Focus,       5.0 * progress),
-            (StatId::Playfulness, 3.0 * progress),
-            (StatId::Serenity,    1.0 * progress),
-        ]);
-        let coins = (3.0 * progress) as i32 + self.session_bonus;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_holes as u32, self.session_bonus as i32).apply(ctx);
     }
 
     fn update(
@@ -1676,4 +1665,17 @@ mod tests {
             }
         }
     }
+}
+
+/// Reward for a session of `holes` holes that earned `bonus` bonus coins.
+pub fn rewards(holes: u32, bonus: i32) -> Reward {
+    if holes == 0 {
+        return Reward::none();
+    }
+    let progress = (holes as f32 / HOLES as f32).sqrt();
+    Reward::new(&[
+        (StatId::Focus,       5.0 * progress),
+        (StatId::Playfulness, 3.0 * progress),
+        (StatId::Serenity,    1.0 * progress),
+    ], (3.0 * progress) as i32 + bonus)
 }

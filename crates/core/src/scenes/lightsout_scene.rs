@@ -2,6 +2,7 @@
 //! its orthogonal neighbours.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
@@ -280,19 +281,7 @@ impl Scene for LightsOutScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_wins == 0 {
-            return;
-        }
-        let scale = (self.session_wins as f32 / 5.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 5.0 * scale),
-            (StatId::Focus,        5.0 * scale),
-            (StatId::Loyalty,      0.5 * scale),
-        ]);
-        let coins = 3 * self.session_wins as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_wins as u32).apply(ctx);
     }
 
     fn update(
@@ -373,4 +362,17 @@ impl Scene for LightsOutScene {
             self.win_popup.draw(renderer, false);
         }
     }
+}
+
+/// Reward for a session of `wins` solved boards.
+pub fn rewards(wins: u32) -> Reward {
+    if wins == 0 {
+        return Reward::none();
+    }
+    let scale = (wins as f32 / 5.0).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 5.0 * scale),
+        (StatId::Focus,        5.0 * scale),
+        (StatId::Loyalty,      0.5 * scale),
+    ], 3 * wins as i32)
 }

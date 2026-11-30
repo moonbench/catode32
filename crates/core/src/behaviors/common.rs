@@ -120,6 +120,31 @@ pub fn step_walker(
     bounced
 }
 
+/// Like [`step_walker`], but walking toward `target_x` and never past it.
+///
+/// Arrival checks want the walker within a pixel of its target. A step
+/// bigger than that (any long `dt`, e.g. the 500 ms screen-off sim step)
+/// would overshoot, turn around, and overshoot again forever, so the step
+/// is clamped to the distance left. Returns true if the walker bounced
+/// into a wall.
+pub fn step_walker_to(
+    character: &mut Character,
+    ctx: &GameContext,
+    target_x: i32,
+    pixels_per_second: f32,
+    dt: f32,
+    accum: &mut f32,
+) -> bool {
+    let dir = if character.pos.x < target_x { 1 } else { -1 };
+    let before = character.pos.x;
+    let bounced = step_walker(character, ctx, dir, pixels_per_second, dt, accum);
+    let crossed = (before - target_x).signum() * (character.pos.x - target_x).signum() < 0;
+    if crossed {
+        character.pos.x = target_x;
+    }
+    bounced
+}
+
 /// Distance from character.x to a target_x.
 pub fn distance_to(character: &Character, target_x: i32) -> i32 {
     (character.pos.x - target_x).abs()
@@ -136,6 +161,11 @@ fn transitions_for(scene: SceneId) -> &'static [SceneId] {
         SceneId::Garage => &[SceneId::Inside, SceneId::Outside],
         _ => &[],
     }
+}
+
+/// A room the pet lives in and wanders between on its own.
+pub fn is_home_room(scene: SceneId) -> bool {
+    !transitions_for(scene).is_empty()
 }
 
 const SICK_OUTDOOR: &[SceneId] = &[SceneId::Outside, SceneId::Treehouse];

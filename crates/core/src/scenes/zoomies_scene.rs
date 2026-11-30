@@ -1,6 +1,7 @@
 //! Zoomies minigame: endless runner inspired by Chrome dino.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::Point;
 use heapless::{String, Vec};
@@ -540,25 +541,7 @@ impl ZoomiesScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        let session = self.session_score + self.score;
-        if session <= 0 {
-            return;
-        }
-        // Asymptotic: 1000pts ~= 1x, 5000pts ~= 2.2x, 10000pts ~= 3.2x.
-        let progress = (session as f32 / 1000.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Energy,      -5.0 * progress),
-            (StatId::Fitness,      8.0 * progress),
-            (StatId::Fulfillment,  3.0 * progress),
-            (StatId::Fullness,    -3.0 * progress),
-            (StatId::Playfulness,  3.0 * progress),
-            (StatId::Sociability,  3.0 * progress),
-            (StatId::Loyalty,      1.0 * progress),
-        ]);
-        let coins = (5.0 * progress) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards((self.session_score + self.score) as i32).apply(ctx);
     }
 }
 
@@ -843,4 +826,22 @@ impl Scene for ZoomiesScene {
             popup.draw(renderer, false);
         }
     }
+}
+
+/// Reward for a session scoring `score` points.
+pub fn rewards(score: i32) -> Reward {
+    if score <= 0 {
+        return Reward::none();
+    }
+    // Asymptotic: 1000pts ~= 1x, 5000pts ~= 2.2x, 10000pts ~= 3.2x.
+    let progress = (score as f32 / 1000.0).sqrt();
+    Reward::new(&[
+        (StatId::Energy,      -5.0 * progress),
+        (StatId::Fitness,      8.0 * progress),
+        (StatId::Fulfillment,  3.0 * progress),
+        (StatId::Fullness,    -3.0 * progress),
+        (StatId::Playfulness,  3.0 * progress),
+        (StatId::Sociability,  3.0 * progress),
+        (StatId::Loyalty,      1.0 * progress),
+    ], (5.0 * progress) as i32)
 }

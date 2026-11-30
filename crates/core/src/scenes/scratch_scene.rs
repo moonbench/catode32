@@ -9,6 +9,7 @@
 //! the same UI, and the two take turns breaking.
 
 use core::f32::consts::PI;
+use crate::reward::Reward;
 use core::fmt::Write as _;
 
 use embedded_graphics::prelude::{Point, Size};
@@ -966,17 +967,7 @@ impl Scene for ScratchScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_games == 0 {
-            return;
-        }
-        let scale = (self.session_games as f32 / 3.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Focus,        4.0 * scale),
-            (StatId::Playfulness,  3.0 * scale),
-            (StatId::Sociability,  3.0 * scale),
-            (StatId::Intelligence, 2.0 * scale),
-        ]);
-        ctx.coins += 3 * self.session_games as i32 + 2 * self.session_wins as i32;
+        rewards(self.session_games as u32, self.session_wins as u32).apply(ctx);
     }
 
     fn update(
@@ -1130,4 +1121,18 @@ mod tests {
             }
         }
     }
+}
+
+/// Reward for a session of `games` games with `wins` wins.
+pub fn rewards(games: u32, wins: u32) -> Reward {
+    if games == 0 {
+        return Reward::none();
+    }
+    let scale = (games as f32 / 3.0).sqrt();
+    Reward::new(&[
+        (StatId::Focus,        4.0 * scale),
+        (StatId::Playfulness,  3.0 * scale),
+        (StatId::Sociability,  3.0 * scale),
+        (StatId::Intelligence, 2.0 * scale),
+    ], 3 * games as i32 + 2 * wins as i32)
 }

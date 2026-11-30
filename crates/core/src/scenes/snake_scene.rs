@@ -1,6 +1,7 @@
 //! Snake minigame. Guide the cat to eat spots on a 32x16 grid.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -193,22 +194,7 @@ impl SnakeScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        let session = self.session_score + self.score;
-        if session <= 0 {
-            return;
-        }
-        let progress = (session as f32 / 50.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Focus,       5.0 * progress),
-            (StatId::Playfulness, 4.0 * progress),
-            (StatId::Fitness,     5.0 * progress),
-            (StatId::Sociability, 3.0 * progress + 0.5),
-            (StatId::Loyalty,     0.5 * progress),
-        ]);
-        let coins = (5.0 * progress) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards((self.session_score + self.score) as i32).apply(ctx);
     }
 
     fn draw_head(&self, renderer: &mut Renderer) {
@@ -401,4 +387,19 @@ impl Scene for SnakeScene {
             self.draw_head(renderer);
         }
     }
+}
+
+/// Reward for a session scoring `score` points.
+pub fn rewards(score: i32) -> Reward {
+    if score <= 0 {
+        return Reward::none();
+    }
+    let progress = (score as f32 / 50.0).sqrt();
+    Reward::new(&[
+        (StatId::Focus,       5.0 * progress),
+        (StatId::Playfulness, 4.0 * progress),
+        (StatId::Fitness,     5.0 * progress),
+        (StatId::Sociability, 3.0 * progress + 0.5),
+        (StatId::Loyalty,     0.5 * progress),
+    ], (5.0 * progress) as i32)
 }

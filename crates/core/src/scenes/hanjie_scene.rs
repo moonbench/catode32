@@ -8,6 +8,7 @@
 //!   y=16..63   6-row grid
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
@@ -455,22 +456,7 @@ impl Scene for HanjieScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        let completions = self.session_completions;
-        if completions == 0 {
-            return;
-        }
-        let reward = ((completions as f32) / 3.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 4.0 * reward),
-            (StatId::Focus,        3.0 * reward),
-            (StatId::Serenity,     3.0 * reward),
-            (StatId::Sociability,  2.0),
-            (StatId::Loyalty,      0.5 * reward),
-        ]);
-        let coins = (5.0 * reward) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_completions as u32).apply(ctx);
     }
 
     fn update(
@@ -544,4 +530,19 @@ impl Scene for HanjieScene {
             self.win_popup.draw(renderer, false);
         }
     }
+}
+
+/// Reward for a session that completed `completions` puzzles.
+pub fn rewards(completions: u32) -> Reward {
+    if completions == 0 {
+        return Reward::none();
+    }
+    let reward = ((completions as f32) / 3.0).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 4.0 * reward),
+        (StatId::Focus,        3.0 * reward),
+        (StatId::Serenity,     3.0 * reward),
+        (StatId::Sociability,  2.0),
+        (StatId::Loyalty,      0.5 * reward),
+    ], (5.0 * reward) as i32)
 }

@@ -203,8 +203,7 @@ impl Behavior for ClimbingBehavior {
                     self.t = 0.0;
                     self.pose_id = PoseId::LeaningForwardSidePounce;
                 } else {
-                    let dir = if goal > character.pos.x { 1 } else { -1 };
-                    common::step_walker(character, ctx, dir, WALK_SPEED, dt, &mut self.walker_accum);
+                    common::step_walker_to(character, ctx, goal, WALK_SPEED, dt, &mut self.walker_accum);
                     self.pose_id = PoseId::WalkingSideNeutral;
                 }
             }

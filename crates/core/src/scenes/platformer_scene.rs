@@ -1,6 +1,7 @@
 //! Prowl, a platformer minigame.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -1412,22 +1413,12 @@ impl Scene for PlatformerScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        let coins = self.coins_collected as i32;
-        let levels = self.session_levels_completed as f32;
-        let slimes = self.session_slimes_killed as f32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
-        if levels > 0.0 || slimes > 0.0 {
-            let lp = (levels / 5.0).sqrt();
-            let sp = (slimes / 62.0).sqrt();
-            ctx.apply_stat_changes(&[
-                (StatId::Fitness, 3.0 * lp),
-                (StatId::Fulfillment, 2.0 * lp),
-                (StatId::Playfulness, 3.0 * lp),
-                (StatId::Courage, 2.0 * sp),
-            ]);
-        }
+        rewards(
+            self.session_levels_completed as u32,
+            self.session_slimes_killed as u32,
+            self.coins_collected as i32,
+        )
+        .apply(ctx);
     }
 
     fn update(
@@ -1981,4 +1972,20 @@ impl Scene for PlatformerScene {
             }
         }
     }
+}
+
+/// Reward for a session that completed `levels` levels, defeated `slimes`
+/// slimes, and collected `coins` coins.
+pub fn rewards(levels: u32, slimes: u32, coins: i32) -> Reward {
+    if levels == 0 && slimes == 0 {
+        return Reward::new(&[], coins);
+    }
+    let lp = (levels as f32 / 5.0).sqrt();
+    let sp = (slimes as f32 / 62.0).sqrt();
+    Reward::new(&[
+        (StatId::Fitness, 3.0 * lp),
+        (StatId::Fulfillment, 2.0 * lp),
+        (StatId::Playfulness, 3.0 * lp),
+        (StatId::Courage, 2.0 * sp),
+    ], coins)
 }

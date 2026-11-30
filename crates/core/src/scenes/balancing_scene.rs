@@ -10,6 +10,7 @@
 //! out, and a tall enough tower reaches the moon.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -661,21 +662,7 @@ impl BalancingScene {
         if matches!(self.state, State::Ready | State::Playing) {
             total += self.score();
         }
-        if total == 0 {
-            return;
-        }
-        // A decent run is 15-25 boxes.
-        let progress = (total as f32 / 40.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Focus,       5.0 * progress),
-            (StatId::Playfulness, 3.0 * progress),
-            (StatId::Fitness,     2.0 * progress),
-            (StatId::Serenity,    2.0 * progress),
-        ]);
-        let coins = (4.0 * progress) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(total).apply(ctx);
     }
 
     // -----------------------------------------------------------------------
@@ -921,4 +908,19 @@ mod tests {
         assert!(land(below, 60, 20).is_none());
         assert!(land(below, 20, 20).is_none());
     }
+}
+
+/// Reward for a session that stacked `total` boxes.
+pub fn rewards(total: u32) -> Reward {
+    if total == 0 {
+        return Reward::none();
+    }
+    // A decent run is 15-25 boxes.
+    let progress = (total as f32 / 40.0).sqrt();
+    Reward::new(&[
+        (StatId::Focus,       5.0 * progress),
+        (StatId::Playfulness, 3.0 * progress),
+        (StatId::Fitness,     2.0 * progress),
+        (StatId::Serenity,    2.0 * progress),
+    ], (4.0 * progress) as i32)
 }

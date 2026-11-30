@@ -1148,6 +1148,8 @@ impl GameContext {
                 new_val
             );
             *self.stat_mut(stat) = new_val;
+            #[cfg(feature = "desktop")]
+            crate::sim_hooks::notify_stat_change(stat, new_val - cur, self.current_behavior_name);
         }
         self.recompute_health();
     }

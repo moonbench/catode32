@@ -9,6 +9,7 @@
 //! fixed in the sky, and grass grows on the gentler slopes.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -761,21 +762,7 @@ impl LuckyLandingScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        if self.session_score <= 0 {
-            return;
-        }
-        // A typical x2 landing is ~150-200 points.
-        let progress = (self.session_score as f32 / 500.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Focus,       5.0 * progress),
-            (StatId::Playfulness, 3.0 * progress),
-            (StatId::Fitness,     2.0 * progress),
-            (StatId::Fulfillment, 3.0 * progress),
-        ]);
-        let coins = (4.0 * progress) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_score as i32).apply(ctx);
     }
 }
 
@@ -873,4 +860,19 @@ mod tests {
             }
         }
     }
+}
+
+/// Reward for a session scoring `score` points.
+pub fn rewards(score: i32) -> Reward {
+    if score <= 0 {
+        return Reward::none();
+    }
+    // A typical x2 landing is ~150-200 points.
+    let progress = (score as f32 / 500.0).sqrt();
+    Reward::new(&[
+        (StatId::Focus,       5.0 * progress),
+        (StatId::Playfulness, 3.0 * progress),
+        (StatId::Fitness,     2.0 * progress),
+        (StatId::Fulfillment, 3.0 * progress),
+    ], (4.0 * progress) as i32)
 }

@@ -9,6 +9,7 @@
 //! its reading of the ball from its focus, and it warms up as the match goes on.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -1202,25 +1203,7 @@ impl PawPongScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        if self.session_points == 0 {
-            return;
-        }
-        let reward = (self.session_points as f32 / WIN_SCORE as f32).sqrt();
-        let fulfillment_mult = if self.session_wins > 0 { 4.0 } else { 2.0 };
-        let volleys = self.session_volleys.min(MAX_VOLLEY_BONUSES) as f32;
-        let stats = reward * (1.0 + VOLLEY_BONUS * volleys);
-        ctx.apply_stat_changes(&[
-            (StatId::Playfulness, 5.0 * stats),
-            (StatId::Fitness,     4.0 * stats),
-            (StatId::Focus,       3.0 * stats),
-            (StatId::Sociability, 2.0 * stats),
-            (StatId::Loyalty,     1.0 * stats),
-            (StatId::Fulfillment, fulfillment_mult * stats),
-        ]);
-        let coins = (3.0 * reward) as i32 + 3 * self.session_wins as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_points as u32, self.session_wins as u32, self.session_volleys as u32).apply(ctx);
     }
 }
 
@@ -1400,4 +1383,24 @@ impl Scene for PawPongScene {
             State::Serve | State::Playing => {}
         }
     }
+}
+
+/// Reward for a session scoring `points`, winning `wins` games, with
+/// `volleys` long volleys.
+pub fn rewards(points: u32, wins: u32, volleys: u32) -> Reward {
+    if points == 0 {
+        return Reward::none();
+    }
+    let reward = (points as f32 / WIN_SCORE as f32).sqrt();
+    let fulfillment_mult = if wins > 0 { 4.0 } else { 2.0 };
+    let volleys = volleys.min(MAX_VOLLEY_BONUSES) as f32;
+    let stats = reward * (1.0 + VOLLEY_BONUS * volleys);
+    Reward::new(&[
+        (StatId::Playfulness, 5.0 * stats),
+        (StatId::Fitness,     4.0 * stats),
+        (StatId::Focus,       3.0 * stats),
+        (StatId::Sociability, 2.0 * stats),
+        (StatId::Loyalty,     1.0 * stats),
+        (StatId::Fulfillment, fulfillment_mult * stats),
+    ], (3.0 * reward) as i32 + 3 * wins as i32)
 }

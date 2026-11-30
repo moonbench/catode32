@@ -12,6 +12,7 @@
 //! the right, under a 6px status strip.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
@@ -755,18 +756,7 @@ impl Scene for HideSeekScene {
     fn exit(&mut self, ctx: &mut GameContext) {
         let ended = matches!(self.state, State::PlayerWin | State::PetWin);
         let total_rounds = self.round_number + if ended { 1 } else { 0 };
-        if total_rounds == 0 {
-            return;
-        }
-        let scale = (total_rounds as f32 / 3.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 4.0 * scale),
-            (StatId::Focus,        4.0 * scale),
-            (StatId::Sociability,  3.0 * scale),
-            (StatId::Fulfillment,  3.0 * scale),
-            (StatId::Loyalty,      1.0 * scale),
-        ]);
-        ctx.coins += 4 * total_rounds as i32;
+        rewards(total_rounds as u32).apply(ctx);
     }
 
     fn update(
@@ -983,4 +973,19 @@ mod tests {
         assert_eq!(pet_level(50.0), PetLevel::Clever);
         assert_eq!(pet_level(90.0), PetLevel::Genius);
     }
+}
+
+/// Reward for a session of `rounds` rounds.
+pub fn rewards(rounds: u32) -> Reward {
+    if rounds == 0 {
+        return Reward::none();
+    }
+    let scale = (rounds as f32 / 3.0).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 4.0 * scale),
+        (StatId::Focus,        4.0 * scale),
+        (StatId::Sociability,  3.0 * scale),
+        (StatId::Fulfillment,  3.0 * scale),
+        (StatId::Loyalty,      1.0 * scale),
+    ], 4 * rounds as i32)
 }

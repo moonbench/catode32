@@ -1,0 +1,367 @@
+//! The personas the harness runs, and the parallel runner.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+use catode32_core::{
+    behavior::{PlayVariant, TrainingKind},
+    time_system::Weather,
+};
+
+use crate::minigames::{Minigame, Perf};
+use crate::player::{self, Burst, Routine, Rule};
+use crate::sim::{Action, ActionMark, Attribution, Plants, Sample, Sim, WorldSetup};
+
+/// Everything one seeded run produced.
+pub struct Run {
+    pub seed: u64,
+    pub samples: Vec<Sample>,
+    pub actions: Vec<ActionMark>,
+    pub attribution: Attribution,
+    pub behavior_time: HashMap<(usize, &'static str), f64>,
+    pub failed_actions: u32,
+    pub hours: f64,
+}
+
+#[derive(Clone)]
+pub struct Scenario {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub about: &'static str,
+    pub days: f64,
+    pub routine: Routine,
+    pub plants: Plants,
+    pub forced_weather: Option<Weather>,
+    pub season_offset: u16,
+    /// Shown in the main report (sweep cells are not).
+    pub featured: bool,
+}
+
+pub struct ScenarioResult {
+    pub scenario: Scenario,
+    pub runs: Vec<Run>,
+}
+
+impl Scenario {
+    fn new(key: &'static str, title: &'static str, about: &'static str, days: f64, routine: Routine) -> Self {
+        Self {
+            key,
+            title,
+            about,
+            days,
+            routine,
+            plants: Plants::Starter,
+            forced_weather: None,
+            season_offset: 0,
+            featured: true,
+        }
+    }
+
+    pub fn run(&self, seed: u64) -> Run {
+        let mut setup = WorldSetup::new(seed);
+        setup.plants = self.plants;
+        setup.forced_weather = self.forced_weather;
+        setup.season_offset = self.season_offset;
+        let mut sim = Sim::new(&setup);
+        let hours = self.days * 24.0;
+        self.routine.run(&mut sim, seed, hours);
+        Run {
+            seed,
+            samples: std::mem::take(&mut sim.samples),
+            actions: std::mem::take(&mut sim.actions),
+            attribution: sim.attribution(),
+            behavior_time: std::mem::take(&mut sim.behavior_time),
+            failed_actions: sim.failed_actions,
+            hours,
+        }
+    }
+}
+
+// --- Routines ---------------------------------------------------------------
+
+/// Feed twice a day, affection once, groom and play every other day.
+/// The cadence the game is aiming for.
+pub fn routine_care() -> Routine {
+    Routine {
+        rules: vec![
+            Rule::daily(&[8.0, 19.0], player::meals()),
+            Rule::daily(&[20.0], player::affection()),
+            Rule::every(48.0, vec![Action::Groom]),
+            Rule::every(48.0, player::toys()),
+            Rule::daily(&[8.5], vec![Action::WaterPlants]),
+        ],
+        responsive_medicine: true,
+        ..Default::default()
+    }
+}
+
+/// Everything, often: an enthusiastic player.
+pub fn devoted_care() -> Routine {
+    Routine {
+        rules: vec![
+            Rule::daily(&[8.0, 19.0], player::meals()),
+            Rule::daily(&[8.2, 13.0, 21.0], player::affection()),
+            Rule::daily(&[20.0], vec![Action::Groom]),
+            Rule::daily(&[18.0], player::toys()),
+            Rule::daily(&[12.0], player::minigames()),
+            Rule::every(72.0, vec![
+                Action::Train(TrainingKind::Intelligence),
+                Action::Train(TrainingKind::Fitness),
+                Action::Train(TrainingKind::Behavior),
+                Action::Train(TrainingKind::Sociability),
+            ]),
+            Rule::every(168.0, vec![Action::StoreGroom, Action::StoreTrain]),
+            Rule::daily(&[8.5], vec![Action::WaterPlants]),
+        ],
+        responsive_medicine: true,
+        ..Default::default()
+    }
+}
+
+/// A routine with each need on its own interval (for the cadence sweep).
+pub fn cadence(feed_h: f64, care_h: f64, play_h: f64) -> Routine {
+    Routine {
+        rules: vec![
+            Rule::every(feed_h, player::meals()),
+            Rule::every(care_h, player::affection()),
+            Rule::every(care_h * 2.0, vec![Action::Groom]),
+            Rule::every(play_h, player::toys()),
+            Rule::daily(&[8.5], vec![Action::WaterPlants]),
+        ],
+        responsive_medicine: true,
+        ..Default::default()
+    }
+}
+
+pub const SWEEP_FEED: [f64; 5] = [6.0, 12.0, 24.0, 36.0, 48.0];
+pub const SWEEP_CARE: [f64; 3] = [8.0, 24.0, 72.0];
+pub const SWEEP_PLAY: [f64; 3] = [24.0, 72.0, 168.0];
+
+pub fn sweep_key(feed: f64, care: f64, play: f64) -> String {
+    format!("sweep:f{}:c{}:p{}", feed, care, play)
+}
+
+/// The main personas. `n` is the base run length in days.
+pub fn catalog(n: f64) -> Vec<Scenario> {
+    let mut v = Vec::new();
+
+    v.push(Scenario::new(
+        "devoted",
+        "Devoted",
+        "Feeds 2×/day, affection 3×/day, grooms and plays daily, a minigame a day, trains every 3 days, a spa or pro-training visit weekly.",
+        n,
+        devoted_care(),
+    ));
+    v.push(Scenario::new(
+        "routine",
+        "Routine (target cadence)",
+        "Feeds 2×/day, affection daily, grooms and plays every 2 days.",
+        n,
+        routine_care(),
+    ));
+
+    let mut pedantic = routine_care();
+    pedantic.rules[0] = Rule::every(6.0, player::meals());
+    v.push(Scenario::new(
+        "pedantic",
+        "Pedantic feeder",
+        "Routine, but feeds once per game day (every ~6 real hours while awake).",
+        n,
+        pedantic,
+    ));
+
+    let mut leeway = routine_care();
+    leeway.skip_day_chance = 0.15;
+    leeway.gaps.push((24.0 * 7.0, 48.0));
+    v.push(Scenario::new(
+        "leeway",
+        "Routine with real life",
+        "Routine, misses about 1 day in 7 at random, and is away for 48 h starting day 7.",
+        n,
+        leeway,
+    ));
+
+    v.push(Scenario::new(
+        "minimal",
+        "Feed-only, once a day",
+        "Feeds once a day. Nothing else.",
+        n,
+        Routine { rules: vec![Rule::daily(&[19.0], player::meals())], ..Default::default() },
+    ));
+    v.push(Scenario::new(
+        "feed_only",
+        "Feed-only, twice a day",
+        "Feeds 2×/day. No affection, grooming, or play.",
+        n,
+        Routine { rules: vec![Rule::daily(&[8.0, 19.0], player::meals())], ..Default::default() },
+    ));
+    v.push(Scenario::new(
+        "affection_only",
+        "Affection-only",
+        "Pets and scratches 2×/day, grooms every 2 days. Never feeds or plays.",
+        n,
+        Routine {
+            rules: vec![
+                Rule::daily(&[8.0, 20.0], player::affection()),
+                Rule::every(48.0, vec![Action::Groom]),
+            ],
+            ..Default::default()
+        },
+    ));
+    v.push(Scenario::new(
+        "play_only",
+        "Play-only",
+        "Plays with a toy daily and a minigame daily. Never feeds or pets.",
+        n,
+        Routine {
+            rules: vec![
+                Rule::daily(&[18.0], player::toys()),
+                Rule::daily(&[12.0], player::minigames()),
+            ],
+            ..Default::default()
+        },
+    ));
+    v.push(Scenario::new(
+        "neglect",
+        "Neglect",
+        "A new pet nobody looks after.",
+        n,
+        Routine::default(),
+    ));
+
+    let mut abandoned = devoted_care();
+    abandoned.stop_after = Some(24.0 * 7.0);
+    v.push(Scenario::new(
+        "abandoned",
+        "Abandoned",
+        "Devoted care for 7 days, then nothing.",
+        7.0 + n,
+        abandoned,
+    ));
+
+    let mut fasting = devoted_care();
+    fasting.stop_feeding_after = Some(24.0 * 3.0);
+    v.push(Scenario::new(
+        "fasting",
+        "Fasting",
+        "Devoted care, but meals stop after day 3. Everything else continues.",
+        7.0,
+        fasting,
+    ));
+
+    let mut recovery = devoted_care();
+    recovery.start_after = 24.0 * 7.0;
+    v.push(Scenario::new(
+        "recovery",
+        "Recovery",
+        "Neglected for 7 days, then devoted care.",
+        7.0 + n,
+        recovery,
+    ));
+
+    let mut exhaustion = Routine {
+        rules: vec![Rule::daily(&[8.0, 19.0], player::meals())],
+        ..Default::default()
+    };
+    let mut burst = Vec::new();
+    for i in 0..40 {
+        burst.push(Action::Minigame(Minigame::Zoomies, Perf::Great));
+        burst.push(Action::Play([PlayVariant::Ball, PlayVariant::Feather, PlayVariant::Mouse][i % 3]));
+    }
+    exhaustion.bursts.push(Burst { at: 26.0, actions: burst, until_energy_below: 12.0, max_actions: 80 });
+    v.push(Scenario::new(
+        "exhaustion",
+        "Exhaustion",
+        "Fed 2×/day. On day 2 (09:00) the player plays and runs Zoomies until energy is below 12, then leaves the pet be.",
+        4.0,
+        exhaustion,
+    ));
+
+    let mut rainy = Scenario::new(
+        "rainy",
+        "Routine · constant rain",
+        "Routine, but it rains the whole time.",
+        n,
+        routine_care(),
+    );
+    rainy.forced_weather = Some(Weather::Rain);
+    v.push(rainy);
+
+    let mut no_plants = Scenario::new(
+        "no_plants",
+        "Routine · no plants",
+        "Routine in a home with no plants.",
+        n,
+        routine_care(),
+    );
+    no_plants.plants = Plants::None;
+    v.push(no_plants);
+
+    let mut dry_plants = routine_care();
+    dry_plants.rules.retain(|r| !matches!(r.actions[0], Action::WaterPlants));
+    v.push(Scenario::new(
+        "dry_plants",
+        "Routine · plants never watered",
+        "Routine, but the starter plants are never watered.",
+        n,
+        dry_plants,
+    ));
+
+    let mut summer = Scenario::new(
+        "summer",
+        "Routine · summer",
+        "Routine, starting in midsummer instead of winter.",
+        n,
+        routine_care(),
+    );
+    summer.season_offset = 200;
+    v.push(summer);
+
+    v
+}
+
+pub fn sweep(n: f64) -> Vec<Scenario> {
+    let mut v = Vec::new();
+    for &f in &SWEEP_FEED {
+        for &c in &SWEEP_CARE {
+            for &p in &SWEEP_PLAY {
+                let key: &'static str = Box::leak(sweep_key(f, c, p).into_boxed_str());
+                let mut s = Scenario::new(key, key, "", n, cadence(f, c, p));
+                s.featured = false;
+                v.push(s);
+            }
+        }
+    }
+    v
+}
+
+/// Run every scenario over `seeds` seeds, in parallel.
+pub fn run_all(scenarios: &[Scenario], seeds: &[u64]) -> Vec<ScenarioResult> {
+    let jobs: Vec<(usize, u64)> = (0..scenarios.len())
+        .flat_map(|i| seeds.iter().map(move |&s| (i, s)))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let done: Mutex<Vec<(usize, Run)>> = Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| loop {
+                let j = next.fetch_add(1, Ordering::Relaxed);
+                let Some(&(i, seed)) = jobs.get(j) else { break };
+                let run = scenarios[i].run(seed);
+                done.lock().unwrap().push((i, run));
+            });
+        }
+    });
+    let mut done = done.into_inner().unwrap();
+    done.sort_by_key(|(i, r)| (*i, r.seed));
+    let mut out: Vec<ScenarioResult> = scenarios
+        .iter()
+        .map(|s| ScenarioResult { scenario: s.clone(), runs: Vec::new() })
+        .collect();
+    for (i, run) in done {
+        out[i].runs.push(run);
+    }
+    out
+}

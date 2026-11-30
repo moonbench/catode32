@@ -16,7 +16,11 @@ macro_rules! println {
 #[cfg(feature = "desktop")]
 #[macro_export]
 macro_rules! println {
-    ($($arg:tt)*) => { ::std::println!($($arg)*) };
+    ($($arg:tt)*) => {
+        if !$crate::sim_hooks::log_quiet() {
+            ::std::println!($($arg)*)
+        }
+    };
 }
 
 pub mod platform;
@@ -51,6 +55,7 @@ pub mod plant_renderer;
 pub mod plant_system;
 pub mod radio;
 pub mod rand;
+pub mod reward;
 pub mod ring;
 pub mod render;
 pub mod save;
@@ -58,6 +63,8 @@ pub mod save_v1;
 pub mod scene;
 pub mod scenes;
 pub mod sky;
+#[cfg(feature = "desktop")]
+pub mod sim_hooks;
 pub mod sleep_manager;
 pub mod storage;
 pub mod temperature_system;

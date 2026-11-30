@@ -46,15 +46,10 @@ impl Behavior for GoToBehavior {
         character: &mut Character,
         dt: f32,
     ) -> BehaviorState {
-        let dir = if character.pos.x < self.params.target_x {
-            1
-        } else {
-            -1
-        };
-        common::step_walker(
+        common::step_walker_to(
             character,
             ctx,
-            dir,
+            self.params.target_x,
             self.params.speed,
             dt,
             &mut self.walker_accum,

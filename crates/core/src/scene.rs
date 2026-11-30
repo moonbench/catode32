@@ -233,6 +233,12 @@ pub trait Scene {
     /// wake side of basic sleep so the wake greeting fires promptly. Default
     /// is a no-op; location-style scenes delegate to their behavior manager.
     fn mark_behavior_almost_done(&mut self, _ctx: &mut GameContext) {}
+
+    /// The room this scene wraps, for scenes built on `LocationScene`. Lets
+    /// the balance simulator take player actions without the menu UI.
+    fn location_mut(&mut self) -> Option<&mut crate::location_scene::LocationScene> {
+        None
+    }
 }
 
 pub struct SceneManager {
@@ -359,14 +365,27 @@ impl SceneManager {
         self.current.as_scene_mut().enter(ctx);
     }
 
+    /// The current room, when the current scene is one (see `Scene::location_mut`).
+    pub fn location_mut(&mut self) -> Option<&mut crate::location_scene::LocationScene> {
+        if self.overlay.is_some() {
+            return None;
+        }
+        self.current.as_scene_mut().location_mut()
+    }
+
     /// Minimal scene tick used by `SleepManager` while the screen is off.
     ///
-    /// Ticks the current scene so behaviors and needs keep advancing, but
-    /// ignores any returned scene-change request. Switching scenes invisibly
-    /// behind a black screen would surprise the player on wake.
-    /// Behavior-requested scene changes mid-sleep are intentionally dropped.
+    /// Ticks the current scene so behaviors and needs keep advancing. The pet
+    /// keeps living while the screen is dark, so its own moves between home
+    /// rooms (wandering, sheltering from rain) are applied at once with no
+    /// transition. Any other requested swap (menu, minigames) is dropped.
     pub fn sleep_update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) {
-        let _ = self.current.as_scene_mut().update(ctx, buttons, dt);
+        if let Some(next) = self.current.as_scene_mut().update(ctx, buttons, dt) {
+            if crate::behaviors::common::is_home_room(next) && next != self.current_id {
+                println!("[Sleep] Pet moved to {:?}", next);
+                self.swap_to(ctx, next);
+            }
+        }
     }
 
     /// Forward a "wind down" signal to the current scene's active behavior.

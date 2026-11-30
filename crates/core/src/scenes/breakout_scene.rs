@@ -5,6 +5,7 @@
 //! treat magnet that pulls falling paws toward the paddle.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -803,27 +804,7 @@ impl BreakoutScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        if self.session_bricks == 0 && self.session_paws == 0 {
-            return;
-        }
-        // Note: divides session_bricks by 144.0, not the actual brick count
-        // (90). Changing it would shift the reward curve.
-        let brick_reward = (self.session_bricks as f32 / 144.0).sqrt();
-        let paw_reward = (self.session_paws as f32 / 20.0).sqrt();
-
-        let fulfillment_mult = if self.session_won { 4.0 } else { 2.0 };
-        ctx.apply_stat_changes(&[
-            (StatId::Playfulness, 5.0 * brick_reward),
-            (StatId::Focus,       3.0 * brick_reward + 4.0 * paw_reward),
-            (StatId::Fitness,     6.0 * brick_reward),
-            (StatId::Sociability, 3.0 * paw_reward),
-            (StatId::Loyalty,     1.0 * brick_reward),
-            (StatId::Fulfillment, fulfillment_mult * brick_reward),
-        ]);
-        let coins = (2.0 * brick_reward + 3.0 * paw_reward) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_bricks as u32, self.session_paws as u32, self.session_won).apply(ctx);
     }
 }
 
@@ -979,4 +960,25 @@ impl Scene for BreakoutScene {
             State::Playing => {}
         }
     }
+}
+
+/// Reward for a session that broke `bricks` bricks and made `paws` paw hits.
+pub fn rewards(bricks: u32, paws: u32, won: bool) -> Reward {
+    if bricks == 0 && paws == 0 {
+        return Reward::none();
+    }
+    // Note: divides bricks by 144.0, not the actual brick count
+    // (90). Changing it would shift the reward curve.
+    let brick_reward = (bricks as f32 / 144.0).sqrt();
+    let paw_reward = (paws as f32 / 20.0).sqrt();
+
+    let fulfillment_mult = if won { 4.0 } else { 2.0 };
+    Reward::new(&[
+        (StatId::Playfulness, 5.0 * brick_reward),
+        (StatId::Focus,       3.0 * brick_reward + 4.0 * paw_reward),
+        (StatId::Fitness,     6.0 * brick_reward),
+        (StatId::Sociability, 3.0 * paw_reward),
+        (StatId::Loyalty,     1.0 * brick_reward),
+        (StatId::Fulfillment, fulfillment_mult * brick_reward),
+    ], (2.0 * brick_reward + 3.0 * paw_reward) as i32)
 }

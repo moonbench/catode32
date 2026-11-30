@@ -24,6 +24,7 @@
 //! marks it when it flies above the screen.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -2094,23 +2095,8 @@ impl Scene for TreatTossScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_throws == 0 {
-            return;
-        }
-        let play = (self.session_throws as f32 / TREATS as f32).sqrt().min(2.0);
-        let hunt = (self.session_score as f32 / 100.0).sqrt().min(2.0);
-        ctx.apply_stat_changes(&[
-            (StatId::Fitness,     4.0 * play),
-            (StatId::Playfulness, 4.0 * play),
-            (StatId::Curiosity,   3.0 * hunt),
-            (StatId::Focus,       1.5 * hunt),
-            (StatId::Fulfillment, 1.0 * hunt),
-            (StatId::Fullness,    (0.4 * self.session_found as f32).min(3.0)),
-        ]);
-        let coins = (3.0 * hunt) as i32 + (self.session_found / 3) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_throws as u32, self.session_score as u32, self.session_found as u32)
+            .apply(ctx);
     }
 
     fn update(
@@ -2542,4 +2528,22 @@ mod tests {
         run_hunt(&mut sc, &mut ctx);
         assert_eq!(sc.scores[0], Some(0));
     }
+}
+
+/// Reward for a session of `throws` throws scoring `score`, with `found`
+/// treats found.
+pub fn rewards(throws: u32, score: u32, found: u32) -> Reward {
+    if throws == 0 {
+        return Reward::none();
+    }
+    let play = (throws as f32 / TREATS as f32).sqrt().min(2.0);
+    let hunt = (score as f32 / 100.0).sqrt().min(2.0);
+    Reward::new(&[
+        (StatId::Fitness,     4.0 * play),
+        (StatId::Playfulness, 4.0 * play),
+        (StatId::Curiosity,   3.0 * hunt),
+        (StatId::Focus,       1.5 * hunt),
+        (StatId::Fulfillment, 1.0 * hunt),
+        (StatId::Fullness,    (0.4 * found as f32).min(3.0)),
+    ], (3.0 * hunt) as i32 + (found / 3) as i32)
 }

@@ -2,6 +2,7 @@
 //! round 1: 9x6, round 2: 10x7, round 3+: 11x8.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
@@ -332,21 +333,7 @@ impl Scene for MemoryScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        let total = self.total_solved + self.solved_count;
-        if total == 0 {
-            return;
-        }
-        let progress = ((total as f32 / MAX_TOTAL as f32).min(1.0)).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 5.0 * progress),
-            (StatId::Focus,        4.0 * progress),
-            (StatId::Sociability,  3.0 * progress + 0.5),
-            (StatId::Loyalty,      1.0 * progress),
-        ]);
-        let coins = (5.0 * progress) as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards((self.total_solved + self.solved_count) as u32).apply(ctx);
     }
 
     fn update(
@@ -531,4 +518,18 @@ impl Scene for MemoryScene {
             self.win_popup.draw(renderer, false);
         }
     }
+}
+
+/// Reward for a session that matched `solved` pairs.
+pub fn rewards(solved: u32) -> Reward {
+    if solved == 0 {
+        return Reward::none();
+    }
+    let progress = ((solved as f32 / MAX_TOTAL as f32).min(1.0)).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 5.0 * progress),
+        (StatId::Focus,        4.0 * progress),
+        (StatId::Sociability,  3.0 * progress + 0.5),
+        (StatId::Loyalty,      1.0 * progress),
+    ], (5.0 * progress) as i32)
 }

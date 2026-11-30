@@ -1,6 +1,7 @@
 //! Pipes minigame. Rotate pipe pieces to route water from inlet to outlet.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
@@ -637,19 +638,7 @@ impl Scene for PipesScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if self.session_wins == 0 {
-            return;
-        }
-        let scale = micromath::F32Ext::sqrt(self.session_wins as f32 / 3.0);
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 3.0 * scale),
-            (StatId::Focus,        4.0 * scale),
-            (StatId::Loyalty,      0.5 * scale),
-        ]);
-        let coins = 2 * self.session_wins as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_wins as u32).apply(ctx);
     }
 
     fn update(
@@ -777,4 +766,17 @@ impl Scene for PipesScene {
 
         self.draw_inlet_rise(renderer);
     }
+}
+
+/// Reward for a session of `wins` solved boards.
+pub fn rewards(wins: u32) -> Reward {
+    if wins == 0 {
+        return Reward::none();
+    }
+    let scale = micromath::F32Ext::sqrt(wins as f32 / 3.0);
+    Reward::new(&[
+        (StatId::Intelligence, 3.0 * scale),
+        (StatId::Focus,        4.0 * scale),
+        (StatId::Loyalty,      0.5 * scale),
+    ], 2 * wins as i32)
 }

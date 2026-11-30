@@ -884,6 +884,11 @@ impl LocationScene {
         self.behaviors.mark_almost_done(ctx);
     }
 
+    /// The behavior the pet is running right now.
+    pub fn current_behavior_id(&self) -> crate::behavior::BehaviorId {
+        self.behaviors.current_id()
+    }
+
     /// Per-scene exit hook. Call before the scene clears any ctx state, since
     /// the interrupted behavior's partial reward reads the scene it ran in.
     pub fn exit(&mut self, ctx: &mut GameContext) {
@@ -979,6 +984,10 @@ impl LocationScene {
             || self.popup_active;
         ctx.input.a_just_pressed = !overlay_active && buttons.was_just_pressed(Button::A);
         ctx.input.b_just_pressed = !overlay_active && buttons.was_just_pressed(Button::B);
+        #[cfg(feature = "desktop")]
+        if let Some(input) = crate::sim_hooks::input_override() {
+            ctx.input = input;
+        }
 
         // Refresh the aggregate plant-health score behaviors read from ctx.
         let score = scene_plant_health_score(ctx, self.scene_id).clamp(-100, 100);
@@ -1226,7 +1235,7 @@ impl LocationScene {
         }
     }
 
-    fn apply_menu_action(
+    pub fn apply_menu_action(
         &mut self,
         ctx: &mut GameContext,
         action: LocationAction,

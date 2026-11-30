@@ -326,11 +326,10 @@ impl Behavior for PawingBehavior {
         self.phase_timer += dt;
         match self.phase {
             Phase::Approaching => {
-                let dir = if character.pos.x < self.target.stand_x { 1 } else { -1 };
-                let bounced = common::step_walker(
+                let bounced = common::step_walker_to(
                     character,
                     ctx,
-                    dir,
+                    self.target.stand_x,
                     WALK_SPEED,
                     dt,
                     &mut self.walker_accum,

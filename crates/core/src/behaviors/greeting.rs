@@ -112,11 +112,10 @@ impl Behavior for GreetingBehavior {
         match self.phase {
             Phase::Walking => {
                 if let Some(tx) = self.target_x {
-                    let dir = if character.pos.x < tx { 1 } else { -1 };
-                    common::step_walker(
+                    common::step_walker_to(
                         character,
                         ctx,
-                        dir,
+                        tx,
                         WALK_SPEED,
                         dt,
                         &mut self.walker_accum,

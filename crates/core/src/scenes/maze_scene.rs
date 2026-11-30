@@ -4,6 +4,7 @@
 //! (vertical scroll), every `WIDE_MODE_ROUND` rounds adds columns (horizontal
 //! scroll). Even rounds carve reward rooms (3x3) with collectible diamonds.
 
+use crate::reward::Reward;
 use embedded_graphics::prelude::{Point, Size};
 use heapless::Vec;
 #[cfg(not(feature = "desktop"))]
@@ -656,22 +657,7 @@ impl Scene for MazeScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        let completions = self.session_completions;
-        if completions == 0 {
-            return;
-        }
-        let scale = ((completions as f32) / 2.0).sqrt();
-        ctx.apply_stat_changes(&[
-            (StatId::Intelligence, 3.0 * scale),
-            (StatId::Curiosity,    3.0 * scale),
-            (StatId::Focus,        3.0 * scale),
-            (StatId::Sociability,  2.0),
-            (StatId::Loyalty,      1.0 * scale),
-        ]);
-        let coins = (5.0 * scale) as i32 + self.coins_earned as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_completions as u32, self.coins_earned as i32).apply(ctx);
     }
 
     fn update(
@@ -746,4 +732,20 @@ impl Scene for MazeScene {
             self.win_popup.draw(renderer, false);
         }
     }
+}
+
+/// Reward for a session that completed `completions` mazes and picked up
+/// `coins_earned` coins on the way.
+pub fn rewards(completions: u32, coins_earned: i32) -> Reward {
+    if completions == 0 {
+        return Reward::none();
+    }
+    let scale = ((completions as f32) / 2.0).sqrt();
+    Reward::new(&[
+        (StatId::Intelligence, 3.0 * scale),
+        (StatId::Curiosity,    3.0 * scale),
+        (StatId::Focus,        3.0 * scale),
+        (StatId::Sociability,  2.0),
+        (StatId::Loyalty,      1.0 * scale),
+    ], (5.0 * scale) as i32 + coins_earned)
 }

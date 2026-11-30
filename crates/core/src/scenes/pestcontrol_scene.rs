@@ -4,6 +4,7 @@
 //! coming, each one starting lower and moving faster, until the cat is hit.
 
 use core::fmt::Write as _;
+use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -490,22 +491,7 @@ impl PestControlScene {
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
-        if self.session_pests == 0 {
-            return;
-        }
-        let reward = (self.session_pests as f32 / PEST_COUNT as f32).sqrt();
-        let fulfillment_mult = if self.session_waves > 0 { 4.0 } else { 2.0 };
-        ctx.apply_stat_changes(&[
-            (StatId::Playfulness, 5.0 * reward),
-            (StatId::Focus,       5.0 * reward),
-            (StatId::Fitness,     3.0 * reward),
-            (StatId::Loyalty,     1.0 * reward),
-            (StatId::Fulfillment, fulfillment_mult * reward),
-        ]);
-        let coins = (3.0 * reward) as i32 + self.session_waves as i32;
-        if coins > 0 {
-            ctx.coins += coins;
-        }
+        rewards(self.session_pests as u32, self.session_waves as u32).apply(ctx);
     }
 }
 
@@ -678,4 +664,20 @@ impl Scene for PestControlScene {
             State::Playing | State::Poof => {}
         }
     }
+}
+
+/// Reward for a session that cleared `cleared` targets over `waves` waves.
+pub fn rewards(cleared: u32, waves: u32) -> Reward {
+    if cleared == 0 {
+        return Reward::none();
+    }
+    let reward = (cleared as f32 / PEST_COUNT as f32).sqrt();
+    let fulfillment_mult = if waves > 0 { 4.0 } else { 2.0 };
+    Reward::new(&[
+        (StatId::Playfulness, 5.0 * reward),
+        (StatId::Focus,       5.0 * reward),
+        (StatId::Fitness,     3.0 * reward),
+        (StatId::Loyalty,     1.0 * reward),
+        (StatId::Fulfillment, fulfillment_mult * reward),
+    ], (3.0 * reward) as i32 + waves as i32)
 }
