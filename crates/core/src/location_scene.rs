@@ -1051,9 +1051,6 @@ impl LocationScene {
             return self.handle_menu_input(ctx, buttons);
         }
 
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         if buttons.was_just_pressed(Button::Menu2) {
             self.menu.open(
                 ctx,

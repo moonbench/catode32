@@ -848,9 +848,6 @@ impl Scene for BreakoutScene {
         dt: f32,
     ) -> Option<SceneId> {
         // Allow exit at any time.
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
 
         let mut rng = ctx.rng;
 

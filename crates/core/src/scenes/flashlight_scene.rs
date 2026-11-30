@@ -298,9 +298,6 @@ impl Scene for FlashlightScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         let rgb_mode = self.mode() == Mode::Rgb;
         if rgb_mode {
             if buttons.was_just_pressed(Button::Up) && self.focus > 0 {

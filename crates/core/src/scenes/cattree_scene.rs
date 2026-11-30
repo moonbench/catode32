@@ -1410,9 +1410,6 @@ impl Scene for CatTreeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         let dt = dt.min(DT_MAX);
 
         let mut rng = ctx.rng;

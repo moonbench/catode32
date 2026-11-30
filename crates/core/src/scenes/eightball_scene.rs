@@ -202,9 +202,6 @@ impl Scene for EightBallScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.character.animate(dt);
 
         let shake = [Button::A, Button::Up, Button::Down, Button::Left, Button::Right]

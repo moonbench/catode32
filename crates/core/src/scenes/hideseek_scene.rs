@@ -775,10 +775,6 @@ impl Scene for HideSeekScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         self.character.animate(dt);
         self.blink += dt;
         if self.blink >= 2.0 * BLINK {

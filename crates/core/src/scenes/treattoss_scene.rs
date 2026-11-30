@@ -2119,9 +2119,6 @@ impl Scene for TreatTossScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         if self.menu_active {
             self.handle_menu(ctx, buttons);
             return None;

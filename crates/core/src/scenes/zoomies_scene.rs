@@ -581,9 +581,6 @@ impl Scene for ZoomiesScene {
         dt: f32,
     ) -> Option<SceneId> {
         // Allow exit back to the main menu at any time.
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
 
         // Jump / start / restart.
         if buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::Up) {

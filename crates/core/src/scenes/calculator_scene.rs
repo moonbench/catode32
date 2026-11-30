@@ -72,9 +72,6 @@ impl CalculatorScene {
 
 impl Scene for CalculatorScene {
     fn update(&mut self, _ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         if buttons.was_just_pressed(Button::Up) {
             self.row = (self.row + ROWS - 1) % ROWS;
         }

@@ -680,10 +680,6 @@ impl Scene for MazeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         self.anim_t += dt;
 
         // Win-state path: A or timer advances to the next round.

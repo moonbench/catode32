@@ -548,10 +548,6 @@ impl Scene for ReversiScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         self.character.animate(dt);
 
         match self.state {

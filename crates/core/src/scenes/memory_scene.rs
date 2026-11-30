@@ -355,10 +355,6 @@ impl Scene for MemoryScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         self.character.animate(dt);
 
         // Handle timers first so input runs against the latest state.

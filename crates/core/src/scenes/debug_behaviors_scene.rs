@@ -138,7 +138,7 @@ impl Scene for DebugBehaviorsScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::B) || buttons.was_just_pressed(Button::Menu1) {
+        if buttons.was_just_pressed(Button::B) {
             return Some(ctx.last_main_scene);
         }
         if buttons.was_just_pressed(Button::Up) {

@@ -103,10 +103,7 @@ impl Scene for DebugPowerScene {
             self.crash_scroll = 0;
             return None;
         }
-        if buttons.was_just_pressed(Button::B)
-            || buttons.was_just_pressed(Button::Menu1)
-            || buttons.was_just_pressed(Button::Menu2)
-        {
+        if buttons.was_just_pressed(Button::B) || buttons.was_just_pressed(Button::Menu2) {
             return Some(ctx.last_main_scene);
         }
         if buttons.was_just_pressed(Button::Up) && self.selected > 0 {

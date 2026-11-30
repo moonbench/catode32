@@ -341,9 +341,6 @@ impl Scene for WifiScanScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.now = now_ms();
         match self.state {
             State::Scanning => self.scan_step(ctx),

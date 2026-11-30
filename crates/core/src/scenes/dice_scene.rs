@@ -601,9 +601,6 @@ impl Scene for DiceScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.character.animate(dt);
         match self.state {
             State::Setup => self.update_setup(ctx, buttons, dt),

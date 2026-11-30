@@ -391,9 +391,6 @@ impl Scene for MorseScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.now_ms = now_ms();
         if self.playing.is_some() && ctx.led_cues.is_empty() {
             self.playing = None;

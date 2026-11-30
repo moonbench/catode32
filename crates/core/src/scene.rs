@@ -1,6 +1,6 @@
 use crate::{
     context::GameContext,
-    input::Buttons,
+    input::{Button, Buttons},
     render::Renderer,
     scenes::{menu_scene::MenuScene, ActiveScene},
 };
@@ -191,6 +191,15 @@ impl SceneId {
                 | SceneId::Remote
         )
     }
+
+    /// Whether Menu 1 opens the big menu from this scene. Menu 1 is the
+    /// global escape hatch, so only scenes the player must not leave
+    /// opt out: Adoption hasn't saved a pet yet (leaving would persist a
+    /// nameless one), and SaveRecovery locks storage over an unreadable
+    /// save until the player decides what to do with it.
+    pub fn allows_global_menu(self) -> bool {
+        !matches!(self, SceneId::Adoption | SceneId::SaveRecovery)
+    }
 }
 
 // Keep `ALL` in declaration order: a reordered entry fails the build. A
@@ -264,9 +273,11 @@ impl SceneManager {
     /// until the screen transition reaches its midpoint, so the player sees
     /// the fade-out then fade-in rather than an instant cut.
     ///
-    /// `SceneId::Menu` requests open the big-menu overlay instead of being
-    /// returned to the caller, so opening the menu doesn't fade or exit the
-    /// underlying scene.
+    /// Menu 1 is intercepted here, before the scene sees input, and opens
+    /// the big-menu overlay from any scene that `allows_global_menu`, even
+    /// over the scene's own popups or sub-menus. Scenes can also open it by
+    /// returning `SceneId::Menu`. Either way it doesn't fade or exit the
+    /// underlying scene, and dismissing it returns to the same state.
     pub fn update(
         &mut self,
         ctx: &mut GameContext,
@@ -307,15 +318,32 @@ impl SceneManager {
             return None;
         }
 
+        if self.current_id.allows_global_menu() && buttons.was_just_pressed(Button::Menu1) {
+            // Keep the world moving on the frame the menu opens; the scene
+            // gets `tick_background` every frame the overlay is up anyway.
+            self.current.as_scene_mut().tick_background(ctx, dt);
+            self.open_overlay(ctx);
+            return None;
+        }
+
         match self.current.as_scene_mut().update(ctx, buttons, dt) {
             Some(SceneId::Menu) => {
-                let mut overlay = MenuScene::new();
-                overlay.enter(ctx);
-                self.overlay = Some(overlay);
+                self.open_overlay(ctx);
                 None
             }
             other => other,
         }
+    }
+
+    fn open_overlay(&mut self, ctx: &mut GameContext) {
+        let mut overlay = MenuScene::new();
+        overlay.enter(ctx);
+        self.overlay = Some(overlay);
+    }
+
+    /// Whether the big-menu overlay is currently open.
+    pub fn menu_open(&self) -> bool {
+        self.overlay.is_some()
     }
 
     /// Apply a deferred scene swap. Called from `Game` at the transition

@@ -594,10 +594,6 @@ impl Scene for HerdingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         // Polled every frame so a press during the freeze isn't replayed
         // once it ends.
         let a = buttons.was_just_pressed(Button::A);

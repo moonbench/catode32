@@ -311,9 +311,6 @@ impl Scene for RemoteScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.now = now_ms();
         self.save_new_bond();
         let status = ble::status();

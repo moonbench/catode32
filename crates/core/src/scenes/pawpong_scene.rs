@@ -1259,9 +1259,6 @@ impl Scene for PawPongScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         if buttons.was_just_pressed(Button::Menu2) {
             self.info_open = !self.info_open;
             self.info_scroll = 0;

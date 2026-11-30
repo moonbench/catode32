@@ -600,10 +600,6 @@ impl Scene for MeowteorScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         let mut rng = ctx.rng;
         self.tick = self.tick.wrapping_add(1);
         if buttons.was_just_pressed(Button::A) {

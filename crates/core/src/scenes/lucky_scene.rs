@@ -148,9 +148,6 @@ impl Scene for LuckyScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         // Midnight passed while watching: draw again.
         if ctx.day_number != self.day {
             self.refresh(ctx);

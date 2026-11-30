@@ -1436,11 +1436,6 @@ impl Scene for PlatformerScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        // Menu1 always bails out (matches breakout/snake convention).
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         let mut rng = ctx.rng;
         self.handle_input(buttons, &mut rng);
         ctx.rng = rng;

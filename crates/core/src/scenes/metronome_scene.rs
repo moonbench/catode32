@@ -148,9 +148,6 @@ impl Scene for MetronomeScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.now = now_us();
         if let Some(step) = self.repeat.poll(buttons, Button::Down, Button::Up, dt) {
             let size = if step.held > 1.0 { 5 } else { 1 };

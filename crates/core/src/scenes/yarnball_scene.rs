@@ -593,10 +593,6 @@ impl Scene for YarnballScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         self.character.animate(dt);
         self.blink_timer = (self.blink_timer + dt) % (2.0 * BLINK_HALF);
 

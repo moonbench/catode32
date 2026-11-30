@@ -390,9 +390,6 @@ impl Scene for TimerScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         self.now = now_ms();
         let a = buttons.was_just_pressed(Button::A);
         let b = buttons.was_just_pressed(Button::B);

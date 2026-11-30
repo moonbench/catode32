@@ -804,10 +804,6 @@ impl Scene for LuckyLandingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         let mut rng = ctx.rng;
         match self.state {
             State::Ready => {

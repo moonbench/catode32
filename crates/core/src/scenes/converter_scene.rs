@@ -350,9 +350,6 @@ fn draw_centred(r: &mut Renderer, text: &str, y: i32, inverted: bool) -> i32 {
 
 impl Scene for ConverterScene {
     fn update(&mut self, _ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
         if self.pad.is_some() {
             self.update_pad(buttons);
             return None;

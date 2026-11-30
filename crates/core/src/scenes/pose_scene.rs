@@ -71,7 +71,7 @@ impl Scene for PoseScene {
         if buttons.was_just_pressed(Button::Down) {
             self.show_grid = !self.show_grid;
         }
-        if buttons.was_just_pressed(Button::B) || buttons.was_just_pressed(Button::Menu1) {
+        if buttons.was_just_pressed(Button::B) {
             return Some(ctx.last_main_scene);
         }
 

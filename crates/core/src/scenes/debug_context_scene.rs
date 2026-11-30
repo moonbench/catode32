@@ -220,7 +220,6 @@ impl Scene for DebugContextScene {
             Mode::SavedNotice => {
                 if buttons.was_just_pressed(Button::A)
                     || buttons.was_just_pressed(Button::B)
-                    || buttons.was_just_pressed(Button::Menu1)
                     || buttons.was_just_pressed(Button::Menu2)
                 {
                     self.open_settings(ctx);

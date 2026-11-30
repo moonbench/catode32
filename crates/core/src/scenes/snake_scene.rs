@@ -262,10 +262,6 @@ impl Scene for SnakeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if buttons.was_just_pressed(Button::Menu1) {
-            return Some(SceneId::Menu);
-        }
-
         let (dx, dy) = self.direction;
         if buttons.was_just_pressed(Button::Up) && dy == 0 {
             self.next_dir = (0, -1);
