@@ -1,12 +1,13 @@
 //! Credits scene, a scrollable acknowledgements page.
 //!
 //! Up/Down scroll, B or Menu2 returns to the last main scene. Paragraphs are
-//! wrapped on-device at 20 chars per line; pre-formatted elements (title,
-//! dividers, the cat ASCII) are passed through verbatim as `Raw` blocks.
+//! wrapped on-device at 18 chars per line inside a padded text column. The
+//! title draws as an inverted bar, dividers as solid lines, and pre-formatted
+//! text (the cat ASCII) passes through verbatim as `Raw` blocks.
 
 use core::fmt::Write;
 
-use embedded_graphics::prelude::Point;
+use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
 
 use crate::{
@@ -20,8 +21,13 @@ use crate::{
 const LINE_H: i32 = 10;
 /// 64 / LINE_H = 6 lines on screen at a time.
 const VISIBLE: usize = 6;
-/// 20 chars x 6 px = 120 px, leaving 8 px for scroll arrows on the right.
-const CPL: usize = 20;
+/// Left edge of the text column.
+const PAD_X: i32 = 4;
+/// 18 chars x 6 px = 108 px, so the column spans x=4..111, clear of the
+/// scroll arrows at x=119.
+const CPL: usize = 18;
+const CHAR_W: i32 = 6;
+const COL_W: i32 = CPL as i32 * CHAR_W;
 const LINE_CAP: usize = 24;
 const LINES_CAP: usize = 128;
 
@@ -33,20 +39,30 @@ enum Block {
     Paragraph(&'static str),
     /// Pre-formatted line(s), passed through verbatim. Split on '\n'.
     Raw(&'static str),
+    /// Inverted full-width title bar with centred text.
+    Title(&'static str),
+    /// Solid horizontal divider across the text column.
+    Rule,
     /// One blank spacer line.
     Blank,
 }
 
+/// One 10 px row of the built page.
+enum Line {
+    Text(String<LINE_CAP>),
+    Title(&'static str),
+    Rule,
+}
+
 const BLOCKS: &[Block] = &[
-    Block::Raw("     Catode 32"),
-    Block::Raw("===================="),
+    Block::Title("Catode32"),
     Block::Blank,
     Block::Paragraph("Thank you for playing with this virtual pet!"),
-    Block::Raw("____________________"),
+    Block::Rule,
     Block::Blank,
     Block::Paragraph("Code & Design:"),
     Block::Paragraph("Moonbench"),
-    Block::Raw("____________________"),
+    Block::Rule,
     Block::Blank,
     Block::Paragraph(
         "This pet was inspired by my two wonderful cats. My sweet and very intelligent tortoiseshell girl, Bean, and her cute, rambunctious, black sister, Juno.",
@@ -60,12 +76,12 @@ const BLOCKS: &[Block] = &[
         "Their sweet personalities inspired the pet in this virtual toy. It wouldn't exist without them and their love.",
     ),
     Block::Blank,
-    Block::Raw("____________________"),
+    Block::Rule,
     Block::Blank,
     Block::Paragraph(
         "I want to give thanks to my friends and family who helped test this and who provided their encouragment and support.",
     ),
-    Block::Raw("____________________"),
+    Block::Rule,
     Block::Blank,
     Block::Paragraph(
         "I also want to give thanks to the open-source community for the projects that this was built upon.",
@@ -74,28 +90,28 @@ const BLOCKS: &[Block] = &[
     Block::Paragraph(
         "In that spirit, the source code for this pet is available. Just search for \"catode32\".",
     ),
-    Block::Raw("____________________"),
+    Block::Rule,
     Block::Blank,
     Block::Paragraph(
         "If you have the time and space, then I hope you will consider adopting a real pet from your local animal shelter, and give them lots of love too!",
     ),
-    Block::Raw("____________________"),
+    Block::Rule,
     Block::Blank,
     Block::Blank,
-    Block::Raw("    |\\          /|"),
-    Block::Raw("    | \\________/ |"),
-    Block::Raw("    |            |"),
-    Block::Raw("    |  /\\    /\\  |"),
-    Block::Raw("    ==          =="),
-    Block::Raw("     \\   ,__,   /"),
-    Block::Raw("      \\________/"),
+    Block::Raw("   |\\          /|"),
+    Block::Raw("   | \\________/ |"),
+    Block::Raw("   |            |"),
+    Block::Raw("   |  /\\    /\\  |"),
+    Block::Raw("   ==          =="),
+    Block::Raw("    \\   ,__,   /"),
+    Block::Raw("     \\________/"),
     Block::Blank,
-    Block::Raw("===================="),
+    Block::Rule,
     Block::Blank,
 ];
 
 pub struct CreditsScene {
-    lines: Vec<String<LINE_CAP>, LINES_CAP>,
+    lines: Vec<Line, LINES_CAP>,
     scroll: usize,
     max_scroll: usize,
 }
@@ -119,8 +135,14 @@ impl CreditsScene {
                         push_truncated(&mut self.lines, raw);
                     }
                 }
+                Block::Title(text) => {
+                    let _ = self.lines.push(Line::Title(*text));
+                }
+                Block::Rule => {
+                    let _ = self.lines.push(Line::Rule);
+                }
                 Block::Blank => {
-                    let _ = self.lines.push(String::new());
+                    let _ = self.lines.push(Line::Text(String::new()));
                 }
             }
             if self.lines.is_full() {
@@ -131,10 +153,10 @@ impl CreditsScene {
         // Footer: "Catode32 - YEAR" + "vX.Y.Z" from Cargo.
         let mut footer: String<LINE_CAP> = String::new();
         let _ = write!(&mut footer, "Catode32 - {YEAR}");
-        let _ = self.lines.push(footer);
+        let _ = self.lines.push(Line::Text(footer));
         let mut version: String<LINE_CAP> = String::new();
         let _ = write!(&mut version, "v{}", env!("CARGO_PKG_VERSION"));
-        let _ = self.lines.push(version);
+        let _ = self.lines.push(Line::Text(version));
 
         self.max_scroll = self.lines.len().saturating_sub(VISIBLE);
     }
@@ -170,7 +192,19 @@ impl Scene for CreditsScene {
             if idx >= total {
                 break;
             }
-            renderer.draw_text(self.lines[idx].as_str(), Point::new(0, (i as i32) * LINE_H));
+            let y = (i as i32) * LINE_H;
+            match &self.lines[idx] {
+                Line::Text(text) => renderer.draw_text(text.as_str(), Point::new(PAD_X, y)),
+                Line::Title(text) => {
+                    renderer.draw_rect(Point::new(0, y), Size::new(128, 11), true);
+                    let w = text.chars().count() as i32 * CHAR_W;
+                    renderer.draw_text_inverted(text, Point::new((128 - w) / 2, y + 1));
+                }
+                Line::Rule => renderer.draw_line(
+                    Point::new(PAD_X, y + 4),
+                    Point::new(PAD_X + COL_W - 1, y + 4),
+                ),
+            }
         }
 
         if self.scroll > 0 {
@@ -194,26 +228,26 @@ impl Scene for CreditsScene {
     }
 }
 
-fn push_truncated(out: &mut Vec<String<LINE_CAP>, LINES_CAP>, text: &str) {
+fn push_truncated(out: &mut Vec<Line, LINES_CAP>, text: &str) {
     let mut s: String<LINE_CAP> = String::new();
     for c in text.chars().take(LINE_CAP) {
         if s.push(c).is_err() {
             break;
         }
     }
-    let _ = out.push(s);
+    let _ = out.push(Line::Text(s));
 }
 
 /// Greedy word-wrap to `cpl` chars per line. Words longer than the line are
 /// hyphenated by emitting `cpl - 1` chars followed by '-' and continuing.
-fn wrap_paragraph(out: &mut Vec<String<LINE_CAP>, LINES_CAP>, text: &str, cpl: usize) {
+fn wrap_paragraph(out: &mut Vec<Line, LINES_CAP>, text: &str, cpl: usize) {
     let cpl = cpl.min(LINE_CAP);
     let mut current: String<LINE_CAP> = String::new();
     for raw_word in text.split(' ') {
         let mut word = raw_word;
         while word.len() > cpl && cpl > 1 {
             if !current.is_empty() {
-                let _ = out.push(current.clone());
+                let _ = out.push(Line::Text(current.clone()));
                 current.clear();
             }
             let mut frag: String<LINE_CAP> = String::new();
@@ -221,7 +255,7 @@ fn wrap_paragraph(out: &mut Vec<String<LINE_CAP>, LINES_CAP>, text: &str, cpl: u
                 let _ = frag.push(c);
             }
             let _ = frag.push('-');
-            let _ = out.push(frag);
+            let _ = out.push(Line::Text(frag));
             word = &word[cpl - 1..];
         }
         let needs_space = !current.is_empty();
@@ -233,13 +267,13 @@ fn wrap_paragraph(out: &mut Vec<String<LINE_CAP>, LINES_CAP>, text: &str, cpl: u
             let _ = current.push_str(word);
         } else {
             if !current.is_empty() {
-                let _ = out.push(current.clone());
+                let _ = out.push(Line::Text(current.clone()));
                 current.clear();
             }
             let _ = current.push_str(word);
         }
     }
     if !current.is_empty() {
-        let _ = out.push(current);
+        let _ = out.push(Line::Text(current));
     }
 }
