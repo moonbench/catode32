@@ -14,6 +14,9 @@
 //! - `BALANCE_SEEDS` seeds per scenario (default 6)
 //! - `BALANCE_ONLY`  comma-separated scenario keys to run (skips the sweep)
 //! - `BALANCE_NO_SWEEP` skip the cadence sweep
+//! - `BALANCE_PIN`   pin this run as the baseline later runs compare with
+//!   (delete `target/balance/baseline.tsv` to go back to comparing with the
+//!   previous run)
 //!
 //! Hard checks fail the test; soft checks only show in the report.
 
@@ -23,6 +26,8 @@
 mod checks;
 #[path = "balance/expectations.rs"]
 mod expectations;
+#[path = "balance/history.rs"]
+mod history;
 #[path = "balance/metrics.rs"]
 mod metrics;
 #[path = "balance/minigames.rs"]
@@ -65,7 +70,10 @@ fn balance() {
     let elapsed = started.elapsed();
 
     let checks = checks::run_checks(&results);
-    let path = report::write(&results, &checks, days, n_seeds, elapsed);
+    let summary = history::Summary::from_run(&results, &checks);
+    let previous = history::comparison();
+    let path = report::write(&results, &checks, &summary, previous.as_ref(), days, n_seeds, elapsed);
+    history::save(&summary);
 
     eprintln!();
     for c in &checks {
@@ -75,12 +83,21 @@ fn balance() {
             Status::Fail => "FAIL",
             Status::Skipped => "skip",
         };
-        eprintln!("[{mark}] {} {}", c.id, c.title);
+        let was = previous
+            .as_ref()
+            .and_then(|(p, _)| p.checks.get(c.id))
+            .filter(|&st| st != history::status_name(c.status))
+            .map(|st| format!("  (was {st})"))
+            .unwrap_or_default();
+        eprintln!("[{mark}] {} {}{was}", c.id, c.title);
         for d in &c.details {
             eprintln!("         {d}");
         }
     }
-    eprintln!("\nSimulated in {:.1?}. Report: {}", elapsed, path.display());
+    if let Some((_, against)) = &previous {
+        eprintln!("\nCompared with {against}.");
+    }
+    eprintln!("Simulated in {:.1?}. Report: {}", elapsed, path.display());
 
     let failed: Vec<&str> = checks.iter().filter(|c| c.status == Status::Fail).map(|c| c.id).collect();
     assert!(failed.is_empty(), "hard balance checks failed: {}", failed.join(", "));

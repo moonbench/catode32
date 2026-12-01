@@ -188,7 +188,7 @@ impl Behavior for AffectionBehavior {
         for entry in bonus.iter_mut() {
             entry.1 *= progress;
         }
-        ctx.apply_stat_changes(&bonus);
+        ctx.apply_care(crate::care_memory::CareKind::Affection, &bonus);
     }
 
     fn draw(

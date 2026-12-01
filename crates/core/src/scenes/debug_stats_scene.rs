@@ -55,7 +55,10 @@ fn write(ctx: &mut GameContext, field: Field, value: f32) {
     match field {
         Field::Stat(id) => *stat_ref_mut(ctx, id) = value,
         Field::Health => ctx.health = value,
-        Field::Sickness => ctx.sickness = value,
+        Field::Sickness => {
+            ctx.sickness = value;
+            ctx.recompute_health();
+        }
     }
 }
 

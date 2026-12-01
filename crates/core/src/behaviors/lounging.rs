@@ -136,7 +136,6 @@ impl Behavior for LoungingBehavior {
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
         let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Fullness, -0.025);
         common::bonus_add(&mut bonus, StatId::Energy, -0.2);
         common::bonus_add(&mut bonus, StatId::Comfort, 1.0);
         common::bonus_add(&mut bonus, StatId::Focus, -0.05);

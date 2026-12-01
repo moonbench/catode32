@@ -13,6 +13,8 @@ use crate::{
     ui::bubble::{self, BubbleIcon},
 };
 
+/// Share of the dirt (100 - cleanliness) a full grooming takes off.
+const GROOM_CLEAN_SHARE: f32 = 0.55;
 const ACCEPT_DURATION: f32 = 1.5;
 const SATISFY_DURATION: f32 = 1.5;
 const BUBBLE_WINDOW: f32 = 5.0;
@@ -166,7 +168,12 @@ impl Behavior for BeingGroomedBehavior {
         let _ = bonus.push((StatId::Focus, -1.0));
         let _ = bonus.push((StatId::Playfulness, 2.5));
         let _ = bonus.push((StatId::Comfort, 2.0));
-        let _ = bonus.push((StatId::Cleanliness, 20.0));
+        // Proportional to how dirty the cat is: a filthy cat gets a big
+        // clean-up, an already clean one a touch-up, and grooming again
+        // right away adds next to nothing.
+        let dirt = (100.0 - ctx.cleanliness).max(0.0);
+        let fresh = ctx.care.freshness(crate::care_memory::CareKind::Groom);
+        let _ = bonus.push((StatId::Cleanliness, GROOM_CLEAN_SHARE * dirt * fresh));
         let _ = bonus.push((StatId::Affection, 2.0));
         let _ = bonus.push((StatId::Sociability, 2.5));
         let _ = bonus.push((StatId::Fulfillment, 2.5));
@@ -195,7 +202,7 @@ impl Behavior for BeingGroomedBehavior {
         for entry in bonus.iter_mut() {
             entry.1 *= progress;
         }
-        ctx.apply_stat_changes(&bonus);
+        ctx.apply_care(crate::care_memory::CareKind::Groom, &bonus);
     }
 
     fn draw(

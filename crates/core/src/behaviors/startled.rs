@@ -12,6 +12,9 @@ use crate::{
     render::{Renderer, SpriteOpts},
 };
 
+/// At or above this sickness a startle rattles the cat instead of making
+/// it curious.
+const SICK_STARTLE: f32 = 2.0;
 const EXCLAIM_RISE_DURATION: f32 = 1.5;
 const EXCLAIM_RISE_AMOUNT: i32 = 15;
 const EXCLAIM_WOBBLE_INTERVAL: f32 = 0.2;
@@ -111,6 +114,9 @@ impl Behavior for StartledBehavior {
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         let mut rng = ctx.rng;
+        if ctx.sickness >= SICK_STARTLE {
+            return None;
+        }
         let p = (ctx.curiosity + ctx.courage) / 200.0;
         if rand::rand_f32(&mut rng) < p {
             Some(NextBehavior::Investigating)
@@ -120,12 +126,23 @@ impl Behavior for StartledBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let bonus = [
-            (StatId::Energy, -1.5 * progress),
-            (StatId::Comfort, -5.0 * progress),
-            (StatId::Curiosity, 1.0 * progress),
-            (StatId::Courage, -0.01 * progress),
-        ];
+        // A healthy cat that's startled gets curious about what it was. A
+        // sick one just gets rattled and worn out.
+        let bonus = if ctx.sickness >= SICK_STARTLE {
+            [
+                (StatId::Energy, -4.0 * progress),
+                (StatId::Comfort, -7.0 * progress),
+                (StatId::Serenity, -1.0 * progress),
+                (StatId::Courage, -0.01 * progress),
+            ]
+        } else {
+            [
+                (StatId::Energy, -1.5 * progress),
+                (StatId::Comfort, -5.0 * progress),
+                (StatId::Curiosity, 1.0 * progress),
+                (StatId::Courage, -0.01 * progress),
+            ]
+        };
         ctx.apply_stat_changes(&bonus);
     }
 

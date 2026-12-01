@@ -90,6 +90,8 @@ pub fn run_checks(results: &[ScenarioResult]) -> Vec<Check> {
     s3_self_share(&mut c);
     s4_environment(&mut c);
     s5_leeway(&mut c);
+    s7_body_language(&mut c, results);
+    s8_check_ins(&mut c);
     s6_harness(&mut c, results);
     c.out
 }
@@ -204,7 +206,7 @@ fn h3_neglect_decays(c: &mut Checker) {
 
 fn h4_starvation(c: &mut Checker) {
     const ID: &str = "H4";
-    const T: &str = "Missed meals: bad at 24 h, sick by 48 h";
+    const T: &str = "Missed meals: bad at 24 h, sick by 72 h";
     let v = need!(c, ID, T, true, ["fasting"]);
     let f = v[0];
     let mut problems = vec![];
@@ -230,16 +232,16 @@ fn h4_starvation(c: &mut Checker) {
     if h0 - h24 < FAST_24H_HEALTH_DROP {
         problems.push(format!("24 h after the last meal health fell only {:.1} (want {FAST_24H_HEALTH_DROP})", h0 - h24));
     }
-    let sick48 = across(f, &|r| at(r, last_meal(r) + 48.0).sickness);
-    if sick48 < SICK {
-        problems.push(format!("48 h after the last meal sickness is {sick48:.1} (sick ≥ {SICK})"));
+    let sick_at = across(f, &|r| at(r, last_meal(r) + FAST_SICK_HOURS).sickness);
+    if sick_at < SICK {
+        problems.push(format!("{FAST_SICK_HOURS:.0} h after the last meal sickness is {sick_at:.1} (sick ≥ {SICK})"));
     }
-    let poor48 = across(f, &|r| {
-        let s = at(r, last_meal(r) + 48.0);
+    let poor = across(f, &|r| {
+        let s = at(r, last_meal(r) + FAST_SICK_HOURS);
         FAST.iter().chain(SLOW).filter(|&&st| stat(s, st) < POOR).count() as f32
     });
-    if (poor48 as usize) < FAST_48H_POOR_COUNT {
-        problems.push(format!("48 h after the last meal only {poor48:.0} stats are poor (want {FAST_48H_POOR_COUNT})"));
+    if (poor as usize) < FAST_POOR_COUNT {
+        problems.push(format!("{FAST_SICK_HOURS:.0} h after the last meal only {poor:.0} stats are poor (want {FAST_POOR_COUNT})"));
     }
     c.push(ID, T, true, problems, notes);
 }
@@ -379,29 +381,52 @@ fn h8_recovery(c: &mut Checker) {
 
 fn h9_self_care(c: &mut Checker) {
     const ID: &str = "H9";
-    const T: &str = "Self-care exists but is weaker than the player's";
+    const T: &str = "Self-care keeps needs up, but only the player tops them out";
     let v = need!(c, ID, T, true, ["neglect", "routine"]);
     let (neg, rou) = (v[0], v[1]);
     let mut problems = vec![];
     let mut notes = vec![];
-    for (stat, own, player) in [
-        (StatId::Fullness, &["eating", "hunting"][..], "player:feed"),
-        (StatId::Cleanliness, &["self_grooming"][..], "player:groom"),
+    // The cat does something for itself...
+    for (stat, own) in [
+        (StatId::Fullness, &["eating", "hunting"][..]),
+        (StatId::Cleanliness, &["self_grooming"][..]),
     ] {
         let self_gain = median(neg.runs.iter().map(|r| daily_gain(r, stat, &|src| own.contains(&src)) as f32).collect()) as f64;
-        let player_gain = median(rou.runs.iter().map(|r| daily_gain(r, stat, &|src| src == player) as f32).collect()) as f64;
-        notes.push(format!(
-            "{}: neglected pet gains {self_gain:.1}/day on its own; Routine's player gives {player_gain:.1}/day",
-            name(stat)
-        ));
+        notes.push(format!("{}: the neglected pet gains {self_gain:.1}/day on its own", name(stat)));
         if self_gain < SELF_CARE_MIN_PER_DAY {
             problems.push(format!("{}: the neglected pet gains only {self_gain:.1}/day on its own", name(stat)));
         }
-        if self_gain > player_gain * SELF_CARE_MAX_RATIO {
+    }
+    let after = SELF_CARE_SETTLE_DAYS * 24.0;
+    for &need in SELF_CARE_NEEDS {
+        // ...but never lifts a need to a high level by itself...
+        let high = median(neg.runs.iter().map(|r| {
+            let later: Vec<_> = r.samples.iter().filter(|s| s.t >= after).collect();
+            later.iter().filter(|s| stat(s, need) > SELF_CARE_TOP).count() as f32 / later.len().max(1) as f32
+        }).collect()) as f64;
+        if high > SELF_CARE_TOP_SHARE {
             problems.push(format!(
-                "{}: self-care ({self_gain:.1}/day) is over {:.0}% of player care ({player_gain:.1}/day)",
-                name(stat),
-                SELF_CARE_MAX_RATIO * 100.0
+                "{}: the neglected pet keeps it above {SELF_CARE_TOP:.0} on its own {:.0}% of the time",
+                name(need),
+                high * 100.0
+            ));
+        }
+        // ...while the player's care does (on the days it's given: the
+        // upper quartile of daily peaks).
+        let peak = median(rou.runs.iter().map(|r| {
+            let mut d: Vec<f32> = daily(r, &|s| stat(s, need)).iter().skip(1).map(|x| x.1).collect();
+            d.sort_by(|a, b| a.total_cmp(b));
+            d.get(d.len() * 3 / 4).copied().unwrap_or(0.0)
+        }).collect());
+        notes.push(format!(
+            "{}: neglected above {SELF_CARE_TOP:.0} {:.0}% of the time; Routine's peak on care days {peak:.0}",
+            name(need),
+            high * 100.0
+        ));
+        if PLAYER_TOPS_UP.contains(&need) && peak < SELF_CARE_TOP {
+            problems.push(format!(
+                "{}: Routine's care only lifts it to {peak:.0} (want over {SELF_CARE_TOP:.0})",
+                name(need)
             ));
         }
     }
@@ -489,8 +514,10 @@ fn s3_self_share(c: &mut Checker) {
     let mut problems = vec![];
     let mut row = vec![];
     for st in [StatId::Fullness, StatId::Cleanliness, StatId::Affection, StatId::Playfulness, StatId::Fulfillment] {
-        let player = median(r.runs.iter().map(|run| daily_gain(run, st, &|s| is_player_source(s)) as f32).collect()) as f64;
-        let own = median(r.runs.iter().map(|run| daily_gain(run, st, &|s| !is_player_source(s)) as f32).collect()) as f64;
+        // Slow stats move through the care memory; judge what fed it.
+        let gain = if catode32_core::care_memory::is_slow(st) { daily_credit } else { daily_gain };
+        let player = median(r.runs.iter().map(|run| gain(run, st, &|s| is_player_source(s)) as f32).collect()) as f64;
+        let own = median(r.runs.iter().map(|run| gain(run, st, &|s| !is_player_source(s)) as f32).collect()) as f64;
         let share = own / (own + player).max(1e-6);
         row.push(format!("{} {:.0}% own", name(st), share * 100.0));
         if share > SELF_SHARE_MAX {
@@ -554,4 +581,110 @@ fn s6_harness(c: &mut Checker, results: &[ScenarioResult]) {
         }
     }
     c.push("S6", "Harness sanity: every player action took effect", false, problems, vec![]);
+}
+
+/// Does the body language show a tell's need? Returns per tell:
+/// (share when unmet, share when met, share of time the need was unmet).
+pub fn tell_table(results: &[ScenarioResult]) -> Vec<(f64, f64, f64)> {
+    let runs = || results.iter().filter(|r| r.scenario.featured).flat_map(|r| r.runs.iter());
+    let total: f64 = runs().map(|r| r.tells.values().sum::<f64>()).sum();
+    TELLS
+        .iter()
+        .map(|t| {
+            let pred = |k: &crate::sim::TellKey| match &t.sign {
+                TellSign::Behaviors(names) => names.contains(&k.behavior),
+                TellSign::Room(room) => k.room == room.to_u8(),
+            };
+            let (unmet, unmet_time) = tell_share(runs(), t.need, 0, &pred);
+            let (met, _) = tell_share(runs(), t.need, 2, &pred);
+            (unmet, met, unmet_time / total.max(1e-9))
+        })
+        .collect()
+}
+
+fn s7_body_language(c: &mut Checker, results: &[ScenarioResult]) {
+    const ID: &str = "S7";
+    const T: &str = "Body language shows what the cat needs";
+    let mut problems = vec![];
+    let mut notes = vec![];
+    let mut rare = std::collections::BTreeSet::new();
+    for (t, (unmet, met, unmet_share)) in TELLS.iter().zip(tell_table(results)) {
+        let need = NEED_NAMES[t.need];
+        if unmet_share < TELL_MIN_UNMET_SHARE {
+            rare.insert(format!("The cat is {need} only {:.1}% of the time, so its tells are rarely visible", unmet_share * 100.0));
+            continue;
+        }
+        let ratio = unmet / met.max(1e-9);
+        let line = format!(
+            "{need} → {}: {:.1}% of the time when {need}, {:.1}% otherwise ({ratio:.1}×)",
+            t.label,
+            unmet * 100.0,
+            met * 100.0
+        );
+        if ratio < TELL_MIN_RATIO {
+            problems.push(line);
+        } else {
+            notes.push(line);
+        }
+    }
+    problems.extend(rare);
+    c.push(ID, T, false, problems, notes);
+}
+
+fn s8_check_ins(c: &mut Checker) {
+    const ID: &str = "S8";
+    const T: &str = "The cat is OK when a busy player checks in";
+    let keys = ["office_worker", "student", "weekend_player"];
+    let mut problems = vec![];
+    let mut notes = vec![];
+    let mut any = false;
+    for key in keys {
+        let Some(v) = c.get(&[key]) else { continue };
+        any = true;
+        let r = v[0];
+        for (morning, label) in [(true, "morning"), (false, "evening")] {
+            let mut healths = vec![];
+            let mut sick = 0usize;
+            let mut wanting = 0usize;
+            let mut n = 0usize;
+            for run in &r.runs {
+                for (t, m) in check_ins(run) {
+                    if m != morning {
+                        continue;
+                    }
+                    let s = at(run, t);
+                    n += 1;
+                    healths.push(s.health);
+                    if s.sickness >= 2.0 {
+                        sick += 1;
+                    }
+                    if s.stats[0] < HUNGRY || s.stats[1] < TIRED || stat(s, StatId::Cleanliness) < DIRTY {
+                        wanting += 1;
+                    }
+                }
+            }
+            if n == 0 {
+                continue;
+            }
+            let h = median(healths);
+            let sick_share = sick as f64 / n as f64;
+            notes.push(format!(
+                "{} · {label}: health {h:.0}, sick {:.0}%, hungry/tired/dirty {:.0}% of {n} check-ins",
+                r.scenario.title,
+                sick_share * 100.0,
+                wanting as f64 / n as f64 * 100.0
+            ));
+            if sick_share > CHECKIN_SICK_MAX_SHARE {
+                problems.push(format!("{} · {label}: the cat is sick at {:.0}% of check-ins", r.scenario.title, sick_share * 100.0));
+            }
+            if h < CHECKIN_HEALTH_MIN {
+                problems.push(format!("{} · {label}: median health at check-in is {h:.0}", r.scenario.title));
+            }
+        }
+    }
+    if !any {
+        c.skip(ID, T, false);
+        return;
+    }
+    c.push(ID, T, false, problems, notes);
 }

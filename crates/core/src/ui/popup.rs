@@ -9,7 +9,7 @@ use crate::{
 const LINE_HEIGHT: i32 = 10;
 const CHAR_WIDTH: i32 = 6;
 const MAX_LINE_CHARS: usize = 32;
-const MAX_LINES: usize = 16;
+const MAX_LINES: usize = 24;
 
 pub struct Popup {
     pub x: i32,

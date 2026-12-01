@@ -23,12 +23,14 @@ pub fn out_dir() -> PathBuf {
 }
 
 /// What kind of thing caused a stat change, for the attribution chart.
-pub const SOURCE_GROUPS: [&str; 6] = [
+pub const SOURCE_GROUPS: [&str; 8] = [
     "Player care",
     "Minigames & store",
     "Sleep & naps",
     "Hunting & foraging",
     "Self-grooming",
+    "Metabolism",
+    "Care memory",
     "Other behaviors",
 ];
 
@@ -42,7 +44,9 @@ fn source_group(src: &str) -> usize {
             "sleeping" | "napping" => 2,
             "hunting" | "eating" | "drinking" | "gift_bringing" => 3,
             "self_grooming" => 4,
-            _ => 5,
+            "metabolism" => 5,
+            "care_memory" => 6,
+            _ => 7,
         }
     }
 }
@@ -157,10 +161,11 @@ fn scenario_json(r: &ScenarioResult) -> String {
         .collect();
 
     format!(
-        "{{\"key\":{},\"title\":{},\"about\":{},\"hours\":{},\"step\":{},\"endHealth\":{},\"series\":{{{}}},\"actions\":[{}],\"attribution\":{{{}}},\"behaviors\":[{}]}}",
+        "{{\"key\":{},\"title\":{},\"about\":{},\"calendar\":{},\"hours\":{},\"step\":{},\"endHealth\":{},\"series\":{{{}}},\"actions\":[{}],\"attribution\":{{{}}},\"behaviors\":[{}]}}",
         js_str(r.scenario.key),
         js_str(r.scenario.title),
         js_str(r.scenario.about),
+        js_str(r.scenario.routine.calendar.name),
         num(hours),
         num(CHART_STEP_H),
         num(end_health(r) as f64),
@@ -197,12 +202,48 @@ fn write_csvs(results: &[ScenarioResult]) {
             let _ = writeln!(a, "{:.3},{},{}", m.t, m.category, m.label);
         }
         let _ = std::fs::write(dir.join(format!("{}_actions.csv", r.scenario.key)), a);
+
+        // Per source (behavior or player action): average gain and loss per
+        // real day for each stat, summed over seeds then divided by them.
+        // `_sources.csv` is what moved the stats; `_credit.csv` what went
+        // into the slow stats' care memory.
+        let days: f64 = r.runs.iter().map(|run| run.hours / 24.0).sum();
+        for (name, pick) in [
+            ("sources", (|a: &crate::sim::Attribution| &a.by_day) as fn(&crate::sim::Attribution) -> &std::collections::HashMap<(usize, &'static str), [(f64, f64); 17]>),
+            ("credit", |a: &crate::sim::Attribution| &a.credit_by_day),
+        ] {
+            let mut by_src: BTreeMap<&str, [(f64, f64); 17]> = BTreeMap::new();
+            for run in &r.runs {
+                for ((_, src), v) in pick(&run.attribution) {
+                    let e = by_src.entry(src).or_insert([(0.0, 0.0); 17]);
+                    for i in 0..17 {
+                        e[i].0 += v[i].0;
+                        e[i].1 += v[i].1;
+                    }
+                }
+            }
+            let mut s = String::from("source");
+            for st in STATS.iter() {
+                let _ = write!(s, ",{0}+,{0}-", st.name());
+            }
+            s.push('\n');
+            for (src, v) in &by_src {
+                s.push_str(src);
+                for (g, l) in v {
+                    let _ = write!(s, ",{:.2},{:.2}", g / days, l / days);
+                }
+                s.push('\n');
+            }
+            let _ = std::fs::write(dir.join(format!("{}_{name}.csv", r.scenario.key)), s);
+        }
     }
 }
 
 pub fn write(
     results: &[ScenarioResult],
     checks: &[Check],
+    summary: &crate::history::Summary,
+    previous: Option<&(crate::history::Summary, &'static str)>,
     days: f64,
     seeds: u64,
     elapsed: std::time::Duration,
@@ -295,6 +336,44 @@ pub fn write(
         arr(SWEEP_PLAY.iter().copied()),
         sweep_cells.join(","),
         games.join(","),
+    );
+    // Comparison and the new tables, appended as extra top-level fields.
+    let summary_json = |s: &crate::history::Summary| -> String {
+        let scen: Vec<String> = s
+            .metrics
+            .iter()
+            .map(|(k, m)| {
+                let fields: Vec<String> = m.iter().map(|(name, v)| format!("{}:{}", js_str(name), num(*v))).collect();
+                format!("{}:{{{}}}", js_str(k), fields.join(","))
+            })
+            .collect();
+        let checks: Vec<String> = s.checks.iter().map(|(k, v)| format!("{}:{}", js_str(k), js_str(v))).collect();
+        format!("{{\"metrics\":{{{}}},\"checks\":{{{}}}}}", scen.join(","), checks.join(","))
+    };
+    let prev = match previous {
+        Some((p, label)) => format!("{{\"source\":{},\"data\":{}}}", js_str(label), summary_json(p)),
+        None => "null".into(),
+    };
+    let tells: Vec<String> = crate::expectations::TELLS
+        .iter()
+        .zip(crate::checks::tell_table(results))
+        .map(|(t, (unmet, met, share))| {
+            format!(
+                "[{},{},{},{},{}]",
+                js_str(crate::expectations::NEED_NAMES[t.need]),
+                js_str(t.label),
+                num(unmet * 100.0),
+                num(met * 100.0),
+                num(share * 100.0)
+            )
+        })
+        .collect();
+    let data = format!(
+        "{},\"current\":{},\"prev\":{},\"tells\":[{}]}}",
+        &data[..data.len() - 1],
+        summary_json(summary),
+        prev,
+        tells.join(",")
     );
     let html = TEMPLATE.replace("/*__DATA__*/null", &data);
     let path = dir.join("report.html");

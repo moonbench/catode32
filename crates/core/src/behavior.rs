@@ -358,6 +358,8 @@ pub struct BehaviorManager {
     started: bool,
     /// Sickness accrued from exposure/neglect but not yet applied to ctx.
     sickness_pending: f32,
+    /// Metabolism drained but not yet applied to ctx.
+    metabolism: crate::needs::Pending,
     /// What to start once the current hop onto or off the furniture lands.
     after_climb: Option<NextBehavior>,
 }
@@ -369,6 +371,7 @@ impl BehaviorManager {
             current: ActiveBehavior::from_next(NextBehavior::Idle),
             started: false,
             sickness_pending: 0.0,
+            metabolism: crate::needs::Pending::default(),
             after_climb: None,
         }
     }
@@ -386,6 +389,8 @@ impl BehaviorManager {
             self.start(ctx, character);
         }
         self.accumulate_sickness(ctx, dt);
+        self.metabolize(ctx, dt);
+        crate::care_memory::tick(ctx, dt);
         let state = self.current.as_dyn_mut().update(ctx, character, dt);
         if state == BehaviorState::Completed {
             self.advance(ctx, character, true);
@@ -397,22 +402,40 @@ impl BehaviorManager {
     /// so the log isn't spammed every frame.
     fn accumulate_sickness(&mut self, ctx: &mut GameContext, dt: f32) {
         use crate::time_system::Weather;
+        if ctx.fullness < crate::needs::HUNGER_SICK_BELOW {
+            ctx.starving_secs += dt;
+        } else {
+            ctx.starving_secs = 0.0;
+        }
         if matches!(self.current_id(), BehaviorId::Sleeping | BehaviorId::Napping) {
             return;
         }
+        use crate::needs::*;
         let mut per_min = 0.0;
+        let mut bad_weather = false;
         if crate::behaviors::common::is_outdoor(ctx.last_main_scene) {
             per_min += match ctx.weather {
                 Weather::Storm => SICK_PER_MIN_STORM,
                 Weather::Rain | Weather::Snow => SICK_PER_MIN_RAIN,
                 _ => 0.0,
             };
+            bad_weather = per_min > 0.0;
         }
-        if ctx.fullness < 10.0 {
-            per_min += SICK_PER_MIN_NEGLECT;
-        }
-        if ctx.cleanliness < 15.0 {
-            per_min += SICK_PER_MIN_NEGLECT;
+        // Hunger starts it; dirt, loneliness, and bad weather make it worse.
+        let below = |v: f32, t: f32| ((t - v) / t).clamp(0.0, 1.0);
+        let hunger = if ctx.starving_secs >= STARVING_DELAY_H * 3600.0 {
+            below(ctx.fullness, HUNGER_SICK_BELOW)
+        } else {
+            0.0
+        };
+        if hunger > 0.0 {
+            let mut mult = 1.0;
+            mult += DIRTY_SICK_MULT * below(ctx.cleanliness, DIRTY_SICK_BELOW);
+            mult += LONELY_SICK_MULT * below(ctx.affection, LONELY_SICK_BELOW);
+            if bad_weather {
+                mult += BAD_WEATHER_SICK_MULT;
+            }
+            per_min += STARVING_SICK_PER_MIN * hunger * mult;
         }
         if per_min <= 0.0 {
             return;
@@ -422,8 +445,26 @@ impl BehaviorManager {
             let delta = self.sickness_pending;
             self.sickness_pending = 0.0;
             ctx.sickness = (ctx.sickness + delta).min(10.0);
+            ctx.recompute_health();
             println!("[Sickness] +{:.2} -> {:.2}", delta, ctx.sickness);
         }
+    }
+
+    /// Steady fullness and cleanliness drain over real time, awake or asleep.
+    fn metabolize(&mut self, ctx: &mut GameContext, dt: f32) {
+        use crate::needs::*;
+        use crate::context::StatId;
+        let m = &mut self.metabolism;
+        m.fullness += FULLNESS_PER_HOUR * dt / 3600.0;
+        m.cleanliness += CLEANLINESS_PER_HOUR * dt / 3600.0;
+        if m.fullness < METABOLISM_STEP && m.cleanliness < METABOLISM_STEP {
+            return;
+        }
+        let changes = [
+            (StatId::Fullness, -core::mem::take(&mut m.fullness)),
+            (StatId::Cleanliness, -core::mem::take(&mut m.cleanliness)),
+        ];
+        ctx.apply_stat_changes_from(&changes, StatSource::Body);
     }
 
     /// Player-initiated trigger. Interrupts the current behavior.
@@ -676,9 +717,9 @@ pub fn partial_reward_scale(progress: f32) -> f32 {
 
 // Sickness gained per minute awake in each condition. Rates stack. An hour
 // outside in the rain is ~+2.4; a single sleep/nap recovers 1.0 (3.0 w/ medicine).
+// Neglect sickness (hunger, made worse by dirt and loneliness) is in `needs.rs`.
 const SICK_PER_MIN_STORM: f32 = 0.08;
 const SICK_PER_MIN_RAIN: f32 = 0.04;
-const SICK_PER_MIN_NEGLECT: f32 = 0.03;
 const SICK_APPLY_STEP: f32 = 0.05;
 
 // When a sleep-type behavior starts in a room with a cat bed and the cat is

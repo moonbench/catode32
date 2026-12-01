@@ -608,6 +608,11 @@ pub struct GameContext {
     pub tools: [bool; TOOL_COUNT],
     pub fertilizer: u8,
     pub medicine: u8,
+    /// What moves the slow stats (RAM only, not saved). See `care_memory`.
+    pub care: crate::care_memory::CareMemory,
+    /// Real seconds the cat has been hungry enough to get sick (fullness
+    /// below `needs::HUNGER_SICK_BELOW`). RAM only, not saved.
+    pub starving_secs: f32,
     /// Set when the player administers a dose; cleared by a sleep/nap cycle.
     /// Drives the healing tick during the next rest.
     pub medicine_pending: bool,
@@ -864,6 +869,8 @@ impl GameContext {
             fertilizer: 0,
             medicine: 0,
             medicine_pending: false,
+            care: crate::care_memory::CareMemory::new(),
+            starving_secs: 0.0,
             zoomies_high_score: 0,
             maze_best_time: 0,
             snake_high_score: 0,
@@ -1009,6 +1016,8 @@ impl GameContext {
         self.sociability = 50.0 + offsets[4] as f32;
         self.sickness = 0.0;
         self.medicine_pending = false;
+        crate::care_memory::reset(self);
+        self.starving_secs = 0.0;
         self.recompute_health();
     }
 
@@ -1047,17 +1056,21 @@ impl GameContext {
     }
 
     pub fn recompute_health(&mut self) {
-        let raw = 0.25 * self.fullness
-            + 0.20 * self.fitness
-            + 0.20 * self.energy
-            + 0.15 * self.cleanliness
-            + 0.05 * self.comfort
-            + 0.05 * self.affection
-            + 0.025 * self.fulfillment
-            + 0.025 * self.focus
-            + 0.025 * self.intelligence
-            + 0.025 * self.playfulness;
-        self.health = raw.clamp(0.0, 100.0);
+        // Each stat counts fully once it's good (`HEALTH_FULL_AT`).
+        let good = |v: f32| (v / crate::needs::HEALTH_FULL_AT).min(1.0) * 100.0;
+        let raw = 0.25 * good(self.fullness)
+            + 0.20 * good(self.fitness)
+            + 0.20 * good(self.energy)
+            + 0.15 * good(self.cleanliness)
+            + 0.05 * good(self.comfort)
+            + 0.05 * good(self.affection)
+            + 0.025 * good(self.fulfillment)
+            + 0.025 * good(self.focus)
+            + 0.025 * good(self.intelligence)
+            + 0.025 * good(self.playfulness);
+        // A sick cat isn't a healthy one, however well its stats look.
+        let sick = (1.0 - crate::needs::SICK_HEALTH_PER_POINT * self.sickness).max(0.0);
+        self.health = (raw * sick).clamp(0.0, 100.0);
     }
 
     fn stat_mut(&mut self, id: StatId) -> &mut f32 {
@@ -1082,9 +1095,6 @@ impl GameContext {
         }
     }
 
-    /// Apply a batch of stat changes with asymptotic damping near 0 and 100.
-    /// Stats near their ceiling resist further increases; stats near the floor
-    /// resist further decreases. Stats below 25 get a catch-up boost on gains.
     /// Queue an LED change for `at_us`, keeping the queue in time order.
     /// Returns false, queuing nothing, when the queue is full.
     pub fn schedule_led(&mut self, at_us: u64, rgb: (u8, u8, u8)) -> bool {
@@ -1103,26 +1113,94 @@ impl GameContext {
         }
     }
 
+    /// The cat's own stat changes (behaviors it chose). See `needs.rs`.
     pub fn apply_stat_changes(&mut self, changes: &[(StatId, f32)]) {
+        self.apply_stat_changes_from(changes, crate::needs::StatSource::Pet);
+    }
+
+    /// Stat changes from care the player gave. Slow stats go to the care
+    /// memory (see `care_memory`); the rest change now.
+    pub fn apply_care(&mut self, kind: crate::care_memory::CareKind, changes: &[(StatId, f32)]) {
+        let rest = crate::care_memory::take_care(self, kind, changes);
+        self.apply_stat_changes_from(&rest, crate::needs::StatSource::Player);
+    }
+
+    /// The cat's own activity of one kind (playing alone), with a spam
+    /// guard on what it credits to the slow stats. See
+    /// `care_memory::take_own_care`.
+    pub fn apply_own(&mut self, kind: crate::care_memory::CareKind, changes: &[(StatId, f32)]) {
+        let rest = crate::care_memory::take_own_care(self, kind, changes);
+        self.apply_stat_changes_from(&rest, crate::needs::StatSource::Pet);
+    }
+
+    /// Current value of a stat.
+    pub fn stat(&self, id: StatId) -> f32 {
+        match id {
+            StatId::Fullness => self.fullness,
+            StatId::Energy => self.energy,
+            StatId::Comfort => self.comfort,
+            StatId::Playfulness => self.playfulness,
+            StatId::Focus => self.focus,
+            StatId::Fulfillment => self.fulfillment,
+            StatId::Cleanliness => self.cleanliness,
+            StatId::Intelligence => self.intelligence,
+            StatId::Maturity => self.maturity,
+            StatId::Affection => self.affection,
+            StatId::Fitness => self.fitness,
+            StatId::Serenity => self.serenity,
+            StatId::Courage => self.courage,
+            StatId::Loyalty => self.loyalty,
+            StatId::Mischievousness => self.mischievousness,
+            StatId::Curiosity => self.curiosity,
+            StatId::Sociability => self.sociability,
+        }
+    }
+
+    /// Apply a batch of stat changes. Gains are damped near 100 and losses
+    /// near 0 (metabolism drains linearly instead). The player's gains are
+    /// damped less and boosted on neglected stats; the cat's own gains stop
+    /// at the self-care ceilings. Sickness weakens gains either way.
+    pub fn apply_stat_changes_from(
+        &mut self,
+        changes: &[(StatId, f32)],
+        source: crate::needs::StatSource,
+    ) {
         #[cfg(not(feature = "desktop"))]
         use micromath::F32Ext;
-        const EXP: f32 = 0.7;
-        const CATCHUP_BELOW: f32 = 25.0;
-        const CATCHUP_MAX: f32 = 2.0;
+        use crate::needs::*;
         let sickness = self.sickness;
+        let loss = condition_loss(self.sickness, self.fullness, self.affection, self.cleanliness);
         for &(stat, delta) in changes {
             if delta == 0.0 {
                 continue;
             }
+            // Slow stats only move through the care memory; the cat's own
+            // behaviors feed it a little.
+            if source == StatSource::Pet && crate::care_memory::is_slow(stat) {
+                crate::care_memory::take_own(self, stat, delta);
+                continue;
+            }
             let cur = *self.stat_mut(stat);
             let mut d = delta;
-            if d > 0.0 {
+            let mut cap = 100.0;
+            if source == StatSource::Memory {
+                // Drift toward the care target: exact, undamped.
+            } else if d > 0.0 {
                 let room = ((100.0 - cur) / 100.0).max(0.0);
-                d *= room.powf(EXP);
-                // Catch-up: stats below CATCHUP_BELOW gain faster, up to
-                // (1 + CATCHUP_MAX)x at 0, fading to 1x at the threshold.
-                if cur < CATCHUP_BELOW {
-                    d *= 1.0 + CATCHUP_MAX * (CATCHUP_BELOW - cur) / CATCHUP_BELOW;
+                if source == StatSource::Player {
+                    d *= room.powf(PLAYER_GAIN_DAMPING);
+                    if cur < CATCHUP_BELOW {
+                        d *= 1.0 + CATCHUP_MAX * (CATCHUP_BELOW - cur) / CATCHUP_BELOW;
+                    }
+                } else {
+                    d *= room.powf(PET_GAIN_DAMPING);
+                    if source == StatSource::Pet {
+                        if let Some(l) = crate::care_memory::level(self, stat) {
+                            cap = l + crate::care_memory::SELF_CARE_ABOVE_LEVEL;
+                        } else if let Some(c) = ceiling_for(stat, loss) {
+                            cap = c;
+                        }
+                    }
                 }
                 if stat.affected_by_sickness() {
                     if sickness >= 8.0 {
@@ -1133,23 +1211,40 @@ impl GameContext {
                         d *= 0.8;
                     }
                 }
-            } else {
+            } else if source == StatSource::Pet || source == StatSource::Player {
                 let room = (cur / 100.0).max(0.0);
-                d *= room.powf(EXP);
+                d *= room.powf(LOSS_DAMPING);
             }
-            let new_val = (cur + d).clamp(0.0, 100.0);
+            let new_val = if d > 0.0 {
+                // A ceiling stops gains; it never pulls a stat down.
+                (cur + d).min(cap.max(cur)).min(100.0)
+            } else {
+                (cur + d).max(0.0)
+            };
+            if new_val == cur {
+                continue;
+            }
             let color = if d >= 0.0 { "\x1b[32m" } else { "\x1b[31m" };
             println!(
                 "[\x1b[36mStat\x1b[0m] {}: {:.1} {}{:+.2}\x1b[0m -> {:.1}",
                 stat.name(),
                 cur,
                 color,
-                d,
+                new_val - cur,
                 new_val
             );
             *self.stat_mut(stat) = new_val;
             #[cfg(feature = "desktop")]
-            crate::sim_hooks::notify_stat_change(stat, new_val - cur, self.current_behavior_name);
+            crate::sim_hooks::notify_stat_change(
+                stat,
+                new_val - cur,
+                match source {
+                    StatSource::Body => Some("metabolism"),
+                    StatSource::Memory => Some("care_memory"),
+                    _ => self.current_behavior_name,
+                },
+                matches!(source, StatSource::Body | StatSource::Memory),
+            );
         }
         self.recompute_health();
     }

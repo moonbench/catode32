@@ -131,7 +131,8 @@ impl VacationState {
         for &(stat, total) in self.config.accrual {
             let _ = batched.push((stat, total * proportion));
         }
-        ctx.apply_stat_changes(&batched);
+        // A trip the player took the cat on.
+        ctx.apply_care(crate::care_memory::CareKind::Vacation, &batched);
     }
 }
 

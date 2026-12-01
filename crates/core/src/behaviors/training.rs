@@ -247,6 +247,6 @@ impl Behavior for TrainingBehavior {
         for e in bonus.iter_mut() {
             e.1 *= progress;
         }
-        ctx.apply_stat_changes(&bonus);
+        ctx.apply_care(crate::care_memory::CareKind::Train, &bonus);
     }
 }

@@ -5,7 +5,9 @@ use catode32_core::context::StatId;
 use crate::scenarios::{Run, ScenarioResult};
 use crate::sim::{stat_index, Sample, STATS};
 
+/// Median, ignoring NaN (a missing value); NaN if nothing is left.
 pub fn median(mut v: Vec<f32>) -> f32 {
+    v.retain(|x| !x.is_nan());
     if v.is_empty() {
         return f32::NAN;
     }
@@ -131,6 +133,102 @@ pub fn daily_gain(run: &Run, stat: StatId, pick: &dyn Fn(&str) -> bool) -> f64 {
     total / (run.hours / 24.0)
 }
 
+/// Like `daily_gain`, but for what went into the care memory (slow stats).
+pub fn daily_credit(run: &Run, stat: StatId, pick: &dyn Fn(&str) -> bool) -> f64 {
+    let i = stat_index(stat);
+    let total: f64 = run
+        .attribution
+        .credit_by_day
+        .iter()
+        .filter(|((_, src), _)| pick(src))
+        .map(|(_, v)| v[i].0)
+        .sum();
+    total / (run.hours / 24.0)
+}
+
 pub fn all_stats() -> &'static [StatId] {
     &STATS
+}
+
+/// Share of a run's time with need `need` (0 fullness, 1 energy,
+/// 2 cleanliness) in `band` (0 unmet, 1 between, 2 met).
+pub fn need_share(run: &Run, need: usize, band: u8) -> f64 {
+    let total: f64 = run.tells.values().sum();
+    let hit: f64 = run.tells.iter().filter(|(k, _)| k.needs[need] == band).map(|(_, v)| v).sum();
+    hit / total.max(1e-9)
+}
+
+/// Over `runs`: share of time `pred` holds while need `need` is in `band`,
+/// and the total seconds spent in that band.
+pub fn tell_share<'a>(
+    runs: impl Iterator<Item = &'a Run>,
+    need: usize,
+    band: u8,
+    pred: &dyn Fn(&crate::sim::TellKey) -> bool,
+) -> (f64, f64) {
+    let mut hit = 0.0;
+    let mut total = 0.0;
+    for run in runs {
+        for (k, v) in &run.tells {
+            if k.needs[need] == band {
+                total += v;
+                if pred(k) {
+                    hit += v;
+                }
+            }
+        }
+    }
+    (hit / total.max(1e-9), total)
+}
+
+/// Share of samples with sickness at or over 2.
+pub fn sick_share(run: &Run) -> f64 {
+    share(run, &|s| s.sickness >= 2.0)
+}
+
+/// Median hours from a player meal until the cat is hungry again, over the
+/// meals where that happened before the next meal; and the share of meals
+/// where it did.
+pub fn meal_to_hungry(run: &Run) -> (Option<f64>, f64) {
+    let meals: Vec<f64> = run.actions.iter().filter(|a| a.category == "feed").map(|a| a.t).collect();
+    let mut hours = vec![];
+    for (i, &t) in meals.iter().enumerate() {
+        let next = meals.get(i + 1).copied().unwrap_or(run.hours);
+        // Give the meal a moment to land.
+        let from = t + 0.25;
+        if let Some(s) = run.samples.iter().find(|s| s.t >= from && s.t < next && s.stats[0] < crate::expectations::HUNGRY) {
+            hours.push((s.t - t) as f32);
+        }
+    }
+    let share = hours.len() as f64 / meals.len().max(1) as f64;
+    if hours.is_empty() {
+        (None, share)
+    } else {
+        (Some(median(hours) as f64), share)
+    }
+}
+
+/// When the player first picks up the device in the morning (05:00-11:00)
+/// and after work (from 16:00), per day: (time, is_morning).
+pub fn check_ins(run: &Run) -> Vec<(f64, bool)> {
+    use crate::sim::START_REAL_HOUR;
+    let mut out = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for a in &run.actions {
+        let clock = (START_REAL_HOUR + a.t).rem_euclid(24.0);
+        let day = ((a.t + START_REAL_HOUR) / 24.0).floor() as i64;
+        let slot = if (5.0..11.0).contains(&clock) {
+            Some(true)
+        } else if clock >= 16.0 {
+            Some(false)
+        } else {
+            None
+        };
+        if let Some(morning) = slot {
+            if seen.insert((day, morning)) {
+                out.push((a.t, morning));
+            }
+        }
+    }
+    out
 }

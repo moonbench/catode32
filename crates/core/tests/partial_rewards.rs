@@ -57,12 +57,23 @@ fn curve_trails_linear_and_hits_the_ends() {
 }
 
 #[test]
-fn interrupted_nap_pays_part_of_its_reward() {
+fn napping_restores_energy_while_asleep() {
     let (mut ctx, mut character, mut mgr) = setup();
     nap_until_partway(&mut ctx, &mut character, &mut mgr);
-    let before = ctx.energy;
+    assert!(ctx.energy > 20.0);
+}
+
+/// Energy comes minute by minute (above); the rest of a nap's reward
+/// (healing a little sickness among it) is paid at the end, or a share of
+/// it when cut short.
+#[test]
+fn interrupted_nap_pays_part_of_its_reward() {
+    let (mut ctx, mut character, mut mgr) = setup();
+    ctx.sickness = 1.0;
+    nap_until_partway(&mut ctx, &mut character, &mut mgr);
     mgr.trigger(NextBehavior::Idle, &mut ctx, &mut character);
-    assert!(ctx.energy > before);
+    assert!(ctx.sickness < 1.0);
+    assert!(ctx.sickness > 0.0, "a partial nap shouldn't heal as much as a full one");
 }
 
 #[test]
@@ -77,13 +88,13 @@ fn interrupting_before_the_nap_starts_pays_nothing() {
 #[test]
 fn leaving_the_scene_pays_once() {
     let (mut ctx, mut character, mut mgr) = setup();
+    ctx.sickness = 1.0;
     nap_until_partway(&mut ctx, &mut character, &mut mgr);
-    let before = ctx.energy;
     mgr.leave(&mut ctx);
-    let after = ctx.energy;
-    assert!(after > before);
+    let after = ctx.sickness;
+    assert!(after < 1.0);
     mgr.leave(&mut ctx);
-    assert_eq!(ctx.energy, after);
+    assert_eq!(ctx.sickness, after);
 }
 
 #[test]

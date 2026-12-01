@@ -193,7 +193,7 @@ impl Scene for StatsScene {
         if buttons.was_just_pressed(Button::A) {
             let stat = &STATS[self.selected_index()];
             let value = stat.key.value(ctx) as i32;
-            let mut buf: String<256> = String::new();
+            let mut buf: String<512> = String::new();
             let _ = write!(buf, "{}\n---- {}% ----\n{}", stat.name, value, stat.desc);
             self.popup.set_text(buf.as_str(), true, false);
             self.showing_detail = true;

@@ -37,6 +37,8 @@ pub struct SleepingBehavior {
     pose_id: PoseId,
     sleep_pose: PoseId,
     z_timer: f32,
+    /// Seconds asleep not yet credited (see `common::apply_rest`).
+    rest_pending: f32,
 }
 
 impl SleepingBehavior {
@@ -51,6 +53,7 @@ impl SleepingBehavior {
             pose_id: PoseId::SittingSideLookingDown,
             sleep_pose: PoseId::SleepingSideModest,
             z_timer: 0.0,
+            rest_pending: 0.0,
         }
     }
 
@@ -112,7 +115,9 @@ impl Behavior for SleepingBehavior {
         self.phase_timer = 0.0;
         self.considering_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 4.0);
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 10.0);
-        self.sleep_duration = rand::rand_range_u32(&mut ctx.rng, 120, 360) as f32;
+        let (lo, hi) = crate::needs::SLEEP.secs;
+        self.sleep_duration = rand::rand_range_u32(&mut ctx.rng, lo, hi) as f32;
+        self.rest_pending = 0.0;
         self.wake_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 10.0);
         self.sleep_pose = common::pick_pose(&mut ctx.rng, SLEEP_POSES);
         self.pose_id = PoseId::SittingSideLookingDown;
@@ -137,7 +142,16 @@ impl Behavior for SleepingBehavior {
                 self.phase_timer = 0.0;
                 self.pose_id = self.sleep_pose;
             }
-            Phase::Sleeping if self.phase_timer >= self.sleep_duration => {
+            Phase::Sleeping => {
+                self.rest_pending += dt;
+                let done = self.phase_timer >= self.sleep_duration;
+                if done || self.rest_pending >= crate::needs::REST_STEP_SECS {
+                    let secs = core::mem::take(&mut self.rest_pending);
+                    common::apply_rest(ctx, &crate::needs::SLEEP, secs);
+                }
+                if !done {
+                    return BehaviorState::Running;
+                }
                 self.phase = Phase::Waking;
                 self.phase_timer = 0.0;
                 // Python does NOT change pose on wake; the sleep pose is kept.
@@ -161,28 +175,13 @@ impl Behavior for SleepingBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
+        // Energy, focus, playfulness, and comfort were restored minute by
+        // minute while asleep (`common::apply_rest`); fullness and
+        // cleanliness drain through metabolism. This is the rest.
         let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Energy, 35.0);
-        common::bonus_add(&mut bonus, StatId::Focus, 9.0);
-        common::bonus_add(&mut bonus, StatId::Comfort, 10.0);
-        common::bonus_add(&mut bonus, StatId::Playfulness, 15.0);
-        common::bonus_add(&mut bonus, StatId::Fullness, -5.0);
         common::bonus_add(&mut bonus, StatId::Curiosity, 0.2);
-        common::bonus_add(&mut bonus, StatId::Cleanliness, -1.9);
         common::bonus_add(&mut bonus, StatId::Intelligence, -0.05);
         common::bonus_add(&mut bonus, StatId::Fitness, -0.2);
-
-        if ctx.fullness > 60.0 {
-            common::bonus_add(&mut bonus, StatId::Energy, 12.0);
-        }
-        if ctx.playfulness > 75.0 {
-            common::bonus_scale(&mut bonus, StatId::Playfulness, 0.5);
-        }
-        if ctx.focus > 75.0 {
-            common::bonus_scale(&mut bonus, StatId::Focus, 0.5);
-        } else if ctx.focus < 30.0 {
-            common::bonus_scale(&mut bonus, StatId::Focus, 3.0);
-        }
 
         let hf = common::hungry_factor(ctx);
         if hf > 0.0 {
@@ -198,36 +197,20 @@ impl Behavior for SleepingBehavior {
             common::bonus_add(&mut bonus, StatId::Loyalty, 0.15 * ff);
         }
 
-        let medicine = ctx.medicine_pending;
-        let sickness = ctx.sickness;
-        if sickness >= 8.0 {
-            common::bonus_scale(&mut bonus, StatId::Energy, 0.35);
-        } else if sickness >= 5.0 {
-            common::bonus_scale(&mut bonus, StatId::Energy, 0.5);
-        } else if sickness >= 2.0 {
-            common::bonus_scale(&mut bonus, StatId::Energy, 0.7);
-        }
         // Medicine only works on a full rest; an interrupted one keeps it
-        // pending and recovers a share of the plain amount.
-        let use_medicine = medicine && progress >= 1.0;
+        // pending. Plain healing is per minute asleep (`needs::rest_healing`).
+        let use_medicine = ctx.medicine_pending && progress >= 1.0;
         if use_medicine {
             ctx.medicine_pending = false;
         }
-        if sickness > 0.0 {
-            let recovery = if use_medicine { 3.0 } else { 1.0 } * progress;
-            ctx.sickness = (sickness - recovery).max(0.0);
+        if ctx.sickness > 0.0 {
+            let minutes = progress * self.sleep_duration / 60.0;
+            let recovery = crate::needs::rest_healing(minutes, ctx.fullness, use_medicine);
+            ctx.sickness = (ctx.sickness - recovery).max(0.0);
         }
 
         // apply_location_bonus
         let scene = ctx.last_main_scene;
-        if scene == SceneId::Bedroom {
-            common::bonus_scale(&mut bonus, StatId::Energy, 1.3);
-            common::bonus_scale(&mut bonus, StatId::Comfort, 1.25);
-        }
-        // Cold concrete floor.
-        if scene == SceneId::Garage {
-            common::bonus_scale(&mut bonus, StatId::Comfort, 0.85);
-        }
         if matches!(scene, SceneId::Outside | SceneId::Treehouse)
             && matches!(ctx.weather, Weather::Rain | Weather::Storm | Weather::Snow)
         {
@@ -245,7 +228,6 @@ impl Behavior for SleepingBehavior {
             common::bonus_add(&mut bonus, StatId::Fulfillment, 1.5);
         }
         if ctx.in_cat_bed {
-            common::bonus_scale(&mut bonus, StatId::Energy, 1.15);
             common::bonus_add(&mut bonus, StatId::Comfort, 5.0);
             common::bonus_add(&mut bonus, StatId::Serenity, 1.5 * wf);
         }

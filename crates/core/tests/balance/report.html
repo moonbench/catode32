@@ -95,6 +95,8 @@ table.data th, table.data td { padding: 5px 10px; text-align: right; border-bott
 table.data th { color: var(--text-2); font-weight: 600; }
 table.data th:first-child, table.data td:first-child { text-align: left; }
 table.data td.zero { color: var(--text-3); }
+.delta { color: var(--text-3); font-size: 11px; margin-left: 6px; }
+.was { color: var(--text-3); font-size: 12px; font-weight: 400; margin-left: 8px; }
 
 #tip {
   position: fixed; pointer-events: none; z-index: 10; display: none;
@@ -130,6 +132,18 @@ table.data td.zero { color: var(--text-3); }
     <h2>End health by scenario</h2>
     <p class="muted">Median health over each run's last two days.</p>
     <div id="endbars"></div>
+  </section>
+
+  <section>
+    <h2>Needs</h2>
+    <p class="muted">Share of time each need goes unmet, how often the cat is sick, and how long a meal lasts before the cat is hungry again (median, over meals where it got hungry before the next one). Small grey numbers are the change since <span class="prev-source">the last run</span>.</p>
+    <div class="scroll"><table class="data" id="needs"></table></div>
+  </section>
+
+  <section>
+    <h2>Body language</h2>
+    <p class="muted">How much more often the cat shows each tell while the need is unmet, across every scenario. A need that's almost never unmet can't show its tells at all.</p>
+    <div class="scroll"><table class="data" id="tells"></table></div>
   </section>
 
   <section id="sweep-section">
@@ -224,7 +238,10 @@ function tipRow(parent, color, value, label) {
 // --- Meta and checks ---------------------------------------------------------
 const m = DATA.meta;
 document.getElementById("meta").textContent =
-  `${DATA.scenarios.length} scenarios × ${m.seeds} seeds, base length ${m.days} real days (1 game day = 6 real hours). ${m.runs} simulated runs in ${m.elapsed} s.`;
+  `${DATA.scenarios.length} scenarios × ${m.seeds} seeds, base length ${m.days} real days (1 game day = 6 real hours). ${m.runs} simulated runs in ${m.elapsed} s.` +
+  (DATA.prev ? ` Compared with ${DATA.prev.source}.` : " No earlier run to compare with.");
+document.querySelectorAll(".prev-source").forEach((e) => (e.textContent = DATA.prev ? DATA.prev.source : "the last run"));
+const prevMetric = (key, metric) => DATA.prev?.data.metrics[key]?.[metric];
 
 const counts = { fail: 0, warn: 0, pass: 0, skip: 0 };
 DATA.checks.forEach((c) => counts[c.status]++);
@@ -244,7 +261,10 @@ for (const c of DATA.checks) {
   st.append(pill);
   tr.append(st);
   const body = h("td");
-  body.append(h("div", "t", c.title), h("div", "tier", c.hard ? "Hard check" : "Soft check"));
+  const title = h("div", "t", c.title);
+  const was = DATA.prev?.data.checks[c.id];
+  if (was && was !== c.status && c.status !== "skip") title.append(h("span", "was", `was ${STATUS[was]?.[1] ?? was}`));
+  body.append(title, h("div", "tier", c.hard ? "Hard check" : "Soft check"));
   if (c.details.length) {
     const ul = h("ul");
     // Problems come first; notes after. A check that passes has only notes.
@@ -363,7 +383,7 @@ const byKey = Object.fromEntries(DATA.scenarios.map((s) => [s.key, s]));
 // --- End-health bars ----------------------------------------------------------------
 {
   const host = document.getElementById("endbars");
-  const rows = DATA.scenarios.map((s) => [s.title, s.endHealth]).sort((a, b) => b[1] - a[1]);
+  const rows = DATA.scenarios.map((s) => [s.title, s.endHealth, prevMetric(s.key, "end health")]).sort((a, b) => b[1] - a[1]);
   const rowH = 22, lw = 210, bw = 600, width = lw + bw + 40;
   const svg = el("svg", { viewBox: `0 0 ${width} ${rows.length * rowH + 20}`, role: "img" }, host);
   el("title", {}, svg).textContent = "End health by scenario";
@@ -379,7 +399,17 @@ const byKey = Object.fromEntries(DATA.scenarios.map((s) => [s.key, s]));
     const r = Math.min(4, w / 2);
     el("path", { d: `M${lw},${yy}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${bh - 2 * r}a${r},${r} 0 0 1 -${r},${r}h-${w - r}Z`, fill: "var(--s1)" }, svg);
     text(svg, x(v) + 5, yy + 11, fmt(v, 1), "lbl-strong");
+    const was = rows[i][2];
+    if (was != null) {
+      el("line", { x1: x(was), x2: x(was), y1: yy - 2, y2: yy + bh + 2, stroke: "var(--text-1)", "stroke-width": 2 }, svg);
+      const d = v - was;
+      if (Math.abs(d) >= 0.05) text(svg, x(Math.max(v, was)) + 44, yy + 11, `${d > 0 ? "+" : "−"}${fmt(Math.abs(d), 1)}`, null);
+    }
   });
+  if (DATA.prev) {
+    const note = h("p", "small", "Black tick: end health in " + DATA.prev.source + ".");
+    host.append(note);
+  }
 }
 
 // --- Cadence heatmaps --------------------------------------------------------------
@@ -432,7 +462,7 @@ const CATS = [
   ["other", "Snack, plants, medicine", "var(--s7)"],
 ];
 const catOf = (c) => (CATS.some((k) => k[0] === c) ? c : "other");
-const GROUP_COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s7)"];
+const GROUP_COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", "var(--s8)", "var(--s6)", "var(--s7)"];
 {
   const lg = document.getElementById("attr-legend");
   DATA.groups.forEach((g, i) => {
@@ -445,7 +475,7 @@ function renderScenario(key) {
   const s = byKey[key];
   for (let i = charts.length - 1; i >= 0; i--) if (charts[i].group === "detail") charts.splice(i, 1);
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === key)));
-  document.getElementById("about").textContent = `${s.about} End health ${fmt(s.endHealth, 1)}.`;
+  document.getElementById("about").textContent = `${s.about} Player's day: ${s.calendar}. End health ${fmt(s.endHealth, 1)}.`;
 
   // Action strip: one row per category, labeled at the left.
   const act = document.getElementById("actions");
@@ -569,6 +599,51 @@ function renderScenario(key) {
     tabs.append(b);
   }
   if (DATA.scenarios.length) renderScenario(byKey.routine ? "routine" : DATA.scenarios[0].key);
+}
+
+// --- Needs table -------------------------------------------------------------
+{
+  const t = document.getElementById("needs");
+  const cols = [["end health", 1], ["% hungry", 0], ["% tired", 0], ["% dirty", 0], ["% sick", 0], ["meal → hungry (h)", 1]];
+  const head = h("tr");
+  for (const c of ["Scenario", "Player's day", ...cols.map((c) => c[0])]) head.append(h("th", null, c));
+  t.append(head);
+  for (const s of DATA.scenarios) {
+    const cur = DATA.current.metrics[s.key] || {};
+    const tr = h("tr");
+    tr.append(h("td", null, s.title), h("td", null, s.calendar));
+    for (const [c, d] of cols) {
+      const td = h("td", null, cur[c] == null ? "–" : fmt(cur[c], d));
+      const was = prevMetric(s.key, c);
+      if (was != null && cur[c] != null && Math.abs(cur[c] - was) >= (d ? 0.05 : 0.5)) {
+        const diff = cur[c] - was;
+        td.append(h("span", "delta", `${diff > 0 ? "+" : "−"}${fmt(Math.abs(diff), d)}`));
+      }
+      tr.append(td);
+    }
+    t.append(tr);
+  }
+}
+
+// --- Body language table -------------------------------------------------------
+{
+  const t = document.getElementById("tells");
+  const head = h("tr");
+  for (const c of ["Need", "Tell", "While in need", "Otherwise", "Ratio", "Time in need"]) head.append(h("th", null, c));
+  t.append(head);
+  for (const [need, label, unmet, met, share] of DATA.tells) {
+    const tr = h("tr");
+    const ratio = met > 0 ? unmet / met : null;
+    tr.append(
+      h("td", null, need),
+      h("td", null, label),
+      h("td", null, `${fmt(unmet, 1)}%`),
+      h("td", null, `${fmt(met, 1)}%`),
+      h("td", null, ratio == null ? "–" : `${ratio.toFixed(1)}×`),
+      h("td", null, `${fmt(share, 1)}%`)
+    );
+    t.append(tr);
+  }
 }
 
 // --- Minigame table -------------------------------------------------------------------

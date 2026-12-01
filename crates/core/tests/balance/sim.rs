@@ -93,6 +93,28 @@ pub struct Sample {
     pub behavior: &'static str,
 }
 
+/// How well a need is met: 0 unmet, 1 in between, 2 met.
+pub fn band(v: f32, unmet_below: f32, met_from: f32) -> u8 {
+    if v < unmet_below {
+        0
+    } else if v < met_from {
+        1
+    } else {
+        2
+    }
+}
+
+/// What the pet was doing, where, and how its needs stood. Time is summed
+/// per key, to see whether its behavior shows its needs.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TellKey {
+    pub behavior: &'static str,
+    /// `SceneId::to_u8` of the room.
+    pub room: u8,
+    /// Bands for fullness, energy, cleanliness.
+    pub needs: [u8; 3],
+}
+
 /// Something the player did, for the action markers on the charts.
 #[derive(Clone)]
 pub struct ActionMark {
@@ -106,11 +128,28 @@ pub struct ActionMark {
 pub struct Attribution {
     /// (day, source) -> per-stat (gain, loss) totals.
     pub by_day: HashMap<(usize, &'static str), [(f64, f64); 17]>,
+    /// The same for what went into the slow stats' care memory (the stats
+    /// themselves then drift, labeled "care_memory" above).
+    pub credit_by_day: HashMap<(usize, &'static str), [(f64, f64); 17]>,
 }
 
 impl Attribution {
     fn record(&mut self, day: usize, source: &'static str, stat: StatId, delta: f32) {
-        let e = self.by_day.entry((day, source)).or_insert([(0.0, 0.0); 17]);
+        Self::add(&mut self.by_day, day, source, stat, delta);
+    }
+
+    fn record_credit(&mut self, day: usize, source: &'static str, stat: StatId, delta: f32) {
+        Self::add(&mut self.credit_by_day, day, source, stat, delta);
+    }
+
+    fn add(
+        map: &mut HashMap<(usize, &'static str), [(f64, f64); 17]>,
+        day: usize,
+        source: &'static str,
+        stat: StatId,
+        delta: f32,
+    ) {
+        let e = map.entry((day, source)).or_insert([(0.0, 0.0); 17]);
         let i = stat_index(stat);
         if delta >= 0.0 {
             e[i].0 += delta as f64;
@@ -236,6 +275,10 @@ pub struct Sim {
     pub last_meal_at: Option<f64>,
     /// Room actions whose behavior never started.
     pub failed_actions: u32,
+    /// Real seconds per (behavior, room, need bands).
+    pub tells: HashMap<TellKey, f64>,
+    tell_key: Option<TellKey>,
+    tell_acc: f64,
 }
 
 fn new_buttons() -> Buttons {
@@ -291,6 +334,9 @@ impl Sim {
             behavior_time: HashMap::new(),
             last_meal_at: None,
             failed_actions: 0,
+            tells: HashMap::new(),
+            tell_key: None,
+            tell_acc: 0.0,
         };
         sim.install_observer();
         sim.sample();
@@ -302,6 +348,11 @@ impl Sim {
         let day_of = self.day_handle();
         sim_hooks::set_stat_observer(Some(Box::new(move |stat, delta, source| {
             attr.borrow_mut().record(day_of.get(), source, stat, delta);
+        })));
+        let attr = self.attribution.clone();
+        let day_of = self.day_handle();
+        sim_hooks::set_care_observer(Some(Box::new(move |stat, amount, source| {
+            attr.borrow_mut().record_credit(day_of.get(), source, stat, amount);
         })));
     }
 
@@ -343,12 +394,44 @@ impl Sim {
         }
         let name = self.ctx.current_behavior_name.unwrap_or("none");
         *self.behavior_time.entry((self.day(), name)).or_insert(0.0) += dt as f64;
+        self.track_tells(name, dt as f64);
         self.now += dt as f64;
         let day = self.day();
         DAY.with(|d| d.set(day));
         if self.now >= self.next_sample {
             self.sample();
         }
+    }
+
+    fn track_tells(&mut self, behavior: &'static str, dt: f64) {
+        use crate::expectations as e;
+        let key = TellKey {
+            behavior,
+            room: self.scenes.current_id().to_u8(),
+            needs: [
+                band(self.ctx.fullness, e::HUNGRY, e::FED),
+                band(self.ctx.energy, e::TIRED, e::RESTED),
+                band(self.ctx.cleanliness, e::DIRTY, e::CLEAN),
+            ],
+        };
+        if self.tell_key != Some(key) {
+            self.flush_tells();
+            self.tell_key = Some(key);
+        }
+        self.tell_acc += dt;
+    }
+
+    fn flush_tells(&mut self) {
+        if let Some(k) = self.tell_key {
+            *self.tells.entry(k).or_insert(0.0) += self.tell_acc;
+        }
+        self.tell_acc = 0.0;
+    }
+
+    /// Fold any time still being counted into `tells`.
+    pub fn finish(&mut self) {
+        self.flush_tells();
+        self.tell_key = None;
     }
 
     fn sample(&mut self) {
@@ -544,7 +627,11 @@ impl Sim {
             self.step(IDLE_DT);
         }
         sim_hooks::set_source(Some(source));
-        reward.apply(&mut self.ctx);
+        if source.starts_with("store:") {
+            reward.apply_as(&mut self.ctx, catode32_core::care_memory::CareKind::Store);
+        } else {
+            reward.apply(&mut self.ctx);
+        }
         sim_hooks::set_source(None);
         let room = self.ctx.last_main_scene;
         self.scenes.swap_to(&mut self.ctx, room);
@@ -562,6 +649,7 @@ impl Sim {
 impl Drop for Sim {
     fn drop(&mut self) {
         sim_hooks::set_stat_observer(None);
+        sim_hooks::set_care_observer(None);
         sim_hooks::set_input_override(None);
         sim_hooks::set_source(None);
     }

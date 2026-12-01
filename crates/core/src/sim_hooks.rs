@@ -47,11 +47,36 @@ pub fn set_source(source: Option<&'static str>) {
 }
 
 /// Called by `GameContext::apply_stat_changes` for each applied change.
-pub(crate) fn notify_stat_change(stat: StatId, delta: f32, behavior: Option<&'static str>) {
+/// `fixed` labels ignore the source override (metabolism ticks on whatever
+/// the player happens to be doing).
+pub(crate) fn notify_stat_change(stat: StatId, delta: f32, behavior: Option<&'static str>, fixed: bool) {
     OBSERVER.with(|o| {
         if let Some(cb) = o.borrow_mut().as_mut() {
-            let source = SOURCE.with(|s| s.get()).or(behavior).unwrap_or("unknown");
+            let over = if fixed { None } else { SOURCE.with(|s| s.get()) };
+            let source = over.or(behavior).unwrap_or("unknown");
             cb(stat, delta, source);
+        }
+    });
+}
+
+std::thread_local! {
+    static CREDIT: RefCell<Option<StatObserver>> = const { RefCell::new(None) };
+}
+
+/// Install (or remove) this thread's care-credit observer: sees what goes
+/// into the slow stats' care memory, labeled like stat changes.
+pub fn set_care_observer(observer: Option<StatObserver>) {
+    CREDIT.with(|o| *o.borrow_mut() = observer);
+}
+
+/// Called by `care_memory` for every credit. `fixed` labels ignore the
+/// source override, as for stat changes.
+pub(crate) fn notify_care_credit(stat: StatId, amount: f32, label: Option<&'static str>, fixed: bool) {
+    CREDIT.with(|o| {
+        if let Some(cb) = o.borrow_mut().as_mut() {
+            let over = if fixed { None } else { SOURCE.with(|s| s.get()) };
+            let source = over.or(label).unwrap_or("unknown");
+            cb(stat, amount, source);
         }
     });
 }

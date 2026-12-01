@@ -515,7 +515,7 @@ impl StoreScene {
                 if !Self::try_spend(ctx, cost) {
                     self.set_popup(t!("Can't afford!"));
                 } else {
-                    service_reward(kind).apply(ctx);
+                    service_reward(kind).apply_as(ctx, crate::care_memory::CareKind::Store);
                     match kind {
                         ServiceKind::Groom => self.set_popup(t!("A luxurious spa day!")),
                         ServiceKind::Train => self.set_popup(t!("Professional training done!")),

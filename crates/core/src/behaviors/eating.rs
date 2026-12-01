@@ -296,7 +296,13 @@ impl Behavior for EatingBehavior {
         for (_, val) in bonus.iter_mut() {
             *val *= progress;
         }
-        ctx.apply_stat_changes(&bonus);
+        // A caught mouse is the cat's own doing; anything from the
+        // inventory was served by the player.
+        if matches!(self.source, EatingSource::CaughtSnack) {
+            ctx.apply_stat_changes(&bonus);
+        } else {
+            ctx.apply_care(crate::care_memory::CareKind::Feed, &bonus);
+        }
     }
 
     fn draw(
@@ -368,7 +374,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 45.0));
                     let _ = b.push((StatId::Energy, 2.0));
-                    let _ = b.push((StatId::Fitness, 2.0));
                     b
                 },
             },
@@ -436,7 +441,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 45.0));
                     let _ = b.push((StatId::Energy, 4.0));
-                    let _ = b.push((StatId::Fitness, 2.0));
                     let _ = b.push((StatId::Affection, 2.0));
                     b
                 },
@@ -450,7 +454,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 50.0));
                     let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Fitness, 3.0));
                     let _ = b.push((StatId::Serenity, 3.0));
                     b
                 },
@@ -479,7 +482,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 50.0));
                     let _ = b.push((StatId::Energy, 5.0));
-                    let _ = b.push((StatId::Fitness, 4.0));
                     let _ = b.push((StatId::Affection, 2.0));
                     b
                 },
@@ -506,7 +508,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 55.0));
                     let _ = b.push((StatId::Energy, 5.0));
-                    let _ = b.push((StatId::Fitness, 5.0));
                     let _ = b.push((StatId::Affection, 3.0));
                     b
                 },
@@ -520,7 +521,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 55.0));
                     let _ = b.push((StatId::Energy, 4.0));
-                    let _ = b.push((StatId::Fitness, 2.0));
                     let _ = b.push((StatId::Affection, 4.0));
                     let _ = b.push((StatId::Comfort, 2.0));
                     b
@@ -573,7 +573,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                 bonus_table: || {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 3.0));
-                    let _ = b.push((StatId::Fitness, 2.0));
                     b
                 },
             },
@@ -613,7 +612,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 8.0));
                     let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Fitness, 3.0));
                     b
                 },
             },
@@ -652,7 +650,6 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                 bonus_table: || {
                     let mut b: Bonus = heapless::Vec::new();
                     let _ = b.push((StatId::Fullness, 6.0));
-                    let _ = b.push((StatId::Fitness, 1.0));
                     let _ = b.push((StatId::Playfulness, 2.0));
                     let _ = b.push((StatId::Comfort, 3.0));
                     b

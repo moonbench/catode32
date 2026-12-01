@@ -10,7 +10,7 @@ use catode32_core::{
 };
 
 use crate::minigames::{Minigame, Perf};
-use crate::player::{self, Burst, Routine, Rule};
+use crate::player::{self, Burst, Calendar, Days, Routine, Rule};
 use crate::sim::{Action, ActionMark, Attribution, Plants, Sample, Sim, WorldSetup};
 
 /// Everything one seeded run produced.
@@ -21,6 +21,7 @@ pub struct Run {
     pub attribution: Attribution,
     pub behavior_time: HashMap<(usize, &'static str), f64>,
     pub failed_actions: u32,
+    pub tells: HashMap<crate::sim::TellKey, f64>,
     pub hours: f64,
 }
 
@@ -66,6 +67,7 @@ impl Scenario {
         let mut sim = Sim::new(&setup);
         let hours = self.days * 24.0;
         self.routine.run(&mut sim, seed, hours);
+        sim.finish();
         Run {
             seed,
             samples: std::mem::take(&mut sim.samples),
@@ -73,6 +75,7 @@ impl Scenario {
             attribution: sim.attribution(),
             behavior_time: std::mem::take(&mut sim.behavior_time),
             failed_actions: sim.failed_actions,
+            tells: std::mem::take(&mut sim.tells),
             hours,
         }
     }
@@ -104,7 +107,7 @@ pub fn devoted_care() -> Routine {
             Rule::daily(&[8.2, 13.0, 21.0], player::affection()),
             Rule::daily(&[20.0], vec![Action::Groom]),
             Rule::daily(&[18.0], player::toys()),
-            Rule::daily(&[12.0], player::minigames()),
+            Rule::daily(&[12.0], player::minigames()).bursts(MINIGAME_DAY_CHANCE, 2, 4),
             Rule::every(72.0, vec![
                 Action::Train(TrainingKind::Intelligence),
                 Action::Train(TrainingKind::Fitness),
@@ -113,6 +116,60 @@ pub fn devoted_care() -> Routine {
             ]),
             Rule::every(168.0, vec![Action::StoreGroom, Action::StoreTrain]),
             Rule::daily(&[8.5], vec![Action::WaterPlants]),
+        ],
+        responsive_medicine: true,
+        ..Default::default()
+    }
+}
+
+pub fn office_worker() -> Routine {
+    Routine {
+        calendar: Calendar::office_worker(),
+        rules: vec![
+            Rule::daily(&[7.5, 18.0], player::meals()),
+            Rule::daily(&[7.6], vec![Action::WaterPlants]),
+            Rule::daily(&[21.0], player::affection()),
+            Rule::daily(&[11.0], player::affection()).on(Days::Weekends),
+            Rule::every(48.0, vec![Action::Groom]),
+            Rule::every(48.0, player::toys()),
+            Rule::daily(&[15.0], player::toys()).on(Days::Weekends),
+            Rule::daily(&[14.0], player::minigames()).bursts(MINIGAME_DAY_CHANCE, 2, 4).on(Days::Weekends),
+        ],
+        skip_day_chance: 0.05,
+        responsive_medicine: true,
+        ..Default::default()
+    }
+}
+
+pub fn student() -> Routine {
+    Routine {
+        calendar: Calendar::student(),
+        rules: vec![
+            Rule::daily(&[7.5, 18.0], player::meals()),
+            Rule::daily(&[7.6], vec![Action::WaterPlants]),
+            Rule::daily(&[12.5], player::affection()).on(Days::Weekdays).if_free(),
+            Rule::daily(&[22.0], player::affection()),
+            Rule::every(48.0, vec![Action::Groom]),
+            Rule::daily(&[17.0], player::toys()),
+            Rule::daily(&[20.0], player::minigames()).bursts(MINIGAME_DAY_CHANCE, 2, 4),
+        ],
+        skip_day_chance: 0.05,
+        responsive_medicine: true,
+        ..Default::default()
+    }
+}
+
+pub fn weekend_player() -> Routine {
+    Routine {
+        calendar: Calendar::office_worker(),
+        rules: vec![
+            Rule::daily(&[7.5, 19.0], player::meals()).on(Days::Weekdays),
+            Rule::daily(&[9.0, 13.0, 19.0], player::meals()).on(Days::Weekends),
+            Rule::daily(&[10.0, 15.0, 21.0], player::affection()).on(Days::Weekends),
+            Rule::daily(&[11.0], vec![Action::Groom]).on(Days::Weekends),
+            Rule::daily(&[12.0, 17.0], player::toys()).on(Days::Weekends),
+            Rule::daily(&[14.0, 20.0], player::minigames()).bursts(MINIGAME_DAY_CHANCE, 2, 4).on(Days::Weekends),
+            Rule::daily(&[9.5], vec![Action::WaterPlants]).on(Days::Weekends),
         ],
         responsive_medicine: true,
         ..Default::default()
@@ -134,6 +191,10 @@ pub fn cadence(feed_h: f64, care_h: f64, play_h: f64) -> Routine {
     }
 }
 
+/// Players play minigames in bursts: on about a third of the days they'd
+/// play, 2-4 in a row (about one a day on average).
+pub const MINIGAME_DAY_CHANCE: f64 = 1.0 / 3.0;
+
 pub const SWEEP_FEED: [f64; 5] = [6.0, 12.0, 24.0, 36.0, 48.0];
 pub const SWEEP_CARE: [f64; 3] = [8.0, 24.0, 72.0];
 pub const SWEEP_PLAY: [f64; 3] = [24.0, 72.0, 168.0];
@@ -149,7 +210,7 @@ pub fn catalog(n: f64) -> Vec<Scenario> {
     v.push(Scenario::new(
         "devoted",
         "Devoted",
-        "Feeds 2×/day, affection 3×/day, grooms and plays daily, a minigame a day, trains every 3 days, a spa or pro-training visit weekly.",
+        "Feeds 2×/day, affection 3×/day, grooms and plays daily, a burst of 2–4 minigames every few days, trains every 3 days, a spa or pro-training visit weekly.",
         n,
         devoted_care(),
     ));
@@ -183,6 +244,28 @@ pub fn catalog(n: f64) -> Vec<Scenario> {
     ));
 
     v.push(Scenario::new(
+        "office_worker",
+        "Office worker",
+        "Works 9–5 (some evenings busy until 7). Feeds at breakfast and dinner, pets in the evening, grooms and plays every couple of days, plays more and sometimes a burst of minigames on weekends. Misses about 1 day in 20.",
+        n,
+        office_worker(),
+    ));
+    v.push(Scenario::new(
+        "student",
+        "Student",
+        "In class 9–4, free over lunch about half the time. Feeds twice a day, pets at lunch when free and at night, plays every evening and has a burst of minigames every few evenings.",
+        n,
+        student(),
+    ));
+    v.push(Scenario::new(
+        "weekend_player",
+        "Weekend player",
+        "Works 9–5. Only feeds on weekdays; on weekends feeds 3×, pets 3×, grooms, plays twice and sometimes plays a burst of minigames.",
+        n,
+        weekend_player(),
+    ));
+
+    v.push(Scenario::new(
         "minimal",
         "Feed-only, once a day",
         "Feeds once a day. Nothing else.",
@@ -212,12 +295,12 @@ pub fn catalog(n: f64) -> Vec<Scenario> {
     v.push(Scenario::new(
         "play_only",
         "Play-only",
-        "Plays with a toy daily and a minigame daily. Never feeds or pets.",
+        "Plays with a toy daily and a burst of minigames every few days. Never feeds or pets.",
         n,
         Routine {
             rules: vec![
                 Rule::daily(&[18.0], player::toys()),
-                Rule::daily(&[12.0], player::minigames()),
+                Rule::daily(&[12.0], player::minigames()).bursts(MINIGAME_DAY_CHANCE, 2, 4),
             ],
             ..Default::default()
         },

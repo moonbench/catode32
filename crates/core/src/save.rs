@@ -209,6 +209,8 @@ fn load_v1(flash: &mut Partition, scan: &ring::Scan, ctx: &mut GameContext) -> b
 
 fn finish_load(ctx: &mut GameContext) {
     ctx.first_impressions = false;
+    crate::care_memory::reset(ctx);
+    ctx.starving_secs = 0.0;
     ctx.recompute_health();
     ctx.last_save_time = Some(Instant::now());
 }

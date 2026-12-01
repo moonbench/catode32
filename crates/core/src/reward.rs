@@ -27,9 +27,14 @@ impl Reward {
         Self { stats: v, coins }
     }
 
+    /// Apply a minigame's reward.
     pub fn apply(&self, ctx: &mut GameContext) {
+        self.apply_as(ctx, crate::care_memory::CareKind::Minigame);
+    }
+
+    pub fn apply_as(&self, ctx: &mut GameContext, kind: crate::care_memory::CareKind) {
         if !self.stats.is_empty() {
-            ctx.apply_stat_changes(&self.stats);
+            ctx.apply_care(kind, &self.stats);
         }
         if self.coins > 0 {
             ctx.coins += self.coins;

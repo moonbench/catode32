@@ -301,6 +301,13 @@ pub fn sick_blocks(id: BehaviorId, ctx: &GameContext) -> bool {
     if ctx.sickness < 2.0 {
         return false;
     }
+    // A starving cat still tries to feed itself unless it's very sick.
+    if id == BehaviorId::Hunting
+        && ctx.fullness < crate::needs::HUNGER_SICK_BELOW
+        && ctx.sickness < crate::needs::TOO_SICK_TO_HUNT
+    {
+        return false;
+    }
     let mild = matches!(
         id,
         BehaviorId::Zoomies
@@ -365,4 +372,50 @@ pub fn serenity_wellbeing_factor(ctx: &GameContext) -> f32 {
         score += 1;
     }
     score as f32 / 4.0
+}
+
+/// Rest for `secs` of real time asleep: restore `rest`'s per-minute rates
+/// (see `needs::SLEEP` / `needs::NAP`). Energy recovers better in the
+/// bedroom, in the cat bed, and on a full belly; a sick or starving cat
+/// rests poorly (`needs::rest_quality`).
+pub fn apply_rest(ctx: &mut GameContext, rest: &crate::needs::Rest, secs: f32) {
+    let minutes = secs / 60.0;
+    let scene = ctx.last_main_scene;
+    let mut bonus: heapless::Vec<(StatId, f32), 6> = heapless::Vec::new();
+    for &(stat, per_min) in rest.per_min {
+        bonus_add(&mut bonus, stat, per_min * minutes);
+    }
+    let mut energy = 1.0;
+    if ctx.fullness > crate::needs::WELL_FED {
+        energy *= rest.well_fed_energy;
+    }
+    if ctx.playfulness > 75.0 {
+        bonus_scale(&mut bonus, StatId::Playfulness, 0.5);
+    }
+    if ctx.focus > 75.0 {
+        bonus_scale(&mut bonus, StatId::Focus, 0.5);
+    } else if ctx.focus < rest.low_focus_below {
+        bonus_scale(&mut bonus, StatId::Focus, rest.low_focus_mult);
+    }
+    // A sick or starving cat sleeps badly: everything it restores shrinks.
+    let quality = crate::needs::rest_quality(ctx.sickness, ctx.fullness);
+    for e in bonus.iter_mut() {
+        e.1 *= quality;
+    }
+    if scene == SceneId::Bedroom {
+        energy *= rest.bedroom_energy;
+        bonus_scale(&mut bonus, StatId::Comfort, rest.bedroom_comfort);
+    }
+    // Cold concrete floor.
+    if scene == SceneId::Garage {
+        bonus_scale(&mut bonus, StatId::Comfort, 0.85);
+    }
+    if !ctx.in_familiar_location {
+        bonus_scale(&mut bonus, StatId::Comfort, 0.85);
+    }
+    if ctx.in_cat_bed {
+        energy *= 1.15;
+    }
+    bonus_scale(&mut bonus, StatId::Energy, energy);
+    ctx.apply_stat_changes(&bonus);
 }

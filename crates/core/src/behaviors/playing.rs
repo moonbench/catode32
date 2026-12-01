@@ -82,6 +82,8 @@ const TOY_SCREEN_MARGIN: f32 = 8.0;
 const BALL_PUSH_FORCE: f32 = 140.0;
 const BALL_MAX_SPEED: f32 = 65.0;
 const BALL_FRICTION: f32 = 0.20;
+/// Intelligence from a play session (training gives ~4, a puzzle game ~3.5).
+const PLAY_INTELLIGENCE: f32 = 0.75;
 const BALL_BOUNCE_DAMPING: f32 = 0.55;
 const BALL_ROLL_RANGE: f32 = 60.0;
 const BALL_Y_OFFSET: i32 = 8;
@@ -1322,6 +1324,8 @@ impl PlayingBehavior {
             PlayVariant::Laser => (-6.0, -3.0, -1.0, 1.5, 1.5, 0.4),
             PlayVariant::Bubbles => (-6.0, -3.0, -1.0, 1.5, 1.5, 0.4),
         };
+        // Working out how to catch it is a little mental exercise too.
+        let _ = b.push((StatId::Intelligence, PLAY_INTELLIGENCE));
         let _ = b.push((StatId::Playfulness, play));
         let _ = b.push((StatId::Energy, energy));
         let _ = b.push((StatId::Focus, focus));
@@ -1500,7 +1504,10 @@ impl Behavior for PlayingBehavior {
             common::bonus_scale(&mut bonus, StatId::Playfulness, 0.75);
             common::bonus_add(&mut bonus, StatId::Fitness, 1.0);
         }
-        common::bonus_add(&mut bonus, StatId::Loyalty, 0.5);
+        // Loyalty is about the player; batting a toy around alone earns none.
+        if !self.self_initiated {
+            common::bonus_add(&mut bonus, StatId::Loyalty, 0.5);
+        }
 
         // Favourite / least-favourite toy modifier (after location bonus, before
         // progress scaling).
@@ -1527,7 +1534,17 @@ impl Behavior for PlayingBehavior {
         for entry in bonus.iter_mut() {
             entry.1 *= progress;
         }
-        ctx.apply_stat_changes(&bonus);
+        if self.self_initiated {
+            // Batting a toy around alone keeps the cat in some shape, but
+            // much less than play with the player.
+            common::bonus_scale(&mut bonus, StatId::Fitness, 0.5);
+            common::bonus_scale(&mut bonus, StatId::Courage, 0.5);
+            common::bonus_scale(&mut bonus, StatId::Fulfillment, 0.5);
+            common::bonus_scale(&mut bonus, StatId::Intelligence, 0.5);
+            ctx.apply_own(crate::care_memory::CareKind::OwnPlay, &bonus);
+        } else {
+            ctx.apply_care(crate::care_memory::CareKind::Play, &bonus);
+        }
     }
 
     fn draw(

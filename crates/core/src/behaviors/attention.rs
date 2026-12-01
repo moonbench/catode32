@@ -183,7 +183,7 @@ impl Behavior for AttentionBehavior {
         for e in bonus.iter_mut() {
             e.1 *= mult * progress;
         }
-        ctx.apply_stat_changes(&bonus);
+        ctx.apply_care(crate::care_memory::CareKind::Attention, &bonus);
     }
 
     fn draw(&self, renderer: &mut Renderer, _ctx: &GameContext, char_screen: Point, mirror_h: bool) {
