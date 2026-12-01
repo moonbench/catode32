@@ -96,6 +96,16 @@ impl<A: Copy + 'static> Menu<A> {
         }
     }
 
+    /// Highlight item `index` of the current list and, if it leads into a
+    /// submenu, open that submenu. Backing out lands on that row, as if the
+    /// player had navigated there.
+    pub fn open_submenu_at(&mut self, index: usize) {
+        self.select(index);
+        if let Some(submenu) = self.current.items.get(index).and_then(|i| i.submenu) {
+            self.enter_submenu(submenu);
+        }
+    }
+
     pub fn handle_input(&mut self, buttons: &mut Buttons, vacation_active: bool) -> MenuResult<A> {
         if self.confirm.is_open() {
             return match self.confirm.handle_input(buttons) {

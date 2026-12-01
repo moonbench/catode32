@@ -4,6 +4,7 @@
 //! "Tuna (3)" and "Small pot (2)" stay accurate and out-of-stock entries
 //! disappear.
 
+use crate::scenes::store_scene::StoreSection;
 use core::fmt::Write as _;
 
 use heapless::{String, Vec};
@@ -87,7 +88,8 @@ pub enum LocationAction {
     Train(TrainingKind),
     Play(PlayVariant),
     Medicine,
-    GoToStore,
+    /// Open the store on the given section.
+    GoToStore(crate::scenes::store_scene::StoreSection),
     Gardening(GardeningAction),
     /// Vacation scenes inject this as the top menu item; selecting it (with
     /// the "Ready to go home?" confirm) returns the player to the inside scene.
@@ -462,7 +464,7 @@ fn build_page(
                     confirm: Some(t!("Give medicine?")),
                 });
             }
-            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore), None, None);
+            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Food)), None, None);
         }
         Page::FeedMeals => {
             push_food_items(items, ctx, true);
@@ -485,7 +487,7 @@ fn build_page(
                 let action = LocationAction::Play(toy.variant.to_play_variant());
                 push_item(items, label, Some(icon), Some(action), None, None);
             }
-            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore), None, None);
+            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Toys)), None, None);
         }
         Page::Gardening => {
             let has_any_plants = current_scene
@@ -505,7 +507,7 @@ fn build_page(
                 push_item(items, t!("Plant Seed"), Some(icons::TREES), None,
                           Some(Page::GardeningPlantSeed), None);
             }
-            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore), None, None);
+            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Garden)), None, None);
         }
         Page::GardeningPlacePot => {
             for &pot in ALL_POTS {

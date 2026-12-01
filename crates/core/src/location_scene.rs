@@ -1300,7 +1300,10 @@ impl LocationScene {
                     }
                 }
             }
-            LocationAction::GoToStore => return Some(SceneId::Store),
+            LocationAction::GoToStore(section) => {
+                ctx.store_section = Some(section);
+                return Some(SceneId::Store);
+            }
             LocationAction::Gardening(action) => return self.apply_gardening_action(ctx, action),
             LocationAction::GoHome => return Some(SceneId::Inside),
         }

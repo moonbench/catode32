@@ -197,6 +197,34 @@ const ROOT: &[MenuItem<StoreAction>] = &[
     },
 ];
 
+/// A store section that a link elsewhere in the game can open directly, via
+/// `GameContext::store_section`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StoreSection {
+    Food,
+    Toys,
+    Garden,
+    Trips,
+}
+
+impl StoreSection {
+    fn items(self) -> &'static [MenuItem<StoreAction>] {
+        match self {
+            StoreSection::Food => FOOD,
+            StoreSection::Toys => TOYS,
+            StoreSection::Garden => GARDEN,
+            StoreSection::Trips => TRIPS,
+        }
+    }
+
+    /// The ROOT row that opens this section.
+    fn root_index(self) -> Option<usize> {
+        let items = self.items();
+        ROOT.iter()
+            .position(|row| row.submenu.is_some_and(|s| core::ptr::eq(s, items)))
+    }
+}
+
 fn pot_full_label(p: PotSize) -> &'static str {
     match p {
         PotSize::Small => t!("Small pot"),
@@ -299,6 +327,20 @@ impl StoreScene {
             pending_scene: None,
             confirm: crate::ui::confirm::Confirm::new(),
             pending_action: None,
+        }
+    }
+
+    /// Open the section a link asked for, if any. Starts from the top menu
+    /// so Back returns there with that section highlighted.
+    fn open_pending_section(&mut self, ctx: &mut GameContext) {
+        let Some(section) = ctx.store_section.take() else { return };
+        self.menu.reset_to(ROOT);
+        self.popup_active = false;
+        self.pending_scene = None;
+        self.confirm.close();
+        self.pending_action = None;
+        if let Some(idx) = section.root_index() {
+            self.menu.open_submenu_at(idx);
         }
     }
 
@@ -639,12 +681,13 @@ fn write_u16<const N: usize>(buf: &mut String<N>, mut v: u16) -> Result<(), ()> 
 }
 
 impl Scene for StoreScene {
-    fn enter(&mut self, _ctx: &mut GameContext) {
+    fn enter(&mut self, ctx: &mut GameContext) {
         self.menu.reset_to(ROOT);
         self.popup_active = false;
         self.pending_scene = None;
         self.confirm.close();
         self.pending_action = None;
+        self.open_pending_section(ctx);
     }
 
     fn update(
@@ -653,6 +696,10 @@ impl Scene for StoreScene {
         buttons: &mut Buttons,
         _dt: f32,
     ) -> Option<SceneId> {
+        // Menu 1 "Vacations..." picked while already in the store closes the
+        // overlay without re-entering, so pick the request up here too.
+        self.open_pending_section(ctx);
+
         if self.popup_active {
             if buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::B) {
                 self.popup_active = false;
@@ -726,5 +773,17 @@ pub fn service_reward(kind: ServiceKind) -> crate::reward::Reward {
             (StatId::Fitness, 6.0),
             (StatId::Mischievousness, -8.0),
         ], 0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_section_has_a_root_row() {
+        for s in [StoreSection::Food, StoreSection::Toys, StoreSection::Garden, StoreSection::Trips] {
+            assert!(s.root_index().is_some(), "{s:?} has no store row");
+        }
     }
 }

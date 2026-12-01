@@ -643,6 +643,9 @@ pub struct GameContext {
     pub meteor_shower_timer: f32,
 
     pub last_main_scene: SceneId,
+    /// Store section a link asked the store to open on (runtime only, not
+    /// saved). The store consumes it on entry.
+    pub store_section: Option<crate::scenes::store_scene::StoreSection>,
 
     // Behavior-system state.
     pub recent_behaviors: Vec<BehaviorId, RECENT_HISTORY>,
@@ -894,6 +897,7 @@ impl GameContext {
             meteor_shower_timer: 0.0,
 
             last_main_scene: SceneId::Inside,
+            store_section: None,
 
             recent_behaviors: Vec::new(),
             current_behavior_name: None,
