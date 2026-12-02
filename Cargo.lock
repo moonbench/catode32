@@ -245,6 +245,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "catode32-savetool"
+version = "0.17.0"
+dependencies = [
+ "catode32-core",
+]
+
+[[package]]
 name = "cc"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,15 @@
+[package]
+name = "catode32-savetool"
+version = "0.17.0"
+edition = "2021"
+description = "Back up, inspect and restore a catode32 save over USB"
+license = "MIT"
+repository = "https://github.com/moonbench/catode32"
+
+[dependencies]
+# Host build of the game core, for the save format and loader. No SDL.
+catode32-core = { path = "../core", default-features = false, features = ["desktop", "lang-en"] }
+
+[[bin]]
+name = "catode32-savetool"
+path = "src/main.rs"

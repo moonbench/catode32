@@ -173,23 +173,42 @@ fn write_snapshot(flash: &mut Partition, scan: &ring::Scan, ctx: &GameContext) -
 /// Load the PET section from the newest snapshot where it's intact, then
 /// WORLD the same way. False (with `ctx` untouched) if no PET is readable.
 fn load_v1(flash: &mut Partition, scan: &ring::Scan, ctx: &mut GameContext) -> bool {
-    let buf = snap_buf();
-    let mut pet_seq = None;
-    for s in scan.snaps.iter() {
-        let pet = ring::read_snapshot(flash, scan, s, buf).and_then(|p| save_v1::section(p, SECTION_PET));
-        match pet {
-            Some(body) => {
-                save_v1::decode_pet(body, ctx);
-                pet_seq = Some(s.seq);
-                break;
-            }
-            None => println!("[Save] Snapshot seq {}: pet section unreadable", s.seq),
-        }
+    let (pet_seq, world_seq) = load_sections(flash, scan, ctx, snap_buf());
+    for s in scan.snaps.iter().take_while(|s| Some(s.seq) != pet_seq) {
+        println!("[Save] Snapshot seq {}: pet section unreadable", s.seq);
     }
     let Some(pet_seq) = pet_seq else {
         return false;
     };
+    match world_seq {
+        Some(w) if w == pet_seq => println!("[Save] Loaded snapshot seq {}", pet_seq),
+        Some(w) => println!("[Save] Loaded pet from seq {}, world from older seq {}", pet_seq, w),
+        None => println!("[Save] Loaded pet from seq {}; no readable world, using defaults", pet_seq),
+    }
+    true
+}
 
+/// Decode the PET section from the newest snapshot where it's intact, then
+/// WORLD the same way, into `ctx`. WORLD is only looked for once a PET was
+/// found. Returns the sequence numbers that supplied each section.
+fn load_sections<F: ring::Flash + ?Sized>(
+    flash: &mut F,
+    scan: &ring::Scan,
+    ctx: &mut GameContext,
+    buf: &mut [u8],
+) -> (Option<u32>, Option<u32>) {
+    let mut pet_seq = None;
+    for s in scan.snaps.iter() {
+        let pet = ring::read_snapshot(flash, scan, s, buf).and_then(|p| save_v1::section(p, SECTION_PET));
+        if let Some(body) = pet {
+            save_v1::decode_pet(body, ctx);
+            pet_seq = Some(s.seq);
+            break;
+        }
+    }
+    if pet_seq.is_none() {
+        return (None, None);
+    }
     let mut world_seq = None;
     for s in scan.snaps.iter() {
         let world = ring::read_snapshot(flash, scan, s, buf).and_then(|p| save_v1::section(p, SECTION_WORLD));
@@ -199,12 +218,85 @@ fn load_v1(flash: &mut Partition, scan: &ring::Scan, ctx: &mut GameContext) -> b
             break;
         }
     }
-    match world_seq {
-        Some(w) if w == pet_seq => println!("[Save] Loaded snapshot seq {}", pet_seq),
-        Some(w) => println!("[Save] Loaded pet from seq {}, world from older seq {}", pet_seq, w),
-        None => println!("[Save] Loaded pet from seq {}; no readable world, using defaults", pet_seq),
+    (pet_seq, world_seq)
+}
+
+// ---------------------------------------------------------------------------
+// Offline inspection of a partition image (host tools: backup / transfer).
+// ---------------------------------------------------------------------------
+
+/// One v1 snapshot as seen by [`inspect_image`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SnapHealth {
+    pub seq: u32,
+    pub len: usize,
+    pub pet_ok: bool,
+    pub world_ok: bool,
+}
+
+/// What [`inspect_image`] found in a save partition image.
+#[derive(Debug, Default)]
+pub struct ImageReport {
+    /// Every v1 snapshot the scan kept, newest first.
+    pub snaps: AVec<SnapHealth>,
+    /// Snapshot that supplied the PET section, if any was readable.
+    pub pet_seq: Option<u32>,
+    /// Snapshot that supplied the WORLD section, if any was readable.
+    pub world_seq: Option<u32>,
+    /// Sequence number of a v0 (legacy JSON) record in the image. It is
+    /// reported, not decoded.
+    pub legacy_seq: Option<u32>,
+}
+
+impl ImageReport {
+    /// No save of either format.
+    pub fn is_empty(&self) -> bool {
+        self.snaps.is_empty() && self.legacy_seq.is_none()
     }
-    true
+
+    /// A v1 cat could be read from the image.
+    pub fn has_cat(&self) -> bool {
+        self.pet_seq.is_some()
+    }
+
+    /// The device would boot the v0 record rather than the v1 snapshots
+    /// (it is newer), and migrate it.
+    pub fn legacy_is_newest(&self) -> bool {
+        match (self.legacy_seq, self.snaps.first()) {
+            (Some(l), Some(s)) => l > s.seq,
+            (Some(_), None) => true,
+            _ => false,
+        }
+    }
+}
+
+/// Read a save partition image the way `load` would, without writing to it.
+/// The cat (PET and WORLD sections, each from the newest snapshot where it's
+/// intact) is decoded into `ctx`.
+pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameContext) -> ImageReport {
+    let scan = ring::scan(flash);
+    let mut buf = alloc::vec![0u8; ring::MAX_PAYLOAD];
+    let mut report = ImageReport {
+        legacy_seq: scan.legacy.map(|l| l.seq),
+        ..ImageReport::default()
+    };
+    for s in scan.snaps.iter() {
+        let (pet_ok, world_ok) = match ring::read_snapshot(flash, &scan, s, &mut buf) {
+            Some(p) => (
+                save_v1::section(p, SECTION_PET).is_some(),
+                save_v1::section(p, SECTION_WORLD).is_some(),
+            ),
+            None => (false, false),
+        };
+        report.snaps.push(SnapHealth { seq: s.seq, len: s.len, pet_ok, world_ok });
+    }
+    let (pet_seq, world_seq) = load_sections(flash, &scan, ctx, &mut buf);
+    report.pet_seq = pet_seq;
+    report.world_seq = world_seq;
+    if pet_seq.is_some() {
+        ctx.recompute_health();
+    }
+    report
 }
 
 fn finish_load(ctx: &mut GameContext) {

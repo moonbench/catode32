@@ -26,6 +26,10 @@ rustflags = ["-C", "target-feature=+crt-static"]
 # Opt-in balance simulation: speed-runs pets over simulated weeks and writes
 # target/balance/report.html. See crates/core/tests/balance.rs.
 balance = "test -p catode32-core --features desktop,lang-en --target x86_64-unknown-linux-gnu --release --test balance -- --ignored --nocapture"
+# Back up / inspect / restore a device's save over USB (needs espflash).
+# `cargo savetool export cat.bin`, `cargo savetool import cat.bin`,
+# `cargo savetool inspect cat.bin`. See crates/savetool.
+savetool = "run -q -p catode32-savetool --target x86_64-unknown-linux-gnu --"
 
 [env]
 ESP_LOG = "info"
