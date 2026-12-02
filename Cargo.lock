@@ -185,7 +185,7 @@ checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "catode32-core"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "catode32-i18n-macros",
  "embassy-executor",
@@ -213,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "catode32-desktop"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "catode32-core",
  "embedded-graphics",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "catode32-firmware"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "catode32-core",
  "esp-alloc",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "catode32-i18n-macros"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "catode32-savetool"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "catode32-core",
 ]
