@@ -91,8 +91,9 @@ pub const VSE_BODY_LEN: usize = 5;
 /// Scene change during a visit. Sent from the broadcaster when they
 /// switch to a different LocationScene; the peer follows. Body: u8
 /// scene index (see [`scene_id_to_wire`]). Only `LocationScene`-
-/// backed scenes are encodable. Going into a minigame leaves the
-/// peer in the prior scene until the user returns.
+/// backed scenes (home rooms and vacations) are encodable; following
+/// a vacation is a free trip for the peer. Going into a minigame
+/// leaves the peer in the prior scene until the user returns.
 pub const TAG_VLOC: [u8; 4] = *b"vloc";
 
 /// Generate paired `pub fn $to(_: $Enum) -> u8` and
@@ -145,7 +146,8 @@ macro_rules! wire_enum_option {
 /// Variant of [`wire_enum_option`] where only a *subset* of the enum's
 /// variants are encodable — `to_wire` itself returns `Option<u8>` and yields
 /// `None` for any variant not listed. Used by [`scene_id_to_wire`] since
-/// only `LocationScene`-backed scenes mirror across a visit.
+/// only `LocationScene`-backed scenes (home rooms and vacations) mirror
+/// across a visit.
 macro_rules! wire_enum_subset_option {
     (
         $Enum:ident, $to:ident, $from:ident;
@@ -480,16 +482,22 @@ pub struct DecodedVse {
 }
 
 // `scene_id_to_wire` likewise returns `Option<u8>` rather than `u8` because
-// only `LocationScene`-backed scenes are encodable; minigames, menus, debug
-// screens, and vacations are intentionally unrepresentable.
+// only `LocationScene`-backed scenes (home rooms and vacations) are
+// encodable; minigames, menus, the store, tools, and debug screens are
+// intentionally unrepresentable. Append-only: older peers decode unknown
+// bytes to `None` and simply stay put.
 wire_enum_subset_option! {
     SceneId, scene_id_to_wire, scene_id_from_wire;
-    Inside    => 0,
-    Outside   => 1,
-    Treehouse => 2,
-    Bedroom   => 3,
-    Kitchen   => 4,
-    Garage    => 5,
+    Inside           => 0,
+    Outside          => 1,
+    Treehouse        => 2,
+    Bedroom          => 3,
+    Kitchen          => 4,
+    Garage           => 5,
+    VacationPark     => 6,
+    VacationForest   => 7,
+    VacationAquarium => 8,
+    VacationBeach    => 9,
 }
 
 /// Encode a `vloc` frame. Returns `None` if the scene isn't
