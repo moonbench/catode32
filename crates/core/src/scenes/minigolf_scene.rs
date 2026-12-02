@@ -468,15 +468,43 @@ impl Green {
         }
     }
 
-    fn generate(rng: &mut u32) -> Self {
+    /// Back to the `empty()` state, field by field. Assigning `empty()`
+    /// instead could build the whole (multi-KB) green on the stack first.
+    fn reset(&mut self) {
+        self.w = 0;
+        self.h = 0;
+        self.cells.fill(SOLID);
+        self.clipped.fill(false);
+        self.segs.clear();
+        self.loops.clear();
+        self.tee = (0.0, 0.0);
+        self.tee_cell = (0, 0);
+        self.tee_dir = 0;
+        self.hole = (0.0, 0.0);
+        self.hole_cell = (0, 0);
+        self.hole_area = None;
+        self.par = 3;
+        self.grass.clear();
+    }
+
+    /// Replace this green with a freshly generated one, built in place.
+    fn generate_into(&mut self, rng: &mut u32) {
         for _ in 0..40 {
             if let Some(lay) = gen_layout(rng) {
-                if let Some(g) = Self::build(&lay, rng, true) {
-                    return g;
+                if self.fill(&lay, rng, true).is_some() {
+                    return;
                 }
             }
         }
-        Self::build(&fallback_layout(), rng, false).unwrap()
+        let fallback = self.fill(&fallback_layout(), rng, false);
+        assert!(fallback.is_some(), "the fallback layout always builds");
+    }
+
+    #[cfg(test)]
+    fn generate(rng: &mut u32) -> Self {
+        let mut g = Self::empty();
+        g.generate_into(rng);
+        g
     }
 
     fn world_w(&self) -> i32 {
@@ -542,9 +570,13 @@ impl Green {
         self.loops.push((first as u8, (self.segs.len() - first) as u8)).ok()
     }
 
-    fn build(lay: &Layout, rng: &mut u32, check_gaps: bool) -> Option<Self> {
+    /// Build a green from `lay` into `self`. `None` if the layout doesn't
+    /// make a playable green; `self` is then left half-built, to be
+    /// refilled.
+    fn fill(&mut self, lay: &Layout, rng: &mut u32, check_gaps: bool) -> Option<()> {
         let (bx0, by0, bx1, by1) = bbox(lay);
-        let mut g = Self::empty();
+        self.reset();
+        let g = self;
         g.w = (bx1 - bx0 + 1) as usize;
         g.h = (by1 - by0 + 1) as usize;
         for y in 0..g.h {
@@ -574,7 +606,7 @@ impl Green {
             return None;
         }
         g.add_grass(rng);
-        Some(g)
+        Some(())
     }
 
     /// Trace the open/solid boundary into loops and cut their corners.
@@ -1127,7 +1159,7 @@ impl MiniGolfScene {
 
     fn start_hole(&mut self, ctx: &mut GameContext) {
         let mut rng = ctx.rng;
-        self.green = Green::generate(&mut rng);
+        self.green.generate_into(&mut rng);
         ctx.rng = rng;
         self.pars[self.hole_no] = self.green.par;
         self.strokes = 0;

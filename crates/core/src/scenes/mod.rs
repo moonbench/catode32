@@ -156,7 +156,7 @@ use morse_scene::MorseScene;
 use remote_scene::RemoteScene;
 
 crate::dispatch_enum! {
-    pub enum ActiveScene from SceneId via from_id,
+    pub enum ActiveScene from SceneId via from_id / write_from_id,
     as dyn Scene via as_scene / as_scene_mut
     {
         Inside(InsideScene)                       = InsideScene::new(),

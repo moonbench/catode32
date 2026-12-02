@@ -1,3 +1,5 @@
+use core::{mem::MaybeUninit, ptr::addr_of_mut};
+
 use crate::platform::{
     persist, watchdog,
     power::software_reset,
@@ -63,6 +65,11 @@ pub struct Game {
 }
 
 impl Game {
+    /// Build a game by value. Fine on the desktop and in tests; the firmware
+    /// builds its game in place in a static with [`Self::init_in`], because
+    /// `Game` (it holds the current scene) is tens of KB and the C3's main
+    /// stack can't hold copies of it.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         renderer: Renderer,
         buttons: Buttons,
@@ -72,7 +79,33 @@ impl Game {
         wifi_peripheral: WIFI<'static>,
         espnow: EspNowManager,
     ) -> Self {
-        let mut context = GameContext::new(led);
+        let mut slot = MaybeUninit::uninit();
+        Self::init_in(&mut slot, renderer, buttons, rng, entropy, led, wifi_peripheral, espnow);
+        // SAFETY: `init_in` initialised every field.
+        unsafe { slot.assume_init() }
+    }
+
+    /// Build the game directly in `slot`: load the save, pick the start
+    /// scene and enter it. The context and the scene are constructed in
+    /// their final places rather than on the stack and then moved.
+    #[allow(clippy::too_many_arguments)]
+    pub fn init_in<'a>(
+        slot: &'a mut MaybeUninit<Self>,
+        renderer: Renderer,
+        buttons: Buttons,
+        rng: Rng,
+        entropy: EntropySource,
+        led: Led,
+        wifi_peripheral: WIFI<'static>,
+        espnow: EspNowManager,
+    ) -> &'a mut Self {
+        let p = slot.as_mut_ptr();
+        // SAFETY: `context` is written before this reference to it is made,
+        // and no other reference to that field exists until `init_in` ends.
+        let context = unsafe {
+            addr_of_mut!((*p).context).write(GameContext::new(led));
+            &mut *addr_of_mut!((*p).context)
+        };
         // Seed the behavior RNG from the hardware peripheral so each boot's
         // behavior choices differ until/unless a save provides a seed.
         let seed = rng.random();
@@ -92,7 +125,7 @@ impl Game {
             }
         }
 
-        let outcome = save::load(&mut context);
+        let outcome = save::load(context);
         let loaded = outcome == save::LoadOutcome::Loaded;
         // A save that exists but can't be read must never be replaced by a
         // new adoption. Storage is locked; show the recovery screen instead.
@@ -138,24 +171,51 @@ impl Game {
         };
         context.scan_started = false;
 
-        let scene_manager = SceneManager::new(&mut context, start);
-        Self {
-            renderer,
-            buttons,
-            context,
-            scene_manager,
-            time_system: TimeSystem::new(),
-            sleep_manager: SleepManager::new(),
-            transition: TransitionManager::new(),
-            pending_scene: None,
-            sleep_pending: false,
-            deep_sleep_pending: false,
-            just_woke: false,
-            last_dt_ms: 0,
-            wifi_next_scan,
-            last_frame: None,
-            resumed_intent: resumed,
+        // SAFETY: every remaining field is written exactly once through `p`
+        // (the scene manager in place, disjoint from `context`) before the
+        // slot is treated as initialised.
+        unsafe {
+            let scene_manager = &mut *addr_of_mut!((*p).scene_manager).cast::<MaybeUninit<SceneManager>>();
+            SceneManager::init_in(scene_manager, context, start);
+            addr_of_mut!((*p).renderer).write(renderer);
+            addr_of_mut!((*p).buttons).write(buttons);
+            addr_of_mut!((*p).time_system).write(TimeSystem::new());
+            addr_of_mut!((*p).sleep_manager).write(SleepManager::new());
+            addr_of_mut!((*p).transition).write(TransitionManager::new());
+            addr_of_mut!((*p).pending_scene).write(None);
+            addr_of_mut!((*p).sleep_pending).write(false);
+            addr_of_mut!((*p).deep_sleep_pending).write(false);
+            addr_of_mut!((*p).just_woke).write(false);
+            addr_of_mut!((*p).last_dt_ms).write(0);
+            addr_of_mut!((*p).wifi_next_scan).write(wifi_next_scan);
+            addr_of_mut!((*p).last_frame).write(None);
+            addr_of_mut!((*p).resumed_intent).write(resumed);
+            slot.assume_init_mut()
         }
+    }
+
+    /// Compile-time check that `init_in` writes every field: this
+    /// exhaustive pattern stops compiling when a field is added, as a
+    /// reminder to initialise it there too.
+    #[allow(dead_code)]
+    fn init_in_covers_every_field(self) {
+        let Self {
+            renderer: _,
+            buttons: _,
+            context: _,
+            scene_manager: _,
+            time_system: _,
+            sleep_manager: _,
+            transition: _,
+            pending_scene: _,
+            sleep_pending: _,
+            deep_sleep_pending: _,
+            just_woke: _,
+            last_dt_ms: _,
+            wifi_next_scan: _,
+            last_frame: _,
+            resumed_intent: _,
+        } = self;
     }
 
     /// Run a single frame: input snapshot, update, draw, post-frame
@@ -448,31 +508,36 @@ impl Game {
         }
     }
 
-    /// One-way deep sleep. Wakes the device only on a falling edge on
-    /// GPIO0/1/2/3 (A/B/Menu1/Menu2 buttons). Direction buttons live on
-    /// GPIO14/18/19/20, outside the C6's LP-IO domain, so they cannot
-    /// serve as wake sources. The device resets on wake.
+    /// One-way deep sleep. The device resets on wake. Only buttons on pins
+    /// in the chip's LP/RTC IO domain can wake it, falling to low level:
+    ///
+    /// - C6: GPIO0-3, i.e. A/B/Menu1/Menu2. The direction buttons
+    ///   (GPIO14/18/19/20) are outside the LP-IO domain.
+    /// - C3: GPIO0-5, i.e. Up/Down/Left/Right/A (GPIO0/1/3/4/5). B, Menu1
+    ///   and Menu2 (GPIO6/7/10) can't wake it. GPIO2 is unwired.
     ///
     /// Desktop builds have no deep-sleep equivalent; the simulator exits
     /// the process instead.
-    ///
-    /// TODO(c3): the wake pins are the C6 mapping. Needs hardware to verify:
-    /// * On the C3 only GPIO0-5 can wake the chip. GPIO0-3 are the D-pad,
-    ///   A/B are GPIO4/5, and Menu1/Menu2 (GPIO10/11) can't wake it at all.
-    ///   Wake set probably becomes A/B only, chosen per board.
-    /// * Once the C3 build compiles, re-check it for warnings.
     #[cfg(not(feature = "desktop"))]
     fn enter_deep_sleep(&mut self) -> ! {
         use esp_hal::{
             gpio::{Event, Input, InputConfig, Pull, WakeupConfig},
-            peripherals::{GPIO0, GPIO1, GPIO2, GPIO3, LPWR},
+            peripherals::{GPIO0, GPIO1, GPIO3, LPWR},
             rtc_cntl::sleep::{LowPower, RtcSleepConfig},
         };
+        #[cfg(feature = "c6")]
+        use esp_hal::peripherals::GPIO2;
+        #[cfg(feature = "c3")]
+        use esp_hal::peripherals::{GPIO4, GPIO5};
 
         use crate::{input::Button, sleep_manager::wait_buttons_stable_released_mask};
 
+        #[cfg(feature = "c6")]
         const DEEP_WAKE_BUTTONS: [Button; 4] =
             [Button::A, Button::B, Button::Menu1, Button::Menu2];
+        #[cfg(feature = "c3")]
+        const DEEP_WAKE_BUTTONS: [Button; 5] =
+            [Button::Up, Button::Down, Button::Left, Button::Right, Button::A];
 
         println!("[Power] Entering deep sleep");
         self.context.led.off();
@@ -492,11 +557,20 @@ impl Game {
         // Safety: deep sleep is one-way; on wake the device boots from reset
         // and the old `Input` wrappers in `Buttons` will never be used again.
         let input_config = InputConfig::default().with_pull(Pull::Up);
+        #[cfg(feature = "c6")]
         let mut pins = [
             Input::new(unsafe { GPIO0::steal() }, input_config),
             Input::new(unsafe { GPIO1::steal() }, input_config),
             Input::new(unsafe { GPIO2::steal() }, input_config),
             Input::new(unsafe { GPIO3::steal() }, input_config),
+        ];
+        #[cfg(feature = "c3")]
+        let mut pins = [
+            Input::new(unsafe { GPIO0::steal() }, input_config),
+            Input::new(unsafe { GPIO1::steal() }, input_config),
+            Input::new(unsafe { GPIO3::steal() }, input_config),
+            Input::new(unsafe { GPIO4::steal() }, input_config),
+            Input::new(unsafe { GPIO5::steal() }, input_config),
         ];
 
         // Sleep entry copies these pull-ups onto the LP-IO pads before it

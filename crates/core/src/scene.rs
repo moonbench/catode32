@@ -1,3 +1,5 @@
+use core::{mem::MaybeUninit, ptr::addr_of_mut};
+
 use crate::{
     context::GameContext,
     input::{Button, Buttons},
@@ -257,15 +259,73 @@ pub struct SceneManager {
 }
 
 impl SceneManager {
+    /// Build a manager by value. Fine on the desktop and in tests; the
+    /// firmware builds its manager in place inside `Game` (see
+    /// [`Self::init_in`]), because a scene is several KB and the C3's
+    /// stack can't hold extra copies of it.
     pub fn new(ctx: &mut GameContext, start: SceneId) -> Self {
-        let mut current = ActiveScene::from_id(start);
-        current.as_scene_mut().enter(ctx);
-        Self {
-            current,
-            current_id: start,
-            overlay: None,
-            overlay_pending_close: false,
+        let mut slot = MaybeUninit::uninit();
+        Self::init_in(&mut slot, ctx, start);
+        // SAFETY: `init_in` initialised every field.
+        unsafe { slot.assume_init() }
+    }
+
+    /// Build a manager directly in `slot` and enter the start scene. The
+    /// scene is constructed in its final place, never as a stack temporary.
+    pub fn init_in<'a>(
+        slot: &'a mut MaybeUninit<Self>,
+        ctx: &mut GameContext,
+        start: SceneId,
+    ) -> &'a mut Self {
+        let p = slot.as_mut_ptr();
+        // SAFETY: each field is written exactly once through `p` before
+        // the slot is treated as initialised. `MaybeUninit<T>` has the same
+        // layout as `T`, so the field pointer casts are sound.
+        unsafe {
+            let current = &mut *addr_of_mut!((*p).current).cast::<MaybeUninit<ActiveScene>>();
+            ActiveScene::write_from_id(current, start);
+            addr_of_mut!((*p).current_id).write(start);
+            addr_of_mut!((*p).overlay).write(None);
+            addr_of_mut!((*p).overlay_pending_close).write(false);
+            let manager = slot.assume_init_mut();
+            manager.current.as_scene_mut().enter(ctx);
+            manager
         }
+    }
+
+    /// Compile-time check that `init_in` writes every field: this
+    /// exhaustive pattern stops compiling when a field is added, as a
+    /// reminder to initialise it there too.
+    #[allow(dead_code)]
+    fn init_in_covers_every_field(self) {
+        let Self { current: _, current_id: _, overlay: _, overlay_pending_close: _ } = self;
+    }
+
+    /// Replace the current scene with a fresh `next`, built in place. The
+    /// old scene is dropped first, so the two never exist at once.
+    fn replace_current(&mut self, next: SceneId) {
+        /// Armed while the slot holds a dropped scene. If building the new
+        /// one panics and unwinds (desktop/tests), the manager would drop
+        /// the old scene a second time, so turn that into an abort: a panic
+        /// in a destructor during unwinding aborts. Firmware panics reset.
+        struct AbortOnUnwind;
+        impl Drop for AbortOnUnwind {
+            fn drop(&mut self) {
+                panic!("scene constructor panicked during a swap");
+            }
+        }
+
+        let slot = addr_of_mut!(self.current);
+        let guard = AbortOnUnwind;
+        // SAFETY: `slot` points to a live scene, which is dropped once and
+        // then immediately overwritten with a new one. Nothing reads the
+        // slot in between, and `guard` covers an unwinding constructor.
+        unsafe {
+            core::ptr::drop_in_place(slot);
+            ActiveScene::write_from_id(&mut *slot.cast::<MaybeUninit<ActiveScene>>(), next);
+        }
+        core::mem::forget(guard);
+        self.current_id = next;
     }
 
     /// The scene currently running underneath any menu overlay.
@@ -360,8 +420,7 @@ impl SceneManager {
         }
         self.overlay_pending_close = false;
         self.current.as_scene_mut().exit(ctx);
-        self.current = ActiveScene::from_id(next);
-        self.current_id = next;
+        self.replace_current(next);
         self.current.as_scene_mut().enter(ctx);
     }
 

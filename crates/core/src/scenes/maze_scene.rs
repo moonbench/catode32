@@ -58,9 +58,29 @@ const MAX_GRID_W: usize = BASE_GRID_W + MAX_EXTRA_COLS; // 34
 const MAX_GRID_H: usize = BASE_GRID_H + MAX_EXTRA_ROWS; // 27
 const MAX_CELLS: usize = MAX_GRID_W * MAX_GRID_H; // 918
 
-// Prim's frontier upper bound: each cell pushes at most 4 entries (one per
-// unvisited neighbour) when first visited. Round to power of two for headroom.
-const MAX_FRONTIER: usize = 4096;
+// Prim's frontier upper bound. An entry is a wall between a visited cell and
+// an unvisited neighbour, pushed when the visited side is first reached. By
+// the time the other side is reached the first is already visited, so each
+// interior wall is pushed at most once in a whole generation: the frontier
+// can never hold more entries than the largest grid has interior walls.
+const MAX_FRONTIER: usize =
+    (MAX_GRID_W - 1) * MAX_GRID_H + MAX_GRID_W * (MAX_GRID_H - 1); // 1775
+
+// A frontier entry packed into a u16: x in bits 0-5, y in 6-10, dir in 11-12.
+const FRONTIER_Y_SHIFT: u32 = 6;
+const FRONTIER_DIR_SHIFT: u32 = 11;
+const _: () = assert!(MAX_GRID_W <= 1 << FRONTIER_Y_SHIFT);
+const _: () = assert!(MAX_GRID_H <= 1 << (FRONTIER_DIR_SHIFT - FRONTIER_Y_SHIFT));
+
+fn pack_frontier(x: usize, y: usize, dir: u8) -> u16 {
+    (x as u16) | (y as u16) << FRONTIER_Y_SHIFT | (dir as u16) << FRONTIER_DIR_SHIFT
+}
+
+fn unpack_frontier(e: u16) -> (usize, usize, u8) {
+    let x = e & ((1 << FRONTIER_Y_SHIFT) - 1);
+    let y = (e >> FRONTIER_Y_SHIFT) & ((1 << (FRONTIER_DIR_SHIFT - FRONTIER_Y_SHIFT)) - 1);
+    (x as usize, y as usize, (e >> FRONTIER_DIR_SHIFT) as u8)
+}
 
 // Camera dead-zones (25% / 75% of screen on each axis).
 const SCROLL_TOP: i32 = 16;
@@ -107,8 +127,9 @@ pub struct MazeScene {
     // at runtime as the path-membership set. They never overlap in time.
     cell_flag: [bool; MAX_CELLS],
 
-    // Prim's frontier: (x, y, dir 0=N/1=S/2=E/3=W).
-    frontier: Vec<(u8, u8, u8), MAX_FRONTIER>,
+    // Prim's frontier: packed (x, y, dir 0=N/1=S/2=E/3=W), see `pack_frontier`.
+    // Generation-only scratch.
+    frontier: Vec<u16, MAX_FRONTIER>,
 
     // Camera.
     camera_x: i32,
@@ -323,7 +344,7 @@ impl MazeScene {
 
         while !self.frontier.is_empty() {
             let idx = (xorshift32(rng) as usize) % self.frontier.len();
-            let (x, y, dir) = self.frontier.swap_remove(idx);
+            let (x, y, dir) = unpack_frontier(self.frontier.swap_remove(idx));
             let (dx, dy, wall, opposite): (i32, i32, u8, u8) = match dir {
                 0 => (0, -1, WALL_N, WALL_S),
                 1 => (0, 1, WALL_S, WALL_N),
@@ -338,7 +359,7 @@ impl MazeScene {
             let nx = nx_i as usize;
             let ny = ny_i as usize;
             if !self.cell_flag[ny * gw + nx] {
-                self.maze[y as usize * gw + x as usize] &= !wall;
+                self.maze[y * gw + x] &= !wall;
                 self.maze[ny * gw + nx] &= !opposite;
                 self.cell_flag[ny * gw + nx] = true;
                 self.add_frontier(nx, ny);
@@ -376,7 +397,8 @@ impl MazeScene {
             let ny = y as i32 + dy;
             if nx >= 0 && ny >= 0 && nx < gw && ny < gh {
                 if !self.cell_flag[ny as usize * self.grid_w + nx as usize] {
-                    let _ = self.frontier.push((x as u8, y as u8, dir));
+                    let pushed = self.frontier.push(pack_frontier(x, y, dir));
+                    debug_assert!(pushed.is_ok(), "MAX_FRONTIER bound violated");
                 }
             }
         }
@@ -748,4 +770,44 @@ pub fn rewards(completions: u32, coins_earned: i32) -> Reward {
         (StatId::Sociability,  2.0),
         (StatId::Loyalty,      1.0 * scale),
     ], (5.0 * scale) as i32 + coins_earned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every cell of a generated maze, the goal included, is reachable from
+    /// the player's start, at every grid size the rounds scale through.
+    #[test]
+    fn every_cell_is_reachable_at_every_size() {
+        for seed in 1..40u32 {
+            let mut scene = MazeScene::new();
+            let mut rng = seed.wrapping_mul(2_654_435_761) | 1;
+            for _ in 0..=MAX_SCALING_ROUND + 1 {
+                scene.reset_game(&mut rng);
+                let (gw, gh) = (scene.grid_w, scene.grid_h);
+                let mut seen = [false; MAX_CELLS];
+                let mut stack: std::vec::Vec<(usize, usize)> =
+                    std::vec![(scene.player_x, scene.player_y)];
+                seen[scene.player_y * gw + scene.player_x] = true;
+                while let Some((x, y)) = stack.pop() {
+                    let walls = scene.maze[y * gw + x];
+                    let steps = [(WALL_N, 0, -1), (WALL_S, 0, 1), (WALL_E, 1, 0), (WALL_W, -1, 0)];
+                    for (wall, dx, dy) in steps {
+                        let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                        if walls & wall != 0 || nx < 0 || ny < 0 || nx >= gw as i32 || ny >= gh as i32 {
+                            continue;
+                        }
+                        let i = ny as usize * gw + nx as usize;
+                        if !seen[i] {
+                            seen[i] = true;
+                            stack.push((nx as usize, ny as usize));
+                        }
+                    }
+                }
+                let unreached = seen[..gw * gh].iter().filter(|&&v| !v).count();
+                assert_eq!(unreached, 0, "seed {seed} round {}: {gw}x{gh}", scene.session_round);
+            }
+        }
+    }
 }

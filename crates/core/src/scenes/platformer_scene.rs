@@ -20,7 +20,7 @@ use crate::{
         },
         plants::{GRASS_GROWING, GRASS_MATURE, GRASS_SEEDLING, GRASS_THRIVING, GRASS_YOUNG},
         platformer_levels::{
-            self as levels, parse_level, BLOCK_H, BLOCK_W, CHUNK_H, CHUNK_W, LevelData,
+            self as levels, parse_level_into, BLOCK_H, BLOCK_W, CHUNK_H, CHUNK_W, LevelData,
             MAX_COINS, MAX_KEYS, MAX_SLIMES,
         },
         platformer_terrain::{
@@ -415,7 +415,7 @@ impl PlatformerScene {
         let Some(text) = levels::level_text(name) else {
             return false;
         };
-        self.level = parse_level(text, rng);
+        parse_level_into(&mut self.level, text, rng);
         self.current_level.clear();
         let _ = self.current_level.push_str(name);
         self.init_level_state();

@@ -69,6 +69,10 @@ macro_rules! enum_key_pair_option {
 /// * the enum declaration itself,
 /// * `pub fn $from_fn(src: $Source) -> Self` mapping a payload-free source
 ///   enum to a freshly constructed variant,
+/// * `pub fn $write_fn(slot: &mut MaybeUninit<Self>, src: $Source) -> &mut Self`,
+///   the same mapping written straight into `slot`. Each arm builds only
+///   its own variant there, so the caller never holds a temporary the size
+///   of the whole enum (the largest variant) on the stack,
 /// * `pub fn $as_ref(&self) -> &dyn $Trait` and matching `$as_mut`,
 ///
 /// so adding a new variant means editing one place instead of four. Variant
@@ -79,7 +83,7 @@ macro_rules! enum_key_pair_option {
 ///
 /// ```ignore
 /// dispatch_enum! {
-///     pub enum ActiveScene from SceneId via from_id,
+///     pub enum ActiveScene from SceneId via from_id / write_from_id,
 ///     as dyn Scene via as_scene / as_scene_mut
 ///     {
 ///         Inside(InsideScene) = InsideScene::new(),
@@ -93,7 +97,7 @@ macro_rules! enum_key_pair_option {
 macro_rules! dispatch_enum {
     (
         $(#[$enum_meta:meta])*
-        $vis:vis enum $Enum:ident from $Source:ident via $from_fn:ident,
+        $vis:vis enum $Enum:ident from $Source:ident via $from_fn:ident / $write_fn:ident,
         as dyn $Trait:ident via $as_ref:ident / $as_mut:ident
         {
             $(
@@ -103,6 +107,9 @@ macro_rules! dispatch_enum {
         }
     ) => {
         $(#[$enum_meta])*
+        // `repr(u8)` gives the enum a defined layout, which `$write_fn`
+        // relies on to build a variant's payload in place.
+        #[repr(u8)]
         $vis enum $Enum {
             $($(#[$variant_meta])* $Variant($Type),)+
         }
@@ -115,6 +122,55 @@ macro_rules! dispatch_enum {
                         $Source::$Variant $(($($pat)+))? => Self::$Variant($ctor),
                     )+
                 }
+            }
+
+            pub fn $write_fn(slot: &mut core::mem::MaybeUninit<Self>, src: $Source) -> &mut Self {
+                // Builds the variant's payload straight into `slot`, then
+                // sets the tag, so no temporary of the whole enum (the size
+                // of its largest variant) is ever made.
+                //
+                // Layout: a `repr(u8)` enum with fields is a union of
+                // `repr(C) { tag: u8, payload }` structs, one per variant,
+                // where `tag` is the discriminant (Rust reference, "Primitive
+                // representation of enums with fields"). `Tag` lists the same
+                // variants in the same order under the same `cfg`s, so
+                // `Tag::V as u8` is `V`'s discriminant.
+                #[allow(dead_code)]
+                #[repr(u8)]
+                enum Tag {
+                    $($(#[$variant_meta])* $Variant,)+
+                }
+
+                #[repr(C)]
+                struct Repr<T> {
+                    tag: u8,
+                    payload: T,
+                }
+
+                // One non-inlined call per variant. Inlined into one
+                // function, every constructor's temporaries share a frame
+                // (48 KB for the scenes); this way the stack only ever holds
+                // the one variant being built.
+                #[inline(never)]
+                fn emplace<E, T>(slot: &mut core::mem::MaybeUninit<E>, tag: u8, build: impl FnOnce() -> T) {
+                    debug_assert!(core::mem::size_of::<Repr<T>>() <= core::mem::size_of::<E>());
+                    let repr = slot.as_mut_ptr().cast::<Repr<T>>();
+                    // SAFETY: per the layout above, `Repr<T>` is how `E`
+                    // stores this variant, so both writes stay inside `slot`.
+                    unsafe {
+                        core::ptr::addr_of_mut!((*repr).payload).write(build());
+                        core::ptr::addr_of_mut!((*repr).tag).write(tag);
+                    }
+                }
+
+                match src {
+                    $(
+                        $(#[$variant_meta])*
+                        $Source::$Variant $(($($pat)+))? => emplace(slot, Tag::$Variant as u8, || $ctor),
+                    )+
+                }
+                // SAFETY: the arm above wrote a whole variant: payload and tag.
+                unsafe { slot.assume_init_mut() }
             }
 
             pub fn $as_ref(&self) -> &dyn $Trait {

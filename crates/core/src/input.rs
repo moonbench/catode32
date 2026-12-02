@@ -158,10 +158,9 @@ impl Buttons {
     }
 
     /// Make every button a light-sleep wake source (falling to low level).
-    /// Pair with [`Self::disarm_wakeup`] once the sleep returns.
-    ///
-    /// TODO(c3): untested on the C3. Light sleep should accept any GPIO
-    /// there too, but verify on hardware.
+    /// Pair with [`Self::disarm_wakeup`] once the sleep returns. Light sleep
+    /// accepts any GPIO on both boards (verified on the C3 with Menu1,
+    /// GPIO7, which is outside its RTC domain).
     #[cfg(not(feature = "desktop"))]
     pub fn arm_wakeup(&mut self) {
         for pin in &mut self.pins {

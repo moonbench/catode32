@@ -9,6 +9,7 @@ use catode32_core::{
 };
 use esp_hal::{clock::CpuClock, main, timer::timg::TimerGroup};
 use esp_println::println;
+use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -51,11 +52,18 @@ fn main() -> ! {
     // never waits on it.
     catode32_core::ble::spawn(board.bt);
 
+    // The game lives in a static, built in place. It is tens of KB (it
+    // holds the current scene), which the C3's main stack can't spare:
+    // on the stack, it and its construction temporaries overflowed into
+    // `.bss`. As a static, the linker accounts for it.
+    //
     // No wifi init at boot. The radio is brought up on demand by
     // `radio::acquire` and dropped again on the last release. The
     // peripheral and an empty ESP-NOW manager are stashed on the game
     // context so the first acquire can do the actual `wifi::new`.
-    Game::new(
+    static GAME: StaticCell<Game> = StaticCell::new();
+    let game = Game::init_in(
+        GAME.uninit(),
         renderer,
         board.buttons,
         board.rng,
@@ -63,6 +71,6 @@ fn main() -> ! {
         board.led,
         board.wifi,
         EspNowManager::new(),
-    )
-    .run();
+    );
+    game.run();
 }

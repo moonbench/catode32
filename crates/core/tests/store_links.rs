@@ -1,8 +1,11 @@
 //! Store links can open the store on a given section, and Back from that
 //! section goes to the store's top menu before leaving. Kept in its own test
-//! binary because desktop button state is a process-wide static.
+//! binary because desktop button state is a process-wide static, and the
+//! tests here take `BUTTONS` so they don't press each other's buttons.
 
 #![cfg(feature = "desktop")]
+
+use std::sync::{Mutex, MutexGuard};
 
 use catode32_core::{
     context::GameContext,
@@ -11,6 +14,13 @@ use catode32_core::{
     scene::{SceneId, SceneManager},
     scenes::store_scene::StoreSection,
 };
+
+static BUTTONS: Mutex<()> = Mutex::new(());
+
+/// Hold the desktop buttons for a whole test.
+fn buttons() -> MutexGuard<'static, ()> {
+    BUTTONS.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// Press and release `button` for one frame. A fresh `Buttons` each time
 /// keeps the debounce timer from swallowing back-to-back presses.
@@ -24,6 +34,7 @@ fn press(manager: &mut SceneManager, ctx: &mut GameContext, button: Button) -> O
 
 #[test]
 fn section_link_opens_section_and_back_goes_to_store_top_first() {
+    let _buttons = buttons();
     let mut ctx = GameContext::new(Led::new());
     ctx.pet_seed = 99;
     ctx.last_main_scene = SceneId::Kitchen;
@@ -42,6 +53,7 @@ fn section_link_opens_section_and_back_goes_to_store_top_first() {
 
 #[test]
 fn plain_store_entry_leaves_on_first_back() {
+    let _buttons = buttons();
     let mut ctx = GameContext::new(Led::new());
     ctx.pet_seed = 99;
     ctx.last_main_scene = SceneId::Kitchen;

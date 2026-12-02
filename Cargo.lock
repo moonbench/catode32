@@ -232,6 +232,7 @@ dependencies = [
  "esp-hal",
  "esp-println",
  "esp-rtos",
+ "static_cell",
 ]
 
 [[package]]

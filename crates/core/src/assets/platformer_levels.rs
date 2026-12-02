@@ -156,6 +156,27 @@ impl LevelData {
         }
     }
 
+    /// Back to the `empty()` state, field by field. Assigning `empty()`
+    /// instead could build the whole (multi-KB) value on the stack first.
+    pub fn reset(&mut self) {
+        self.world_w = 0;
+        self.world_h = 0;
+        self.spawn = (8, 8);
+        self.blocks.clear();
+        self.bg.clear();
+        self.grass.clear();
+        self.platforms.clear();
+        self.checkpoints.clear();
+        self.doors.clear();
+        self.locked_doors.clear();
+        self.keys.clear();
+        self.coins.clear();
+        self.slime_spawns.clear();
+        self.block_chunks.fill((0, 0));
+        self.bg_chunks.fill((0, 0));
+        self.grass_chunks.fill((0, 0));
+    }
+
     pub fn blocks_in_chunk(&self, chunk_col: u16, chunk_row: u16) -> &[Block] {
         if chunk_col >= MAX_CHUNK_COLS || chunk_row >= MAX_CHUNK_ROWS {
             return &[];
@@ -285,8 +306,11 @@ fn tile_type(grid: &[&str], r: i32, c: i32) -> Option<u8> {
     Some(TILE_TOP_BOTTOM)
 }
 
-pub fn parse_level(text: &str, rng: &mut u32) -> LevelData {
-    let mut data = LevelData::empty();
+/// Parse a level into `data`, replacing what was there. Fills the existing
+/// storage rather than returning a new `LevelData`, which is several KB and
+/// would otherwise be built on the stack and then copied into the scene.
+pub fn parse_level_into(data: &mut LevelData, text: &str, rng: &mut u32) {
+    data.reset();
 
     // Split into grid lines and destination lines.
     // Door-destination lines start with '-' and live at the end of the file,
@@ -317,7 +341,7 @@ pub fn parse_level(text: &str, rng: &mut u32) -> LevelData {
     }
 
     if all_lines.is_empty() {
-        return data;
+        return;
     }
 
     let grid: &[&str] = &all_lines;
@@ -465,8 +489,6 @@ pub fn parse_level(text: &str, rng: &mut u32) -> LevelData {
     build_chunk_index(&data.blocks, |b| chunk_idx(b.x / CHUNK_W, b.y / CHUNK_H), &mut data.block_chunks);
     build_chunk_index(&data.bg, |t| chunk_idx(t.x / CHUNK_W, t.y / CHUNK_H), &mut data.bg_chunks);
     build_chunk_index(&data.grass, |g| chunk_idx(g.cx / CHUNK_W, g.surface_y / CHUNK_H), &mut data.grass_chunks);
-
-    data
 }
 
 fn build_chunk_index<T, F>(items: &[T], key_of: F, out: &mut [(u16, u16); MAX_CHUNKS])

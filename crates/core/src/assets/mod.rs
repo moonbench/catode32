@@ -9,4 +9,5 @@ pub mod nature;
 pub mod plants;
 pub mod platformer_levels;
 pub mod platformer_terrain;
+pub mod sunnyspot_puzzles;
 pub mod store;

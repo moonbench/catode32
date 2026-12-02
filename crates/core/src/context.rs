@@ -836,6 +836,10 @@ pub struct GameContext {
 }
 
 impl GameContext {
+    // Never inlined, so `Game::init_in` can hand its own `context` field to
+    // this call as the return slot instead of building the (8 KB) context
+    // on the stack and copying it over.
+    #[inline(never)]
     pub fn new(led: Led) -> Self {
         Self {
             health: 50.0,

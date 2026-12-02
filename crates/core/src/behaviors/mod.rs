@@ -80,7 +80,7 @@ pub use zoomies::ZoomiesBehavior;
 // `NextBehavior` variant; the rest construct with `::new()`.
 crate::dispatch_enum! {
     #[allow(dead_code)]
-    pub enum ActiveBehavior from NextBehavior via from_next,
+    pub enum ActiveBehavior from NextBehavior via from_next / write_from_next,
     as dyn Behavior via as_dyn / as_dyn_mut
     {
         Idle(IdleBehavior)                              = IdleBehavior::new(),

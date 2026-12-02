@@ -573,8 +573,22 @@ impl House {
         }
     }
 
+    #[cfg(test)]
     fn generate(rng: &mut u32) -> Self {
-        let mut h = House::empty();
+        let mut h = Self::empty();
+        h.generate_into(rng);
+        h
+    }
+
+    /// Replace this house with a freshly generated one, built in place
+    /// rather than as a multi-KB stack value that's then copied over.
+    fn generate_into(&mut self, rng: &mut u32) {
+        self.props.clear();
+        self.solids.clear();
+        self.zones.clear();
+        self.yarn = None;
+        self.vacuum = None;
+        let h = self;
         let mut spans: Vec<(f32, f32), MAX_PROPS> = Vec::new();
         for &(kind, lo, hi) in ANCHORS.iter() {
             let x = rand_range_f32(rng, lo, hi).round();
@@ -619,7 +633,6 @@ impl House {
             }
         }
         h.add_structure();
-        h
     }
 
     fn add(&mut self, kind: Kind, x: f32, spans: &mut Vec<(f32, f32), MAX_PROPS>) {
@@ -1278,7 +1291,7 @@ impl TreatTossScene {
 
     fn start_round(&mut self, ctx: &mut GameContext) {
         let mut rng = ctx.rng;
-        self.house = House::generate(&mut rng);
+        self.house.generate_into(&mut rng);
         ctx.rng = rng;
         self.throw_no = 0;
         self.scores = [None; TREATS];
