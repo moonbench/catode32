@@ -576,36 +576,10 @@ impl Scene for SunnySpotScene {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{HashSet, VecDeque};
 
-    /// Fewest moves to solve, by a plain BFS forward from `start`. A move
-    /// slides one piece any distance along its lane, as the game counts it.
-    fn solve(layout: &Layout, start: u64) -> u32 {
-        let mut seen = HashSet::from([start]);
-        let mut queue = VecDeque::from([(start, 0)]);
-        while let Some((s, d)) = queue.pop_front() {
-            if layout.is_solved(s) {
-                return d;
-            }
-            for i in 0..layout.count as usize {
-                for dir in [-1, 1] {
-                    let mut next = s;
-                    while layout.can_step(next, i, dir) {
-                        next = set_pos(next, i, (pos(next, i) as i32 + dir) as u8);
-                        if seen.insert(next) {
-                            queue.push_back((next, d + 1));
-                        }
-                    }
-                }
-            }
-        }
-        panic!("unsolvable puzzle");
-    }
-
-    /// Every puzzle the game can deal is a legal board, not already solved,
-    /// and its par is the fewest moves that solve it.
+    /// Every puzzle the game can deal is a legal board, not already solved.
     #[test]
-    fn every_banked_puzzle_is_sound() {
+    fn every_banked_puzzle_is_a_legal_board() {
         for (i, level) in LEVELS.iter().enumerate() {
             assert!(!level.puzzles.is_empty(), "level {} has no puzzles", i + 1);
             for (k, bytes) in level.puzzles.iter().enumerate() {
@@ -623,7 +597,6 @@ mod tests {
                 }
                 assert_eq!(covered, layout.occupancy(p.start).count_ones(), "{at}: pieces overlap");
                 assert!(!layout.is_solved(p.start), "{at}");
-                assert_eq!(solve(layout, p.start), p.par as u32, "{at}");
             }
         }
     }

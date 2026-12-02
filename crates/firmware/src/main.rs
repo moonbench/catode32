@@ -15,17 +15,23 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 #[main]
 fn main() -> ! {
-    // Heap for the wifi stack. esp-radio (the wifi driver) and esp-rtos (the
-    // scheduler it needs) both allocate from a global heap. 64 KB is the size
-    // the esp-rs maintainers recommend for scan-only wifi; it holds the
-    // driver's permanent buffers plus transient per-scan AP lists with
-    // comfortable headroom. The only other allocation is a one-off at boot,
-    // before wifi starts: reading a legacy (v0) save to migrate it.
-    esp_alloc::heap_allocator!(size: 64 * 1024);
-    // A second region for Bluetooth, in RAM the bootloader hands back once
-    // it's done (otherwise unused). The BLE controller and host allocate
-    // from here only while the Remote tool is open.
+    // The heap is for the radio stacks: esp-rtos (the scheduler), esp-radio's
+    // Wi-Fi/ESP-NOW driver and the BLE controller and host. The only other
+    // allocation is a one-off at boot: reading a legacy (v0) save to migrate
+    // it. Two regions, filled first-fit in this order:
+    //
+    // - 64 KB of RAM the bootloader hands back once it's done. It isn't
+    //   otherwise usable, so it costs nothing.
+    // - 32 KB of .bss. On the C3 the main stack is whatever RAM .bss leaves,
+    //   so every KB here is a KB of stack.
+    //
+    // Measured high-water marks (2026-12, C3 and C6): 16.7 KB at boot, about
+    // 57 KB with Wi-Fi up (scanning or ESP-NOW), 61 KB with the BLE Remote
+    // open. Wi-Fi and BLE never run together. The Wi-Fi driver's buffer
+    // pools are capped in `radio.rs`, so a busy channel adds at most ~26 KB
+    // to the Wi-Fi figure; 96 KB in all leaves room above that.
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
+    esp_alloc::heap_allocator!(size: 32 * 1024);
 
     // 80 MHz rather than the 160 MHz max: lower active current, and the
     // 12 FPS game loop has headroom to spare.

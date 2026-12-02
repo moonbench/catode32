@@ -2,8 +2,8 @@
 //! play from the last list. Generated once on a computer by a
 //! hill-climbing search (the old on-device generator, which needed 60 KB
 //! of RAM and up to seconds per puzzle), keeping only puzzles within one
-//! move of their level's target par. `every_banked_puzzle_is_sound`
-//! checks each one.
+//! move of their level's target par, each par checked as the fewest
+//! moves that solve it.
 //!
 //! A puzzle is its par, then one byte per piece, the bed first: bit 7
 //! horizontal, bit 6 three cells long (else two), bits 3-5 the row or

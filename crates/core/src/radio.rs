@@ -25,9 +25,27 @@ use crate::context::GameContext;
 #[cfg(not(feature = "desktop"))]
 mod firmware {
     use esp_hal::peripherals::WIFI;
-    use esp_radio::wifi::{Interface, WifiController};
+    use esp_radio::wifi::{ControllerConfig, Interface, WifiController};
 
     use crate::context::GameContext;
+
+    /// Driver buffers sized for what the radio does here: scans and small,
+    /// occasional ESP-NOW frames, no IP traffic. esp-radio's defaults are
+    /// sized for TCP/IP throughput: 10 static RX buffers (~1.6 KB each, held
+    /// while the radio is up), up to 32 dynamic RX and 32 dynamic TX, and
+    /// AMPDU aggregation. The dynamic ones grow with traffic on the channel,
+    /// so heap use had no fixed ceiling. These caps give it one. In a very
+    /// busy place a scan may drop some probe responses and see fewer
+    /// networks, which is fine: the pet only needs to recognise the few it
+    /// sees often.
+    fn controller_config() -> ControllerConfig {
+        ControllerConfig::default()
+            .with_static_rx_buf_num(4)
+            .with_dynamic_rx_buf_num(8)
+            .with_dynamic_tx_buf_num(8)
+            .with_ampdu_rx_enable(false)
+            .with_ampdu_tx_enable(false)
+    }
 
     /// Bring the radio up (or just bump the refcount). Returns `true` if
     /// the radio is usable on exit, `false` if init failed.
@@ -69,7 +87,7 @@ mod firmware {
             println!("[radio] no wifi peripheral available");
             return false;
         };
-        match WifiController::new(peripheral, Default::default()) {
+        match WifiController::new(peripheral, controller_config()) {
             Ok(controller) => {
                 let mac = Interface::station().mac_address();
                 if let Some(espnow) = ctx.espnow.as_mut() {
