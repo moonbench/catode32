@@ -87,7 +87,7 @@ macro_rules! enum_key_pair_option {
 ///     as dyn Scene via as_scene / as_scene_mut
 ///     {
 ///         Inside(InsideScene) = InsideScene::new(),
-///         #[cfg(feature = "rgb-led")] // attributes carry through to every arm
+///         #[cfg(rgb_led)] // attributes carry through to every arm
 ///         Flashlight(FlashlightScene) = FlashlightScene::new(),
 ///         // ...
 ///     }

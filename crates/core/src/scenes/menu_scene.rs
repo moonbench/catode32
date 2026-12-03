@@ -71,7 +71,7 @@ const TOOLS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Unit Converter"), icon: Some(icons::CONVERT),  submenu: None, action: Some(Go(SceneId::Converter)),    confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Timer"),         icon: Some(icons::TIMER),      submenu: None, action: Some(Go(SceneId::Timer)),        confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Pomodoro"),      icon: Some(icons::TOMATO),     submenu: None, action: Some(Go(SceneId::Pomodoro)),     confirm: None, confirm_on_vacation: END_VAC },
-   #[cfg(feature = "rgb-led")]
+   #[cfg(rgb_led)]
     MenuItem { label: t!("Flashlight"),    icon: Some(icons::FLASHLIGHT), submenu: None, action: Some(Go(SceneId::Flashlight)),   confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Dice"),          icon: Some(icons::DICE),       submenu: None, action: Some(Go(SceneId::Dice)),         confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Metronome"),     icon: Some(icons::METRONOME),  submenu: None, action: Some(Go(SceneId::Metronome)),    confirm: None, confirm_on_vacation: END_VAC },
@@ -105,7 +105,7 @@ const DEBUG: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Plants"),      icon: Some(icons::TREES),  submenu: None,             action: Some(Go(SceneId::DebugPlants)),    confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Vacations"),   icon: Some(icons::SUN),    submenu: Some(VACATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Time Speed"),  icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugTime)),      confirm: None, confirm_on_vacation: None },
-    #[cfg(feature = "rgb-led")]
+    #[cfg(rgb_led)]
     MenuItem { label: t!("RGB LED"),     icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugLed)),       confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Power"),       icon: Some(icons::POWER),  submenu: None,             action: Some(Go(SceneId::DebugPower)),     confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Context"), icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugContext)),   confirm: None, confirm_on_vacation: None },

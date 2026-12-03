@@ -7,13 +7,16 @@ license = "MIT"
 repository = "https://github.com/moonbench/catode32"
 
 [features]
-# Board capabilities. A board feature turns on what its hardware has; code
-# for hardware a board lacks is compiled out, not stubbed.
+# Chip features (`c3`, `c6`, `h2`) pull in the esp-* crates for that chip
+# and turn on its capabilities. Code for hardware a board lacks is
+# compiled out, not stubbed.
 #
-# `rgb-led`: a colour LED (the C6's WS2812, or the desktop simulator's
-# on-screen one). Without it the board has a single-colour LED, so colour
-# tools (the flashlight, the RGB LED debug scene) don't exist.
-rgb-led = []
+# The board itself (pins, LED kind, I2C speed) is set by `build.rs`: each
+# chip has a default board, overridable with CATODE32_* env vars. A colour
+# (WS2812) LED, or the desktop simulator's on-screen one, sets the
+# `rgb_led` cfg; without it, colour tools (the flashlight, the RGB LED
+# debug scene) don't exist.
+#
 # `wifi`: a Wi-Fi radio, which also carries ESP-NOW. Without it the
 # Wi-Fi scanner, Social/playdates, passive pet-to-pet listening, the
 # Wireless debug screens and hourly network scans don't exist. The hourly
@@ -21,7 +24,6 @@ rgb-led = []
 wifi = []
 
 c6 = [
-    "rgb-led",
     "wifi",
     "dep:esp-hal",
     "dep:esp-println",
@@ -54,6 +56,8 @@ c3 = [
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
     "dep:esp-storage",
+    "dep:esp-hal-smartled",
+    "dep:smart-leds",
     "dep:esp-radio",
     "dep:esp-rtos",
     "dep:embassy-futures",
@@ -67,6 +71,7 @@ c3 = [
     "esp-println/esp32c3",
     "esp-bootloader-esp-idf/esp32c3",
     "esp-storage/esp32c3",
+    "esp-hal-smartled/esp32c3",
     "esp-radio/esp32c3",
     "esp-radio/wifi",
     "esp-radio/esp-now",
@@ -74,7 +79,6 @@ c3 = [
 ]
 # ESP32-H2: Bluetooth LE and 802.15.4, but no Wi-Fi (so no ESP-NOW).
 h2 = [
-    "rgb-led",
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -101,7 +105,7 @@ h2 = [
 # Host-side build: skips esp-* deps, swaps platform modules for std-backed shims.
 # The simulator models the C6's LED (drawn beside the screen) but has no
 # Wi-Fi.
-desktop = ["rgb-led"]
+desktop = []
 
 # Language selection — exactly one should be active. Defaults to English.
 lang-en = ["catode32-i18n-macros/lang-en"]

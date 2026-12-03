@@ -42,6 +42,7 @@ fn main() -> ! {
     let renderer = Renderer::new(board.i2c);
 
     println!("catode32 v0.18.0 behavior framework");
+    println!("[Boot] Board: {}", board::config::SUMMARY);
 
     // Start the preemptive scheduler. The radio stack drives its event loop
     // on a task scheduled by esp-rtos, so the scheduler must be running

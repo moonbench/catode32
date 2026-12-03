@@ -525,36 +525,31 @@ impl Game {
         }
     }
 
-    /// One-way deep sleep. The device resets on wake. Only buttons on pins
-    /// in the chip's LP/RTC IO domain can wake it, falling to low level:
+    /// One-way deep sleep. The device resets on wake. Only buttons on the
+    /// chip's low-power pins can wake it, falling to low level; which ones
+    /// those are follows from the board config (`DEEP_WAKE_BUTTONS`, from
+    /// `build.rs`). With the default boards:
     ///
-    /// - C6: GPIO0-3, i.e. A/B/Menu1/Menu2. The direction buttons
-    ///   (GPIO14/18/19/20) are outside the LP-IO domain.
-    /// - C3: GPIO0-5, i.e. Up/Down/Left/Right/A (GPIO0/1/3/4/5). B, Menu1
-    ///   and Menu2 (GPIO6/7/10) can't wake it. GPIO2 is unwired.
+    /// - C6: A/B/Menu1/Menu2 (GPIO0-3). The D-pad is outside the LP-IO
+    ///   domain.
+    /// - C3: Up/Down/Left/Right/A (GPIO0/1/3/4/5). B, Menu1 and Menu2
+    ///   can't wake it.
+    /// - H2: the D-pad (GPIO10/11/12/14). A/B/Menu1/Menu2 can't wake it.
     ///
     /// Desktop builds have no deep-sleep equivalent; the simulator exits
     /// the process instead.
     #[cfg(not(feature = "desktop"))]
     fn enter_deep_sleep(&mut self) -> ! {
         use esp_hal::{
-            gpio::{Event, Input, InputConfig, Pull, WakeupConfig},
-            peripherals::{GPIO0, GPIO1, GPIO3, LPWR},
+            gpio::{AnyPin, Event, Input, InputConfig, Pull, WakeupConfig},
+            peripherals::LPWR,
             rtc_cntl::sleep::{LowPower, RtcSleepConfig},
         };
-        #[cfg(feature = "c6")]
-        use esp_hal::peripherals::GPIO2;
-        #[cfg(feature = "c3")]
-        use esp_hal::peripherals::{GPIO4, GPIO5};
 
-        use crate::{input::Button, sleep_manager::wait_buttons_stable_released_mask};
-
-        #[cfg(feature = "c6")]
-        const DEEP_WAKE_BUTTONS: [Button; 4] =
-            [Button::A, Button::B, Button::Menu1, Button::Menu2];
-        #[cfg(feature = "c3")]
-        const DEEP_WAKE_BUTTONS: [Button; 5] =
-            [Button::Up, Button::Down, Button::Left, Button::Right, Button::A];
+        use crate::{
+            board::config::{DEEP_WAKE_BUTTONS, DEEP_WAKE_PINS},
+            sleep_manager::wait_buttons_stable_released_mask,
+        };
 
         println!("[Power] Entering deep sleep");
         self.context.led.off();
@@ -574,21 +569,8 @@ impl Game {
         // Safety: deep sleep is one-way; on wake the device boots from reset
         // and the old `Input` wrappers in `Buttons` will never be used again.
         let input_config = InputConfig::default().with_pull(Pull::Up);
-        #[cfg(feature = "c6")]
-        let mut pins = [
-            Input::new(unsafe { GPIO0::steal() }, input_config),
-            Input::new(unsafe { GPIO1::steal() }, input_config),
-            Input::new(unsafe { GPIO2::steal() }, input_config),
-            Input::new(unsafe { GPIO3::steal() }, input_config),
-        ];
-        #[cfg(feature = "c3")]
-        let mut pins = [
-            Input::new(unsafe { GPIO0::steal() }, input_config),
-            Input::new(unsafe { GPIO1::steal() }, input_config),
-            Input::new(unsafe { GPIO3::steal() }, input_config),
-            Input::new(unsafe { GPIO4::steal() }, input_config),
-            Input::new(unsafe { GPIO5::steal() }, input_config),
-        ];
+        let mut pins =
+            DEEP_WAKE_PINS.map(|n| Input::new(unsafe { AnyPin::steal(n) }, input_config));
 
         // Sleep entry copies these pull-ups onto the LP-IO pads before it
         // holds them, so the level=Low trigger doesn't see a floating pin.

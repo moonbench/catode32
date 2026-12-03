@@ -27,7 +27,7 @@ pub enum SceneId {
     DebugEnv,
     DebugStats,
     DebugTime,
-    #[cfg(feature = "rgb-led")]
+    #[cfg(rgb_led)]
     DebugLed,
     DebugPlants,
     DebugPower,
@@ -77,7 +77,7 @@ pub enum SceneId {
     SaveRecovery,
     Dice,
     LuckyNumbers,
-    #[cfg(feature = "rgb-led")]
+    #[cfg(rgb_led)]
     Flashlight,
     EightBall,
     Calculator,
@@ -112,7 +112,7 @@ impl SceneId {
         SceneId::DebugEnv,
         SceneId::DebugStats,
         SceneId::DebugTime,
-        #[cfg(feature = "rgb-led")]
+        #[cfg(rgb_led)]
         SceneId::DebugLed,
         SceneId::DebugPlants,
         SceneId::DebugPower,
@@ -162,7 +162,7 @@ impl SceneId {
         SceneId::SaveRecovery,
         SceneId::Dice,
         SceneId::LuckyNumbers,
-        #[cfg(feature = "rgb-led")]
+        #[cfg(rgb_led)]
         SceneId::Flashlight,
         SceneId::EightBall,
         SceneId::Calculator,

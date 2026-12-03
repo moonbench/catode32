@@ -1,19 +1,24 @@
-//! The board's status LED. Each board gets a real driver for what it has:
+//! The board's status LED. Each board gets a real driver for the kind of
+//! LED it has (`CATODE32_LED_KIND`, see `build.rs`):
 //!
-//! - C6: WS2812 RGB LED on GPIO8, driven by RMT via `esp-hal-smartled`.
-//!   Writes block, but take well under a frame at 12 FPS.
-//! - C3 Supermini: the single-colour (blue) LED on GPIO8, active-low,
-//!   dimmed with LEDC PWM. A colour shows as its brightest channel.
+//! - `ws2812`: an RGB LED (the C6 and H2 SuperMinis), driven by RMT via
+//!   `esp-hal-smartled`. Writes block, but take well under a frame at
+//!   12 FPS.
+//! - `pwm-low` / `pwm-high`: a single-colour LED (the C3 SuperMini's blue
+//!   one, lit when low), dimmed with LEDC PWM. A colour shows as its
+//!   brightest channel.
+//! - `none`: no LED; writes do nothing.
 //! - Desktop: an RGB LED the simulator draws beside the screen.
 //!
-//! All three take colours, so scenes that use the LED as an accent (timer,
-//! Pomodoro, breathing, metronome, Morse) run everywhere. Tools that only
-//! make sense in colour are gated on the `rgb-led` feature instead.
+//! All of them take colours, so scenes that use the LED as an accent
+//! (timer, Pomodoro, breathing, metronome, Morse) run everywhere. Tools
+//! that only make sense in colour are gated on the `rgb_led` cfg instead.
 
-#[cfg(all(not(feature = "desktop"), any(feature = "c6", feature = "h2")))]
+#[cfg(led_ws2812)]
 mod ws2812 {
     use esp_hal::{
-        peripherals::{GPIO8, RMT},
+        gpio::AnyPin,
+        peripherals::RMT,
         rmt::Rmt,
         time::Rate,
         Blocking,
@@ -30,7 +35,7 @@ mod ws2812 {
     }
 
     impl Led {
-        pub fn new(rmt: RMT<'static>, pin: GPIO8<'static>) -> Self {
+        pub fn new(rmt: RMT<'static>, pin: AnyPin<'static>) -> Self {
             // The H2's RMT is clocked from the 32 MHz XTAL, not 80 MHz PLL.
             #[cfg(feature = "h2")]
             let freq = Rate::from_mhz(32);
@@ -51,22 +56,24 @@ mod ws2812 {
     }
 }
 
-#[cfg(all(not(feature = "desktop"), any(feature = "c6", feature = "h2")))]
+#[cfg(led_ws2812)]
 pub use ws2812::Led;
 
-#[cfg(all(not(feature = "desktop"), feature = "c3"))]
+#[cfg(led_pwm)]
 mod pwm {
     use alloc::boxed::Box;
     use esp_hal::{
-        gpio::DriveMode,
+        gpio::{AnyPin, DriveMode},
         ledc::{
             channel::{self, ChannelHW, ChannelIFace},
             timer::{self, TimerIFace},
             LSGlobalClkSource, Ledc, LowSpeed,
         },
-        peripherals::{GPIO8, LEDC},
+        peripherals::LEDC,
         time::Rate,
     };
+
+    use crate::board::config::LED_ACTIVE_LOW;
 
     /// 8-bit duty: the hardware counts 0..=256, where 256 holds the pin
     /// high for the whole period.
@@ -77,7 +84,7 @@ mod pwm {
     }
 
     impl Led {
-        pub fn new(ledc: LEDC<'static>, pin: GPIO8<'static>) -> Self {
+        pub fn new(ledc: LEDC<'static>, pin: AnyPin<'static>) -> Self {
             let mut ledc = Ledc::new(ledc);
             ledc.set_global_slow_clock(LSGlobalClkSource::APBClk);
             let mut timer = ledc.timer::<LowSpeed>(timer::Number::Timer0);
@@ -95,8 +102,9 @@ mod pwm {
             channel
                 .configure(channel::config::Config {
                     timer,
-                    // The LED is active-low: 100% high is off.
-                    duty_pct: 100,
+                    // Start off: an active-low LED is off when the pin
+                    // stays high.
+                    duty_pct: if LED_ACTIVE_LOW { 100 } else { 0 },
                     drive_mode: DriveMode::PushPull,
                 })
                 .unwrap();
@@ -106,8 +114,8 @@ mod pwm {
         pub fn set(&mut self, r: u8, g: u8, b: u8) {
             let level = r.max(g).max(b) as u32;
             let on = (level * DUTY_FULL + 127) / 255;
-            // Active-low: the LED is lit while the pin is low.
-            self.channel.set_duty_hw(DUTY_FULL - on);
+            // An active-low LED is lit while the pin is low.
+            self.channel.set_duty_hw(if LED_ACTIVE_LOW { DUTY_FULL - on } else { on });
         }
 
         pub fn off(&mut self) {
@@ -116,8 +124,27 @@ mod pwm {
     }
 }
 
-#[cfg(all(not(feature = "desktop"), feature = "c3"))]
+#[cfg(led_pwm)]
 pub use pwm::Led;
+
+#[cfg(led_none)]
+mod absent {
+    /// A board without an LED: writes do nothing.
+    pub struct Led;
+
+    impl Led {
+        pub fn new() -> Self {
+            Self
+        }
+
+        pub fn set(&mut self, _r: u8, _g: u8, _b: u8) {}
+
+        pub fn off(&mut self) {}
+    }
+}
+
+#[cfg(led_none)]
+pub use absent::Led;
 
 #[cfg(feature = "desktop")]
 mod simulated {
