@@ -14,9 +14,15 @@ repository = "https://github.com/moonbench/catode32"
 # on-screen one). Without it the board has a single-colour LED, so colour
 # tools (the flashlight, the RGB LED debug scene) don't exist.
 rgb-led = []
+# `wifi`: a Wi-Fi radio, which also carries ESP-NOW. Without it the
+# Wi-Fi scanner, Social/playdates, passive pet-to-pet listening, the
+# Wireless debug screens and hourly network scans don't exist. The hourly
+# save still runs. Saves keep their Wi-Fi fields either way.
+wifi = []
 
 c6 = [
     "rgb-led",
+    "wifi",
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -43,6 +49,7 @@ c6 = [
     "esp-rtos/esp32c6",
 ]
 c3 = [
+    "wifi",
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -92,7 +99,8 @@ h2 = [
     "esp-rtos/esp32h2",
 ]
 # Host-side build: skips esp-* deps, swaps platform modules for std-backed shims.
-# The simulator models the C6, LED included (drawn beside the screen).
+# The simulator models the C6's LED (drawn beside the screen) but has no
+# Wi-Fi.
 desktop = ["rgb-led"]
 
 # Language selection — exactly one should be active. Defaults to English.

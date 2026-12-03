@@ -258,11 +258,13 @@ impl Scene for OutsideScene {
         self.last_weather = Some(ctx.weather);
         // Acquire the radio for passive ESP-NOW listening. Phase 4
         // will gate this on "not currently visiting" once visits exist.
+        #[cfg(feature = "wifi")]
         crate::espnow_manager::start_session(ctx);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.base.exit(ctx);
+        #[cfg(feature = "wifi")]
         crate::espnow_manager::stop_session(ctx);
     }
 

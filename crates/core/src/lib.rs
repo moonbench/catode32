@@ -23,6 +23,9 @@ macro_rules! println {
     };
 }
 
+#[cfg(all(feature = "wifi", feature = "desktop"))]
+compile_error!("The desktop build has no Wi-Fi radio; don't enable `wifi` with `desktop`.");
+
 pub mod platform;
 
 mod macros;
@@ -43,6 +46,7 @@ pub mod clock;
 pub mod context;
 pub mod entities;
 pub mod environment;
+#[cfg(feature = "wifi")]
 pub mod espnow_manager;
 pub mod espnow_msg;
 pub mod game;
@@ -55,6 +59,7 @@ pub mod pet_names;
 pub mod pet_seed;
 pub mod plant_renderer;
 pub mod plant_system;
+#[cfg(feature = "wifi")]
 pub mod radio;
 pub mod rand;
 pub mod reward;

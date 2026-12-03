@@ -26,7 +26,7 @@ mod firmware {
     use esp_hal::{
         gpio::{Input, InputConfig, Pull},
         i2c::master::{Config, I2c},
-        peripherals::{Peripherals, BT, FLASH, FROM_CPU_INTR0, TIMG0, WIFI},
+        peripherals::{Peripherals, BT, FLASH, FROM_CPU_INTR0, TIMG0},
         rng::Rng,
         time::Rate,
         Blocking,
@@ -54,7 +54,8 @@ mod firmware {
         pub flash: FLASH<'static>,
         pub timg0: TIMG0<'static>,
         pub sw_int0: FROM_CPU_INTR0<'static>,
-        pub wifi: WIFI<'static>,
+        #[cfg(feature = "wifi")]
+        pub wifi: esp_hal::peripherals::WIFI<'static>,
         pub bt: BT<'static>,
     }
 
@@ -130,6 +131,7 @@ mod firmware {
             flash: peripherals.FLASH,
             timg0: peripherals.TIMG0,
             sw_int0: peripherals.FROM_CPU_INTR0,
+            #[cfg(feature = "wifi")]
             wifi: peripherals.WIFI,
             bt: peripherals.BT,
         }

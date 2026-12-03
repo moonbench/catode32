@@ -6,9 +6,7 @@
 //! `EspNow` handle is only bound while the radio is acquired by
 //! [`crate::radio`]. Operations are silent no-ops otherwise.
 //!
-//! Desktop builds keep the same `EspNowManager` shape but every method
-//! is a no-op. There are no peers and the inbox is always empty, so
-//! scenes that use the radio degrade gracefully into "offline" mode.
+//! Only boards with the `wifi` capability have this module.
 
 #![allow(dead_code)]
 
@@ -48,7 +46,6 @@ pub struct InboxItem {
     pub data: Vec<u8, MAX_PAYLOAD>,
 }
 
-#[cfg(not(feature = "desktop"))]
 mod firmware {
     use super::*;
     use esp_radio::esp_now::{
@@ -231,44 +228,10 @@ mod firmware {
     }
 }
 
-#[cfg(not(feature = "desktop"))]
 pub use firmware::EspNowManager;
 
-#[cfg(feature = "desktop")]
-mod desktop {
-    use super::*;
-
-    /// No-op manager. There is no radio on desktop, so every call
-    /// silently does nothing and `drain` always returns an empty Vec.
-    pub struct EspNowManager;
-
-    impl EspNowManager {
-        pub fn new() -> Self {
-            Self
-        }
-        pub fn own_mac(&self) -> Option<MacAddr> {
-            None
-        }
-        pub fn is_active(&self) -> bool {
-            false
-        }
-        pub fn activate(&mut self) {}
-        pub fn deactivate(&mut self) {}
-        pub fn add_peer(&mut self, _mac: MacAddr) {}
-        pub fn send_broadcast(&mut self, _data: &[u8]) {}
-        pub fn send_to(&mut self, _mac: MacAddr, _data: &[u8]) {}
-        pub fn poll(&mut self) {}
-        pub fn drain(&mut self) -> Vec<InboxItem, INBOX_CAPACITY> {
-            Vec::new()
-        }
-    }
-}
-
-#[cfg(feature = "desktop")]
-pub use desktop::EspNowManager;
-
 /// Acquire the radio for ESP-NOW traffic. Scenes call this on `enter`.
-/// On desktop this always returns false (no radio).
+/// Returns false if the radio couldn't be brought up.
 pub fn start_session(ctx: &mut GameContext) -> bool {
     radio::acquire(ctx)
 }

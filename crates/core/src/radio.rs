@@ -15,14 +15,8 @@
 //! peripheral is recovered via `unsafe { WIFI::steal() }` for the next
 //! cycle.
 //!
-//! Desktop builds have no radio. `acquire` always returns `false` and
-//! `release` is a no-op. Code that handles the no-radio case (the
-//! "you've gone offline" branch) keeps working unchanged.
+//! Only boards with the `wifi` capability have this module.
 
-#[cfg(feature = "desktop")]
-use crate::context::GameContext;
-
-#[cfg(not(feature = "desktop"))]
 mod firmware {
     use esp_hal::peripherals::WIFI;
     use esp_radio::wifi::{ControllerConfig, Interface, WifiController};
@@ -113,13 +107,4 @@ mod firmware {
     }
 }
 
-#[cfg(not(feature = "desktop"))]
 pub use firmware::{acquire, release};
-
-#[cfg(feature = "desktop")]
-pub fn acquire(_ctx: &mut GameContext) -> bool {
-    false
-}
-
-#[cfg(feature = "desktop")]
-pub fn release(_ctx: &mut GameContext) {}

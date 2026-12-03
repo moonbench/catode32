@@ -1,16 +1,16 @@
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
 
+#[cfg(feature = "wifi")]
+use crate::platform::radio::WIFI;
 use crate::platform::{
     persist, watchdog,
     power::software_reset,
-    radio::WIFI,
     rng::{EntropySource, Rng},
     time::{self, Duration, Instant},
 };
 
 use crate::{
     context::{GameContext, PowerAction},
-    espnow_manager::EspNowManager,
     input::Buttons,
     led::Led,
     render::Renderer,
@@ -51,11 +51,11 @@ pub struct Game {
     /// the frame-timer can be reset and we don't apply a huge dt spike.
     just_woke: bool,
     last_dt_ms: u64,
-    /// Real-time instant at which the next wifi scan becomes due.
-    /// `None` means "scan ASAP" (used on boot). The controller itself
-    /// lives on `GameContext` so the ESP-NOW manager and scenes can
-    /// share it.
-    wifi_next_scan: Option<Instant>,
+    /// Real-time instant at which the next hourly save and wifi scan
+    /// become due. `None` means "ASAP" (used on boot). The wifi
+    /// controller itself lives on `GameContext` so the ESP-NOW manager
+    /// and scenes can share it.
+    next_hourly_save: Option<Instant>,
     /// Promoted from a local in `run()` so `tick()` can compute dt across
     /// calls. Initialised lazily on the first tick.
     last_frame: Option<Instant>,
@@ -76,11 +76,19 @@ impl Game {
         rng: Rng,
         entropy: EntropySource,
         led: Led,
-        wifi_peripheral: WIFI<'static>,
-        espnow: EspNowManager,
+        #[cfg(feature = "wifi")] wifi_peripheral: WIFI<'static>,
     ) -> Self {
         let mut slot = MaybeUninit::uninit();
-        Self::init_in(&mut slot, renderer, buttons, rng, entropy, led, wifi_peripheral, espnow);
+        Self::init_in(
+            &mut slot,
+            renderer,
+            buttons,
+            rng,
+            entropy,
+            led,
+            #[cfg(feature = "wifi")]
+            wifi_peripheral,
+        );
         // SAFETY: `init_in` initialised every field.
         unsafe { slot.assume_init() }
     }
@@ -96,8 +104,7 @@ impl Game {
         rng: Rng,
         entropy: EntropySource,
         led: Led,
-        wifi_peripheral: WIFI<'static>,
-        espnow: EspNowManager,
+        #[cfg(feature = "wifi")] wifi_peripheral: WIFI<'static>,
     ) -> &'a mut Self {
         let p = slot.as_mut_ptr();
         // SAFETY: `context` is written before this reference to it is made,
@@ -112,8 +119,11 @@ impl Game {
         context.rng = if seed == 0 { 1 } else { seed };
         context.hw_rng = rng;
         context.entropy = Some(entropy);
-        context.espnow = Some(espnow);
-        context.wifi_peripheral = Some(wifi_peripheral);
+        #[cfg(feature = "wifi")]
+        {
+            context.espnow = Some(crate::espnow_manager::EspNowManager::new());
+            context.wifi_peripheral = Some(wifi_peripheral);
+        }
         let (reset_label, brownout) = persist::reset_reason();
         println!("[Boot] Reset reason: {}", reset_label);
         context.last_reset_reason = reset_label;
@@ -163,8 +173,8 @@ impl Game {
         // means "the last scan was at this save's moment": wait a full
         // interval. A brownout also defers, in case it hit during that save
         // before the marker was committed.
-        let wifi_next_scan = if context.scan_started || brownout {
-            println!("[Boot] Deferring first wifi scan");
+        let next_hourly_save = if context.scan_started || brownout {
+            println!("[Boot] Deferring first hourly save and scan");
             Some(Instant::now() + wifi_tracker::SCAN_INTERVAL)
         } else {
             None
@@ -187,7 +197,7 @@ impl Game {
             addr_of_mut!((*p).deep_sleep_pending).write(false);
             addr_of_mut!((*p).just_woke).write(false);
             addr_of_mut!((*p).last_dt_ms).write(0);
-            addr_of_mut!((*p).wifi_next_scan).write(wifi_next_scan);
+            addr_of_mut!((*p).next_hourly_save).write(next_hourly_save);
             addr_of_mut!((*p).last_frame).write(None);
             addr_of_mut!((*p).resumed_intent).write(resumed);
             slot.assume_init_mut()
@@ -212,7 +222,7 @@ impl Game {
             deep_sleep_pending: _,
             just_woke: _,
             last_dt_ms: _,
-            wifi_next_scan: _,
+            next_hourly_save: _,
             last_frame: _,
             resumed_intent: _,
         } = self;
@@ -247,6 +257,7 @@ impl Game {
         // Pull any inbound ESP-NOW frames from the driver into our inbox
         // before scene update so a scene-side dispatcher can drain them.
         // No-op when the manager has not been started by a social scene.
+        #[cfg(feature = "wifi")]
         if let Some(espnow) = self.context.espnow.as_mut() {
             espnow.poll();
         }
@@ -256,11 +267,12 @@ impl Game {
         // Debug-scene-requested scan. Runs immediately (no transition
         // cover) since the player is staring at a debug screen and
         // explicitly asked for fresh data.
+        #[cfg(feature = "wifi")]
         if self.context.wifi_scan_requested {
             self.context.wifi_scan_requested = false;
             // No pre-scan save here: repeated debug presses would mean
             // repeated flash writes. The hourly clock still restarts.
-            self.wifi_next_scan = Some(Instant::now() + wifi_tracker::SCAN_INTERVAL);
+            self.next_hourly_save = Some(Instant::now() + wifi_tracker::SCAN_INTERVAL);
             wifi_tracker::scan_now(&mut self.context);
             self.context.pending_scan_sniff = true;
         }
@@ -384,7 +396,7 @@ impl Game {
                         persist::intent_set(next.to_u8());
                     }
                     self.scene_manager.swap_to(&mut self.context, next);
-                    self.maybe_scan_wifi();
+                    self.maybe_hourly_save_and_scan();
                     persist::intent_clear();
                 }
                 if self.sleep_pending {
@@ -415,26 +427,30 @@ impl Game {
         }
     }
 
-    /// Run a wifi scan if one is due. Called only from the transition
-    /// midpoint so the ~1-3 s blocking scan is hidden behind a black screen.
-    /// `wifi_next_scan = None` means "scan immediately" (a boot whose save
-    /// was not taken right before a scan).
-    fn maybe_scan_wifi(&mut self) {
+    /// The hourly save, then a wifi scan on boards that have wifi, if due.
+    /// Called only from the transition midpoint so the ~1-3 s blocking
+    /// scan is hidden behind a black screen. `next_hourly_save = None`
+    /// means "now" (a boot whose save was not taken right before a scan).
+    fn maybe_hourly_save_and_scan(&mut self) {
         // No `ctx.wifi` check anymore: the controller doesn't exist at
         // rest. `scan_now` does its own acquire/release.
         let now = Instant::now();
-        let due = match self.wifi_next_scan {
+        let due = match self.next_hourly_save {
             None => true,
             Some(t) => now >= t,
         };
+        if !due {
+            return;
+        }
         // Bluetooth holds the radio while the Remote is open. Leave the
         // schedule alone so the scan runs at the first swap after it closes.
-        if !due || crate::ble::status().is_active() {
+        #[cfg(feature = "wifi")]
+        if crate::ble::status().is_active() {
             return;
         }
         // Push the next scan out before scanning, success or not, so a
         // failing or resetting scan can't be retried on every swap.
-        self.wifi_next_scan = Some(now + wifi_tracker::SCAN_INTERVAL);
+        self.next_hourly_save = Some(now + wifi_tracker::SCAN_INTERVAL);
 
         // The pre-scan save doubles as the hourly save (it restamps
         // `last_save_time`, holding off `save_if_needed`). Its
@@ -445,9 +461,10 @@ impl Game {
         save::save(&mut self.context);
         self.context.scan_started = false;
 
+        #[cfg(feature = "wifi")]
         wifi_tracker::scan_now(&mut self.context);
-        // The pet "smells" the airwaves. Set regardless of the result so the
-        // sniff also plays on desktop, where scans are a no-op.
+        // The pet "smells" the airwaves. Set regardless of the result, and
+        // on boards without wifi too, so the sniff always plays.
         self.context.pending_scan_sniff = true;
     }
 

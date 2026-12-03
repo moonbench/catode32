@@ -98,6 +98,7 @@ impl Scene for TreehouseScene {
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
         // Acquire the radio for passive ESP-NOW listening. Phase 4
         // will gate this on "not currently visiting" once visits exist.
+        #[cfg(feature = "wifi")]
         crate::espnow_manager::start_session(ctx);
     }
 
@@ -105,6 +106,7 @@ impl Scene for TreehouseScene {
         self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
+        #[cfg(feature = "wifi")]
         crate::espnow_manager::stop_session(ctx);
     }
 

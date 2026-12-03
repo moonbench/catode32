@@ -9,14 +9,10 @@ use std::env;
 use std::fs;
 
 use catode32_core::{
-    espnow_manager::EspNowManager,
     game::Game,
     input::{ButtonPin, Buttons},
     led::Led,
-    platform::{
-        radio::WIFI,
-        rng::{EntropySource, Rng},
-    },
+    platform::rng::{EntropySource, Rng},
     render::Renderer,
     storage,
 };
@@ -62,8 +58,6 @@ fn ten_ticks_paints_pixels() {
         Rng::new(),
         EntropySource::new(),
         Led::new(),
-        WIFI::new(),
-        EspNowManager::new(),
     );
 
     for _ in 0..10 {

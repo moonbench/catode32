@@ -94,6 +94,7 @@ impl VocalizingBehavior {
             }
         }
         // Outdoor chatty: ESP-NOW radio active (typically outdoor scenes).
+        #[cfg(feature = "wifi")]
         if ctx
             .espnow
             .as_ref()
@@ -148,6 +149,8 @@ impl Behavior for VocalizingBehavior {
         ctx.pending_popup_icon = Some(icon);
     }
 
+    // `ctx` is only used to hand the sound to the radio.
+    #[cfg_attr(not(feature = "wifi"), allow(unused_variables))]
     fn update(&mut self, ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
         match self.phase {
@@ -159,7 +162,10 @@ impl Behavior for VocalizingBehavior {
                 // over ESP-NOW if the radio is acquired for this scene.
                 // The icon hint reuses the same `pending_popup_icon`
                 // value that drives the on-screen bubble.
-                ctx.pending_vocalize_broadcast = ctx.pending_popup_icon;
+                #[cfg(feature = "wifi")]
+                {
+                    ctx.pending_vocalize_broadcast = ctx.pending_popup_icon;
+                }
             }
             Phase::Vocalizing if self.phase_timer >= self.vocalize_duration => {
                 self.phase = Phase::Settling;

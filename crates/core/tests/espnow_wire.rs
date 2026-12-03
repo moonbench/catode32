@@ -42,7 +42,7 @@ fn home_room_bytes_are_stable() {
 
 #[test]
 fn non_location_scenes_are_not_followed() {
-    for id in [SceneId::Store, SceneId::Menu, SceneId::Social] {
+    for id in [SceneId::Store, SceneId::Menu, SceneId::Stats] {
         assert_eq!(encode_vloc(id), None);
     }
 }

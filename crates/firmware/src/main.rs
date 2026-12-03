@@ -3,10 +3,7 @@
 
 mod panic;
 
-use catode32_core::{
-    board, espnow_manager::EspNowManager, game::Game, platform::watchdog, render::Renderer,
-    storage,
-};
+use catode32_core::{board, game::Game, platform::watchdog, render::Renderer, storage};
 use esp_hal::{clock::CpuClock, main, timer::timg::TimerGroup};
 use esp_println::println;
 use static_cell::StaticCell;
@@ -63,10 +60,11 @@ fn main() -> ! {
     // on the stack, it and its construction temporaries overflowed into
     // `.bss`. As a static, the linker accounts for it.
     //
-    // No wifi init at boot. The radio is brought up on demand by
-    // `radio::acquire` and dropped again on the last release. The
-    // peripheral and an empty ESP-NOW manager are stashed on the game
-    // context so the first acquire can do the actual `wifi::new`.
+    // No wifi init at boot (on boards that have it). The radio is brought
+    // up on demand by `radio::acquire` and dropped again on the last
+    // release. The peripheral is stashed on the game context, beside an
+    // empty ESP-NOW manager, so the first acquire can do the actual
+    // `wifi::new`.
     static GAME: StaticCell<Game> = StaticCell::new();
     let game = Game::init_in(
         GAME.uninit(),
@@ -75,8 +73,8 @@ fn main() -> ! {
         board.rng,
         board.entropy,
         board.led,
+        #[cfg(feature = "wifi")]
         board.wifi,
-        EspNowManager::new(),
     );
     game.run();
 }

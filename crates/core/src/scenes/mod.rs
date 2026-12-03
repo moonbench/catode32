@@ -11,6 +11,7 @@ pub mod credits_scene;
 pub mod debug_behaviors_scene;
 pub mod debug_context_scene;
 pub mod debug_env_scene;
+#[cfg(feature = "wifi")]
 pub mod debug_espnow_scene;
 #[cfg(feature = "rgb-led")]
 pub mod debug_led_scene;
@@ -18,6 +19,7 @@ pub mod debug_plants_scene;
 pub mod debug_power_scene;
 pub mod debug_stats_scene;
 pub mod debug_time_scene;
+#[cfg(feature = "wifi")]
 pub mod debug_wifi_scene;
 pub mod dice_scene;
 pub mod eightball_scene;
@@ -58,6 +60,7 @@ pub mod save_recovery_scene;
 pub mod scratch_scene;
 pub mod sleepingdogs_scene;
 pub mod snake_scene;
+#[cfg(feature = "wifi")]
 pub mod social_scene;
 pub mod stats_scene;
 pub mod store_scene;
@@ -72,6 +75,7 @@ pub mod vacation_base;
 pub mod vacation_beach_scene;
 pub mod vacation_forest_scene;
 pub mod vacation_park_scene;
+#[cfg(feature = "wifi")]
 pub mod wifiscan_scene;
 pub mod yarnball_scene;
 pub mod zoomies_scene;
@@ -88,6 +92,7 @@ use credits_scene::CreditsScene;
 use debug_behaviors_scene::DebugBehaviorsScene;
 use debug_context_scene::DebugContextScene;
 use debug_env_scene::DebugEnvScene;
+#[cfg(feature = "wifi")]
 use debug_espnow_scene::DebugEspnowScene;
 #[cfg(feature = "rgb-led")]
 use debug_led_scene::DebugLedScene;
@@ -95,6 +100,7 @@ use debug_plants_scene::DebugPlantsScene;
 use debug_power_scene::DebugPowerScene;
 use debug_stats_scene::DebugStatsScene;
 use debug_time_scene::DebugTimeScene;
+#[cfg(feature = "wifi")]
 use debug_wifi_scene::DebugWifiScene;
 use forecast_scene::ForecastScene;
 use garage_scene::GarageScene;
@@ -126,6 +132,7 @@ use purrimeter_scene::PurrimeterScene;
 use reversi_scene::ReversiScene;
 use sleepingdogs_scene::SleepingDogsScene;
 use snake_scene::SnakeScene;
+#[cfg(feature = "wifi")]
 use social_scene::SocialScene;
 use stats_scene::StatsScene;
 use store_scene::StoreScene;
@@ -147,6 +154,7 @@ use flashlight_scene::FlashlightScene;
 use eightball_scene::EightBallScene;
 use calculator_scene::CalculatorScene;
 use converter_scene::ConverterScene;
+#[cfg(feature = "wifi")]
 use wifiscan_scene::WifiScanScene;
 use timer_scene::TimerScene;
 use pomodoro_scene::PomodoroScene;
@@ -183,8 +191,11 @@ crate::dispatch_enum! {
         DebugPower(DebugPowerScene)               = DebugPowerScene::new(),
         DebugStats(DebugStatsScene)               = DebugStatsScene::new(),
         DebugTime(DebugTimeScene)                 = DebugTimeScene::new(),
+        #[cfg(feature = "wifi")]
         DebugWifi(DebugWifiScene)                 = DebugWifiScene::new(),
+        #[cfg(feature = "wifi")]
         DebugEspnow(DebugEspnowScene)             = DebugEspnowScene::new(),
+        #[cfg(feature = "wifi")]
         Social(SocialScene)                       = SocialScene::new(),
         Zoomies(ZoomiesScene)                     = ZoomiesScene::new(),
         Breakout(BreakoutScene)                   = BreakoutScene::new(),
@@ -227,6 +238,7 @@ crate::dispatch_enum! {
         Flashlight(FlashlightScene)               = FlashlightScene::new(),
         EightBall(EightBallScene)                 = EightBallScene::new(),
         Calculator(CalculatorScene)               = CalculatorScene::new(),
+        #[cfg(feature = "wifi")]
         WifiScanner(WifiScanScene)                = WifiScanScene::new(),
         Timer(TimerScene)                         = TimerScene::new(),
         Pomodoro(PomodoroScene)                   = PomodoroScene::new(),

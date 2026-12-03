@@ -15,8 +15,12 @@
 //! signal behaviors gate on.
 //!
 //! Scans are driven from the game-loop's transition midpoint (see
-//! `Game::maybe_scan_wifi`) so the ~1-3 s blocking call is hidden behind a
+//! `Game::maybe_hourly_save_and_scan`) so the ~1-3 s blocking call is hidden behind a
 //! black screen.
+//!
+//! Boards without the `wifi` capability keep only [`SCAN_INTERVAL`] (the
+//! hourly save still runs on it) and the BSSID helpers the save layer
+//! uses; the lists stay in the save, untouched.
 //!
 //! Power: the radio is fully off at rest. `scan_now` calls
 //! [`crate::radio::acquire`] to bring it up (which does a full
@@ -26,20 +30,23 @@
 //! and the release only decrements.
 
 use crate::platform::time::Duration;
+#[cfg(feature = "wifi")]
 use heapless::Vec;
 
+#[cfg(feature = "wifi")]
 use crate::context::{GameContext, WIFI_SSID_MAX};
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 use crate::context::{WifiEntry, WIFI_FAMILIAR_MAX, WIFI_RECENT_MAX};
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 use crate::radio;
 
-/// Interval between hourly wifi scans, in real time.
+/// Interval between hourly wifi scans (and the save before each), in real
+/// time.
 pub const SCAN_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// How many APs to ask the driver for per scan.
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 const SCAN_MAX_APS: usize = 20;
 
 /// Active-scan dwell per channel, in ms. The driver leaves a channel
@@ -48,18 +55,19 @@ const SCAN_MAX_APS: usize = 20;
 /// default is 10 ms) give empty scans with no error. A minimum above the
 /// usual ~102 ms beacon interval means every channel hears at least one
 /// beacon either way. A full 2.4 GHz sweep takes about 1.6-2 s.
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 const SCAN_DWELL_MIN_MS: u64 = 120;
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 const SCAN_DWELL_MAX_MS: u64 = 150;
 
 /// Count subtracted from every unseen entry each scan.
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 const DECAY_PER_SCAN: f32 = 0.25;
 /// Min count before a recent entry can be promoted.
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 const PROMOTE_MIN: f32 = 5.0;
 
+#[cfg(feature = "wifi")]
 /// Snapshot of the latest scan, surfaced to the debug scene so it can show
 /// signal strength + auth mode alongside the familiar/recent lists.
 #[derive(Clone)]
@@ -72,11 +80,10 @@ pub struct ScanAp {
     pub secured: bool,
 }
 
-/// Drive a single wifi scan. On firmware this brings the radio up,
-/// runs the scan, releases, and updates `wifi_familiar` /
-/// `wifi_recent` / `in_familiar_location`. On desktop there is no
-/// radio; the call returns `None` and leaves the state untouched.
-#[cfg(not(feature = "desktop"))]
+/// Drive a single wifi scan: bring the radio up, run the scan, release,
+/// and update `wifi_familiar` / `wifi_recent` / `in_familiar_location`.
+/// `None` if the radio couldn't be brought up or the scan failed.
+#[cfg(feature = "wifi")]
 pub fn scan_now(ctx: &mut GameContext) -> Option<Vec<ScanAp, 32>> {
     let aps = scan_aps(ctx).ok()?;
     process(ctx, &aps);
@@ -90,15 +97,11 @@ pub fn scan_now(ctx: &mut GameContext) -> Option<Vec<ScanAp, 32>> {
     Some(aps)
 }
 
-#[cfg(feature = "desktop")]
-pub fn scan_now(_ctx: &mut GameContext) -> Option<Vec<ScanAp, 32>> {
-    None
-}
-
+#[cfg(feature = "wifi")]
 /// Why [`scan_aps`] came back without a list.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScanError {
-    /// The radio couldn't be brought up (always the case on desktop).
+    /// The radio couldn't be brought up.
     NoRadio,
     /// The radio started but the scan itself returned an error.
     Failed,
@@ -108,7 +111,7 @@ pub enum ScanError {
 /// recent tracking. For tools that let the player scan on demand, where
 /// repeated scans would otherwise skew the location counts. Blocks for
 /// ~1-3 s on firmware.
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
     use embassy_futures::block_on;
 
@@ -138,14 +141,11 @@ pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
     }
 }
 
-#[cfg(feature = "desktop")]
-pub fn scan_aps(_ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
-    Err(ScanError::NoRadio)
-}
-
+#[cfg(feature = "wifi")]
 /// 2.4 GHz channels covered by a [`ChannelSweep`].
 pub const SWEEP_CHANNELS: u8 = 13;
 
+#[cfg(feature = "wifi")]
 /// A scan done one channel per call, so the caller's frame loop keeps
 /// running (and animating) between channels instead of blocking for the
 /// whole sweep. Each step blocks for about one channel's dwell. Like
@@ -162,12 +162,14 @@ pub struct ChannelSweep {
     started_ms: u64,
 }
 
+#[cfg(feature = "wifi")]
 impl Default for ChannelSweep {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(feature = "wifi")]
 impl ChannelSweep {
     pub const fn new() -> Self {
         Self { next: 0, aps: Vec::new(), per_channel: [0; SWEEP_CHANNELS as usize], started_ms: 0 }
@@ -258,6 +260,7 @@ impl ChannelSweep {
     }
 }
 
+#[cfg(feature = "wifi")]
 /// Repeated scans of a single channel, for following one network's
 /// signal. Holds the radio from [`begin`](Self::begin) to
 /// [`end`](Self::end), so each [`scan`](Self::scan) costs only one
@@ -268,12 +271,14 @@ pub struct ChannelWatch {
     channel: u8,
 }
 
+#[cfg(feature = "wifi")]
 impl Default for ChannelWatch {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(feature = "wifi")]
 impl ChannelWatch {
     pub const fn new() -> Self {
         Self { channel: 0 }
@@ -314,17 +319,17 @@ impl ChannelWatch {
     }
 }
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 fn radio_acquire(ctx: &mut GameContext) -> bool {
     radio::acquire(ctx)
 }
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 fn radio_release(ctx: &mut GameContext) {
     radio::release(ctx);
 }
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 fn scan_channel(ctx: &mut GameContext, channel: u8) -> Result<Vec<ScanAp, 32>, ScanError> {
     use embassy_futures::block_on;
     let Some(controller) = ctx.wifi.as_mut() else {
@@ -336,20 +341,7 @@ fn scan_channel(ctx: &mut GameContext, channel: u8) -> Result<Vec<ScanAp, 32>, S
     })
 }
 
-#[cfg(feature = "desktop")]
-fn radio_acquire(_ctx: &mut GameContext) -> bool {
-    false
-}
-
-#[cfg(feature = "desktop")]
-fn radio_release(_ctx: &mut GameContext) {}
-
-#[cfg(feature = "desktop")]
-fn scan_channel(_ctx: &mut GameContext, _channel: u8) -> Result<Vec<ScanAp, 32>, ScanError> {
-    Err(ScanError::NoRadio)
-}
-
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 async fn perform_scan(
     controller: &mut esp_radio::wifi::WifiController<'static>,
     channel: Option<u8>,
@@ -404,7 +396,7 @@ async fn perform_scan(
 
 /// Decay-and-promote algorithm. Public so the debug scene's "Scan" button
 /// (or a unit test, eventually) can drive it with a synthesized AP list.
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 fn process(ctx: &mut GameContext, aps: &[ScanAp]) {
     // Decay unseen entries, then prune the ones that hit zero.
     for entry in ctx.wifi_familiar.iter_mut() {
@@ -486,7 +478,7 @@ fn process(ctx: &mut GameContext, aps: &[ScanAp]) {
         .any(|e| aps.iter().any(|ap| ap.bssid == e.bssid));
 }
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "wifi")]
 fn lowest_idx<const N: usize>(v: &Vec<WifiEntry, N>) -> Option<usize> {
     let mut best: Option<(usize, f32)> = None;
     for (i, e) in v.iter().enumerate() {

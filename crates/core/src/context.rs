@@ -1,8 +1,9 @@
 use heapless::Vec;
 use crate::t;
 
+#[cfg(feature = "wifi")]
+use crate::platform::radio::{WifiController, WIFI};
 use crate::platform::{
-    radio::{WifiController, WIFI},
     rng::{EntropySource, Rng},
     time::Instant,
 };
@@ -10,7 +11,6 @@ use crate::platform::{
 use crate::{
     assets::plants::{PlantStage, PotKind},
     behavior::BehaviorId,
-    espnow_manager::EspNowManager,
     led::Led,
     pet_seed::{PetGender, StarSign},
     plant_system::{Plant, PlantLayer},
@@ -705,6 +705,7 @@ pub struct GameContext {
     /// in a scene that has the ESP-NOW radio acquired
     /// (outside/treehouse), broadcasts a `voc ` frame so nearby cats
     /// can hear the vocalization.
+    #[cfg(feature = "wifi")]
     pub pending_vocalize_broadcast: Option<&'static str>,
     /// Target x for the next Greeting trigger. Set by `LocationScene`
     /// when entering a scene during an active visit or when a
@@ -734,6 +735,7 @@ pub struct GameContext {
     /// Set by the debug scene's "Scan" action; Game::update consumes it
     /// next frame and drives a synchronous scan. Out-of-band from the
     /// hourly midpoint scan so the debug UI can force a fresh result.
+    #[cfg(feature = "wifi")]
     pub wifi_scan_requested: bool,
     /// Set by a scene that must not be interrupted by idle sleep, like the
     /// flashlight while it's lit. The screen still dims. Never saved.
@@ -761,21 +763,24 @@ pub struct GameContext {
     /// ESP-NOW transport. The manager struct itself is always present;
     /// its inner driver handle is bound only while
     /// [`crate::radio::acquire`] has the radio up.
-    pub espnow: Option<EspNowManager>,
+    #[cfg(feature = "wifi")]
+    pub espnow: Option<crate::espnow_manager::EspNowManager>,
 
     /// WiFi radio controller. `Some` only while the radio is acquired;
     /// `None` at rest. Managed by [`crate::radio`].
+    #[cfg(feature = "wifi")]
     pub wifi: Option<WifiController<'static>>,
 
     /// Stash for the WiFi peripheral while the radio is off. `wifi::new`
     /// consumes this on acquire; teardown steals it back via
     /// `WIFI::steal()` so the next acquire can re-init.
+    #[cfg(feature = "wifi")]
     pub wifi_peripheral: Option<WIFI<'static>>,
 
     /// Refcount of how many subsystems currently want the radio up.
     /// Bumped by [`crate::radio::acquire`], decremented by
     /// [`crate::radio::release`]; the actual init/teardown happens on
-    /// the 0/1 transitions.
+    /// the 0/1 transitions. Always 0 on boards without `wifi`.
     pub radio_users: u8,
 
     /// Active playdate, if any. Owns one slot in `radio_users` for as
@@ -927,6 +932,7 @@ impl GameContext {
 
             pending_scene: None,
             pending_popup_icon: None,
+            #[cfg(feature = "wifi")]
             pending_vocalize_broadcast: None,
             pending_greeting_target_x: None,
             pending_scan_sniff: false,
@@ -937,6 +943,7 @@ impl GameContext {
             wifi_familiar: Vec::new(),
             wifi_recent: Vec::new(),
             friends: Vec::new(),
+            #[cfg(feature = "wifi")]
             wifi_scan_requested: false,
             keep_awake: false,
             #[cfg(feature = "rgb-led")]
@@ -946,8 +953,11 @@ impl GameContext {
             scan_started: false,
             last_reset_reason: heapless::String::new(),
             last_crash: None,
+            #[cfg(feature = "wifi")]
             espnow: None,
+            #[cfg(feature = "wifi")]
             wifi: None,
+            #[cfg(feature = "wifi")]
             wifi_peripheral: None,
             radio_users: 0,
             visit: None,

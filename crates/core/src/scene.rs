@@ -32,8 +32,11 @@ pub enum SceneId {
     DebugPlants,
     DebugPower,
     DebugContext,
+    #[cfg(feature = "wifi")]
     DebugWifi,
+    #[cfg(feature = "wifi")]
     DebugEspnow,
+    #[cfg(feature = "wifi")]
     Social,
     Zoomies,
     Breakout,
@@ -78,6 +81,7 @@ pub enum SceneId {
     Flashlight,
     EightBall,
     Calculator,
+    #[cfg(feature = "wifi")]
     WifiScanner,
     Timer,
     Pomodoro,
@@ -113,8 +117,11 @@ impl SceneId {
         SceneId::DebugPlants,
         SceneId::DebugPower,
         SceneId::DebugContext,
+        #[cfg(feature = "wifi")]
         SceneId::DebugWifi,
+        #[cfg(feature = "wifi")]
         SceneId::DebugEspnow,
+        #[cfg(feature = "wifi")]
         SceneId::Social,
         SceneId::Zoomies,
         SceneId::Breakout,
@@ -159,6 +166,7 @@ impl SceneId {
         SceneId::Flashlight,
         SceneId::EightBall,
         SceneId::Calculator,
+        #[cfg(feature = "wifi")]
         SceneId::WifiScanner,
         SceneId::Timer,
         SceneId::Pomodoro,
@@ -184,14 +192,12 @@ impl SceneId {
     /// Bluetooth advertising unasked after a reset (and loop if BLE was
     /// what crashed).
     pub fn resumable(self) -> bool {
-        !matches!(
-            self,
-            SceneId::Adoption
-                | SceneId::Social
-                | SceneId::Menu
-                | SceneId::SaveRecovery
-                | SceneId::Remote
-        )
+        match self {
+            SceneId::Adoption | SceneId::Menu | SceneId::SaveRecovery | SceneId::Remote => false,
+            #[cfg(feature = "wifi")]
+            SceneId::Social => false,
+            _ => true,
+        }
     }
 
     /// Whether Menu 1 opens the big menu from this scene. Menu 1 is the

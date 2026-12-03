@@ -23,14 +23,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use catode32_core::{
-    espnow_manager::EspNowManager,
     game::Game,
     input::{set_desktop_button, ButtonPin, Buttons},
     led::Led,
-    platform::{
-        radio::WIFI,
-        rng::{EntropySource, Rng},
-    },
+    platform::rng::{EntropySource, Rng},
     render::Renderer,
     storage,
 };
@@ -159,10 +155,8 @@ fn main() {
     ]);
     let rng = Rng::new();
     let led = Led::new();
-    let wifi = WIFI::new();
-    let espnow = EspNowManager::new();
 
-    let mut game = Game::new(renderer, buttons, rng, EntropySource::new(), led, wifi, espnow);
+    let mut game = Game::new(renderer, buttons, rng, EntropySource::new(), led);
 
     let mut sim_display = SimulatorDisplay::<Rgb888>::new(Size::new(WIDTH, HEIGHT));
     let output = OutputSettingsBuilder::new().scale(SCALE).build();

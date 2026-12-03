@@ -1,4 +1,4 @@
-//! Platform shims. On firmware (`c6`/`c3` features), these re-export the
+//! Platform shims. On firmware (a chip feature), these re-export the
 //! corresponding esp-hal / esp-println / esp-storage / esp-radio surface. On
 //! the `desktop` feature, they swap in std-backed implementations so the same
 //! game code can run in a desktop simulator and in host-side unit tests.
@@ -9,6 +9,7 @@
 
 pub mod persist;
 pub mod power;
+#[cfg(feature = "wifi")]
 pub mod radio;
 pub mod rng;
 pub mod time;
