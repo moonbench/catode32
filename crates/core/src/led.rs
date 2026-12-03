@@ -10,7 +10,7 @@
 //! Pomodoro, breathing, metronome, Morse) run everywhere. Tools that only
 //! make sense in colour are gated on the `rgb-led` feature instead.
 
-#[cfg(all(not(feature = "desktop"), feature = "c6"))]
+#[cfg(all(not(feature = "desktop"), any(feature = "c6", feature = "h2")))]
 mod ws2812 {
     use esp_hal::{
         peripherals::{GPIO8, RMT},
@@ -31,6 +31,10 @@ mod ws2812 {
 
     impl Led {
         pub fn new(rmt: RMT<'static>, pin: GPIO8<'static>) -> Self {
+            // The H2's RMT is clocked from the 32 MHz XTAL, not 80 MHz PLL.
+            #[cfg(feature = "h2")]
+            let freq = Rate::from_mhz(32);
+            #[cfg(not(feature = "h2"))]
             let freq = Rate::from_mhz(80);
             let rmt = Rmt::new(rmt, freq).unwrap();
             let strip = Strip::new(WS2812_TIMING, rmt.channel0, pin, freq).unwrap();
@@ -47,7 +51,7 @@ mod ws2812 {
     }
 }
 
-#[cfg(all(not(feature = "desktop"), feature = "c6"))]
+#[cfg(all(not(feature = "desktop"), any(feature = "c6", feature = "h2")))]
 pub use ws2812::Led;
 
 #[cfg(all(not(feature = "desktop"), feature = "c3"))]

@@ -1040,7 +1040,7 @@ dependencies = [
  "esp32c5",
  "esp32c6 0.24.0",
  "esp32c61",
- "esp32h2",
+ "esp32h2 0.20.0",
  "esp32p4",
  "esp32s2",
  "esp32s3",
@@ -1110,8 +1110,10 @@ dependencies = [
  "esp-sync",
  "esp-wifi-sys-esp32c3",
  "esp-wifi-sys-esp32c6",
+ "esp-wifi-sys-esp32h2",
  "esp32c3 0.34.0",
  "esp32c6 0.25.0",
+ "esp32h2 0.21.0",
 ]
 
 [[package]]
@@ -1156,8 +1158,10 @@ dependencies = [
  "esp-sync",
  "esp-wifi-sys-esp32c3",
  "esp-wifi-sys-esp32c6",
+ "esp-wifi-sys-esp32h2",
  "esp32c3 0.34.0",
  "esp32c6 0.25.0",
+ "esp32h2 0.21.0",
  "heapless 0.9.3",
  "instability",
  "num-derive",
@@ -1198,6 +1202,7 @@ dependencies = [
  "esp-metadata-generated",
  "esp32c3 0.33.0",
  "esp32c6 0.24.0",
+ "esp32h2 0.20.0",
 ]
 
 [[package]]
@@ -1240,6 +1245,7 @@ dependencies = [
  "esp-sync",
  "esp32c3 0.33.0",
  "esp32c6 0.24.0",
+ "esp32h2 0.20.0",
 ]
 
 [[package]]
@@ -1268,6 +1274,12 @@ name = "esp-wifi-sys-esp32c6"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5bb01c06a3dbd75121146f619513ee610505b2d80ce3c421ed0c840a19e12f67"
+
+[[package]]
+name = "esp-wifi-sys-esp32h2"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d88f3ed22082eae3d9ec3d98723040201f5825b9a707475000a7fda62ab2d9e"
 
 [[package]]
 name = "esp32"
@@ -1346,6 +1358,15 @@ name = "esp32h2"
 version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "083a75597f85acaabc0b05998f22455d78c33c4d23ff5f12df2b9590e46f571b"
+dependencies = [
+ "vcell",
+]
+
+[[package]]
+name = "esp32h2"
+version = "0.21.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bdba9857bb32848de7aa3c0f4b84d5f13f369c87c34b271275e628fdc9bac747"
 dependencies = [
  "vcell",
 ]
