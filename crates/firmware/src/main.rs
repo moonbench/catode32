@@ -27,12 +27,24 @@ fn main() -> ! {
     // open. Wi-Fi and BLE never run together. The Wi-Fi driver's buffer
     // pools are capped in `radio.rs`, so a busy channel adds at most ~26 KB
     // to the Wi-Fi figure; 96 KB in all leaves room above that.
+    //
+    // The H2 has no Wi-Fi, so only the BLE figure applies. Measured
+    // (2026-12, H2 SuperMini): about 58 KB with the BLE Remote paired and
+    // sending keys, nearly all of it in the reclaimed region (~67.8 KB on
+    // the H2, so 64 KB fits as on the C3/C6). It keeps the .bss region as
+    // headroom: its main stack peaked at 22.6 KB of ~137 KB, so the 32 KB
+    // costs nothing it needs.
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
     esp_alloc::heap_allocator!(size: 32 * 1024);
 
     // 80 MHz rather than the 160 MHz max: lower active current, and the
-    // 12 FPS game loop has headroom to spare.
-    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::_80MHz);
+    // 12 FPS game loop has headroom to spare. The H2 has a single preset,
+    // its 96 MHz max.
+    #[cfg(not(feature = "h2"))]
+    let cpu_clock = CpuClock::_80MHz;
+    #[cfg(feature = "h2")]
+    let cpu_clock = CpuClock::_96MHz;
+    let config = esp_hal::Config::default().with_cpu_clock(cpu_clock);
     let peripherals = esp_hal::init(config);
     // `init` disables every watchdog. Arm ours before anything that could
     // hang (flash, display, radio scheduler); the game loop feeds it.

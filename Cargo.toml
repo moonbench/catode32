@@ -9,6 +9,8 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.esp-wifi-sys-esp32c3]
 opt-level = 3
+[profile.dev.package.esp-wifi-sys-esp32h2]
+opt-level = 3
 
 [profile.dev]
 opt-level = 1

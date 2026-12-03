@@ -30,6 +30,8 @@ pub fn light_sleep_until(deadline: Instant) {
     // nothing else in the firmware holds LPWR (deep sleep steals it too).
     let mut lp = LowPower::new(unsafe { LPWR::steal() });
     lp.set_wakeup_deadline(deadline);
+    #[cfg(feature = "h2")]
+    pause_watchdogs_in_sleep();
     lp.sleep_light(sleep_config());
     lp.clear_wakeup_deadline();
 }
@@ -44,6 +46,10 @@ pub fn light_sleep_until(deadline: Instant) {
 ///
 /// TODO(c3): the C3 keeps esp-hal's default. Its equivalent would be
 /// `set_wifi_pd_en(true)` + `set_bt_pd_en(true)`, untested on hardware.
+///
+/// The H2 keeps esp-hal's default too (see also
+/// `pause_watchdogs_in_sleep`). TODO(h2): measure its sleep current and
+/// see which domains can go.
 #[cfg(all(not(feature = "desktop"), feature = "c6"))]
 fn sleep_config() -> esp_hal::rtc_cntl::sleep::RtcSleepConfig {
     let mut cfg = esp_hal::rtc_cntl::sleep::RtcSleepConfig::default();
@@ -54,6 +60,19 @@ fn sleep_config() -> esp_hal::rtc_cntl::sleep::RtcSleepConfig {
 #[cfg(all(not(feature = "desktop"), not(feature = "c6")))]
 fn sleep_config() -> esp_hal::rtc_cntl::sleep::RtcSleepConfig {
     esp_hal::rtc_cntl::sleep::RtcSleepConfig::default()
+}
+
+/// Have the H2 pause its watchdogs (and stall the CPU) while asleep, as
+/// esp-hal already does on the C6. esp-hal 1.2.2 leaves these two bits clear
+/// on the H2, so our 10 s watchdog kept counting through the 15 s light
+/// sleep and reset the chip (it reads back as `CoreDeepSleep`). Upstream
+/// sets them from esp-hal 1.3 (esp-rs/esp-hal#6569); drop this then.
+#[cfg(feature = "h2")]
+fn pause_watchdogs_in_sleep() {
+    esp_hal::peripherals::PMU::regs().hp_sleep_hp_sys_cntl().modify(|_, w| {
+        w.hp_sleep_dig_pause_wdt().set_bit();
+        w.hp_sleep_dig_cpu_stall().set_bit()
+    });
 }
 
 #[cfg(feature = "desktop")]

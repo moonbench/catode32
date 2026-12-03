@@ -10,8 +10,9 @@
 //! frame costs nothing measurable. Every loop that can legitimately run longer
 //! than [`TIMEOUT`] without returning to the game loop must feed it too.
 //!
-//! The RWDT pauses during hardware sleep. Desktop builds have no watchdog and
-//! every function is a no-op.
+//! The RWDT pauses during hardware sleep (on the H2 only because
+//! `power::light_sleep_until` asks it to; esp-hal 1.2.2 doesn't there).
+//! Desktop builds have no watchdog and every function is a no-op.
 
 /// Longest the game loop may go without feeding before the chip resets. Must
 /// clear the slowest legitimate blocking call (a wifi scan or radio init is

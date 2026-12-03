@@ -173,7 +173,7 @@ const H2: Chip = Chip {
     default: Board {
         sda: 4,
         scl: 5,
-        buttons: [10, 11, 12, 14, 1, 0, 3, 2],
+        buttons: [10, 11, 12, 14, 0, 1, 3, 2],
         led: 8,
         led_kind: LedKind::Ws2812,
         i2c_khz: 400,
