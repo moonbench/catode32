@@ -26,7 +26,7 @@ use catode32_core::{
     game::Game,
     input::{set_desktop_button, ButtonPin, Buttons},
     led::Led,
-    platform::rng::{EntropySource, Rng},
+    platform::{analog::Analog, rng::Rng},
     render::Renderer,
     storage,
 };
@@ -156,7 +156,7 @@ fn main() {
     let rng = Rng::new();
     let led = Led::new();
 
-    let mut game = Game::new(renderer, buttons, rng, EntropySource::new(), led);
+    let mut game = Game::new(renderer, buttons, rng, Analog::new(), led);
 
     let mut sim_display = SimulatorDisplay::<Rgb888>::new(Size::new(WIDTH, HEIGHT));
     let output = OutputSettingsBuilder::new().scale(SCALE).build();

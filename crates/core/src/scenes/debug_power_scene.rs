@@ -5,13 +5,20 @@ use heapless::String;
 use crate::t;
 
 use crate::{
+    battery::lipo_percent,
     context::{GameContext, PowerAction},
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
 };
 
-const ROW_HEIGHT: i32 = 16;
+/// Three rows leave room for two status lines (reset reason, battery)
+/// below them on the 64px screen.
+const ROW_HEIGHT: i32 = 14;
+/// FONT_6X10 line height for the status lines.
+const STATUS_LINE_HEIGHT: i32 = 10;
+/// Seconds between battery readings.
+const BATTERY_REFRESH_S: f32 = 1.0;
 const CONTENT_WIDTH: u32 = 128;
 /// Crash page: FONT_6X10 rows and columns on the 128x64 screen.
 const TEXT_ROW_HEIGHT: i32 = 10;
@@ -36,6 +43,10 @@ pub struct DebugPowerScene {
     crash_page: bool,
     /// First crash-page line shown, for Up/Down scrolling.
     crash_scroll: usize,
+    /// Last battery reading, `None` on boards without a battery divider.
+    battery_mv: Option<u16>,
+    /// Seconds since `battery_mv` was read.
+    battery_age: f32,
 }
 
 impl DebugPowerScene {
@@ -44,7 +55,14 @@ impl DebugPowerScene {
             selected: 0,
             crash_page: false,
             crash_scroll: 0,
+            battery_mv: None,
+            battery_age: 0.0,
         }
+    }
+
+    fn read_battery(&mut self, ctx: &mut GameContext) {
+        self.battery_mv = ctx.analog.as_mut().and_then(|a| a.battery_mv());
+        self.battery_age = 0.0;
     }
 
     fn update_crash_page(&mut self, ctx: &GameContext, buttons: &mut Buttons) {
@@ -88,12 +106,20 @@ fn crash_lines(ctx: &GameContext) -> heapless::Vec<String<TEXT_COLS>, 16> {
 }
 
 impl Scene for DebugPowerScene {
+    fn enter(&mut self, ctx: &mut GameContext) {
+        self.read_battery(ctx);
+    }
+
     fn update(
         &mut self,
         ctx: &mut GameContext,
         buttons: &mut Buttons,
-        _dt: f32,
+        dt: f32,
     ) -> Option<SceneId> {
+        self.battery_age += dt;
+        if self.battery_age >= BATTERY_REFRESH_S {
+            self.read_battery(ctx);
+        }
         if self.crash_page {
             self.update_crash_page(ctx, buttons);
             return None;
@@ -128,7 +154,7 @@ impl Scene for DebugPowerScene {
             return;
         }
 
-        // Below the three 16px rows. Shown on-device because brownouts and
+        // Below the menu rows. Shown on-device because brownouts and
         // crashes mostly happen off USB, where there is no serial log to read.
         let mut line: String<32> = String::new();
         if ctx.last_crash.is_some() {
@@ -136,7 +162,20 @@ impl Scene for DebugPowerScene {
         } else {
             let _ = write!(line, "Reset: {}", ctx.last_reset_reason);
         }
-        renderer.draw_text(line.as_str(), Point::new(2, ENTRIES.len() as i32 * ROW_HEIGHT + 4));
+        let status_y = ENTRIES.len() as i32 * ROW_HEIGHT + 1;
+        renderer.draw_text(line.as_str(), Point::new(2, status_y));
+
+        if let Some(mv) = self.battery_mv {
+            let mut line: String<32> = String::new();
+            let _ = write!(
+                line,
+                "Battery: {}.{:02}V {}%",
+                mv / 1000,
+                mv % 1000 / 10,
+                lipo_percent(mv)
+            );
+            renderer.draw_text(line.as_str(), Point::new(2, status_y + STATUS_LINE_HEIGHT));
+        }
 
         for (i, entry) in ENTRIES.iter().enumerate() {
             let y = i as i32 * ROW_HEIGHT;

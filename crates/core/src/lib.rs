@@ -35,6 +35,7 @@ pub use catode32_i18n_macros::t;
 
 pub mod assets;
 pub mod i18n;
+pub mod battery;
 pub mod behavior;
 pub mod behaviors;
 pub mod ble;

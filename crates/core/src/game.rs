@@ -5,7 +5,8 @@ use crate::platform::radio::WIFI;
 use crate::platform::{
     persist, watchdog,
     power::software_reset,
-    rng::{EntropySource, Rng},
+    analog::Analog,
+    rng::Rng,
     time::{self, Duration, Instant},
 };
 
@@ -74,7 +75,7 @@ impl Game {
         renderer: Renderer,
         buttons: Buttons,
         rng: Rng,
-        entropy: EntropySource,
+        analog: Analog,
         led: Led,
         #[cfg(feature = "wifi")] wifi_peripheral: WIFI<'static>,
     ) -> Self {
@@ -84,7 +85,7 @@ impl Game {
             renderer,
             buttons,
             rng,
-            entropy,
+            analog,
             led,
             #[cfg(feature = "wifi")]
             wifi_peripheral,
@@ -102,7 +103,7 @@ impl Game {
         renderer: Renderer,
         buttons: Buttons,
         rng: Rng,
-        entropy: EntropySource,
+        analog: Analog,
         led: Led,
         #[cfg(feature = "wifi")] wifi_peripheral: WIFI<'static>,
     ) -> &'a mut Self {
@@ -118,7 +119,7 @@ impl Game {
         let seed = rng.random();
         context.rng = if seed == 0 { 1 } else { seed };
         context.hw_rng = rng;
-        context.entropy = Some(entropy);
+        context.analog = Some(analog);
         #[cfg(feature = "wifi")]
         {
             context.espnow = Some(crate::espnow_manager::EspNowManager::new());

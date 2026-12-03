@@ -499,8 +499,8 @@ impl Scene for AdoptionScene {
 fn gather_root_seed(ctx: &mut GameContext) -> u64 {
     let mut samples = [0u32; ENTROPY_SAMPLES];
     let radio_on = ctx.radio_users > 0;
-    match ctx.entropy.as_mut() {
-        Some(entropy) => entropy.collect(&ctx.hw_rng, radio_on, &mut samples),
+    match ctx.analog.as_mut() {
+        Some(analog) => analog.collect_entropy(&ctx.hw_rng, radio_on, &mut samples),
         None => samples.iter_mut().for_each(|s| *s = ctx.hw_rng.random()),
     }
 

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use catode32_core::{
     pet_seed::{absorb, next_expanded},
-    platform::rng::{EntropySource, Rng},
+    platform::{analog::Analog, rng::Rng},
 };
 
 #[test]
@@ -39,6 +39,6 @@ fn expansion_escapes_a_zero_root() {
 fn entropy_source_fills_every_sample() {
     let rng = Rng::new();
     let mut samples = [0u32; 32];
-    EntropySource::new().collect(&rng, false, &mut samples);
+    Analog::new().collect_entropy(&rng, false, &mut samples);
     assert!(samples.iter().all(|&s| s != 0));
 }

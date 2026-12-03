@@ -31,6 +31,8 @@ pub struct BoardPins {
     pub buttons: [esp_hal::gpio::AnyPin<'static>; 8],
     #[cfg(not(led_none))]
     pub led: esp_hal::gpio::AnyPin<'static>,
+    #[cfg(battery_adc)]
+    pub battery: config::BatteryPin,
 }
 
 #[cfg(not(feature = "desktop"))]
@@ -45,7 +47,7 @@ mod firmware {
     };
 
     use super::config::{self, I2C_FREQ_KHZ};
-    use crate::{input::Buttons, led::Led, platform::rng::EntropySource};
+    use crate::{input::Buttons, led::Led, platform::analog::Analog};
 
     #[cfg(any(
         all(feature = "c6", feature = "c3"),
@@ -61,7 +63,7 @@ mod firmware {
         pub i2c: I2c<'static, Blocking>,
         pub buttons: Buttons,
         pub rng: Rng,
-        pub entropy: EntropySource,
+        pub analog: Analog,
         pub led: Led,
         pub flash: FLASH<'static>,
         pub timg0: TIMG0<'static>,
@@ -94,7 +96,12 @@ mod firmware {
             i2c,
             buttons,
             rng: Rng::new(),
-            entropy: EntropySource::new(peripherals.RNG, peripherals.ADC1),
+            analog: Analog::new(
+                peripherals.RNG,
+                peripherals.ADC1,
+                #[cfg(battery_adc)]
+                pins.battery,
+            ),
             led,
             flash: peripherals.FLASH,
             timg0: peripherals.TIMG0,

@@ -13,6 +13,7 @@
 //! | `CATODE32_PIN_LED` | Status LED |
 //! | `CATODE32_LED_KIND` | `ws2812` (RGB), `pwm-low` (one colour, lit when the pin is low), `pwm-high`, or `none` |
 //! | `CATODE32_I2C_KHZ` | Display bus speed, default 400 |
+//! | `CATODE32_PIN_BATTERY` | Battery voltage divider tap, or `none` (the default) |
 //!
 //! Buttons connect their pin to ground; the firmware turns on the internal
 //! pull-ups. Set overrides in the shell (`CATODE32_PIN_UP=13 cargo run
@@ -20,6 +21,10 @@
 //! `[env]` table of a `.cargo/config.toml` outside this repo (a parent
 //! directory or `~/.cargo/config.toml`), so a custom board needs no changes
 //! to the source.
+//!
+//! The battery pin reads the midpoint of two equal resistors (100k + 100k)
+//! from the battery's + terminal to ground, so the pin sees half the
+//! battery voltage. It has to be one of the chip's ADC1 pins.
 //!
 //! Checks, per chip: a pin that doesn't exist, a pin used twice, or a pin
 //! wired to the flash or the native USB port is an error. A button on a
@@ -29,8 +34,8 @@
 //! low-power pins can.
 //!
 //! Writes `$OUT_DIR/board_config.rs`, included by `src/board.rs`, and sets
-//! the cfgs `rgb_led` (colour LED tools exist) and one of `led_ws2812`,
-//! `led_pwm` or `led_none`.
+//! the cfgs `rgb_led` (colour LED tools exist), one of `led_ws2812`,
+//! `led_pwm` or `led_none`, and `battery_adc` when a battery pin is set.
 
 use std::{env, fmt::Write as _, fs, path::Path, process};
 
@@ -50,6 +55,8 @@ struct Chip {
     strapping: &'static [u8],
     /// Low-power pads: the only pins that can wake the chip from deep sleep.
     wake: &'static [u8],
+    /// Pins on ADC1, the only ones the battery can be read from.
+    adc1: &'static [u8],
     default: Board,
 }
 
@@ -91,6 +98,8 @@ struct Board {
     led: u8,
     led_kind: LedKind,
     i2c_khz: u32,
+    /// Battery voltage divider tap, if the board has one.
+    battery: Option<u8>,
 }
 
 /// Button names in `Buttons` order, with their env var suffix and the
@@ -125,6 +134,8 @@ const C3: Chip = Chip {
     usb: &[18, 19],
     strapping: &[2, 8, 9],
     wake: &[0, 1, 2, 3, 4, 5],
+    // GPIO5 is ADC2, which the radio uses.
+    adc1: &[0, 1, 2, 3, 4],
     // C3 SuperMini. SDA/SCL are the UART0 RX/TX pins, free because the
     // board talks over native USB. The ROM boot log still goes out on
     // GPIO21, but with SDA idle-high on GPIO20 it can never form an I2C
@@ -136,6 +147,7 @@ const C3: Chip = Chip {
         led: 8,
         led_kind: LedKind::PwmLow,
         i2c_khz: 400,
+        battery: None,
     },
 };
 
@@ -147,6 +159,7 @@ const C6: Chip = Chip {
     usb: &[12, 13],
     strapping: &[4, 5, 8, 9, 15],
     wake: &[0, 1, 2, 3, 4, 5, 6, 7],
+    adc1: &[0, 1, 2, 3, 4, 5, 6],
     // WS2812 RGB LED on GPIO8.
     default: Board {
         sda: 4,
@@ -155,6 +168,7 @@ const C6: Chip = Chip {
         led: 8,
         led_kind: LedKind::Ws2812,
         i2c_khz: 400,
+        battery: None,
     },
 };
 
@@ -167,6 +181,7 @@ const H2: Chip = Chip {
     usb: &[26, 27],
     strapping: &[8, 9, 25],
     wake: &[7, 8, 9, 10, 11, 12, 13, 14],
+    adc1: &[1, 2, 3, 4, 5],
     // H2 SuperMini. Display and A/B/Menu down the GPIO0-5 side, the D-pad
     // on the other. GPIO13 is skipped: the board may have an LED on it.
     // WS2812 RGB LED on GPIO8.
@@ -177,12 +192,13 @@ const H2: Chip = Chip {
         led: 8,
         led_kind: LedKind::Ws2812,
         i2c_khz: 400,
+        battery: None,
     },
 };
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none)");
+    println!("cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc)");
 
     let feature = |name: &str| env::var_os(format!("CARGO_FEATURE_{name}")).is_some();
     if feature("DESKTOP") {
@@ -238,6 +254,24 @@ fn main() {
             )),
         }
     }
+    println!("cargo::rerun-if-env-changed=CATODE32_PIN_BATTERY");
+    if let Ok(v) = env::var("CATODE32_PIN_BATTERY") {
+        let v = v.trim();
+        if v == "none" {
+            board.battery = None;
+            overridden.push("BATTERY".into());
+        } else {
+            match v.strip_prefix("GPIO").unwrap_or(v).parse() {
+                Ok(n) => {
+                    board.battery = Some(n);
+                    overridden.push("BATTERY".into());
+                }
+                Err(_) => errors.push(format!(
+                    "CATODE32_PIN_BATTERY={v:?} isn't a GPIO number or none"
+                )),
+            }
+        }
+    }
     println!("cargo::rerun-if-env-changed=CATODE32_I2C_KHZ");
     if let Ok(v) = env::var("CATODE32_I2C_KHZ") {
         match v.trim().parse() {
@@ -256,6 +290,9 @@ fn main() {
     }
     if board.led_kind != LedKind::None {
         used.push(("LED", board.led));
+    }
+    if let Some(n) = board.battery {
+        used.push(("BATTERY", n));
     }
 
     let mut warnings = Vec::new();
@@ -282,6 +319,22 @@ fn main() {
             warnings.push(format!(
                 "{var}: GPIO{n} is a strapping pin; holding the button during a reset may \
                  change how the chip boots"
+            ));
+        }
+    }
+
+    if let Some(n) = board.battery {
+        if chip.gpios.contains(&n) && !chip.adc1.contains(&n) {
+            let pins: Vec<String> = chip.adc1.iter().map(|n| n.to_string()).collect();
+            errors.push(format!(
+                "BATTERY: GPIO{n} can't be read by ADC1 on the {} (only GPIO {} can)",
+                chip.name,
+                pins.join(", ")
+            ));
+        } else if chip.strapping.contains(&n) {
+            warnings.push(format!(
+                "BATTERY: GPIO{n} is a strapping pin; the divider holds it at half the battery \
+                 voltage during a reset, which may change how the chip boots"
             ));
         }
     }
@@ -320,6 +373,9 @@ fn main() {
     if board.led_kind == LedKind::Ws2812 {
         println!("cargo::rustc-cfg=rgb_led");
     }
+    if board.battery.is_some() {
+        println!("cargo::rustc-cfg=battery_adc");
+    }
 
     fs::write(out, generate(chip, &board, &wake, &overridden)).unwrap();
 }
@@ -335,6 +391,9 @@ fn generate(chip: &Chip, b: &Board, wake: &[usize], overridden: &[String]) -> St
     match b.led_kind {
         LedKind::None => summary.push_str(" LED=none"),
         k => write!(summary, " LED={}@{}", k.name(), b.led).unwrap(),
+    }
+    if let Some(n) = b.battery {
+        write!(summary, " BATTERY={n}").unwrap();
     }
     write!(summary, " I2C={}kHz", b.i2c_khz).unwrap();
     if !overridden.is_empty() {
@@ -366,6 +425,11 @@ fn generate(chip: &Chip, b: &Board, wake: &[usize], overridden: &[String]) -> St
         list(&mut wake.iter().map(|&i| b.buttons[i].to_string()))
     )
     .unwrap();
+    if let Some(n) = b.battery {
+        writeln!(s, "/// The battery divider's pin. A concrete type: the ADC needs to know").unwrap();
+        writeln!(s, "/// its channel.").unwrap();
+        writeln!(s, "pub type BatteryPin = esp_hal::peripherals::GPIO{n}<'static>;").unwrap();
+    }
     writeln!(s).unwrap();
     writeln!(s, "/// Moves this board's pins out of `Peripherals` as a `BoardPins`.").unwrap();
     writeln!(s, "macro_rules! take_board_pins {{").unwrap();
@@ -381,6 +445,9 @@ fn generate(chip: &Chip, b: &Board, wake: &[usize], overridden: &[String]) -> St
     .unwrap();
     if b.led_kind != LedKind::None {
         writeln!(s, "            led: $p.GPIO{}.into(),", b.led).unwrap();
+    }
+    if let Some(n) = b.battery {
+        writeln!(s, "            battery: $p.GPIO{n},").unwrap();
     }
     writeln!(s, "        }}").unwrap();
     writeln!(s, "    }};").unwrap();

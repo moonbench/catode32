@@ -84,7 +84,7 @@ fn main() -> ! {
         renderer,
         board.buttons,
         board.rng,
-        board.entropy,
+        board.analog,
         board.led,
         #[cfg(feature = "wifi")]
         board.wifi,

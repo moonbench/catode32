@@ -4,53 +4,14 @@
 //! menus on a simulator.
 //!
 //! `Rng` alone is only pseudo-random on the chip unless RF or an ADC noise
-//! source is running. [`EntropySource`] is for the few reads that need real
-//! noise (adoption seeds).
+//! source is running. [`crate::platform::analog::Analog`] is for the few
+//! reads that need real noise (adoption seeds).
 
 #[cfg(not(feature = "desktop"))]
 pub use esp_hal::rng::Rng;
 
 #[cfg(not(feature = "desktop"))]
 mod firmware {
-    use esp_hal::{
-        delay::Delay,
-        peripherals::{ADC1, RNG},
-        rng::{Rng, TrngSource},
-    };
-
-    /// Gap before each sample, so new ADC noise reaches the RNG between reads.
-    const SAMPLE_GAP_US: u32 = 100;
-
-    /// Owns the peripherals `TrngSource` needs while no one is sampling.
-    pub struct EntropySource {
-        rng: RNG<'static>,
-        adc: ADC1<'static>,
-    }
-
-    impl EntropySource {
-        pub fn new(rng: RNG<'static>, adc: ADC1<'static>) -> Self {
-            Self { rng, adc }
-        }
-
-        /// Fill `out` with RNG words drawn while a physical noise source runs.
-        ///
-        /// With the radio up, RF already feeds the RNG, and tearing down
-        /// `TrngSource` would rewrite analog registers under the live PHY, so
-        /// the ADC source is only used while the radio is off.
-        pub fn collect(&mut self, rng: &Rng, radio_on: bool, out: &mut [u32]) {
-            let _source = if radio_on {
-                None
-            } else {
-                Some(TrngSource::new(self.rng.reborrow(), self.adc.reborrow()))
-            };
-            let delay = Delay::new();
-            for slot in out.iter_mut() {
-                delay.delay_micros(SAMPLE_GAP_US);
-                *slot = rng.random();
-            }
-        }
-    }
-
     /// Per-device value from the factory MAC, folded into a `u64`.
     pub fn device_id() -> u64 {
         esp_hal::efuse::base_mac_address()
@@ -61,7 +22,7 @@ mod firmware {
 }
 
 #[cfg(not(feature = "desktop"))]
-pub use firmware::{device_id, EntropySource};
+pub use firmware::device_id;
 
 #[cfg(feature = "desktop")]
 mod desktop {
@@ -82,28 +43,6 @@ mod desktop {
 
     /// xorshift64*, adequate for game decisions on the desktop simulator.
     pub struct Rng(Cell<u64>);
-
-    /// Same surface as the firmware type; the desktop `Rng` is already
-    /// OS-seeded, so there is no peripheral to switch on.
-    pub struct EntropySource;
-
-    impl EntropySource {
-        pub fn new() -> Self {
-            Self
-        }
-
-        pub fn collect(&mut self, rng: &Rng, _radio_on: bool, out: &mut [u32]) {
-            for slot in out.iter_mut() {
-                *slot = rng.random();
-            }
-        }
-    }
-
-    impl Default for EntropySource {
-        fn default() -> Self {
-            Self::new()
-        }
-    }
 
     pub fn device_id() -> u64 {
         u64::from(std::process::id())
@@ -145,4 +84,4 @@ mod desktop {
 }
 
 #[cfg(feature = "desktop")]
-pub use desktop::{device_id, EntropySource, Rng};
+pub use desktop::{device_id, Rng};

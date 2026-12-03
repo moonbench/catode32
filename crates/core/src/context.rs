@@ -3,10 +3,7 @@ use crate::t;
 
 #[cfg(feature = "wifi")]
 use crate::platform::radio::{WifiController, WIFI};
-use crate::platform::{
-    rng::{EntropySource, Rng},
-    time::Instant,
-};
+use crate::platform::{analog::Analog, rng::Rng, time::Instant};
 
 use crate::{
     assets::plants::{PlantStage, PotKind},
@@ -687,9 +684,9 @@ pub struct GameContext {
     // marker; it's stashed on the context so scenes can reach it without
     // plumbing a separate parameter.
     pub hw_rng: Rng,
-    /// Physical noise source for adoption seeds. `None` only on a context
-    /// built outside `Game::new`.
-    pub entropy: Option<EntropySource>,
+    /// The ADC: physical noise for adoption seeds and the battery voltage.
+    /// `None` only on a context built outside `Game::new`.
+    pub analog: Option<Analog>,
 
     /// On-board WS2812 RGB LED handle (GPIO8). Stored on the context so the
     /// LED debug scene can drive it without a separate plumbing path.
@@ -927,7 +924,7 @@ impl GameContext {
 
             rng: 0xC0FFEEu32,
             hw_rng: Rng::new(),
-            entropy: None,
+            analog: None,
             led,
 
             pending_scene: None,

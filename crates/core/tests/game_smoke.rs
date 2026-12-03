@@ -12,7 +12,7 @@ use catode32_core::{
     game::Game,
     input::{ButtonPin, Buttons},
     led::Led,
-    platform::rng::{EntropySource, Rng},
+    platform::{analog::Analog, rng::Rng},
     render::Renderer,
     storage,
 };
@@ -56,7 +56,7 @@ fn ten_ticks_paints_pixels() {
         renderer,
         buttons,
         Rng::new(),
-        EntropySource::new(),
+        Analog::new(),
         Led::new(),
     );
 
