@@ -1,20 +1,25 @@
 # Catode32 - A virtual pet for your ESP32
 
-![catstars](https://github.com/user-attachments/assets/2ffc652a-f392-42e7-9a13-d7fb91f3770d)
+<img width="1280" height="640" alt="devices1" src="https://github.com/user-attachments/assets/c1204b74-349a-4b22-9d0b-255251cc9d49" />
 
 This is an advanced virtual pet with a detailed behavior and status system, minigames, multiple locations, dynamic weather, in-game store (with earned credits), wireless playdates, vacations, and lots of toys and food to keep your pet happy.
 
-And lots of cute art.
+And lots of cute art, created by human hands.
 
 Take a look [at the wiki](https://github.com/moonbench/catode32/wiki) for a lot more information about how to build the project, care for your pet, and use all the various systems.
 
 ### License
 
-It is permitted to create Catode32 devices for personal or educational use. However, the name "Catode32" is trademarked and commercial use is not allowed without prior permission.
+It is encouraged and permitted to create Catode32 devices for personal or educational use.
+
+However, commercial use of the name or artwork is __not allowed__ without prior permission.
 
 The [License](https://github.com/moonbench/catode32?tab=License-1-ov-file) provides further details.
 
 ---
+
+![catstars](https://github.com/user-attachments/assets/2ffc652a-f392-42e7-9a13-d7fb91f3770d)
+
 
 ### Quick Highlights
 
