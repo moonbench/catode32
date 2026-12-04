@@ -104,6 +104,7 @@ mod firmware {
         }
         drop(ctx.wifi.take());
         ctx.wifi_peripheral = Some(unsafe { WIFI::steal() });
+        crate::platform::analog::release_adc_from_radio();
     }
 }
 

@@ -61,7 +61,8 @@ impl DebugPowerScene {
     }
 
     fn read_battery(&mut self, ctx: &mut GameContext) {
-        self.battery_mv = ctx.analog.as_mut().and_then(|a| a.battery_mv());
+        let radio_on = ctx.radio_users > 0;
+        self.battery_mv = ctx.analog.as_mut().and_then(|a| a.battery_mv(radio_on));
         self.battery_age = 0.0;
     }
 

@@ -1,7 +1,8 @@
 //! The chip's ADC1, shared by the two things that read it: the noise source
 //! for adoption seeds and the battery voltage divider (see
 //! [`crate::battery`]). It lives in one owner so the two can never run at
-//! the same time.
+//! the same time. Neither uses the ADC while the radio is on: on the C6 and
+//! H2 the radio's PHY shares the SAR ADC hardware.
 //!
 //! On desktop there is no ADC: entropy comes from the OS-seeded [`Rng`], and
 //! the battery reads a fixed, plausible voltage so the readout can be seen
@@ -58,14 +59,18 @@ mod firmware {
         }
 
         /// The battery voltage in millivolts, or `None` when the board has no
-        /// battery divider (`CATODE32_PIN_BATTERY` unset).
-        pub fn battery_mv(&mut self) -> Option<u16> {
+        /// battery divider (`CATODE32_PIN_BATTERY` unset) or the radio is on.
+        pub fn battery_mv(&mut self, radio_on: bool) -> Option<u16> {
             #[cfg(battery_adc)]
             {
+                if radio_on {
+                    return None;
+                }
                 self.read_battery_mv()
             }
             #[cfg(not(battery_adc))]
             {
+                let _ = radio_on;
                 None
             }
         }
@@ -85,9 +90,15 @@ mod firmware {
             const MAX_POLLS: u32 = 10_000;
 
             // `Adc::new` forces the SAR ADC powered on and nothing turns it
-            // off again. Put the control register back afterwards so a
-            // battery check doesn't leave it drawing current in sleep.
-            let ctrl = APB_SARADC::regs().ctrl().read().bits();
+            // off again. Put those fields back afterwards so a battery check
+            // doesn't leave it drawing current in sleep.
+            let before = APB_SARADC::regs().ctrl().read();
+            let (start_force, start, clk_gated, xpd) = (
+                before.start_force().bit(),
+                before.start().bit(),
+                before.sar_clk_gated().bit(),
+                before.xpd_sar_force().bits(),
+            );
 
             let mut config = AdcConfig::new();
             // 11 dB attenuation covers about 0-3.1 V at the pin, so 0-6.2 V
@@ -113,18 +124,43 @@ mod firmware {
             }
             drop(adc);
 
-            // SAFETY: restores the value read above; this function owns ADC1
-            // through `&mut self`, so nothing else is using the SAR ADC.
-            APB_SARADC::regs().ctrl().write(|w| unsafe { w.bits(ctrl) });
+            // SAFETY: restores field values read above; this function owns
+            // ADC1 through `&mut self`, so nothing else is using the SAR ADC.
+            APB_SARADC::regs().ctrl().modify(|_, w| unsafe {
+                w.start_force().bit(start_force);
+                w.start().bit(start);
+                w.sar_clk_gated().bit(clk_gated);
+                w.xpd_sar_force().bits(xpd)
+            });
 
             // The pin sees half the battery voltage.
             ok.then(|| (sum / SAMPLES * 2) as u16)
         }
     }
+
+    /// Hand the SAR ADC's power control back from the radio. Call once the
+    /// radio (Wi-Fi, ESP-NOW or BLE) is fully shut down.
+    ///
+    /// On the C6 and H2 the radio's PHY library sets `saradc2_pwdet_drv`
+    /// while it runs. That bit makes the SAR's power follow the PHY's
+    /// power-detector config instead of the ADC's own `xpd_sar_force`, which
+    /// esp-hal's ADC driver uses. ESP-IDF's ADC driver forces power on
+    /// through the power-detector config around every read; esp-hal's
+    /// doesn't, and esp-radio/esp-phy never clear the bit when the PHY shuts
+    /// down. So after the first radio session every ADC read is unpowered
+    /// and returns full scale (4095) until reboot: the battery reads about
+    /// 8 V and adoption noise comes from a dead ADC. Clearing the bit puts
+    /// the SAR back in its boot state.
+    pub fn release_adc_from_radio() {
+        #[cfg(any(feature = "c6", feature = "h2"))]
+        esp_hal::peripherals::APB_SARADC::regs()
+            .ctrl()
+            .modify(|_, w| w.saradc2_pwdet_drv().clear_bit());
+    }
 }
 
 #[cfg(not(feature = "desktop"))]
-pub use firmware::Analog;
+pub use firmware::{release_adc_from_radio, Analog};
 
 #[cfg(feature = "desktop")]
 mod desktop {
@@ -146,7 +182,7 @@ mod desktop {
         }
 
         /// A partly charged battery, so the simulator shows the readout.
-        pub fn battery_mv(&mut self) -> Option<u16> {
+        pub fn battery_mv(&mut self, _radio_on: bool) -> Option<u16> {
             Some(3900)
         }
     }

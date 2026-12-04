@@ -151,6 +151,7 @@ async fn ble_task(mut bt: BT<'static>) {
         }
         // Controller and connector are dropped here, which powers the
         // radio down.
+        crate::platform::analog::release_adc_from_radio();
         KEYS.clear();
         set_status(Status::Off);
         println!("[BLE] stopped");
