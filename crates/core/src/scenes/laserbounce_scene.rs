@@ -19,6 +19,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
@@ -173,6 +174,7 @@ enum LaserBounceAction {
     Easy,
     Normal,
     Hard,
+    Exit,
 }
 
 const DIFFICULTY_ITEMS: &[MenuItem<LaserBounceAction>] = &[
@@ -184,6 +186,7 @@ const DIFFICULTY_ITEMS: &[MenuItem<LaserBounceAction>] = &[
 const OPTIONS_ITEMS: &[MenuItem<LaserBounceAction>] = &[
     MenuItem { label: t!("New Board"),  icon: None, submenu: None,                   action: Some(LaserBounceAction::NewBoard), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Difficulty"), icon: None, submenu: Some(DIFFICULTY_ITEMS), action: None,                              confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(LaserBounceAction::Exit),
 ];
 
 /// Where the beam went. It stops on the `end_dir` side of the cell at
@@ -655,24 +658,28 @@ impl LaserBounceScene {
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_active = false,
             MenuResult::Action(action) => {
                 self.menu_active = false;
-                if action != LaserBounceAction::NewBoard {
+                let difficulty = match action {
+                    LaserBounceAction::Exit => return Some(minigame::exit_scene(ctx)),
+                    LaserBounceAction::NewBoard => None,
+                    LaserBounceAction::Easy => Some(Difficulty::Easy),
+                    LaserBounceAction::Normal => Some(Difficulty::Normal),
+                    LaserBounceAction::Hard => Some(Difficulty::Hard),
+                };
+                // A new difficulty starts a new streak.
+                if let Some(d) = difficulty {
+                    self.difficulty = d;
                     self.streak = 0;
-                }
-                match action {
-                    LaserBounceAction::NewBoard => {}
-                    LaserBounceAction::Easy => self.difficulty = Difficulty::Easy,
-                    LaserBounceAction::Normal => self.difficulty = Difficulty::Normal,
-                    LaserBounceAction::Hard => self.difficulty = Difficulty::Hard,
                 }
                 self.new_board(ctx);
             }
         }
+        None
     }
 
     /// Emitter and goal boxes with rails out to the edges, and the move
@@ -797,7 +804,11 @@ impl Scene for LaserBounceScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            self.handle_menu(ctx, buttons);
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
             return None;
         }
 
@@ -811,12 +822,6 @@ impl Scene for LaserBounceScene {
             if buttons.was_just_pressed(Button::A) || self.timer >= WIN_RESET_DELAY {
                 self.new_board(ctx);
             }
-            return None;
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
             return None;
         }
 

@@ -17,6 +17,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{
         effects::{BURST1, BURST1_FRAME_DUR, POOF},
@@ -311,7 +313,20 @@ struct Spark {
     age: f32,
 }
 
+#[derive(Clone, Copy)]
+enum LuckyLandingAction {
+    NewRound,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<LuckyLandingAction>] = &[
+    minigame::item(t!("New Round"), LuckyLandingAction::NewRound),
+    minigame::exit_item(LuckyLandingAction::Exit),
+];
+
 pub struct LuckyLandingScene {
+    options_menu: Menu<LuckyLandingAction>,
+    menu_active: bool,
     state: State,
     terrain: Terrain,
     stars: [Star; STAR_COUNT],
@@ -341,6 +356,8 @@ pub struct LuckyLandingScene {
 impl LuckyLandingScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             terrain: Terrain { heights: [0; TERRAIN_POINTS], pads: Vec::new(), grass: Vec::new() },
             stars: [NO_STAR; STAR_COUNT],
@@ -764,6 +781,28 @@ impl LuckyLandingScene {
     fn apply_rewards(&self, ctx: &mut GameContext) {
         rewards(self.session_score as i32).apply(ctx);
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    LuckyLandingAction::NewRound => self.reset_round(&mut rng),
+                    LuckyLandingAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for LuckyLandingScene {
@@ -791,6 +830,14 @@ impl Scene for LuckyLandingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let mut rng = ctx.rng;
         match self.state {
             State::Ready => {
@@ -821,6 +868,10 @@ impl Scene for LuckyLandingScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         self.draw_stars(renderer);
         self.draw_moon(renderer);
         self.draw_clouds(renderer);

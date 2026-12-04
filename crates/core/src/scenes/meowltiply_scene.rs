@@ -11,6 +11,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
@@ -70,10 +71,12 @@ struct Slide {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MeowltiplyAction {
     NewBoard,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<MeowltiplyAction>] = &[
     MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(MeowltiplyAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(MeowltiplyAction::Exit),
 ];
 
 pub struct MeowltiplyScene {
@@ -269,7 +272,7 @@ impl MeowltiplyScene {
         self.options_menu.reset_to(OPTIONS_ITEMS);
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, rng: &mut u32) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => {
@@ -278,10 +281,16 @@ impl MeowltiplyScene {
             MenuResult::Action(action) => {
                 self.menu_active = false;
                 match action {
-                    MeowltiplyAction::NewBoard => self.new_game(rng),
+                    MeowltiplyAction::NewBoard => {
+                        let mut rng = ctx.rng;
+                        self.new_game(&mut rng);
+                        ctx.rng = rng;
+                    }
+                    MeowltiplyAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     /// Advance the slide animation, dropping it once the tiles have arrived.
@@ -413,9 +422,10 @@ impl Scene for MeowltiplyScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            let mut rng = ctx.rng;
-            self.handle_menu(buttons, &mut rng);
-            ctx.rng = rng;
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
             return None;
         }
 
@@ -439,10 +449,6 @@ impl Scene for MeowltiplyScene {
                 }
             }
             State::Playing => {
-                if buttons.was_just_pressed(Button::Menu2) {
-                    self.open_menu();
-                    return None;
-                }
                 if let Some(dir) = pressed_dir(buttons) {
                     // A new move cuts the previous slide short.
                     self.slides.clear();

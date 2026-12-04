@@ -13,6 +13,7 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::{character::PoseId, minigame_assets::LOCK},
     context::{GameContext, StatId},
@@ -136,6 +137,7 @@ enum SudokatAction {
     Easy,
     Normal,
     Hard,
+    Exit,
 }
 
 const DIFFICULTY_ITEMS: &[MenuItem<SudokatAction>] = &[
@@ -147,6 +149,7 @@ const DIFFICULTY_ITEMS: &[MenuItem<SudokatAction>] = &[
 const OPTIONS_ITEMS: &[MenuItem<SudokatAction>] = &[
     MenuItem { label: t!("New Board"),  icon: None, submenu: None,                   action: Some(SudokatAction::NewBoard), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Difficulty"), icon: None, submenu: Some(DIFFICULTY_ITEMS), action: None,                          confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(SudokatAction::Exit),
 ];
 
 pub struct SudokatScene {
@@ -313,7 +316,7 @@ impl SudokatScene {
         self.options_menu.reset_to(OPTIONS_ITEMS);
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) {
+    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => {
@@ -326,10 +329,12 @@ impl SudokatScene {
                     SudokatAction::Easy => self.difficulty = Difficulty::Easy,
                     SudokatAction::Normal => self.difficulty = Difficulty::Normal,
                     SudokatAction::Hard => self.difficulty = Difficulty::Hard,
+                    SudokatAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
                 self.new_board(ctx);
             }
         }
+        None
     }
 
     fn draw_board(&self, r: &mut Renderer) {
@@ -684,7 +689,10 @@ impl Scene for SudokatScene {
         self.tick_pose(ctx, dt);
 
         if self.menu_active {
-            self.handle_menu(buttons, ctx);
+            return self.handle_menu(buttons, ctx);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
             return None;
         }
 
@@ -692,11 +700,6 @@ impl Scene for SudokatScene {
             if buttons.was_just_pressed(Button::A) {
                 self.new_board(ctx);
             }
-            return None;
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
             return None;
         }
 

@@ -16,6 +16,8 @@ use crate::t;
 use super::pawpong_scene::{
     draw_glyph, GLYPH_BARRIER, GLYPH_FIRE, GLYPH_LONG, GLYPH_MAGNET, GLYPH_MULTI, GLYPH_SIZE,
 };
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{minigame_assets::PAW_SMALL1, minigame_character::CAT_AVATAR1},
     board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
@@ -188,7 +190,20 @@ struct Shot {
     y: f32,
 }
 
+#[derive(Clone, Copy)]
+enum BreakoutAction {
+    NewGame,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<BreakoutAction>] = &[
+    minigame::item(t!("New Game"), BreakoutAction::NewGame),
+    minigame::exit_item(BreakoutAction::Exit),
+];
+
 pub struct BreakoutScene {
+    options_menu: Menu<BreakoutAction>,
+    menu_active: bool,
     state: State,
     paddle_x: f32,
     paddle_vx: f32,
@@ -218,6 +233,8 @@ pub struct BreakoutScene {
 impl BreakoutScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             paddle_x: 0.0,
             paddle_vx: 0.0,
@@ -806,6 +823,28 @@ impl BreakoutScene {
     fn apply_rewards(&self, ctx: &mut GameContext) {
         rewards(self.session_bricks as u32, self.session_paws as u32, self.session_won).apply(ctx);
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    BreakoutAction::NewGame => self.reset_game(&mut rng, true),
+                    BreakoutAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for BreakoutScene {
@@ -828,7 +867,13 @@ impl Scene for BreakoutScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        // Allow exit at any time.
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
 
         let mut rng = ctx.rng;
 
@@ -886,6 +931,10 @@ impl Scene for BreakoutScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         renderer.draw_sprite(
             &CAT_AVATAR1,
             Point::new(CAT_X, CAT_Y),

@@ -16,6 +16,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::plants::{GRASS_GROWING, GRASS_SEEDLING, GRASS_YOUNG},
     context::{GameContext, StatId},
@@ -89,11 +90,19 @@ enum State {
 enum BoxedInAction {
     Retry,
     NewBoard,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<BoxedInAction>] = &[
     MenuItem { label: t!("Retry"),     icon: None, submenu: None, action: Some(BoxedInAction::Retry),    confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(BoxedInAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(BoxedInAction::Exit),
+];
+
+/// Retrying a solved board would pay for the same solve twice.
+const WON_ITEMS: &[MenuItem<BoxedInAction>] = &[
+    minigame::item(t!("New Board"), BoxedInAction::NewBoard),
+    minigame::exit_item(BoxedInAction::Exit),
 ];
 
 /// (boxes, floor cells, backward pulls) for a level (1-based).
@@ -930,7 +939,13 @@ impl BoxedInScene {
         self.popup.set_text(t!("Boxed in!"), false, true);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) {
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_active = false,
@@ -939,9 +954,11 @@ impl BoxedInScene {
                 match action {
                     BoxedInAction::Retry => self.retry(),
                     BoxedInAction::NewBoard => self.new_board(ctx),
+                    BoxedInAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     fn draw_board(&self, r: &mut Renderer) {
@@ -1000,7 +1017,10 @@ impl Scene for BoxedInScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            self.handle_menu(ctx, buttons);
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
             return None;
         }
 
@@ -1029,12 +1049,6 @@ impl Scene for BoxedInScene {
                 self.state = State::Playing;
             }
             State::Playing => {}
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
-            return None;
         }
 
         if buttons.was_just_pressed(Button::B) {

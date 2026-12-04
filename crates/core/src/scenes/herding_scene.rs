@@ -11,6 +11,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::minigame_assets::{CAT_THIN_DOWN, CAT_THIN_RIGHT},
     board::DISPLAY_WIDTH,
@@ -85,7 +87,28 @@ struct Enemy {
     dy: i32,
 }
 
+#[derive(Clone, Copy)]
+enum HerdingAction {
+    Retry,
+    NewGame,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<HerdingAction>] = &[
+    minigame::item(t!("Retry"), HerdingAction::Retry),
+    minigame::item(t!("New Game"), HerdingAction::NewGame),
+    minigame::exit_item(HerdingAction::Exit),
+];
+
+/// Retrying a cleared level would pay for the same clear twice.
+const WON_ITEMS: &[MenuItem<HerdingAction>] = &[
+    minigame::item(t!("New Game"), HerdingAction::NewGame),
+    minigame::exit_item(HerdingAction::Exit),
+];
+
 pub struct HerdingScene {
+    options_menu: Menu<HerdingAction>,
+    menu_active: bool,
     state: State,
     level: i32,
 
@@ -119,6 +142,8 @@ pub struct HerdingScene {
 impl HerdingScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             level: 1,
             grid: [OPEN; CELLS],
@@ -554,6 +579,37 @@ impl HerdingScene {
             renderer.draw_pixel(Point::new(ORIGIN_X + x, ORIGIN_Y + y), !self.is_fill(x, y));
         }
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    HerdingAction::Retry => {
+                        self.start_level(&mut rng);
+                        self.state = State::Ready;
+                    }
+                    HerdingAction::NewGame => {
+                        self.level = 1;
+                        self.start_level(&mut rng);
+                        self.state = State::Ready;
+                    }
+                    HerdingAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 fn draw_centered(renderer: &mut Renderer, text: &str, y: i32) {
@@ -582,6 +638,14 @@ impl Scene for HerdingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         // Polled every frame so a press during the freeze isn't replayed
         // once it ends.
         let a = buttons.was_just_pressed(Button::A);
@@ -628,6 +692,10 @@ impl Scene for HerdingScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         let frozen = self.end_timer > 0.0;
         match self.state {
             State::Ready => {

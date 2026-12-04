@@ -9,6 +9,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::minigame_assets::{CAT_THIN_DOWN, CAT_THIN_RIGHT, SPOT},
     context::{GameContext, StatId},
@@ -35,7 +37,20 @@ enum State {
     Lose,
 }
 
+#[derive(Clone, Copy)]
+enum SnakeAction {
+    NewGame,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<SnakeAction>] = &[
+    minigame::item(t!("New Game"), SnakeAction::NewGame),
+    minigame::exit_item(SnakeAction::Exit),
+];
+
 pub struct SnakeScene {
+    options_menu: Menu<SnakeAction>,
+    menu_active: bool,
     state: State,
     snake: Vec<(u8, u8), TOTAL_CELLS>,
     occupied: [u8; TOTAL_CELLS],
@@ -51,6 +66,8 @@ pub struct SnakeScene {
 impl SnakeScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             snake: Vec::new(),
             occupied: [0; TOTAL_CELLS],
@@ -227,6 +244,29 @@ impl SnakeScene {
             },
         );
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    // Banks the score of the run being replaced.
+                    SnakeAction::NewGame => self.init_game(&mut rng),
+                    SnakeAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for SnakeScene {
@@ -248,6 +288,14 @@ impl Scene for SnakeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let (dx, dy) = self.direction;
         if buttons.was_just_pressed(Button::Up) && dy == 0 {
             self.next_dir = (0, -1);
@@ -294,6 +342,10 @@ impl Scene for SnakeScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         match self.state {
             State::Ready => {
                 renderer.draw_text(t!("SNAKE"), Point::new(44, 12));

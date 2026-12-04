@@ -43,6 +43,7 @@ pub mod menu_scene;
 pub mod meowltiply_scene;
 pub mod meowteor_scene;
 pub mod metronome_scene;
+pub mod minigame;
 pub mod minigolf_scene;
 pub mod morse_scene;
 pub mod outside_scene;

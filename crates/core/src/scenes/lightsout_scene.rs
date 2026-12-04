@@ -10,6 +10,7 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -60,6 +61,7 @@ enum LightsOutAction {
     Size4,
     Size5,
     Size6,
+    Exit,
 }
 
 const SIZE_ITEMS: &[MenuItem<LightsOutAction>] = &[
@@ -72,6 +74,14 @@ const OPTIONS_ITEMS: &[MenuItem<LightsOutAction>] = &[
     MenuItem { label: t!("Retry"),     icon: None, submenu: None,             action: Some(LightsOutAction::Retry),    confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("New Board"), icon: None, submenu: None,             action: Some(LightsOutAction::NewBoard), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Grid Size"), icon: None, submenu: Some(SIZE_ITEMS), action: None,                            confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(LightsOutAction::Exit),
+];
+
+/// Retrying a solved board would pay for the same solve twice.
+const WON_ITEMS: &[MenuItem<LightsOutAction>] = &[
+    minigame::item(t!("New Board"), LightsOutAction::NewBoard),
+    MenuItem { label: t!("Grid Size"), icon: None, submenu: Some(SIZE_ITEMS), action: None, confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(LightsOutAction::Exit),
 ];
 
 pub struct LightsOutScene {
@@ -199,10 +209,11 @@ impl LightsOutScene {
 
     fn open_menu(&mut self) {
         self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
+        let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, rng: &mut u32) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => {
@@ -210,15 +221,19 @@ impl LightsOutScene {
             }
             MenuResult::Action(action) => {
                 self.menu_active = false;
+                let mut rng = ctx.rng;
                 match action {
                     LightsOutAction::Retry => self.reset_board(),
-                    LightsOutAction::NewBoard => self.init_game(None, rng),
-                    LightsOutAction::Size4 => self.init_game(Some(4), rng),
-                    LightsOutAction::Size5 => self.init_game(Some(5), rng),
-                    LightsOutAction::Size6 => self.init_game(Some(6), rng),
+                    LightsOutAction::NewBoard => self.init_game(None, &mut rng),
+                    LightsOutAction::Size4 => self.init_game(Some(4), &mut rng),
+                    LightsOutAction::Size5 => self.init_game(Some(5), &mut rng),
+                    LightsOutAction::Size6 => self.init_game(Some(6), &mut rng),
+                    LightsOutAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
+                ctx.rng = rng;
             }
         }
+        None
     }
 
     fn draw_grid(&self, r: &mut Renderer) {
@@ -293,9 +308,10 @@ impl Scene for LightsOutScene {
         self.character.animate(dt);
 
         if self.menu_active {
-            let mut rng = ctx.rng;
-            self.handle_menu(buttons, &mut rng);
-            ctx.rng = rng;
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
             return None;
         }
 
@@ -312,11 +328,6 @@ impl Scene for LightsOutScene {
                 self.init_game(None, &mut rng);
                 ctx.rng = rng;
             }
-            return None;
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
             return None;
         }
 

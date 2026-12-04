@@ -7,6 +7,7 @@ use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::minigame_assets::{
         PIPE_CORNER, PIPE_FAT, PIPE_OUTLET_LEFT, PIPE_OUTLET_RIGHT, PIPE_STRAIGHT,
@@ -23,10 +24,12 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PipesAction {
     NewBoard,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<PipesAction>] = &[
     MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(PipesAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(PipesAction::Exit),
 ];
 
 const CELL: i32 = 9;
@@ -659,7 +662,13 @@ impl Scene for PipesScene {
                     self.init_game(&mut rng);
                     ctx.rng = rng;
                 }
+                MenuResult::Action(PipesAction::Exit) => return Some(minigame::exit_scene(ctx)),
             }
+            return None;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
             return None;
         }
 
@@ -677,12 +686,6 @@ impl Scene for PipesScene {
                 self.init_game(&mut rng);
                 ctx.rng = rng;
             }
-            return None;
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
             return None;
         }
 

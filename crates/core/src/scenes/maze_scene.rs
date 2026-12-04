@@ -11,6 +11,8 @@ use heapless::Vec;
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{items::FISH1, minigame_character::SITCAT1},
     context::{GameContext, StatId},
@@ -113,7 +115,20 @@ struct GoalArea {
     entry: GoalEntry,
 }
 
+#[derive(Clone, Copy)]
+enum MazeAction {
+    NewBoard,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<MazeAction>] = &[
+    minigame::item(t!("New Board"), MazeAction::NewBoard),
+    minigame::exit_item(MazeAction::Exit),
+];
+
 pub struct MazeScene {
+    options_menu: Menu<MazeAction>,
+    menu_active: bool,
     win_popup: Popup,
 
     // Maze walls (row-major bitmasks).
@@ -167,6 +182,8 @@ impl MazeScene {
         let mut win_popup = Popup::new(14, 16, 100, 32);
         win_popup.set_text(t!("Found it!"), false, true);
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             win_popup,
             maze: [0; MAX_CELLS],
             grid_w: BASE_GRID_W,
@@ -666,6 +683,39 @@ impl MazeScene {
             false,
         );
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    MazeAction::NewBoard => {
+                        let skipped = self.state != State::Win;
+                        // A skipped maze is re-dealt at the same size...
+                        if skipped {
+                            self.session_round = self.session_round.saturating_sub(1);
+                        }
+                        self.reset_game(&mut rng);
+                        // ...without fresh treats, so skipping can't farm them.
+                        if skipped {
+                            self.rewards.clear();
+                        }
+                    }
+                    MazeAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for MazeScene {
@@ -688,6 +738,14 @@ impl Scene for MazeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         self.anim_t += dt;
 
         // Win-state path: A or timer advances to the next round.
@@ -743,6 +801,10 @@ impl Scene for MazeScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         self.draw_maze(renderer);
         self.draw_path(renderer);
         self.draw_rewards(renderer);

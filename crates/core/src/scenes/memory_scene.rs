@@ -10,6 +10,8 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -111,7 +113,20 @@ fn make_icon(glyph: &[u8; 4]) -> [u8; 8] {
     data
 }
 
+#[derive(Clone, Copy)]
+enum MemoryAction {
+    NewBoard,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<MemoryAction>] = &[
+    minigame::item(t!("New Board"), MemoryAction::NewBoard),
+    minigame::exit_item(MemoryAction::Exit),
+];
+
 pub struct MemoryScene {
+    options_menu: Menu<MemoryAction>,
+    menu_active: bool,
     character: Character,
     win_popup: Popup,
 
@@ -147,6 +162,8 @@ pub struct MemoryScene {
 impl MemoryScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             character: Character::new(Point::new(102, 63)),
             win_popup: Popup::new(14, 12, 100, 40),
 
@@ -278,6 +295,13 @@ impl MemoryScene {
         }
     }
 
+    fn save_best(&mut self, ctx: &mut GameContext) {
+        if self.score >= 0 && (ctx.memory_best_score < 0 || self.score < ctx.memory_best_score) {
+            ctx.memory_best_score = self.score;
+        }
+        self.pending_best = ctx.memory_best_score;
+    }
+
     fn enter_win_state(&mut self) {
         // Best is stored on `GameContext` and snapshotted into `pending_best`
         // by `enter()`. Update it locally so the popup reflects the new best;
@@ -319,6 +343,35 @@ impl MemoryScene {
         self.state = State::Win;
         self.win_timer = 0.0;
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    MemoryAction::NewBoard => {
+                        // Skipping a board deals another of the same size;
+                        // only a solved one moves on to a bigger board.
+                        if self.state != State::Win {
+                            self.game_count = self.game_count.saturating_sub(1);
+                        }
+                        self.init_game(&mut rng);
+                    }
+                    MemoryAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for MemoryScene {
@@ -342,6 +395,19 @@ impl Scene for MemoryScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        // On win, persist the best score before anything (the options
+        // menu included) can deal the next board.
+        if self.state == State::Win {
+            self.save_best(ctx);
+        }
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         self.character.animate(dt);
 
         // Handle timers first so input runs against the latest state.
@@ -378,14 +444,6 @@ impl Scene for MemoryScene {
                 return None;
             }
             State::Win => {
-                // On win, persist the best score once and then auto-reset.
-                if self.score >= 0
-                    && (ctx.memory_best_score < 0 || self.score < ctx.memory_best_score)
-                {
-                    ctx.memory_best_score = self.score;
-                }
-                self.pending_best = ctx.memory_best_score;
-
                 if buttons.was_just_pressed(Button::A) {
                     let mut rng = ctx.rng;
                     self.init_game(&mut rng);
@@ -424,6 +482,10 @@ impl Scene for MemoryScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         for i in 0..self.total {
             let col = i % self.cols;
             let row = i / self.cols;

@@ -12,6 +12,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::effects::{POOF, POOF_FRAME_DUR},
     board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
@@ -240,7 +242,20 @@ fn fill_polygon(renderer: &mut Renderer, pts: &[(f32, f32)]) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum MeowteorAction {
+    NewGame,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<MeowteorAction>] = &[
+    minigame::item(t!("New Game"), MeowteorAction::NewGame),
+    minigame::exit_item(MeowteorAction::Exit),
+];
+
 pub struct MeowteorScene {
+    options_menu: Menu<MeowteorAction>,
+    menu_active: bool,
     state: State,
     ship_x: f32,
     ship_y: f32,
@@ -268,6 +283,8 @@ pub struct MeowteorScene {
 impl MeowteorScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             ship_x: 0.0,
             ship_y: 0.0,
@@ -565,6 +582,28 @@ impl MeowteorScene {
     fn apply_rewards(&self, ctx: &mut GameContext) {
         rewards(self.session_rocks as u32, self.session_waves as u32).apply(ctx);
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    MeowteorAction::NewGame => self.new_game(&mut rng),
+                    MeowteorAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for MeowteorScene {
@@ -586,6 +625,14 @@ impl Scene for MeowteorScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let mut rng = ctx.rng;
         self.tick = self.tick.wrapping_add(1);
         if buttons.was_just_pressed(Button::A) {
@@ -646,6 +693,10 @@ impl Scene for MeowteorScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         for rock in &self.rocks {
             Self::draw_rock(renderer, rock);
         }

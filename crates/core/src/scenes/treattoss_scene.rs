@@ -32,6 +32,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::{
         character::PoseId,
@@ -238,10 +239,12 @@ const MAX_STEPS: usize = 16;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TreatTossAction {
     NewRound,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<TreatTossAction>] = &[
     MenuItem { label: t!("New Round"), icon: None, submenu: None, action: Some(TreatTossAction::NewRound), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(TreatTossAction::Exit),
 ];
 
 // ---------------------------------------------------------------------------
@@ -1322,7 +1325,7 @@ impl TreatTossScene {
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_active = false,
@@ -1331,7 +1334,9 @@ impl TreatTossScene {
                 self.state = State::Aim;
                 self.start_round(ctx);
             }
+            MenuResult::Action(TreatTossAction::Exit) => return Some(minigame::exit_scene(ctx)),
         }
+        None
     }
 
     fn update_aim(&mut self, dt: f32) {
@@ -2119,8 +2124,7 @@ impl Scene for TreatTossScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            self.handle_menu(ctx, buttons);
-            return None;
+            return self.handle_menu(ctx, buttons);
         }
         if buttons.was_just_pressed(Button::Menu2) {
             self.menu_active = true;

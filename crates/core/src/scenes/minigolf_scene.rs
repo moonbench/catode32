@@ -19,6 +19,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
@@ -110,11 +111,13 @@ const CAM_PAN: f32 = 6.0;
 enum MiniGolfAction {
     NewRound,
     NewGreen,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<MiniGolfAction>] = &[
     MenuItem { label: t!("New Round"), icon: None, submenu: None, action: Some(MiniGolfAction::NewRound), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("New Green"), icon: None, submenu: None, action: Some(MiniGolfAction::NewGreen), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(MiniGolfAction::Exit),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1243,7 +1246,7 @@ impl MiniGolfScene {
         self.cam_y = clamp_cam(self.cam_y, self.green.world_h(), SCREEN_H);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_active = false,
@@ -1252,9 +1255,11 @@ impl MiniGolfScene {
                 match action {
                     MiniGolfAction::NewRound => self.start_round(ctx),
                     MiniGolfAction::NewGreen => self.start_hole(ctx),
+                    MiniGolfAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     fn update_aim(&mut self, buttons: &mut Buttons, dt: f32) {
@@ -1573,8 +1578,7 @@ impl Scene for MiniGolfScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            self.handle_menu(ctx, buttons);
-            return None;
+            return self.handle_menu(ctx, buttons);
         }
 
         if buttons.was_just_pressed(Button::Menu2) {

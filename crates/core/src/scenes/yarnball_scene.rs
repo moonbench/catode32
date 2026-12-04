@@ -13,6 +13,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -96,11 +97,19 @@ enum State {
 enum YarnballAction {
     NewBoard,
     Clear,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<YarnballAction>] = &[
     MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(YarnballAction::NewBoard), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Clear"),     icon: None, submenu: None, action: Some(YarnballAction::Clear),    confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(YarnballAction::Exit),
+];
+
+/// A solved board has nothing left to clear.
+const WON_ITEMS: &[MenuItem<YarnballAction>] = &[
+    minigame::item(t!("New Board"), YarnballAction::NewBoard),
+    minigame::exit_item(YarnballAction::Exit),
 ];
 
 pub struct YarnballScene {
@@ -291,10 +300,11 @@ impl YarnballScene {
 
     fn open_menu(&mut self) {
         self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
+        let items = if self.state == State::Won { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) {
+    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => {
@@ -305,9 +315,11 @@ impl YarnballScene {
                 match action {
                     YarnballAction::NewBoard => self.new_board(ctx),
                     YarnballAction::Clear => self.clear_all(),
+                    YarnballAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     fn origin(&self) -> (i32, i32) {
@@ -588,7 +600,10 @@ impl Scene for YarnballScene {
         self.blink_timer = (self.blink_timer + dt) % (2.0 * BLINK_HALF);
 
         if self.menu_active {
-            self.handle_menu(buttons, ctx);
+            return self.handle_menu(buttons, ctx);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
             return None;
         }
 
@@ -596,11 +611,6 @@ impl Scene for YarnballScene {
             if buttons.was_just_pressed(Button::A) {
                 self.new_board(ctx);
             }
-            return None;
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
             return None;
         }
 

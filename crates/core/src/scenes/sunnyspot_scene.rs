@@ -20,6 +20,7 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::{
         character::PoseId,
@@ -178,11 +179,19 @@ enum State {
 enum SunnySpotAction {
     Retry,
     NewBoard,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<SunnySpotAction>] = &[
     MenuItem { label: t!("Retry"),     icon: None, submenu: None, action: Some(SunnySpotAction::Retry),    confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(SunnySpotAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(SunnySpotAction::Exit),
+];
+
+/// Retrying a solved board would pay for the same solve twice.
+const WON_ITEMS: &[MenuItem<SunnySpotAction>] = &[
+    minigame::item(t!("New Board"), SunnySpotAction::NewBoard),
+    minigame::exit_item(SunnySpotAction::Exit),
 ];
 
 pub struct SunnySpotScene {
@@ -371,11 +380,18 @@ impl SunnySpotScene {
     }
 
     fn open_menu(&mut self) {
+        self.drop_held();
+        // The cat is already walking out of a solved board: bank the solve
+        // rather than let the menu cut it off.
+        if self.state == State::Exiting {
+            self.finish();
+        }
         self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
+        let items = if self.state == State::Won { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, rng: &mut u32) {
+    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => {
@@ -385,10 +401,12 @@ impl SunnySpotScene {
                 self.menu_active = false;
                 match action {
                     SunnySpotAction::Retry => self.reset_board(),
-                    SunnySpotAction::NewBoard => self.load_puzzle(rng),
+                    SunnySpotAction::NewBoard => self.load_puzzle(&mut ctx.rng),
+                    SunnySpotAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     fn cell_px(&self) -> i32 {
@@ -504,7 +522,10 @@ impl Scene for SunnySpotScene {
         self.character.animate(dt);
 
         if self.menu_active {
-            self.handle_menu(buttons, &mut ctx.rng);
+            return self.handle_menu(buttons, ctx);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
             return None;
         }
 
@@ -522,11 +543,6 @@ impl Scene for SunnySpotScene {
                 }
             }
             State::Playing => {
-                if buttons.was_just_pressed(Button::Menu2) {
-                    self.drop_held();
-                    self.open_menu();
-                    return None;
-                }
                 match self.held {
                     Some((piece, _)) => {
                         if buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::B) {

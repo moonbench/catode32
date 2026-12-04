@@ -18,6 +18,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{
         effects::{POOF, POOF_FRAME_DUR},
@@ -259,7 +261,20 @@ fn sky_y(y: f32, cam: f32) -> i32 {
     (y + cam * SKY_PARALLAX) as i32
 }
 
+#[derive(Clone, Copy)]
+enum BalancingAction {
+    NewRound,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<BalancingAction>] = &[
+    minigame::item(t!("New Round"), BalancingAction::NewRound),
+    minigame::exit_item(BalancingAction::Exit),
+];
+
 pub struct BalancingScene {
+    options_menu: Menu<BalancingAction>,
+    menu_active: bool,
     state: State,
     /// The last `RING` placed rows, row `k` at `k % RING`.
     rows: [Row; RING],
@@ -308,6 +323,8 @@ pub struct BalancingScene {
 impl BalancingScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             rows: [Row { x: 0, w: 0 }; RING],
             height: 0,
@@ -796,6 +813,35 @@ impl BalancingScene {
             r.draw_text_small(best.as_str(), Point::new(x, 1));
         }
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    BalancingAction::NewRound => {
+                        // Bank the tower in progress, as leaving would. A
+                        // fallen one was banked when it fell.
+                        if matches!(self.state, State::Ready | State::Playing) {
+                            self.session_total += self.score();
+                        }
+                        self.reset_round(&mut rng);
+                    }
+                    BalancingAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 /// Placed boxes are outlined, hiding the sky behind them; the sliding one is
@@ -832,6 +878,14 @@ impl Scene for BalancingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let a = buttons.was_just_pressed(Button::A);
         let mut rng = ctx.rng;
         match self.state {
@@ -863,6 +917,10 @@ impl Scene for BalancingScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         self.draw_sky(renderer);
         self.draw_tower(renderer);
         self.draw_active(renderer);

@@ -17,6 +17,8 @@ use micromath::F32Ext;
 
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -74,7 +76,28 @@ impl Clue {
     }
 }
 
+#[derive(Clone, Copy)]
+enum HanjieAction {
+    Clear,
+    NewBoard,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<HanjieAction>] = &[
+    minigame::item(t!("Clear"), HanjieAction::Clear),
+    minigame::item(t!("New Board"), HanjieAction::NewBoard),
+    minigame::exit_item(HanjieAction::Exit),
+];
+
+/// A solved board has nothing left to clear.
+const WON_ITEMS: &[MenuItem<HanjieAction>] = &[
+    minigame::item(t!("New Board"), HanjieAction::NewBoard),
+    minigame::exit_item(HanjieAction::Exit),
+];
+
 pub struct HanjieScene {
+    options_menu: Menu<HanjieAction>,
+    menu_active: bool,
     character: Character,
     win_popup: Popup,
 
@@ -95,6 +118,8 @@ pub struct HanjieScene {
 impl HanjieScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             character: Character::new(Point::new(100, 63)),
             win_popup: Popup::new(10, 14, 108, 36),
 
@@ -309,6 +334,34 @@ impl HanjieScene {
             }
         }
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    HanjieAction::Clear => {
+                        for i in 0..self.cols * ROWS {
+                            self.board[i] = UNKNOWN;
+                        }
+                    }
+                    HanjieAction::NewBoard => self.init_game(&mut rng),
+                    HanjieAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 fn row_runs(sol: &[u8], r: usize, cols: usize) -> Clue {
@@ -465,6 +518,14 @@ impl Scene for HanjieScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         self.character.animate(dt);
 
         if self.state == State::Win {
@@ -522,6 +583,10 @@ impl Scene for HanjieScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         self.draw_col_clues(renderer);
         self.draw_row_clues(renderer);
         self.draw_grid(renderer);

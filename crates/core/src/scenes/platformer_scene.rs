@@ -9,6 +9,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{
         effects::{BURST1, BURST1_FRAME_DUR, POOF},
@@ -240,7 +242,28 @@ impl Slime {
 
 // ── Scene ────────────────────────────────────────────────────────────────────
 
+#[derive(Clone, Copy)]
+enum PlatformerAction {
+    Retry,
+    NewGame,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<PlatformerAction>] = &[
+    minigame::item(t!("Retry"), PlatformerAction::Retry),
+    minigame::item(t!("New Game"), PlatformerAction::NewGame),
+    minigame::exit_item(PlatformerAction::Exit),
+];
+
+/// Retrying a cleared level would pay for the same clear twice.
+const WON_ITEMS: &[MenuItem<PlatformerAction>] = &[
+    minigame::item(t!("New Game"), PlatformerAction::NewGame),
+    minigame::exit_item(PlatformerAction::Exit),
+];
+
 pub struct PlatformerScene {
+    options_menu: Menu<PlatformerAction>,
+    menu_active: bool,
     level: LevelData,
     current_level: String<16>,
 
@@ -337,6 +360,8 @@ pub struct PlatformerScene {
 impl PlatformerScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             level: LevelData::empty(),
             current_level: String::new(),
             x: 0.0,
@@ -427,9 +452,31 @@ impl PlatformerScene {
     /// restarts per-level state. Returns `false` if the destination isn't a
     /// known level.
     fn transition_to_level(&mut self, name: &str, rng: &mut u32) -> bool {
+        self.bank_level();
+        self.load_level(name, rng)
+    }
+
+    /// Add the current level to the session totals as completed.
+    fn bank_level(&mut self) {
         self.session_slimes_killed += self.slimes_killed;
         self.session_levels_completed += 1;
-        self.load_level(name, rng)
+    }
+
+    /// The cat has reached a door: the level is complete, but its totals
+    /// aren't banked until the next level loads.
+    fn level_finished(&self) -> bool {
+        self.door_dest.is_some() && self.door_fade_phase != DoorPhase::In
+    }
+
+    /// Wrap up the current level before a menu restart replaces it. A
+    /// finished level counts as completed. An unfinished attempt is
+    /// discarded, coins included, since its coins go back on the map.
+    fn end_attempt(&mut self) {
+        if self.level_finished() {
+            self.bank_level();
+        } else {
+            self.coins_collected -= self.level_coins_collected;
+        }
     }
 
     fn init_level_state(&mut self) {
@@ -1373,6 +1420,37 @@ impl PlatformerScene {
         let by = 20 - (prog * LEVEL_BANNER_RISE) as i32;
         renderer.draw_text(&text, Point::new(bx, by));
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        let items = if self.level_finished() { WON_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    PlatformerAction::Retry => {
+                        self.end_attempt();
+                        let name = self.current_level.clone();
+                        self.load_level(name.as_str(), &mut rng);
+                    }
+                    PlatformerAction::NewGame => {
+                        self.end_attempt();
+                        self.load_level("level_01", &mut rng);
+                    }
+                    PlatformerAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 fn parse_level_num(name: &str) -> u8 {
@@ -1413,6 +1491,10 @@ impl Scene for PlatformerScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        // Leaving from a door's summary screen still counts the level.
+        if self.level_finished() {
+            self.bank_level();
+        }
         rewards(
             self.session_levels_completed as u32,
             self.session_slimes_killed as u32,
@@ -1427,6 +1509,14 @@ impl Scene for PlatformerScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let mut rng = ctx.rng;
         self.handle_input(buttons, &mut rng);
         ctx.rng = rng;
@@ -1620,6 +1710,10 @@ impl Scene for PlatformerScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         if self.door_fade_phase == DoorPhase::Summary {
             self.draw_level_summary(renderer);
             self.draw_fireworks(renderer);

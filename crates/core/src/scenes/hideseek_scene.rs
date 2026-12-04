@@ -28,8 +28,29 @@ use crate::{
     rand::rand_range_u32,
     render::Renderer,
     scene::{Scene, SceneId},
+    scenes::minigame,
+    ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
 };
+
+#[derive(Clone, Copy)]
+enum HideSeekAction {
+    /// Hide the rest of the player's boxes at random and start seeking.
+    Random,
+    NewGame,
+    Exit,
+}
+
+const HIDING_ITEMS: &[MenuItem<HideSeekAction>] = &[
+    minigame::item(t!("Random"), HideSeekAction::Random),
+    minigame::item(t!("New Game"), HideSeekAction::NewGame),
+    minigame::exit_item(HideSeekAction::Exit),
+];
+
+const OPTIONS_ITEMS: &[MenuItem<HideSeekAction>] = &[
+    minigame::item(t!("New Game"), HideSeekAction::NewGame),
+    minigame::exit_item(HideSeekAction::Exit),
+];
 
 const N: usize = 8;
 const CELLS: usize = N * N;
@@ -429,6 +450,8 @@ enum State {
 pub struct HideSeekScene {
     character: Character,
     result_popup: Popup,
+    options_menu: Menu<HideSeekAction>,
+    menu_active: bool,
 
     round_number: u32,
     player_wins: u32,
@@ -455,6 +478,8 @@ impl HideSeekScene {
         Self {
             character: Character::new(Point::new(96, 63)),
             result_popup: Popup::new(14, 12, 100, 40),
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
 
             round_number: 0,
             player_wins: 0,
@@ -509,12 +534,41 @@ impl HideSeekScene {
         self.hide_cursor = r * N + c;
     }
 
-    fn update_hiding(&mut self, buttons: &mut Buttons, rng: &mut u32) {
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.home.place_random(rng);
-            self.start_battle();
-            return;
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        let items = if self.state == State::Hiding { HIDING_ITEMS } else { OPTIONS_ITEMS };
+        self.options_menu.reset_to(items);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    HideSeekAction::Random => {
+                        self.home.place_random(&mut rng);
+                        self.start_battle();
+                    }
+                    HideSeekAction::NewGame => {
+                        // A finished round counts, as it does when A starts
+                        // the next one. An abandoned one doesn't.
+                        if matches!(self.state, State::PlayerWin | State::PetWin) {
+                            self.round_number += 1;
+                        }
+                        self.reset_round(&mut rng);
+                    }
+                    HideSeekAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
         }
+        None
+    }
+
+    fn update_hiding(&mut self, buttons: &mut Buttons) {
         let Some(len) = self.home.next_len() else { return };
 
         if buttons.was_just_pressed(Button::B) {
@@ -771,9 +825,17 @@ impl Scene for HideSeekScene {
             self.blink -= 2.0 * BLINK;
         }
 
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let mut rng = ctx.rng;
         match self.state {
-            State::Hiding => self.update_hiding(buttons, &mut rng),
+            State::Hiding => self.update_hiding(buttons),
             State::PlayerTurn => {
                 if let Some((dr, dc)) = dpad(buttons) {
                     if let Some(next) = step(self.aim, dr, dc) {
@@ -827,7 +889,9 @@ impl Scene for HideSeekScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.state == State::Hiding {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+        } else if self.state == State::Hiding {
             self.draw_hiding(renderer);
         } else {
             self.draw_battle(renderer);

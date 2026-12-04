@@ -7,6 +7,7 @@ use embedded_graphics::prelude::{Point, Size};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
@@ -97,6 +98,7 @@ enum LifeAction {
     Clear,
     Random,
     Pattern(Pattern),
+    Exit,
 }
 
 const SPEED_ITEMS: &[MenuItem<LifeAction>] = &[
@@ -120,6 +122,7 @@ const OPTIONS_ITEMS: &[MenuItem<LifeAction>] = &[
     MenuItem { label: t!("Patterns"),  icon: None, submenu: Some(PATTERN_ITEMS), action: None,                    confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Random"),    icon: None, submenu: None,                action: Some(LifeAction::Random), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Clear All"), icon: None, submenu: None,                action: Some(LifeAction::Clear),  confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(LifeAction::Exit),
 ];
 
 const DIRS: [(Button, i32, i32); 4] = [
@@ -261,7 +264,7 @@ impl LifeScene {
         }
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, rng: &mut u32) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => {
@@ -279,15 +282,21 @@ impl LifeScene {
                         self.cells = [0; H];
                         self.running = false;
                     }
-                    LifeAction::Random => self.randomize(rng),
+                    LifeAction::Random => {
+                        let mut rng = ctx.rng;
+                        self.randomize(&mut rng);
+                        ctx.rng = rng;
+                    }
                     LifeAction::Pattern(p) => {
                         self.cells = [0; H];
                         self.running = false;
                         self.load_pattern(p);
                     }
+                    LifeAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     /// Steps to move in direction `i` this frame, with hold-to-repeat.
@@ -360,10 +369,7 @@ impl Scene for LifeScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            let mut rng = ctx.rng;
-            self.handle_menu(buttons, &mut rng);
-            ctx.rng = rng;
-            return None;
+            return self.handle_menu(ctx, buttons);
         }
 
         if buttons.was_just_pressed(Button::Menu2) {

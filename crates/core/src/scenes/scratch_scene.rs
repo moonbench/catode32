@@ -18,6 +18,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::minigame_assets::CAT_THIN_DOWN,
     context::{GameContext, StatId},
@@ -137,10 +138,12 @@ fn other(who: u8) -> u8 {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScratchAction {
     NewGame,
+    Exit,
 }
 
 const OPTIONS_ITEMS: &[MenuItem<ScratchAction>] = &[
     MenuItem { label: t!("New Game"), icon: None, submenu: None, action: Some(ScratchAction::NewGame), confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(ScratchAction::Exit),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -687,7 +690,7 @@ impl ScratchScene {
         self.timer = 0.0;
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_active = false,
@@ -695,9 +698,11 @@ impl ScratchScene {
                 self.menu_active = false;
                 match action {
                     ScratchAction::NewGame => self.new_game(ctx),
+                    ScratchAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     /// Left/right turn coarsely and up/down finely: a tap steps, a hold
@@ -977,8 +982,7 @@ impl Scene for ScratchScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            self.handle_menu(ctx, buttons);
-            return None;
+            return self.handle_menu(ctx, buttons);
         }
 
         if buttons.was_just_pressed(Button::Menu2) {

@@ -21,6 +21,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{
         effects::{POOF, POOF_FRAME_DUR},
@@ -375,7 +377,20 @@ fn rand_u8(rng: &mut u32, lo: u8, hi: u8) -> u8 {
     lo + (xorshift32(rng) % (hi - lo + 1) as u32) as u8
 }
 
+#[derive(Clone, Copy)]
+enum CatTreeAction {
+    NewRound,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<CatTreeAction>] = &[
+    minigame::item(t!("New Round"), CatTreeAction::NewRound),
+    minigame::exit_item(CatTreeAction::Exit),
+];
+
 pub struct CatTreeScene {
+    options_menu: Menu<CatTreeAction>,
+    menu_active: bool,
     state: State,
 
     // The cat. `x` is its centre, `feet` the world y it stands on.
@@ -431,6 +446,8 @@ pub struct CatTreeScene {
 impl CatTreeScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
 
             x: WF / 2.0,
@@ -1279,6 +1296,36 @@ impl CatTreeScene {
             r.draw_text_small(best.as_str(), Point::new(x, 1));
         }
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    CatTreeAction::NewRound => {
+                        // Bank the climb in progress, as leaving would. A
+                        // fall was banked when it happened.
+                        if matches!(self.state, State::Ready | State::Playing) {
+                            self.session_total += self.score();
+                        }
+                        self.reset_round(&mut rng);
+                        self.start_run();
+                    }
+                    CatTreeAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 /// Draw a sprite, and again on the far side when it hangs off an edge, so
@@ -1397,6 +1444,14 @@ impl Scene for CatTreeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let dt = dt.min(DT_MAX);
 
         let mut rng = ctx.rng;
@@ -1430,6 +1485,10 @@ impl Scene for CatTreeScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         self.draw_sky(renderer);
         self.draw_ground(renderer);
         self.draw_perches(renderer);

@@ -14,6 +14,7 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -87,6 +88,7 @@ enum SleepingDogsAction {
     Easy,
     Normal,
     Hard,
+    Exit,
 }
 
 const DIFFICULTY_ITEMS: &[MenuItem<SleepingDogsAction>] = &[
@@ -98,6 +100,7 @@ const DIFFICULTY_ITEMS: &[MenuItem<SleepingDogsAction>] = &[
 const OPTIONS_ITEMS: &[MenuItem<SleepingDogsAction>] = &[
     MenuItem { label: t!("New Board"),  icon: None, submenu: None,                   action: Some(SleepingDogsAction::NewBoard), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Difficulty"), icon: None, submenu: Some(DIFFICULTY_ITEMS), action: None,                               confirm: None, confirm_on_vacation: None },
+    minigame::exit_item(SleepingDogsAction::Exit),
 ];
 
 /// What happened when the cat stepped somewhere.
@@ -322,7 +325,7 @@ impl SleepingDogsScene {
         }
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.options_menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_active = false,
@@ -333,10 +336,12 @@ impl SleepingDogsScene {
                     SleepingDogsAction::Easy => self.difficulty = Difficulty::Easy,
                     SleepingDogsAction::Normal => self.difficulty = Difficulty::Normal,
                     SleepingDogsAction::Hard => self.difficulty = Difficulty::Hard,
+                    SleepingDogsAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
                 self.new_board();
             }
         }
+        None
     }
 
     fn draw_board(&self, r: &mut Renderer) {
@@ -415,7 +420,11 @@ impl Scene for SleepingDogsScene {
         dt: f32,
     ) -> Option<SceneId> {
         if self.menu_active {
-            self.handle_menu(buttons);
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
             return None;
         }
 
@@ -440,19 +449,10 @@ impl Scene for SleepingDogsScene {
                 self.timer += dt;
                 if buttons.was_just_pressed(Button::A) {
                     self.new_board();
-                } else if buttons.was_just_pressed(Button::Menu2) {
-                    self.menu_active = true;
-                    self.options_menu.reset_to(OPTIONS_ITEMS);
                 }
                 return None;
             }
             State::Playing => {}
-        }
-
-        if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
-            return None;
         }
 
         let row = self.cursor / COLS;

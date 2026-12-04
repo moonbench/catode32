@@ -12,6 +12,8 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::minigame;
+use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::effects::{POOF, POOF_FRAME_DUR},
     board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
@@ -122,7 +124,20 @@ struct Bullet {
     y: f32,
 }
 
+#[derive(Clone, Copy)]
+enum PestControlAction {
+    NewGame,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<PestControlAction>] = &[
+    minigame::item(t!("New Game"), PestControlAction::NewGame),
+    minigame::exit_item(PestControlAction::Exit),
+];
+
 pub struct PestControlScene {
+    options_menu: Menu<PestControlAction>,
+    menu_active: bool,
     state: State,
     player_x: f32,
     player_vx: f32,
@@ -156,6 +171,8 @@ pub struct PestControlScene {
 impl PestControlScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Ready,
             player_x: 0.0,
             player_vx: 0.0,
@@ -493,6 +510,28 @@ impl PestControlScene {
     fn apply_rewards(&self, ctx: &mut GameContext) {
         rewards(self.session_pests as u32, self.session_waves as u32).apply(ctx);
     }
+
+    fn open_menu(&mut self) {
+        self.menu_active = true;
+        self.options_menu.reset_to(OPTIONS_ITEMS);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                let mut rng = ctx.rng;
+                match action {
+                    PestControlAction::NewGame => self.new_game(&mut rng),
+                    PestControlAction::Exit => return Some(minigame::exit_scene(ctx)),
+                }
+                ctx.rng = rng;
+            }
+        }
+        None
+    }
 }
 
 impl Scene for PestControlScene {
@@ -514,6 +553,14 @@ impl Scene for PestControlScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.open_menu();
+            return None;
+        }
+
         let mut rng = ctx.rng;
         let mut fire = false;
         if buttons.was_just_pressed(Button::A) {
@@ -587,6 +634,10 @@ impl Scene for PestControlScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(renderer);
+            return;
+        }
         let opts = SpriteOpts { transparent: true, ..Default::default() };
 
         for idx in 0..PEST_COUNT {
