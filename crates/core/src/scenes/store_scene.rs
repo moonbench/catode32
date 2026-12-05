@@ -31,7 +31,16 @@ pub enum StoreAction {
     BuyMedicine(u8),
     BuyService(ServiceKind, u8),
     BuyTrip(SceneId, u8),
+    /// What this does depends on the station's state; it's resolved when
+    /// picked (see `resolve_action`).
+    BuyStation(StationDeal),
     Leave,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StationDeal {
+    Buy,
+    Repair,
 }
 
 const FOOD_USES: u8 = 5;
@@ -40,6 +49,8 @@ const FERTILIZER_COST: u8 = 25;
 const MEDICINE_COST: u8 = 50;
 const GROOM_COST: u8 = 50;
 const TRAIN_COST: u8 = 100;
+pub const STATION_COST: u8 = 80;
+pub const STATION_REPAIR_COST: u8 = 40;
 
 const MENU_WIDTH: i32 = 60;
 const ART_PANEL_X: i32 = 64;
@@ -104,10 +115,22 @@ const TOOLS: &[MenuItem<StoreAction>] = &[
     tool_item(t!("W. Can"), ToolKind::WateringCan, 50, "Watering Can: 50c"),
 ];
 
+const WEATHER: &[MenuItem<StoreAction>] = &[
+    MenuItem {
+        label: t!("Station"),
+        icon: None,
+        submenu: None,
+        action: Some(StoreAction::BuyStation(StationDeal::Buy)),
+        confirm: None,
+        confirm_on_vacation: None,
+    },
+];
+
 const GARDEN: &[MenuItem<StoreAction>] = &[
     MenuItem { label: t!("Pots"),       icon: None, submenu: Some(POTS),  action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Seeds"),      icon: None, submenu: Some(SEEDS), action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Tools"),      icon: None, submenu: Some(TOOLS), action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Weather"),    icon: None, submenu: Some(WEATHER), action: None, confirm: None, confirm_on_vacation: None },
     MenuItem {
         label: t!("Fertilizer"),
         icon: None,
@@ -205,6 +228,8 @@ pub enum StoreSection {
     Toys,
     Garden,
     Trips,
+    /// Garden > Weather.
+    Weather,
 }
 
 impl StoreSection {
@@ -214,15 +239,35 @@ impl StoreSection {
             StoreSection::Toys => TOYS,
             StoreSection::Garden => GARDEN,
             StoreSection::Trips => TRIPS,
+            StoreSection::Weather => WEATHER,
         }
     }
 
-    /// The ROOT row that opens this section.
-    fn root_index(self) -> Option<usize> {
-        let items = self.items();
-        ROOT.iter()
-            .position(|row| row.submenu.is_some_and(|s| core::ptr::eq(s, items)))
+    /// The list holding the row that opens this section.
+    fn parent(self) -> &'static [MenuItem<StoreAction>] {
+        match self {
+            StoreSection::Weather => GARDEN,
+            _ => ROOT,
+        }
     }
+
+    /// Rows to open, starting from the top menu: the ROOT row, then for a
+    /// nested section the row inside that.
+    fn path(self) -> Option<(usize, Option<usize>)> {
+        let parent = self.parent();
+        let here = row_opening(parent, self.items())?;
+        if core::ptr::eq(parent, ROOT) {
+            Some((here, None))
+        } else {
+            Some((row_opening(ROOT, parent)?, Some(here)))
+        }
+    }
+}
+
+/// Index of the row in `list` whose submenu is `items`.
+fn row_opening(list: &[MenuItem<StoreAction>], items: &'static [MenuItem<StoreAction>]) -> Option<usize> {
+    list.iter()
+        .position(|row| row.submenu.is_some_and(|s| core::ptr::eq(s, items)))
 }
 
 fn pot_full_label(p: PotSize) -> &'static str {
@@ -339,8 +384,29 @@ impl StoreScene {
         self.pending_scene = None;
         self.confirm.close();
         self.pending_action = None;
-        if let Some(idx) = section.root_index() {
-            self.menu.open_submenu_at(idx);
+        if let Some((root_row, inner_row)) = section.path() {
+            self.menu.open_submenu_at(root_row);
+            if let Some(row) = inner_row {
+                self.menu.open_submenu_at(row);
+            }
+        }
+    }
+
+    /// Turn a picked action into what it should do now, or a message to show
+    /// instead. Only the weather station depends on state.
+    fn resolve_action(ctx: &GameContext, action: StoreAction) -> Result<StoreAction, &'static str> {
+        match action {
+            StoreAction::BuyStation(_) => {
+                let st = &ctx.weather_station;
+                if !st.owned {
+                    Ok(StoreAction::BuyStation(StationDeal::Buy))
+                } else if st.damaged {
+                    Ok(StoreAction::BuyStation(StationDeal::Repair))
+                } else {
+                    Err(t!("Already owned!"))
+                }
+            }
+            other => Ok(other),
         }
     }
 
@@ -445,6 +511,19 @@ impl StoreScene {
                     &mut buf,
                     t!("A trip to the {dest}: {cost}c"),
                     &[("dest", dest_label), ("cost", cost_b.as_str())],
+                );
+            }
+            StoreAction::BuyStation(deal) => {
+                let mut cost_b: heapless::String<8> = heapless::String::new();
+                let (template, cost) = match deal {
+                    StationDeal::Buy => (t!("{item}: {cost}c"), STATION_COST),
+                    StationDeal::Repair => (t!("Repair station: {cost}c"), STATION_REPAIR_COST),
+                };
+                let _ = write!(cost_b, "{}", cost);
+                substitute(
+                    &mut buf,
+                    template,
+                    &[("item", t!("Weather Station")), ("cost", cost_b.as_str())],
                 );
             }
         }
@@ -571,6 +650,29 @@ impl StoreScene {
                     self.set_popup("Enjoy the trip!");
                 } else {
                     self.set_popup(t!("Can't afford!"));
+                }
+            }
+
+            StoreAction::BuyStation(_) => {
+                let day = ctx.day_number;
+                match Self::resolve_action(ctx, action) {
+                    Err(msg) => self.set_popup(msg),
+                    Ok(StoreAction::BuyStation(StationDeal::Buy)) => {
+                        if Self::try_spend(ctx, STATION_COST) {
+                            ctx.weather_station.install(day);
+                            self.set_popup_with_item(t!("{item} bought!"), t!("Weather Station"));
+                        } else {
+                            self.set_popup(t!("Can't afford!"));
+                        }
+                    }
+                    Ok(_) => {
+                        if Self::try_spend(ctx, STATION_REPAIR_COST) {
+                            ctx.weather_station.repair(day);
+                            self.set_popup_with_item(t!("{item} repaired!"), t!("Weather Station"));
+                        } else {
+                            self.set_popup(t!("Can't afford!"));
+                        }
+                    }
                 }
             }
         }
@@ -731,6 +833,13 @@ impl Scene for StoreScene {
             MenuResult::Continue => None,
             MenuResult::Closed => Some(ctx.last_main_scene),
             MenuResult::Action(action) => {
+                let action = match Self::resolve_action(ctx, action) {
+                    Ok(a) => a,
+                    Err(msg) => {
+                        self.set_popup(msg);
+                        return None;
+                    }
+                };
                 if let Some(text) = Self::confirm_text(action) {
                     self.pending_action = Some(action);
                     self.confirm.open(text.as_str());
@@ -782,8 +891,14 @@ mod tests {
 
     #[test]
     fn every_section_has_a_root_row() {
-        for s in [StoreSection::Food, StoreSection::Toys, StoreSection::Garden, StoreSection::Trips] {
-            assert!(s.root_index().is_some(), "{s:?} has no store row");
+        for s in [
+            StoreSection::Food,
+            StoreSection::Toys,
+            StoreSection::Garden,
+            StoreSection::Trips,
+            StoreSection::Weather,
+        ] {
+            assert!(s.path().is_some(), "{s:?} has no store row");
         }
     }
 }

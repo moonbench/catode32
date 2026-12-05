@@ -90,6 +90,7 @@ mod world {
     pub const WIFI_FAMILIAR: u8 = 8;
     pub const WIFI_RECENT: u8 = 9;
     pub const SCAN_STARTED: u8 = 10;
+    pub const WEATHER_STATION: u8 = 11;
 }
 
 /// "None" for optional enum ids.
@@ -582,6 +583,11 @@ fn encode_world(ctx: &GameContext, w: &mut Writer) {
     w.field(world::WIFI_FAMILIAR, |w| encode_wifi(&ctx.wifi_familiar, w));
     w.field(world::WIFI_RECENT, |w| encode_wifi(&ctx.wifi_recent, w));
     w.field(world::SCAN_STARTED, |w| w.u8(ctx.scan_started as u8));
+    w.field(world::WEATHER_STATION, |w| {
+        let st = &ctx.weather_station;
+        w.u8(pack_bits(&[st.owned, st.damaged]));
+        w.u32(st.installed_day);
+    });
 }
 
 fn encode_plant(p: &Plant, w: &mut Writer) {
@@ -910,6 +916,15 @@ pub fn decode_world(body: &[u8], ctx: &mut GameContext) {
             if let Some(v) = r.u8() {
                 ctx.scan_started = v != 0;
             }
+        }
+        world::WEATHER_STATION => {
+            let _ = (|| {
+                let flags = r.u8()?;
+                ctx.weather_station.owned = bit(flags, 0);
+                ctx.weather_station.damaged = bit(flags, 1);
+                ctx.weather_station.installed_day = r.u32()?;
+                Some(())
+            })();
         }
         _ => {}
     });

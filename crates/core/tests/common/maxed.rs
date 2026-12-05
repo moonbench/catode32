@@ -228,5 +228,8 @@ pub fn maxed_context() -> GameContext {
         assert!(pushed);
     }
     ctx.scan_started = true;
+    ctx.weather_station.owned = true;
+    ctx.weather_station.damaged = true;
+    ctx.weather_station.installed_day = u32::MAX;
     ctx
 }

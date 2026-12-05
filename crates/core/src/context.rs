@@ -638,6 +638,7 @@ pub struct GameContext {
     pub weather_step: u32,
     pub weather_timer: f32,
     pub meteor_shower_timer: f32,
+    pub weather_station: crate::weather_station::WeatherStation,
 
     pub last_main_scene: SceneId,
     /// Store section a link asked the store to open on (runtime only, not
@@ -901,6 +902,11 @@ impl GameContext {
             weather_step: 0,
             weather_timer: 0.0,
             meteor_shower_timer: 0.0,
+            weather_station: crate::weather_station::WeatherStation {
+                owned: false,
+                damaged: false,
+                installed_day: 0,
+            },
 
             last_main_scene: SceneId::Inside,
             store_section: None,

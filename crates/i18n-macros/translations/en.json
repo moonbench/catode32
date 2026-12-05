@@ -840,5 +840,15 @@
   "sym: yr": "yr",
   "sym: tsp": "tsp",
   "sym: tbsp": "tbsp",
-  "sym: cup": "cup"
+  "sym: cup": "cup",
+  "Station": "Station",
+  "Weather Station": "Weather Station",
+  "Repair station: {cost}c": "Repair station: {cost}c",
+  "{item} repaired!": "{item} repaired!",
+  "Full forecast needs a Weather Station.": "Full forecast needs a Weather Station.",
+  "Weather Station damaged! Repair it at the store.": "Weather Station damaged! Repair it at the store.",
+  "A:Store  B:Back": "A:Store  B:Back",
+  "None": "None",
+  "OK": "OK",
+  "Damaged": "Damaged"
 }

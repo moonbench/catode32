@@ -840,5 +840,15 @@
   "sym: yr": "jr",
   "sym: tsp": "tl",
   "sym: tbsp": "el",
-  "sym: cup": "kop"
+  "sym: cup": "kop",
+  "Station": "Station",
+  "Weather Station": "Weerstation",
+  "Repair station: {cost}c": "Station repareren: {cost}c",
+  "{item} repaired!": "{item} gerepareerd!",
+  "Full forecast needs a Weather Station.": "Voor de volledige verwachting heb je een Weerstation nodig.",
+  "Weather Station damaged! Repair it at the store.": "Weerstation beschadigd! Laat het repareren in de winkel.",
+  "A:Store  B:Back": "A:Winkel  B:Terug",
+  "None": "Geen",
+  "OK": "OK",
+  "Damaged": "Kapot"
 }

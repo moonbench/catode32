@@ -17,6 +17,8 @@ pub struct ForecastEntry {
 
 const SNOW_TEMP_THRESHOLD: f32 = 4.0;
 const METEOR_SEED_OFFSET: u32 = 0x100000;
+/// Separate stream for weather-station damage rolls.
+const STATION_SEED_OFFSET: u32 = 0x200000;
 const METEOR_SHOWER_MIN_DURATION: u32 = 180;
 const METEOR_SHOWER_MAX_DURATION: u32 = 300;
 
@@ -166,6 +168,10 @@ impl WeatherSystem {
             }
             let (next_weather, duration) =
                 compute_transition(step, ctx.weather, ctx.season, ctx.temperature);
+            if next_weather != ctx.weather {
+                let roll = seeded_rand(step.wrapping_add(STATION_SEED_OFFSET));
+                crate::weather_station::on_weather_spell(ctx, next_weather, roll);
+            }
             ctx.weather = next_weather;
             ctx.weather_step = step.wrapping_add(1);
             timer += duration as f32;

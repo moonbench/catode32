@@ -22,6 +22,18 @@ const SEASON_IDX: usize = 3;
 const MOON_IDX: usize = 4;
 const WEATHER_IDX: usize = 5;
 const TEMP_IDX: usize = 6;
+const STATION_IDX: usize = 7;
+
+const STATION_STATES: &[&str] = &[t!("None"), t!("OK"), t!("Damaged")];
+
+fn station_to_index(ctx: &GameContext) -> usize {
+    let st = &ctx.weather_station;
+    match (st.owned, st.damaged) {
+        (false, _) => 0,
+        (true, false) => 1,
+        (true, true) => 2,
+    }
+}
 
 fn season_to_index(s: Season) -> usize {
     match s {
@@ -85,6 +97,7 @@ impl DebugEnvScene {
             SettingItem::choice(t!("Moon"), ctx.moon_phase as usize, &MOON_PHASES),
             SettingItem::choice(t!("Weather"), weather_to_index(ctx.weather), WEATHERS),
             SettingItem::int(t!("Temp"), ctx.temperature as i32, -20, 50, 1),
+            SettingItem::choice(t!("Station"), station_to_index(ctx), STATION_STATES),
         ];
         self.settings.open(&items);
     }
@@ -110,6 +123,25 @@ impl DebugEnvScene {
         }
         if let Some(SettingValue::Int { value, .. }) = self.settings.value(TEMP_IDX) {
             ctx.temperature = *value as f32;
+        }
+        if let Some(SettingValue::Choice { index, .. }) = self.settings.value(STATION_IDX) {
+            // Only touch the station when the row was changed, so its age
+            // (and so its wear) survives a visit to this screen.
+            if *index != station_to_index(ctx) {
+                let day = ctx.day_number;
+                let st = &mut ctx.weather_station;
+                match *index {
+                    0 => *st = Default::default(),
+                    1 if st.owned => st.repair(day),
+                    1 => st.install(day),
+                    _ => {
+                        if !st.owned {
+                            st.install(day);
+                        }
+                        st.damaged = true;
+                    }
+                }
+            }
         }
         ctx.weather_timer = 60.0;
     }

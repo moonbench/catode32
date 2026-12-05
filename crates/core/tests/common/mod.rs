@@ -232,4 +232,5 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     };
     assert_eq!(wifi(a), wifi(b), "wifi");
     assert_eq!(a.scan_started, b.scan_started, "scan_started");
+    assert_eq!(a.weather_station, b.weather_station, "weather_station");
 }

@@ -550,3 +550,67 @@ pub const BEACH_SHIMMERS_MG: &[u8] = &[
     7, 55, 183, 0, 4,
     44, 58, 219, 1, 3,
 ];
+
+// Weather station (bought at the store, stands in the yard). Only the
+// station head is a sprite; the pole, grass and intact wind vane are drawn
+// as lines by the outside scene.
+
+const WEATHER_STATION_FRAMES: &[&[u8]] = &[
+    b"\x00\x20\x3f\xf8\x7f\xf0\xff\x00\x21\x00",
+];
+
+pub static WEATHER_STATION: Sprite = Sprite {
+    width: 13,
+    height: 5,
+    frames: WEATHER_STATION_FRAMES,
+    fill_frames: None,
+};
+
+/// Damaged station head: drooping vane and hanging cups. No anemometer.
+const WEATHER_STATION_BROKEN_FRAMES: &[&[u8]] = &[
+    b"\x01\x38\x0f\xe0\x00\x40\x07\xe0\x1f\xc0\x7f\x00\xfd\x00\x21\x00\xf8\x80\x08\x80",
+];
+
+pub static WEATHER_STATION_BROKEN: Sprite = Sprite {
+    width: 13,
+    height: 10,
+    frames: WEATHER_STATION_BROKEN_FRAMES,
+    fill_frames: None,
+};
+
+/// Anemometer cups, one turn in 8 frames.
+const ANEMOMETER_FRAMES: &[&[u8]] = &[
+    b"\x49\x00\x41\x00\x7f\x00",
+    b"\x85\x00\x81\x00\xff\x00",
+    b"\x86\x00\x86\x00\xfe\x00",
+    b"\x85\x00\x85\x00\xff\x00",
+    b"\x49\x00\x49\x00\x7f\x00",
+    b"\x50\x80\x50\x80\x7f\x80",
+    b"\x20\x80\x20\x80\x3f\x80",
+    b"\x50\x80\x40\x80\x7f\x80",
+];
+
+pub static ANEMOMETER: Sprite = Sprite {
+    width: 9,
+    height: 3,
+    frames: ANEMOMETER_FRAMES,
+    fill_frames: None,
+};
+
+/// Wind vane on the weather station, 6x2. Frame 0 has its tail to the right,
+/// downwind of the clouds; the frames turn it through to the opposite way.
+const WIND_VANE_FRAMES: &[&[u8]] = &[
+    b"\xfc\x0c",
+    b"\x78\x18",
+    b"\x30\x10",
+    b"\x30\x20",
+    b"\x78\x60",
+    b"\xfc\xc0",
+];
+
+pub static WIND_VANE: Sprite = Sprite {
+    width: 6,
+    height: 2,
+    frames: WIND_VANE_FRAMES,
+    fill_frames: None,
+};

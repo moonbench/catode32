@@ -276,9 +276,57 @@ fn migrates_largest_possible_v0_save() {
     let cat = migrate_fixture("v0_maxed.json");
     let mut want = maxed_context();
     want.plants.truncate(74);
-    // v0 predates the feather ball.
+    // v0 predates the feather ball and the weather station.
     want.toys.retain(|t| t.variant != ToyVariant::FeatherBall);
+    want.weather_station = Default::default();
     assert_same_cat(&want, &cat, PLANT_TOL);
+}
+
+/// `body` with every field tagged `tag` removed.
+fn without_field(body: &[u8], tag: u8) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 3 <= body.len() {
+        let len = u16::from_le_bytes([body[i + 1], body[i + 2]]) as usize;
+        let end = i + 3 + len;
+        if body[i] != tag {
+            out.extend_from_slice(&body[i..end]);
+        }
+        i = end;
+    }
+    out
+}
+
+/// World-section tag for the weather station.
+const WORLD_WEATHER_STATION: u8 = 11;
+
+#[test]
+fn weather_station_round_trips() {
+    let mut ctx = fresh();
+    ctx.weather_station.install(1234);
+    let mut back = fresh();
+    decode(&encode(&ctx), &mut back);
+    assert_eq!(back.weather_station, ctx.weather_station);
+    assert!(back.weather_station.working());
+}
+
+#[test]
+fn save_without_weather_station_loads_without_one() {
+    // Every save from before the station existed: the rest of the world
+    // loads and the station is simply not owned.
+    let ctx = maxed_context();
+    let payload = encode(&ctx);
+    let world = save_v1::section(&payload, SECTION_WORLD).unwrap();
+    let old_world = without_field(world, WORLD_WEATHER_STATION);
+    assert!(old_world.len() < world.len(), "the station field was present to remove");
+
+    let mut back = fresh();
+    save_v1::decode_pet(save_v1::section(&payload, SECTION_PET).unwrap(), &mut back);
+    save_v1::decode_world(&old_world, &mut back);
+    assert!(!back.weather_station.owned);
+    let mut want = ctx;
+    want.weather_station = Default::default();
+    assert_same_cat(&want, &back, PLANT_TOL);
 }
 
 #[test]

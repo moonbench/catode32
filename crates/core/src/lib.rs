@@ -80,5 +80,6 @@ pub mod time_system;
 pub mod transition;
 pub mod ui;
 pub mod units;
+pub mod weather_station;
 pub mod weather_system;
 pub mod wifi_tracker;

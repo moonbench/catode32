@@ -10,7 +10,9 @@ use crate::{
     input::{Button, Buttons},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
+    scenes::store_scene::StoreSection,
     temperature_system::get_temperature,
+    ui::wrap::{wrap, SMALL_CHAR_W},
     time_system::Weather,
     weather_system::{ForecastEntry, WeatherSystem, FORECAST_MAX_ENTRIES},
 };
@@ -28,6 +30,15 @@ const HL_Y: i32 = 12;
 const HL_H: u32 = (ICON_Y + 17 - HL_Y) as u32;
 const CHAR_W: i32 = 6; // FONT_6X10 width
 
+// Locked page (no working weather station).
+const NOW_ICON_Y: i32 = 13;
+const NOW_TEMP_X: i32 = 20;
+const NOW_TEMP_Y: i32 = 16;
+const MSG_Y: i32 = 31;
+const MSG_LINE_H: i32 = 7;
+const MSG_MAX_LINES: usize = 3;
+const FOOTER_Y: i32 = 54;
+
 #[derive(Clone, Copy)]
 struct Slot {
     hour: u8,
@@ -40,6 +51,8 @@ pub struct ForecastScene {
     slots: heapless::Vec<Slot, NUM_SLOTS>,
     cursor: usize,
     scroll: usize,
+    /// No working weather station: show only the current conditions.
+    locked: bool,
 }
 
 impl ForecastScene {
@@ -48,7 +61,40 @@ impl ForecastScene {
             slots: heapless::Vec::new(),
             cursor: 0,
             scroll: 0,
+            locked: false,
         }
+    }
+
+    fn draw_locked(&self, ctx: &GameContext, renderer: &mut Renderer) {
+        let mut header: String<32> = String::new();
+        let _ = write!(header, "{}: {}", ctx.season.label(), ctx.weather.label());
+        renderer.draw_text(header.as_str(), Point::new(0, 0));
+        renderer.draw_line(Point::new(0, 9), Point::new(127, 9));
+
+        renderer.draw_sprite_raw(
+            icon_for(ctx.weather, ctx.time_hours),
+            15,
+            15,
+            Point::new(0, NOW_ICON_Y),
+            SpriteOpts::default(),
+        );
+        let mut temp_str: String<6> = String::new();
+        fmt_temp(ctx.temperature, &mut temp_str);
+        renderer.draw_text(temp_str.as_str(), Point::new(NOW_TEMP_X, NOW_TEMP_Y));
+
+        let msg = if ctx.weather_station.owned {
+            t!("Weather Station damaged! Repair it at the store.")
+        } else {
+            t!("Full forecast needs a Weather Station.")
+        };
+        let max_chars = (128 / SMALL_CHAR_W) as usize;
+        for (i, line) in wrap::<MSG_MAX_LINES>(msg, max_chars).iter().enumerate() {
+            renderer.draw_text_small(line, Point::new(0, MSG_Y + i as i32 * MSG_LINE_H));
+        }
+
+        let footer = t!("A:Store  B:Back");
+        let footer_x = (128 - footer.chars().count() as i32 * CHAR_W) / 2;
+        renderer.draw_text(footer, Point::new(footer_x, FOOTER_Y));
     }
 }
 
@@ -167,6 +213,13 @@ fn build_slots(
 
 impl Scene for ForecastScene {
     fn enter(&mut self, ctx: &mut GameContext) {
+        self.cursor = 0;
+        self.scroll = 0;
+        self.locked = !ctx.weather_station.working();
+        if self.locked {
+            self.slots.clear();
+            return;
+        }
         let ws = WeatherSystem::new();
         let forecast: heapless::Vec<ForecastEntry, FORECAST_MAX_ENTRIES> =
             ws.get_forecast(ctx, 72);
@@ -180,8 +233,6 @@ impl Scene for ForecastScene {
             ctx.season_offset,
             pet_seed,
         );
-        self.cursor = 0;
-        self.scroll = 0;
     }
 
     fn update(
@@ -190,6 +241,16 @@ impl Scene for ForecastScene {
         buttons: &mut Buttons,
         _dt: f32,
     ) -> Option<SceneId> {
+        if self.locked {
+            if buttons.was_just_pressed(Button::A) {
+                ctx.store_section = Some(StoreSection::Weather);
+                return Some(SceneId::Store);
+            }
+            if buttons.was_just_pressed(Button::B) {
+                return Some(ctx.last_main_scene);
+            }
+            return None;
+        }
         if buttons.was_just_pressed(Button::Left) {
             if self.cursor > 0 {
                 self.cursor -= 1;
@@ -211,6 +272,10 @@ impl Scene for ForecastScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        if self.locked {
+            self.draw_locked(ctx, renderer);
+            return;
+        }
         if self.slots.is_empty() {
             return;
         }

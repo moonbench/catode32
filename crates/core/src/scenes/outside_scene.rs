@@ -1,4 +1,5 @@
 use embedded_graphics::prelude::Point;
+use crate::assets::nature::{ANEMOMETER, WEATHER_STATION, WEATHER_STATION_BROKEN, WIND_VANE};
 use crate::platform::time::Instant;
 use heapless::Vec;
 
@@ -14,7 +15,7 @@ use crate::{
     location_scene::LocationScene,
     plant_system::PlantLayer,
     rand::{rand_bool, rand_range_f32, rand_range_u32},
-    render::Renderer,
+    render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
     time_system::{Season, Weather},
 };
@@ -35,6 +36,22 @@ const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
 const GRASS_WORLD_XS: &[i32] = &[10, 35, 80, 110, 150, 190, 230];
+
+/// Weather station's ground point (foot of the pole), in background-layer
+/// coordinates. Background parallax is 0.3, so with the camera at 0 the
+/// layer shows x 0..127 and fully scrolled it shows 38..165: the station is
+/// off screen on arrival and comes into view near the right end of the yard.
+const STATION_X: i32 = 148;
+/// The background plant surface.
+const STATION_GROUND_Y: i32 = 56;
+/// Extra pole length lifting the station head (and the broken one's bend)
+/// above the ground point.
+const STATION_RISE: i32 = 10;
+/// How far the station reaches either side of `STATION_X`.
+const STATION_LEFT: i32 = 10;
+const STATION_RIGHT: i32 = 8;
+/// How quickly the cups' speed follows the weather, per second.
+const SPIN_EASE: f32 = 0.5;
 const MAX_CRITTERS: usize = 12;
 
 enum Critter {
@@ -100,6 +117,11 @@ pub struct OutsideScene {
     respawn_timers: Vec<(f32, &'static CritterSpec), MAX_RESPAWN_TIMERS>,
     rng: u32,
     last_weather: Option<Weather>,
+    /// Anemometer frame position, 0..8.
+    spin_phase: f32,
+    /// Anemometer speed in frames per second, easing toward the weather's.
+    spin_speed: f32,
+    vane: crate::weather_station::WindVane,
 }
 
 impl OutsideScene {
@@ -110,7 +132,66 @@ impl OutsideScene {
             respawn_timers: Vec::new(),
             rng: 1,
             last_weather: None,
+            spin_phase: 0.0,
+            spin_speed: 0.0,
+            vane: Default::default(),
         }
+    }
+
+    fn update_station(&mut self, ctx: &GameContext, dt: f32) {
+        let target = crate::weather_station::spin_fps(ctx.weather);
+        self.spin_speed += (target - self.spin_speed) * (dt * SPIN_EASE).min(1.0);
+        let frames = ANEMOMETER.frames.len() as f32;
+        self.spin_phase = (self.spin_phase + self.spin_speed * dt) % frames;
+        self.vane.update(ctx.weather, dt, &mut self.rng);
+    }
+
+    /// The station head, cups and vane are sprites; the pole and grass are
+    /// lines, all placed relative to the foot of the pole.
+    fn draw_station(&self, ctx: &GameContext, renderer: &mut Renderer) {
+        let station = &ctx.weather_station;
+        if !station.owned {
+            return;
+        }
+        let x = STATION_X - self.base.environment.camera_offset(Layer::Background);
+        if x + STATION_RIGHT < 0 || x - STATION_LEFT > 127 {
+            return;
+        }
+        let y = STATION_GROUND_Y;
+        // Everything above the straight part of the pole is placed from here.
+        let top = y - STATION_RISE;
+        let line = |r: &mut Renderer, x0: i32, y0: i32, x1: i32, y1: i32| {
+            r.draw_line(Point::new(x0, y0), Point::new(x1, y1));
+        };
+
+        if station.damaged {
+            renderer.draw_sprite(
+                &WEATHER_STATION_BROKEN,
+                Point::new(x - 10, top - 34),
+                SpriteOpts::default(),
+            );
+            // Bent pole: straight up from the ground, leaning left near the top.
+            line(renderer, x, top - 15, x, y);
+            line(renderer, x - 1, top - 22, x - 1, top - 16);
+            line(renderer, x - 2, top - 24, x - 2, top - 23);
+        } else {
+            renderer.draw_sprite(
+                &ANEMOMETER,
+                Point::new(x - 1, top - 36),
+                SpriteOpts { frame: self.spin_phase as usize, ..Default::default() },
+            );
+            renderer.draw_sprite(&WEATHER_STATION, Point::new(x - 7, top - 33), SpriteOpts::default());
+            line(renderer, x, top - 28, x, y);
+            renderer.draw_sprite(
+                &WIND_VANE,
+                Point::new(x - 8, top - 28),
+                SpriteOpts { frame: self.vane.frame(), ..Default::default() },
+            );
+        }
+
+        // Grass at the foot.
+        line(renderer, x - 2, y - 2, x - 2, y);
+        renderer.draw_pixel(Point::new(x + 2, y), true);
     }
 
     fn find_jumper_spec(kind: JumperKind) -> Option<&'static CritterSpec> {
@@ -256,6 +337,8 @@ impl Scene for OutsideScene {
         self.respawn_timers.clear();
         self.spawn_critters(ctx);
         self.last_weather = Some(ctx.weather);
+        // Already turning at the current weather's speed on arrival.
+        self.spin_speed = crate::weather_station::spin_fps(ctx.weather);
         // Acquire the radio for passive ESP-NOW listening. Phase 4
         // will gate this on "not currently visiting" once visits exist.
         #[cfg(feature = "wifi")]
@@ -283,6 +366,7 @@ impl Scene for OutsideScene {
             self.last_weather = Some(ctx.weather);
         }
         self.update_critters(ctx, dt);
+        self.update_station(ctx, dt);
         None
     }
 
@@ -306,6 +390,7 @@ impl Scene for OutsideScene {
         }
         self.base.draw_sky(renderer, ctx);
         self.base.environment.draw_layer(renderer, Layer::Background);
+        self.draw_station(ctx, renderer);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
