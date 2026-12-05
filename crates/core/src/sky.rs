@@ -206,6 +206,7 @@ struct ShootingParticle {
 }
 
 pub(crate) struct ShootingStarEvent {
+    /// Float head position; advances smoothly each update.
     x: f32,
     y: f32,
     max_length: f32,
@@ -215,6 +216,18 @@ pub(crate) struct ShootingStarEvent {
     particles: Vec<ShootingParticle, MAX_PARTICLES>,
     particle_timer: f32,
     active: bool,
+    /// The streak is drawn along a fixed pixel "rail" anchored at the
+    /// rounded spawn point. Each rail pixel depends only on its step index,
+    /// never on time, so the line stays put as the star travels: only the
+    /// head and tail pixels change from frame to frame.
+    rail_ox: i32,
+    rail_oy: i32,
+    /// True when x is the major (one pixel per step) axis.
+    rail_x_major: bool,
+    /// +1 or -1: direction of travel along the major axis.
+    rail_sign: i32,
+    /// Signed minor-axis movement per major-axis step.
+    rail_slope: f32,
 }
 
 impl ShootingStarEvent {
@@ -230,6 +243,10 @@ impl ShootingStarEvent {
     }
 
     fn new(x: f32, y: f32, max_length: f32, speed_x: f32, speed_y: f32) -> Self {
+        let rail_x_major = speed_x.abs() >= speed_y.abs();
+        let (major, minor) = if rail_x_major { (speed_x, speed_y) } else { (speed_y, speed_x) };
+        let rail_sign = if major < 0.0 { -1 } else { 1 };
+        let rail_slope = if major == 0.0 { 0.0 } else { minor / major.abs() };
         Self {
             x,
             y,
@@ -240,6 +257,11 @@ impl ShootingStarEvent {
             particles: Vec::new(),
             particle_timer: 0.0,
             active: true,
+            rail_ox: x.round() as i32,
+            rail_oy: y.round() as i32,
+            rail_x_major,
+            rail_sign,
+            rail_slope,
         }
     }
 
@@ -259,11 +281,41 @@ impl ShootingStarEvent {
         }
     }
 
-    fn get_points(&self) -> (i32, i32, i32, i32) {
-        let cl = self.current_length();
-        let trail_x = self.x - cl * self.speed_x / self.max_length;
-        let trail_y = self.y - cl * self.speed_y / self.max_length;
-        (trail_x as i32, trail_y as i32, self.x as i32, self.y as i32)
+    /// Screen position of rail step `k` (step 0 is the spawn point).
+    fn rail_pixel(&self, k: i32) -> (i32, i32) {
+        let major = k * self.rail_sign;
+        let minor = (k as f32 * self.rail_slope).round() as i32;
+        if self.rail_x_major {
+            (self.rail_ox + major, self.rail_oy + minor)
+        } else {
+            (self.rail_ox + minor, self.rail_oy + major)
+        }
+    }
+
+    /// Rail steps currently covered by the streak, as `(tail, head)`.
+    fn rail_span(&self) -> (i32, i32) {
+        let (head_major, origin_major, speed_major) = if self.rail_x_major {
+            (self.x, self.rail_ox, self.speed_x)
+        } else {
+            (self.y, self.rail_oy, self.speed_y)
+        };
+        let progress = (head_major - origin_major as f32) * self.rail_sign as f32;
+        // Streak extent along the major axis, scaled as it always has been:
+        // a full-length streak spans `|speed_major|` pixels.
+        let len = if self.max_length > 0.0 {
+            self.current_length() * speed_major.abs() / self.max_length
+        } else {
+            0.0
+        };
+        let head = progress.floor() as i32;
+        let tail = (progress - len).floor() as i32;
+        (tail.min(head), head)
+    }
+
+    /// Pixels of the streak, from tail to head.
+    fn rail_pixels(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let (tail, head) = self.rail_span();
+        (tail..=head).map(move |k| self.rail_pixel(k))
     }
 
     pub(crate) fn update(&mut self, dt: f32) {
@@ -274,7 +326,8 @@ impl ShootingStarEvent {
         self.particle_timer += dt;
         if self.particle_timer > SS_PARTICLE_INTERVAL && self.lifetime > SS_GROW_DURATION {
             self.particle_timer = 0.0;
-            let (tx, ty, _, _) = self.get_points();
+            let (tail, _) = self.rail_span();
+            let (tx, ty) = self.rail_pixel(tail);
             let _ = self.particles.push(ShootingParticle {
                 x: tx as f32,
                 y: ty as f32,
@@ -296,15 +349,21 @@ impl ShootingStarEvent {
 
     pub(crate) fn draw(&self, renderer: &mut Renderer) {
         for p in &self.particles {
-            let px = p.x as i32;
-            let py = p.y as i32;
+            let px = p.x.floor() as i32;
+            let py = p.y.floor() as i32;
             if px >= 0 && px < DISPLAY_WIDTH && py >= 0 && py < STAR_FIELD_HEIGHT {
                 renderer.draw_pixel(Point::new(px, py), true);
             }
         }
-        let (x1, y1, x2, y2) = self.get_points();
-        if x1 < DISPLAY_WIDTH && x2 >= 0 && y1 < STAR_FIELD_HEIGHT + 10 {
-            renderer.draw_line(Point::new(x1, y1), Point::new(x2, y2));
+        let (tail, _) = self.rail_span();
+        let (_, tail_y) = self.rail_pixel(tail);
+        if tail_y >= STAR_FIELD_HEIGHT + 10 {
+            return;
+        }
+        for (px, py) in self.rail_pixels() {
+            if px >= 0 && px < DISPLAY_WIDTH && py >= 0 && py < DISPLAY_HEIGHT {
+                renderer.draw_pixel(Point::new(px, py), true);
+            }
         }
     }
 }
@@ -1138,5 +1197,41 @@ mod light_tests {
         let overcast = sky_light(12.0, 0, Weather::Overcast).unwrap();
         assert!(cloudy.strength < clear.strength);
         assert!(overcast.strength < cloudy.strength);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The streak must sit on one fixed pixel rail for its whole life: as it
+    /// travels, any given column always lights the same row, and each frame
+    /// is one unbroken run of rail steps.
+    #[test]
+    fn shooting_star_rail_is_stable() {
+        let headings: [(f32, f32); 4] = [(27.0, 9.0), (36.0, 3.0), (-22.0, 13.0), (5.0, 30.0)];
+        for &(sx, sy) in &headings {
+            let mut ss = ShootingStarEvent::new(40.0, 10.0, 20.0, sx, sy);
+            let x_major = sx.abs() >= sy.abs();
+            // major-axis coordinate -> minor-axis coordinate seen so far
+            let mut seen: std::collections::BTreeMap<i32, i32> = Default::default();
+            let dt = 1.0 / 60.0;
+            while ss.is_active() {
+                let (tail, head) = ss.rail_span();
+                assert!(tail <= head);
+                let pixels: std::vec::Vec<(i32, i32)> = ss.rail_pixels().collect();
+                assert_eq!(pixels.len() as i32, head - tail + 1);
+                for (i, &(px, py)) in pixels.iter().enumerate() {
+                    let (major, minor) = if x_major { (px, py) } else { (py, px) };
+                    let prev = *seen.entry(major).or_insert(minor);
+                    assert_eq!(prev, minor, "rail moved at heading ({sx}, {sy})");
+                    if i > 0 {
+                        let (qx, qy) = pixels[i - 1];
+                        assert!((px - qx).abs() <= 1 && (py - qy).abs() <= 1, "gap in streak");
+                    }
+                }
+                ss.update(dt);
+            }
+        }
     }
 }
