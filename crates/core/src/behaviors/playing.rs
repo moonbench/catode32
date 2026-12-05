@@ -77,6 +77,9 @@ const POUNCE_COUNT_MIN: u32 = 4;
 const POUNCE_COUNT_MAX: u32 = 8;
 
 const PLAY_MIN_DURATION: f32 = 15.0;
+/// The cat batting a toy around alone wears it at this fraction of the rate
+/// of play with the player, so solo play doesn't use up the player's toys.
+const SELF_PLAY_WEAR_SCALE: f32 = 0.25;
 const TOY_SCREEN_MARGIN: f32 = 8.0;
 
 const BALL_PUSH_FORCE: f32 = 140.0;
@@ -1473,12 +1476,19 @@ impl Behavior for PlayingBehavior {
             ctx.milestone_played = true;
         }
         // A full session wears the toy by one. A cut-short one wears it with
-        // the same odds as its share of the reward, so wear averages out
-        // along the partial-reward curve without fractional durability.
-        let wear = completed || {
-            let chance = crate::behavior::partial_reward_scale(self.progress());
-            chance > 0.0 && rand::rand_bool(&mut ctx.rng, chance)
+        // the same odds as its share of the reward, and solo play scales
+        // those odds down, so wear averages out without fractional durability.
+        let base = if completed {
+            1.0
+        } else {
+            crate::behavior::partial_reward_scale(self.progress())
         };
+        let chance = if self.self_initiated {
+            base * SELF_PLAY_WEAR_SCALE
+        } else {
+            base
+        };
+        let wear = chance >= 1.0 || (chance > 0.0 && rand::rand_bool(&mut ctx.rng, chance));
         if wear {
             if let Some(tv) = self.variant.to_toy_variant() {
                 if let Some(idx) = ctx.find_toy(tv) {

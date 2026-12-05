@@ -4,7 +4,10 @@
 #![cfg(feature = "desktop")]
 
 use catode32_core::{
-    behavior::{partial_reward_scale, BehaviorId, BehaviorManager, NextBehavior, PlayVariant},
+    behavior::{
+        partial_reward_scale, Behavior, BehaviorId, BehaviorManager, NextBehavior, PlayVariant,
+    },
+    behaviors::PlayingBehavior,
     context::{GameContext, ToyVariant},
     entities::character::Character,
     led::Led,
@@ -108,18 +111,33 @@ fn interrupted_nap_keeps_medicine_pending() {
     assert!(ctx.sickness < 5.0);
 }
 
-fn ball_play(seed: u32) -> (GameContext, Character, BehaviorManager) {
+fn ctx_with_ball(seed: u32) -> GameContext {
     storage::lock();
     let mut ctx = GameContext::new(Led::new());
     ctx.rng = seed.max(1);
     ctx.toys.clear();
     assert!(ctx.add_toy(ToyVariant::Ball));
+    // No stat below its rejection threshold, so the cat never turns the toy down.
+    ctx.energy = 60.0;
+    ctx.playfulness = 60.0;
+    ctx.fullness = 60.0;
+    ctx.comfort = 60.0;
+    ctx.focus = 60.0;
+    ctx.curiosity = 60.0;
+    ctx.affection = 60.0;
+    ctx.sociability = 60.0;
+    ctx.courage = 60.0;
+    ctx
+}
+
+/// Player-started play with the yarn ball.
+fn ball_play(seed: u32) -> (GameContext, Character, BehaviorManager) {
+    let mut ctx = ctx_with_ball(seed);
     let mut character = Character::new(Point::new(100, 60));
     let mut mgr = BehaviorManager::new();
     mgr.start(&mut ctx, &mut character);
-    // Self-initiated play never rejects the toy.
     mgr.trigger(
-        NextBehavior::Playing(PlayVariant::Ball, true),
+        NextBehavior::Playing(PlayVariant::Ball, false),
         &mut ctx,
         &mut character,
     );
@@ -167,4 +185,27 @@ fn play_cut_short_partway_sometimes_wears_the_toy() {
     }
     assert!(worn > 0, "never wore");
     assert!(kept > 0, "always wore");
+}
+
+/// Wear from ending a fresh play session as if it had run to completion.
+fn finished_session_wore(seed: u32, self_initiated: bool) -> bool {
+    let mut ctx = ctx_with_ball(seed);
+    let before = ball_durability(&ctx);
+    let mut play = PlayingBehavior::new(PlayVariant::Ball, self_initiated);
+    play.exit(&mut ctx, true);
+    ball_durability(&ctx) < before
+}
+
+#[test]
+fn finished_player_play_always_wears_the_toy() {
+    for seed in 1..200 {
+        assert!(finished_session_wore(seed * 7919, false), "seed {seed} kept the toy");
+    }
+}
+
+#[test]
+fn finished_solo_play_only_sometimes_wears_the_toy() {
+    let worn = (1..200).filter(|&seed| finished_session_wore(seed * 7919, true)).count();
+    assert!(worn > 0, "never wore");
+    assert!(worn < 199, "always wore");
 }
