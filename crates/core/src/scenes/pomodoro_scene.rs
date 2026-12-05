@@ -8,7 +8,8 @@
 //!
 //! Before starting: Up/Down picks a setting, Left/Right changes it, A
 //! starts. Running: A pauses; paused, B resets. When a phase ends the LED
-//! glows and the timer waits for A to start the next one.
+//! glows and the timer waits for A to start the next one. Menu 2 opens
+//! the options (Reset, Exit).
 //!
 //! Times come from the real clock, so they ignore the debug time speed and
 //! keep counting under the menu. The timer stops when the scene is left.
@@ -27,7 +28,12 @@ use crate::{
     platform::time::now_ms,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::{repeat::HoldRepeat, timefmt, tiny_font, wrap},
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        repeat::HoldRepeat,
+        timefmt, tiny_font, wrap,
+    },
 };
 
 /// Focus sessions per set; the break after the last one is long.
@@ -79,7 +85,20 @@ const GLOW_MS: u64 = 60_000;
 const STRETCH_MS: u64 = 4_000;
 const WARM: (u8, u8, u8) = (255, 140, 40);
 
+#[derive(Clone, Copy)]
+enum PomodoroAction {
+    Reset,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<PomodoroAction>] = &[
+    tool::item(t!("Reset"), PomodoroAction::Reset),
+    tool::exit_item(PomodoroAction::Exit),
+];
+
 pub struct PomodoroScene {
+    options_menu: Menu<PomodoroAction>,
+    menu_active: bool,
     state: State,
     minutes: [u8; 3],
     focus: usize,
@@ -96,6 +115,8 @@ pub struct PomodoroScene {
 impl PomodoroScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             state: State::Setup,
             minutes: [25, 5, 15],
             focus: 0,
@@ -107,6 +128,27 @@ impl PomodoroScene {
             now: 0,
             character: Character::new(Point::new(PANEL_CX, 63)),
         }
+    }
+
+    /// Back to the settings, as B does once the timer is paused.
+    fn reset(&mut self) {
+        self.state = State::Setup;
+        self.focus_done = 0;
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                match action {
+                    PomodoroAction::Reset => self.reset(),
+                    PomodoroAction::Exit => return Some(tool::exit_scene(ctx)),
+                }
+            }
+        }
+        None
     }
 
     fn phase_ms(&self, phase: Phase) -> u64 {
@@ -240,6 +282,18 @@ impl Scene for PomodoroScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now = now_ms();
+        if self.menu_active {
+            let to = self.handle_menu(ctx, buttons);
+            self.tick_background(ctx, dt);
+            self.character.set_pose(self.pose());
+            return to;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.repeat.reset();
+            return None;
+        }
         let a = buttons.was_just_pressed(Button::A);
         let b = buttons.was_just_pressed(Button::B);
         match self.state {
@@ -271,16 +325,14 @@ impl Scene for PomodoroScene {
                     }
                     self.state = State::Timing { phase, running: !running };
                 } else if b && !running {
-                    self.state = State::Setup;
-                    self.focus_done = 0;
+                    self.reset();
                 }
             }
             State::Ended { ended, .. } => {
                 if a {
                     self.start_phase(next_phase(ended, self.focus_done));
                 } else if b {
-                    self.state = State::Setup;
-                    self.focus_done = 0;
+                    self.reset();
                 }
             }
         }
@@ -295,6 +347,10 @@ impl Scene for PomodoroScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         match self.state {
             State::Setup => {
                 self.draw_centered(r, t!("Pomodoro"), 1);

@@ -69,6 +69,7 @@ pub mod sudokat_scene;
 pub mod sunnyspot_scene;
 pub mod tictactoe_scene;
 pub mod timer_scene;
+pub mod tool;
 pub mod treattoss_scene;
 pub mod treehouse_scene;
 pub mod vacation_aquarium_scene;

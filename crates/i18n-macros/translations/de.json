@@ -850,5 +850,9 @@
   "A:Store  B:Back": "A:Laden  B:Zurück",
   "None": "Keine",
   "OK": "OK",
-  "Damaged": "Kaputt"
+  "Damaged": "Kaputt",
+  "Clear all": "Alles löschen",
+  "Reset": "Zurücksetzen",
+  "Settings": "Einstellungen",
+  "Rescan": "Neu suchen"
 }

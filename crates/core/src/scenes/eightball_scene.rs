@@ -1,6 +1,7 @@
 //! Magic 8 Ball tool. Ask a question, shake (A or the d-pad), and the
 //! answer floats up in the ball's window. After a few seconds the view
 //! pulls back to the cat reacting to the verdict; B flips between the two.
+//! Menu 2 opens the options (Exit).
 //!
 //! Two views (128x64):
 //!   ball    the ball (x=10..70) with the cat beside it
@@ -19,8 +20,20 @@ use crate::{
     rand::rand_range_u32,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::{tiny_font, wrap},
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        tiny_font, wrap,
+    },
 };
+
+#[derive(Clone, Copy)]
+enum EightBallAction {
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<EightBallAction>] = &[tool::exit_item(EightBallAction::Exit)];
+
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mood {
@@ -105,6 +118,8 @@ pub struct EightBallScene {
     state: State,
     jitter: (i32, i32),
     character: Character,
+    options_menu: Menu<EightBallAction>,
+    menu_active: bool,
 }
 
 /// Lay an answer out for the window: two wide lines if it fits, else up
@@ -131,7 +146,21 @@ impl EightBallScene {
             state: State::Idle,
             jitter: (0, 0),
             character: Character::new(Point::new(CAT_X, 63)),
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(EightBallAction::Exit) => {
+                self.menu_active = false;
+                return Some(tool::exit_scene(ctx));
+            }
+        }
+        None
     }
 
     fn draw_ball(&self, r: &mut Renderer) {
@@ -202,6 +231,14 @@ impl Scene for EightBallScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            return None;
+        }
         self.character.animate(dt);
 
         let shake = [Button::A, Button::Up, Button::Down, Button::Left, Button::Right]
@@ -249,6 +286,10 @@ impl Scene for EightBallScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         match self.state {
             State::Answer { idx, t, close_up: true } => self.draw_answer(r, idx, t),
             State::Answer { close_up: false, .. } => {

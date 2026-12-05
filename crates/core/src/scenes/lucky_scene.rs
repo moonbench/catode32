@@ -1,6 +1,7 @@
 //! Lucky Numbers tool. Six numbers from 0-99 and a fortune for the pet's
 //! current in-game day. Both come from the pet's seed and the day number,
-//! so they hold steady all day and change at midnight.
+//! so they hold steady all day and change at midnight. A skips or replays
+//! the reveal; Menu 2 opens the options (Exit).
 //!
 //! Layout (128x64):
 //!   y=1..17   six lottery balls
@@ -18,8 +19,20 @@ use crate::{
     rand::rand_range_u32,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::wrap,
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        wrap,
+    },
 };
+
+#[derive(Clone, Copy)]
+enum LuckyAction {
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<LuckyAction>] = &[tool::exit_item(LuckyAction::Exit)];
+
 
 pub const LUCKY_COUNT: usize = 6;
 /// Numbers are drawn from 0..=LUCKY_MAX.
@@ -108,6 +121,8 @@ pub struct LuckyScene {
     tumble_t: f32,
     /// What unrevealed balls currently show.
     tumbling: [u8; LUCKY_COUNT],
+    options_menu: Menu<LuckyAction>,
+    menu_active: bool,
 }
 
 impl LuckyScene {
@@ -119,7 +134,21 @@ impl LuckyScene {
             t: 0.0,
             tumble_t: 0.0,
             tumbling: [0; LUCKY_COUNT],
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(LuckyAction::Exit) => {
+                self.menu_active = false;
+                return Some(tool::exit_scene(ctx));
+            }
+        }
+        None
     }
 
     fn revealed(&self) -> usize {
@@ -148,6 +177,14 @@ impl Scene for LuckyScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            return None;
+        }
         // Midnight passed while watching: draw again.
         if ctx.day_number != self.day {
             self.refresh(ctx);
@@ -167,6 +204,10 @@ impl Scene for LuckyScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         let revealed = self.revealed();
         let x0 = 64 - BALL_PITCH * (LUCKY_COUNT as i32 - 1) / 2;
         for i in 0..LUCKY_COUNT {

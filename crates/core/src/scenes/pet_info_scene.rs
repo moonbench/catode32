@@ -16,7 +16,10 @@ use crate::{
     pet_seed::{PetGender, Temperament},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::keyboard::{Charset, OnScreenKeyboard},
+    ui::{
+        keyboard::{Charset, OnScreenKeyboard},
+        repeat::HoldRepeat,
+    },
 };
 
 /// Visible lines on screen (8 rows x 8 px = 64 px).
@@ -49,6 +52,7 @@ pub struct PetInfoScene {
     narrow_x: i32,
     /// How many leading lines use `narrow_x`.
     narrow_lines: usize,
+    repeat: HoldRepeat,
 }
 
 impl PetInfoScene {
@@ -63,6 +67,7 @@ impl PetInfoScene {
             max_scroll: 0,
             narrow_x: 0,
             narrow_lines: 0,
+            repeat: HoldRepeat::new(),
         }
     }
 
@@ -280,7 +285,12 @@ impl PetInfoScene {
         self.max_scroll = self.lines.len().saturating_sub(VISIBLE);
     }
 
-    fn handle_input(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
+    fn handle_input(
+        &mut self,
+        buttons: &mut Buttons,
+        ctx: &mut GameContext,
+        dt: f32,
+    ) -> Option<SceneId> {
         match self.state {
             State::Editing => {
                 if let Some(name) = self.keyboard.handle_input(buttons) {
@@ -294,6 +304,7 @@ impl PetInfoScene {
                         }
                     }
                     self.state = State::Browsing;
+                    self.repeat.reset();
                     self.build_content(ctx);
                 }
                 None
@@ -302,10 +313,13 @@ impl PetInfoScene {
                 if buttons.was_just_pressed(Button::B) {
                     return Some(ctx.last_main_scene);
                 }
-                if buttons.was_just_pressed(Button::Up) && self.scroll > 0 {
-                    self.scroll -= 1;
-                } else if buttons.was_just_pressed(Button::Down) && self.scroll < self.max_scroll {
-                    self.scroll += 1;
+                if let Some(step) = self.repeat.poll(buttons, Button::Down, Button::Up, dt) {
+                    // dir is +1 for Up, which scrolls toward the top.
+                    if step.dir > 0 {
+                        self.scroll = self.scroll.saturating_sub(1);
+                    } else if self.scroll < self.max_scroll {
+                        self.scroll += 1;
+                    }
                 } else if buttons.was_just_pressed(Button::A) && self.scroll == self.max_scroll {
                     self.keyboard.open(ctx.pet_name.as_str());
                     self.state = State::Editing;
@@ -381,6 +395,7 @@ impl Scene for PetInfoScene {
         Self::build_portrait_poses(&mut self.portrait_poses);
         self.state = State::Browsing;
         self.scroll = 0;
+        self.repeat.reset();
         self.build_content(ctx);
     }
 
@@ -388,9 +403,9 @@ impl Scene for PetInfoScene {
         &mut self,
         ctx: &mut GameContext,
         buttons: &mut Buttons,
-        _dt: f32,
+        dt: f32,
     ) -> Option<SceneId> {
-        self.handle_input(buttons, ctx)
+        self.handle_input(buttons, ctx, dt)
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {

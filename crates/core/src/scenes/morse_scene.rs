@@ -6,7 +6,8 @@
 //!          go. Left/Right sets the speed, B deletes.
 //!
 //! Up from a mode returns to the top row, where Left/Right changes mode
-//! and Down goes back in. Playback uses timed LED cues so the code keeps
+//! and Down goes back in. Menu 2 opens the options: jump straight into
+//! a mode, or Exit. Playback uses timed LED cues so the code keeps
 //! good rhythm despite the 12 FPS frame loop.
 
 use core::fmt::Write;
@@ -22,7 +23,23 @@ use crate::{
     rand::rand_range_u32,
     render::Renderer,
     scene::{Scene, SceneId},
+    scenes::tool,
+    ui::menu::{Menu, MenuItem, MenuResult},
 };
+
+#[derive(Clone, Copy)]
+enum MorseAction {
+    Mode(usize),
+    Exit,
+}
+
+/// Rows in `MODES` order, so the open mode can be preselected.
+const OPTIONS_ITEMS: &[MenuItem<MorseAction>] = &[
+    tool::item(t!("Learn"), MorseAction::Mode(0)),
+    tool::item(t!("Quiz"), MorseAction::Mode(1)),
+    tool::item(t!("Key"), MorseAction::Mode(2)),
+    tool::exit_item(MorseAction::Exit),
+];
 
 /// International Morse for A-Z and 0-9.
 pub const CODES: [(char, &str); 36] = [
@@ -112,6 +129,8 @@ pub struct MorseScene {
     text: String<TEXT_MAX>,
     word_gap_pending: bool,
     now_ms: u64,
+    options_menu: Menu<MorseAction>,
+    menu_active: bool,
 }
 
 impl MorseScene {
@@ -129,7 +148,28 @@ impl MorseScene {
             text: String::new(),
             word_gap_pending: false,
             now_ms: 0,
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                match action {
+                    MorseAction::Mode(i) => {
+                        self.mode = i.min(MODES.len() - 1);
+                        self.on_title = false;
+                        self.enter_mode(ctx);
+                    }
+                    MorseAction::Exit => return Some(tool::exit_scene(ctx)),
+                }
+            }
+        }
+        None
     }
 
     fn mode(&self) -> Mode {
@@ -216,7 +256,9 @@ impl MorseScene {
         let now = self.now_ms;
         let unit = self.unit();
         match (self.key_down_at, down) {
-            (None, true) => {
+            // A fresh press only: the A that picked Key mode (on the top
+            // row or in the menu) may still be held.
+            (None, true) if buttons.was_just_pressed(Button::A) => {
                 self.key_down_at = Some(now);
                 ctx.led.set_rgb(scale_rgb(WARM, LED_LEVEL));
             }
@@ -390,8 +432,19 @@ impl Scene for MorseScene {
         self.stop_playing(ctx);
     }
 
-    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
+    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now_ms = now_ms();
+        if self.menu_active {
+            let to = self.handle_menu(ctx, buttons);
+            self.tick_background(ctx, dt);
+            return to;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.select(self.mode);
+            return None;
+        }
         if self.playing.is_some() && ctx.led_cues.is_empty() {
             self.playing = None;
         }
@@ -475,6 +528,10 @@ impl Scene for MorseScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         self.draw_title(r);
         match self.mode() {
             Mode::Learn => self.draw_learn(r),

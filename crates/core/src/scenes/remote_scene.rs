@@ -4,7 +4,7 @@
 //!
 //! Bluetooth has the radio to itself while this is open: WiFi scans and
 //! ESP-NOW wait until it's left. The screen lists what each button sends
-//! in the current mode; Menu2 switches mode (or forgets pairings). Pairings are kept in their own flash sector so phones
+//! in the current mode; Menu2 switches mode, forgets pairings or exits. Pairings are kept in their own flash sector so phones
 //! reconnect after a reboot without pairing again.
 
 use embedded_graphics::prelude::{Point, Size};
@@ -19,6 +19,7 @@ use crate::{
     platform::{rng::device_id, time::now_ms},
     render::Renderer,
     scene::{Scene, SceneId},
+    scenes::tool,
     storage,
     ui::menu::{Menu, MenuItem, MenuResult},
 };
@@ -27,14 +28,16 @@ use crate::{
 enum Action {
     Mode(usize),
     Forget,
+    Exit,
 }
 
-/// Menu2 opens straight onto the modes, with Forget at the end.
+/// Menu2 opens straight onto the modes, then Forget and Exit.
 const OPTIONS: &[MenuItem<Action>] = &[
     MenuItem { label: t!("Camera"), icon: None, submenu: None, action: Some(Action::Mode(0)), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Slides"), icon: None, submenu: None, action: Some(Action::Mode(1)), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Media"),  icon: None, submenu: None, action: Some(Action::Mode(2)), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Forget pairings"), icon: None, submenu: None, action: Some(Action::Forget), confirm: Some(t!("Forget every paired device?")), confirm_on_vacation: None },
+    tool::exit_item(Action::Exit),
 ];
 
 /// How long the LED blips, and the minimum time a tapped button's cell
@@ -183,7 +186,7 @@ impl RemoteScene {
         self.start(ctx);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) {
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
         match self.menu.handle_input(buttons, false) {
             MenuResult::Continue => {}
             MenuResult::Closed => self.menu_open = false,
@@ -195,9 +198,11 @@ impl RemoteScene {
                         ctx.tool_prefs.remote_mode = self.mode as u8;
                     }
                     Action::Forget => self.forget(ctx),
+                    Action::Exit => return Some(tool::exit_scene(ctx)),
                 }
             }
         }
+        None
     }
 
     /// The connection state shown in the banner.
@@ -315,8 +320,9 @@ impl Scene for RemoteScene {
         self.save_new_bond();
         let status = ble::status();
 
+        let mut to = None;
         if self.menu_open {
-            self.handle_menu(ctx, buttons);
+            to = self.handle_menu(ctx, buttons);
         } else if buttons.was_just_pressed(Button::Menu2) {
             self.menu.reset_to(OPTIONS);
             self.menu.select(self.mode);
@@ -345,7 +351,7 @@ impl Scene for RemoteScene {
         let rgb = if flashing { scale_rgb(BLUE, LED_LEVEL) } else { (0, 0, 0) };
         self.led.show(&mut ctx.led, rgb);
         ctx.keep_awake = status.is_active();
-        None
+        to
     }
 
     fn draw(&self, ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {

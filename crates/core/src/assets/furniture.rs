@@ -30,7 +30,7 @@ fn draw_cabinet(renderer: &mut Renderer, x: i32, y: i32) {
     let rect = |r: &mut Renderer, x0: i32, y0: i32, rw: i32, rh: i32| {
         r.draw_rect(Point::new(x + x0, y + y0), Size::new(rw as u32, rh as u32), true);
     };
-    // Masked, so anything further back (the bedroom's basket) hides behind.
+    // Masked, so anything further back hides behind.
     renderer.fill_rect_off(Point::new(x + 1, y), Size::new(w as u32 - 2, CABINET_BASE_Y as u32));
     renderer.fill_rect_off(Point::new(x, y + CABINET_BASE_Y), Size::new(w as u32, 5));
     // Cap, overhanging the sides by a pixel with a bracket underneath.
@@ -66,6 +66,28 @@ pub fn draw_dresser(renderer: &mut Renderer, x: i32, y: i32) {
         let hx = px + (dw - DRESSER_HANDLE.width as i32) / 2;
         let hy = py + (dh - DRESSER_HANDLE.height as i32) / 2;
         renderer.draw_sprite(&DRESSER_HANDLE, Point::new(hx, hy), SpriteOpts::default());
+    }
+}
+
+/// Width of the rug (the doormat is narrower and passes its own).
+pub const RUG_W: i32 = 40;
+
+/// A flat rug or mat lying on the floor line `floor_y`, left end at `x`:
+/// a dotted row just above the floor (two rows for a rug) and a fringe dot
+/// above and below the floor at each end. Unmasked pixels only, so it never
+/// hides what stands on it.
+pub fn draw_rug(renderer: &mut Renderer, x: i32, floor_y: i32, w: i32, double_row: bool) {
+    for i in (0..w).step_by(2) {
+        renderer.draw_pixel(Point::new(x + i, floor_y - 1), true);
+    }
+    if double_row {
+        for i in (1..w).step_by(4) {
+            renderer.draw_pixel(Point::new(x + i, floor_y - 2), true);
+        }
+    }
+    for y in [floor_y - 1, floor_y + 1] {
+        renderer.draw_pixel(Point::new(x - 2, y), true);
+        renderer.draw_pixel(Point::new(x + w + 1, y), true);
     }
 }
 
@@ -431,6 +453,25 @@ pub fn draw_couch(renderer: &mut Renderer, x: i32, y: i32) {
         r.draw_line(Point::new(x + x0, y + y0), Point::new(x + x1, y + y1));
     };
     let (l, r) = (COUCH_ARM_W, COUCH_W - COUCH_ARM_W - 1);
+    // Where each pair of back cushions meets.
+    let seams = [l + 21, r - 21];
+    // Masked between the arms, so anything further back (the living room's
+    // window) hides behind the cushions. The back slopes in at the top: its
+    // corners sit one column inside the arms on the top row and two below.
+    let off = |r: &mut Renderer, x0: i32, y0: i32, w: i32, h: i32| {
+        r.fill_rect_off(Point::new(x + x0, y + y0), Size::new(w as u32, h as u32));
+    };
+    off(renderer, l - 2, 2, COUCH_W - 2 * (l - 2), COUCH_BASE_Y - 1);
+    // The top two rows leave the dip between cushions open: three pixels
+    // wide on the top row, one on the row below.
+    for (row, x0, x1, half) in [(0, l - 1, r + 1, 1), (1, l - 2, r + 2, 0)] {
+        let mut start = x0;
+        for cx in seams {
+            off(renderer, start, row, cx - half - start, 1);
+            start = cx + half + 1;
+        }
+        off(renderer, start, row, x1 + 1 - start, 1);
+    }
     renderer.draw_sprite(&COUCH_ARM, Point::new(x, y), SpriteOpts::default());
     renderer.draw_sprite(
         &COUCH_ARM,
@@ -438,9 +479,9 @@ pub fn draw_couch(renderer: &mut Renderer, x: i32, y: i32) {
         SpriteOpts { mirror_h: true, ..Default::default() },
     );
     // Three back cushions, with a notch where each pair meets.
-    for (cx, dir) in [(l + 21, 1), (r - 21, -1)] {
-        renderer.draw_pixel(Point::new(x + cx - dir, y + 1), true);
-        renderer.draw_pixel(Point::new(x + cx + dir, y + 1), true);
+    for cx in seams {
+        renderer.draw_pixel(Point::new(x + cx - 1, y + 1), true);
+        renderer.draw_pixel(Point::new(x + cx + 1, y + 1), true);
         line(renderer, cx, 2, cx, COUCH_SEAT_Y - 1);
     }
     line(renderer, l, 0, l + 19, 0);

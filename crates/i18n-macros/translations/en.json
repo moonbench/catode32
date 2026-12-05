@@ -850,5 +850,9 @@
   "A:Store  B:Back": "A:Store  B:Back",
   "None": "None",
   "OK": "OK",
-  "Damaged": "Damaged"
+  "Damaged": "Damaged",
+  "Clear all": "Clear all",
+  "Reset": "Reset",
+  "Settings": "Settings",
+  "Rescan": "Rescan"
 }

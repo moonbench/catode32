@@ -38,7 +38,7 @@ use crate::{
         character::PoseId,
         furniture::{
             draw_bed, draw_bed_legs, draw_bookshelf, draw_cat_bed_rim_at, draw_couch, draw_dresser, draw_fridge,
-            draw_fridge_feet, FridgeLayout, BED_H, BED_MATTRESS_Y, BED_PILLOW_X, BED_PILLOW_Y, BED_RAIL_BOTTOM_Y,
+            draw_fridge_feet, draw_rug, FridgeLayout, RUG_W, BED_H, BED_MATTRESS_Y, BED_PILLOW_X, BED_PILLOW_Y, BED_RAIL_BOTTOM_Y,
             BED_W, CABINET_H, CABINET_W, CAT_BED_RIM_WIDTH, COUCH_BASE_Y,
             COUCH_H, COUCH_SEAT_Y, COUCH_W, FRIDGE_FEET_H, FRIDGE_H, FRIDGE_W, PILLOW, PARK_BENCH,
             TRASHCAN_BODY, BASKET, PAPER_BAG, FAUCET,
@@ -435,7 +435,7 @@ impl Kind {
             Kind::Couch => COUCH_W as f32,
             Kind::Tunnel => 44.0,
             Kind::Table => 36.0,
-            Kind::Rug => 40.0,
+            Kind::Rug => RUG_W as f32,
             Kind::Basket => BASKET.width as f32,
             Kind::Bookshelf | Kind::Dresser => CABINET_W as f32,
             Kind::Vacuum => VAC_RANGE + VAC_W,
@@ -1798,18 +1798,7 @@ impl TreatTossScene {
                 r.draw_sprite(&FOOD_BOWL_KIBBLE, Point::new(s, f - 8), SpriteOpts::default());
             }
             Kind::Mat | Kind::Rug => {
-                for i in (0..w).step_by(2) {
-                    r.draw_pixel(Point::new(s + i, f - 1), true);
-                }
-                if p.kind == Kind::Rug {
-                    for i in (1..w).step_by(4) {
-                        r.draw_pixel(Point::new(s + i, f - 2), true);
-                    }
-                }
-                for y in [f - 1, f + 1] {
-                    r.draw_pixel(Point::new(s - 2, y), true);
-                    r.draw_pixel(Point::new(s + w + 1, y), true);
-                }
+                draw_rug(r, s, f, w, p.kind == Kind::Rug);
             }
             Kind::Couch => {
                 draw_couch(r, s, f - COUCH_H);

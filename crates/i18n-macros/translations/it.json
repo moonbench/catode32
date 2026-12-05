@@ -850,5 +850,9 @@
   "A:Store  B:Back": "A:Negozio B:Indietro",
   "None": "Nessuna",
   "OK": "OK",
-  "Damaged": "Rotta"
+  "Damaged": "Rotta",
+  "Clear all": "Cancella tutto",
+  "Reset": "Azzera",
+  "Settings": "Impostazioni",
+  "Rescan": "Cerca ancora"
 }

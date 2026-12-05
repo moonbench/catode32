@@ -850,5 +850,9 @@
   "A:Store  B:Back": "A:Winkel  B:Terug",
   "None": "Geen",
   "OK": "OK",
-  "Damaged": "Kapot"
+  "Damaged": "Kapot",
+  "Clear all": "Alles wissen",
+  "Reset": "Resetten",
+  "Settings": "Instellingen",
+  "Rescan": "Opnieuw zoeken"
 }

@@ -11,6 +11,7 @@
 //! unit, or the value (held, it speeds up). A on the value opens a number
 //! pad to type an exact one; A on a unit swaps the two units. Each
 //! category keeps its own units and value while you flip between them.
+//! Menu 2 opens the options (Exit), from the number pad too.
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::{String, Vec};
@@ -20,7 +21,11 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::repeat::HoldRepeat,
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        repeat::HoldRepeat,
+    },
     units::{digit_char, Category, Kind, CATEGORIES, MAX_TEXT},
 };
 
@@ -151,12 +156,21 @@ struct Slot {
     value: f64,
 }
 
+#[derive(Clone, Copy)]
+enum ConverterAction {
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<ConverterAction>] = &[tool::exit_item(ConverterAction::Exit)];
+
 pub struct ConverterScene {
     cat: usize,
     slots: [Slot; CATEGORIES.len()],
     row: usize,
     repeat: HoldRepeat,
     pad: Option<Pad>,
+    options_menu: Menu<ConverterAction>,
+    menu_active: bool,
 }
 
 impl Default for ConverterScene {
@@ -171,7 +185,27 @@ impl ConverterScene {
         for (slot, cat) in slots.iter_mut().zip(CATEGORIES) {
             *slot = Slot { from: cat.from as usize, to: cat.to as usize, value: cat.value };
         }
-        Self { cat: 0, slots, row: 0, repeat: HoldRepeat::new(), pad: None }
+        Self {
+            cat: 0,
+            slots,
+            row: 0,
+            repeat: HoldRepeat::new(),
+            pad: None,
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
+        }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(ConverterAction::Exit) => {
+                self.menu_active = false;
+                return Some(tool::exit_scene(ctx));
+            }
+        }
+        None
     }
 
     fn category(&self) -> &'static Category {
@@ -349,7 +383,16 @@ fn draw_centred(r: &mut Renderer, text: &str, y: i32, inverted: bool) -> i32 {
 }
 
 impl Scene for ConverterScene {
-    fn update(&mut self, _ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
+    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.repeat.reset();
+            return None;
+        }
         if self.pad.is_some() {
             self.update_pad(buttons);
             return None;
@@ -396,6 +439,10 @@ impl Scene for ConverterScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         if let Some(pad) = self.pad.as_ref() {
             self.draw_pad(r, pad);
             return;

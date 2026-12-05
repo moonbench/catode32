@@ -8,7 +8,7 @@
 //!
 //! Keypad digits use the 6x10 font; the operators get their own 7x7
 //! symbols so they read as clearly as the digits. D-pad moves, A presses,
-//! B deletes a character.
+//! B deletes a character. Menu 2 opens the options (Clear all, Exit).
 
 use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
@@ -19,7 +19,12 @@ use crate::{
     input::{Button, Buttons},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::tiny_font,
+    scenes::tool,
+    t,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        tiny_font,
+    },
 };
 
 const COLS: usize = 5;
@@ -58,20 +63,62 @@ const KEYS: [[(Label, Key); COLS]; ROWS] = [
     [(Text("0"), Key::Digit(0)), (Symbol(&DOT), Key::Dot), (Symbol(&CARET), Key::Pow), (Text("C"), Key::Clear), (Symbol(&EQUALS), Key::Equals)],
 ];
 
+#[derive(Clone, Copy)]
+enum CalcAction {
+    Clear,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<CalcAction>] = &[
+    tool::item(t!("Clear all"), CalcAction::Clear),
+    tool::exit_item(CalcAction::Exit),
+];
+
 pub struct CalculatorScene {
     calc: Calculator,
     row: usize,
     col: usize,
+    options_menu: Menu<CalcAction>,
+    menu_active: bool,
 }
 
 impl CalculatorScene {
     pub fn new() -> Self {
-        Self { calc: Calculator::new(), row: 3, col: 4 }
+        Self {
+            calc: Calculator::new(),
+            row: 3,
+            col: 4,
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
+        }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                match action {
+                    CalcAction::Clear => self.calc.press(Key::Clear),
+                    CalcAction::Exit => return Some(tool::exit_scene(ctx)),
+                }
+            }
+        }
+        None
     }
 }
 
 impl Scene for CalculatorScene {
-    fn update(&mut self, _ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
+    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            return None;
+        }
         if buttons.was_just_pressed(Button::Up) {
             self.row = (self.row + ROWS - 1) % ROWS;
         }
@@ -94,6 +141,10 @@ impl Scene for CalculatorScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         // Expression with real times/divide signs, scrolled so the newest
         // characters stay visible.
         // × and ÷ are two bytes each in UTF-8.

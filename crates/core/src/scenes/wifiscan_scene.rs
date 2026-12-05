@@ -1,7 +1,8 @@
 //! WiFi Scanner tool. Lists nearby networks by signal strength. Up/Down
 //! scroll, B rescans. A shows a network's details, kept live: its channel
 //! is re-scanned every couple of seconds and the signal graphed, which
-//! also makes it handy for finding where an access point is.
+//! also makes it handy for finding where an access point is. Menu 2 opens
+//! the options (Rescan, Exit).
 //!
 //! Scans with a [`ChannelSweep`], one channel per frame, drawing a bar per
 //! channel as it goes. The sweep leaves the familiar-network tracking
@@ -18,9 +19,26 @@ use crate::{
     platform::time::now_ms,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::{list_nav::ListNav, scrollbar::Scrollbar, wrap},
+    scenes::tool,
+    ui::{
+        list_nav::ListNav,
+        menu::{Menu, MenuItem, MenuResult},
+        scrollbar::Scrollbar,
+        wrap,
+    },
     wifi_tracker::{format_bssid, ChannelSweep, ChannelWatch, ScanAp, ScanError, SWEEP_CHANNELS},
 };
+
+#[derive(Clone, Copy)]
+enum WifiScanAction {
+    Rescan,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<WifiScanAction>] = &[
+    tool::item(t!("Rescan"), WifiScanAction::Rescan),
+    tool::exit_item(WifiScanAction::Exit),
+];
 
 const MAX_APS: usize = 32;
 const ROW_H: i32 = 9;
@@ -102,6 +120,8 @@ pub struct WifiScanScene {
     track: SignalTrack,
     next_scan_ms: u64,
     now: u64,
+    options_menu: Menu<WifiScanAction>,
+    menu_active: bool,
 }
 
 impl WifiScanScene {
@@ -115,7 +135,33 @@ impl WifiScanScene {
             track: SignalTrack::new(),
             next_scan_ms: 0,
             now: 0,
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    /// Sweep again from the list or a network's details. A sweep already
+    /// under way just carries on.
+    fn rescan(&mut self, ctx: &mut GameContext) {
+        if self.state == State::Detail {
+            self.stop_tracking(ctx);
+        }
+        self.state = State::Scanning;
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                match action {
+                    WifiScanAction::Rescan => self.rescan(ctx),
+                    WifiScanAction::Exit => return Some(tool::exit_scene(ctx)),
+                }
+            }
+        }
+        None
     }
 
     /// Start tracking the selected network: hold the radio on its channel.
@@ -342,6 +388,14 @@ impl Scene for WifiScanScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
         self.now = now_ms();
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            return None;
+        }
         match self.state {
             State::Scanning => self.scan_step(ctx),
             State::List => {
@@ -376,6 +430,10 @@ impl Scene for WifiScanScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         match self.state {
             State::Scanning => self.draw_sweep(r),
             State::List => self.draw_list(r),

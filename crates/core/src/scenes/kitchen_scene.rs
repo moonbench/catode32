@@ -3,7 +3,7 @@ use embedded_graphics::prelude::{Point, Size};
 use crate::{
     assets::{
         furniture::{draw_fridge, draw_trashcan, FridgeLayout, FAUCET, FRIDGE_H, FRIDGE_W},
-        items::FOOD_BOWL,
+        items::{CLOCKFACE, FOOD_BOWL},
     },
     clock::ClockWidget,
     context::GameContext,
@@ -33,6 +33,8 @@ const COUNTER_X_START: i32 = FRIDGE_X + FRIDGE_W + 6;
 const COUNTER_X_END: i32 = 175;
 const COUNTER_TOP_Y: i32 = 24;
 const FAUCET_WORLD_X: i32 = 104;
+/// Wall clock centred between the fridge's right side and the faucet.
+const CLOCK_WORLD_X: i32 = (FRIDGE_X + FRIDGE_W + FAUCET_WORLD_X - CLOCKFACE.width as i32) / 2;
 /// The bin stands on the floor just past the end of the counter.
 const TRASH_X: i32 = COUNTER_X_END + 5;
 /// The water bowl sits on the floor (foreground), left edge in world x. It
@@ -50,7 +52,7 @@ impl KitchenScene {
     pub fn new() -> Self {
         Self {
             base: LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y)),
-            clock: ClockWidget::new(122, 0),
+            clock: ClockWidget::new(CLOCK_WORLD_X, 0),
             fridge: FridgeLayout::from_seed(0),
         }
     }

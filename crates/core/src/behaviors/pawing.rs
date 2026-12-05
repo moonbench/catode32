@@ -1,5 +1,5 @@
 //! Pawing: the cat walks up to something in the room (cat bed, floor plant,
-//! bookshelf, or a corner of the room), faces it, and bats at it with a paw.
+//! or a corner of the room), faces it, and bats at it with a paw.
 //!
 //! Also hosts the paw-geometry helpers `PlayingBehavior` uses to paw at toys.
 
@@ -108,7 +108,6 @@ const INDOOR_SCENES: &[SceneId] = &[SceneId::Inside, SceneId::Bedroom, SceneId::
 enum TargetKind {
     Bed,
     Plant,
-    Bookshelf,
     Corner,
     /// Nothing nearby to paw at: bat at the air where the cat stands.
     Air,
@@ -124,7 +123,7 @@ struct Target {
 impl TargetKind {
     fn weight(self) -> f32 {
         match self {
-            TargetKind::Bed | TargetKind::Bookshelf => 3.0,
+            TargetKind::Bed => 3.0,
             TargetKind::Plant | TargetKind::Corner => 1.5,
             TargetKind::Air => 0.0,
         }
@@ -166,10 +165,6 @@ fn targets(ctx: &GameContext, from_x: i32) -> Vec<Target, 12> {
         approach(&mut out, left, right, BED_STANDOFF, TargetKind::Bed);
     }
 
-    if let Some(right) = ctx.bookshelf_right_x {
-        approach(&mut out, i32::MIN / 2, right, STANDOFF, TargetKind::Bookshelf);
-    }
-
     // Floor plants share the cat's (foreground) layer.
     for plant in ctx.plants.iter() {
         if plant.scene != ctx.last_main_scene
@@ -188,7 +183,7 @@ fn targets(ctx: &GameContext, from_x: i32) -> Vec<Target, 12> {
                 .map(|(l, r)| (edge - l).abs() < CORNER_BED_CLEARANCE || (edge - r).abs() < CORNER_BED_CLEARANCE)
                 .unwrap_or(false)
         };
-        if ctx.bookshelf_right_x.is_none() && !bed_near(ctx.scene_x_min) {
+        if !bed_near(ctx.scene_x_min) {
             push(&mut out, ctx.scene_x_min + CORNER_INSET, false, TargetKind::Corner);
         }
         if !bed_near(ctx.scene_x_max) {

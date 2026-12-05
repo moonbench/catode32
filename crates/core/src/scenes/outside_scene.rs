@@ -40,6 +40,8 @@ type Tuft = &'static [(i32, i32)];
 
 const TUFT_FULL: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (2, 0), (-3, -1), (3, -1)];
 const TUFT_HALF: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (-3, -1)];
+/// `TUFT_HALF` mirrored, leaning right, so the half tufts don't all match.
+const TUFT_HALF_FLIP: Tuft = &[(0, 0), (0, -1), (0, -2), (2, 0), (3, -1)];
 const TUFT_SMALL: Tuft = &[(0, 0), (0, -1), (2, 0)];
 
 struct GrassLayer {
@@ -58,19 +60,19 @@ const GRASS: [GrassLayer; 3] = [
     GrassLayer {
         ground_y: 55,
         // Kept clear of the weather station, which has its own grass.
-        tufts: &[(11, TUFT_HALF), (28, TUFT_SMALL), (70, TUFT_HALF), (109, TUFT_SMALL), (128, TUFT_HALF)],
+        tufts: &[(11, TUFT_HALF), (28, TUFT_SMALL), (70, TUFT_HALF_FLIP), (109, TUFT_SMALL), (128, TUFT_HALF)],
     },
     GrassLayer {
         ground_y: 60,
         tufts: &[
-            (15, TUFT_FULL), (49, TUFT_SMALL), (96, TUFT_HALF),
+            (15, TUFT_FULL), (49, TUFT_SMALL), (96, TUFT_HALF_FLIP),
             (118, TUFT_FULL), (163, TUFT_SMALL), (197, TUFT_HALF),
         ],
     },
     GrassLayer {
         ground_y: 63,
         tufts: &[
-            (4, TUFT_FULL), (37, TUFT_HALF), (58, TUFT_FULL), (103, TUFT_HALF),
+            (4, TUFT_FULL), (37, TUFT_HALF), (58, TUFT_FULL), (103, TUFT_HALF_FLIP),
             (149, TUFT_FULL), (171, TUFT_HALF), (226, TUFT_FULL),
         ],
     },

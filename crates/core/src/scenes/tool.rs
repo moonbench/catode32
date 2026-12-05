@@ -1,0 +1,30 @@
+//! Conventions shared by every tool's Menu 2 options menu.
+//!
+//! Like the minigames, every tool opens an options menu on Menu 2, from
+//! any state, with shortcuts for the tool's own actions (if it has any) and
+//! an Exit row last. Exit leaves for the room the player was in before
+//! they opened the tool. While the menu is open the tool carries on as it
+//! does under the big menu (its `tick_background`).
+
+use crate::scene::SceneId;
+
+pub use super::minigame::{exit_item, exit_scene, item};
+
+/// Every tool, in the order the big menu's Tools list shows them.
+pub const ALL: &[SceneId] = &[
+    SceneId::Calculator,
+    SceneId::Converter,
+    SceneId::Timer,
+    SceneId::Pomodoro,
+    #[cfg(rgb_led)]
+    SceneId::Flashlight,
+    SceneId::Dice,
+    SceneId::Metronome,
+    SceneId::Breathe,
+    SceneId::LuckyNumbers,
+    SceneId::EightBall,
+    SceneId::Morse,
+    SceneId::Remote,
+    #[cfg(feature = "wifi")]
+    SceneId::WifiScanner,
+];

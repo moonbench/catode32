@@ -3,7 +3,8 @@
 //! be ignored (or the lights turned off).
 //!
 //! Left/Right picks a pattern, Up/Down sets the LED (off to bright), A
-//! starts and pauses, B resets.
+//! starts and pauses, B resets. Menu 2 opens the options (Exit); the
+//! guide pauses while it's open.
 
 use core::fmt::Write;
 use embedded_graphics::prelude::{Point, Size};
@@ -17,8 +18,20 @@ use crate::{
     platform::time::now_ms,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::{timefmt, tiny_font, wrap},
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        timefmt, tiny_font, wrap,
+    },
 };
+
+#[derive(Clone, Copy)]
+enum BreatheAction {
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<BreatheAction>] = &[tool::exit_item(BreatheAction::Exit)];
+
 
 /// A breathing pattern: seconds of in, hold, out, hold.
 pub struct Pattern {
@@ -76,6 +89,8 @@ pub struct BreatheScene {
     level_shown_at: Option<u64>,
     led: LedLatch,
     now: u64,
+    options_menu: Menu<BreatheAction>,
+    menu_active: bool,
 }
 
 impl BreatheScene {
@@ -89,7 +104,21 @@ impl BreatheScene {
             level_shown_at: None,
             led: LedLatch::new(),
             now: 0,
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(BreatheAction::Exit) => {
+                self.menu_active = false;
+                return Some(tool::exit_scene(ctx));
+            }
+        }
+        None
     }
 
     fn elapsed_ms(&self) -> u64 {
@@ -152,8 +181,18 @@ impl Scene for BreatheScene {
         self.led.off(&mut ctx.led);
     }
 
-    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
+    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now = now_ms();
+        if self.menu_active {
+            let to = self.handle_menu(ctx, buttons);
+            self.tick_background(ctx, dt);
+            return to;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            return None;
+        }
         let n = PATTERNS.len();
         if buttons.was_just_pressed(Button::Left) {
             self.pattern = (self.pattern + n - 1) % n;
@@ -199,6 +238,10 @@ impl Scene for BreatheScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         let title = self.title();
         let w = title.chars().count() as i32 * 6;
         r.draw_text(&title, Point::new(64 - w / 2, 1));

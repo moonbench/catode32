@@ -5,7 +5,8 @@
 //! selected. A starts and pauses. B: lap (stopwatch, running) or reset
 //! (paused). The LED blips through the last three seconds of a countdown
 //! or interval phase, flashes green/blue as work/rest starts, and flashes
-//! with the screen when time is up.
+//! with the screen when time is up. Menu 2 opens the options (Reset,
+//! Exit).
 //!
 //! Times come from the real clock (`now_ms`), not the frame `dt`, so they
 //! ignore the debug time speed and keep counting under the menu. The timer
@@ -22,7 +23,12 @@ use crate::{
     platform::time::now_ms,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::{repeat::HoldRepeat, timefmt, tiny_font, wrap},
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        repeat::HoldRepeat,
+        timefmt, tiny_font, wrap,
+    },
 };
 
 /// Countdown lengths, seconds.
@@ -96,7 +102,20 @@ const GREEN: (u8, u8, u8) = (0, 255, 40);
 const BLUE: (u8, u8, u8) = (0, 80, 255);
 const WHITE: (u8, u8, u8) = (255, 255, 255);
 
+#[derive(Clone, Copy)]
+enum TimerAction {
+    Reset,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<TimerAction>] = &[
+    tool::item(t!("Reset"), TimerAction::Reset),
+    tool::exit_item(TimerAction::Exit),
+];
+
 pub struct TimerScene {
+    options_menu: Menu<TimerAction>,
+    menu_active: bool,
     mode: usize,
     focus: usize,
     repeat: HoldRepeat,
@@ -125,6 +144,8 @@ pub struct TimerScene {
 impl TimerScene {
     pub fn new() -> Self {
         Self {
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
             mode: 0,
             focus: 0,
             repeat: HoldRepeat::new(),
@@ -180,6 +201,21 @@ impl TimerScene {
         self.alarm_since = None;
         self.phase = None;
         self.flash = None;
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                match action {
+                    TimerAction::Reset => self.reset(),
+                    TimerAction::Exit => return Some(tool::exit_scene(ctx)),
+                }
+            }
+        }
+        None
     }
 
     fn toggle_run(&mut self) {
@@ -391,6 +427,17 @@ impl Scene for TimerScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now = now_ms();
+        if self.menu_active {
+            let to = self.handle_menu(ctx, buttons);
+            self.tick_background(ctx, dt);
+            return to;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.repeat.reset();
+            return None;
+        }
         let a = buttons.was_just_pressed(Button::A);
         let b = buttons.was_just_pressed(Button::B);
 
@@ -442,6 +489,10 @@ impl Scene for TimerScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         // The whole screen flashes with the LED when time is up.
         if self.alarming() && self.now / 250 % 2 == 0 {
             r.set_invert(true);

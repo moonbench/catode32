@@ -7,7 +7,8 @@
 //!
 //! Setup: Left/Right moves between the fields (kind, then the kind's own
 //! settings), Up/Down changes the selected one (hold to speed up), A
-//! throws. After a throw: A throws again, B goes back to setup.
+//! throws. After a throw: A throws again, B goes back to setup. Menu 2
+//! opens the options (Settings, Exit).
 
 use core::f32::consts::PI;
 use core::fmt::Write;
@@ -25,8 +26,24 @@ use crate::{
     rand::{rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::{repeat::HoldRepeat, tiny_font},
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        repeat::HoldRepeat,
+        tiny_font,
+    },
 };
+
+#[derive(Clone, Copy)]
+enum DiceAction {
+    Settings,
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<DiceAction>] = &[
+    tool::item(t!("Settings"), DiceAction::Settings),
+    tool::exit_item(DiceAction::Exit),
+];
 
 pub const MAX_DICE: usize = 6;
 pub const SIDES: [u8; 7] = [4, 6, 8, 10, 12, 20, 100];
@@ -189,6 +206,8 @@ pub struct DiceScene {
     flicker: f32,
     roll_time: f32,
     character: Character,
+    options_menu: Menu<DiceAction>,
+    menu_active: bool,
 }
 
 impl DiceScene {
@@ -210,7 +229,30 @@ impl DiceScene {
             flicker: 0.0,
             roll_time: 0.0,
             character: Character::new(Point::new(PANEL_CX, 63)),
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    /// Back to choosing what to throw, as B does after a throw.
+    fn to_setup(&mut self) {
+        self.state = State::Setup;
+        self.character.set_pose(PoseId::SittingSideNeutral);
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(action) => {
+                self.menu_active = false;
+                match action {
+                    DiceAction::Settings => self.to_setup(),
+                    DiceAction::Exit => return Some(tool::exit_scene(ctx)),
+                }
+            }
+        }
+        None
     }
 
     fn kind(&self) -> Kind {
@@ -601,6 +643,15 @@ impl Scene for DiceScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
+        if self.menu_active {
+            return self.handle_menu(ctx, buttons);
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.repeat.reset();
+            return None;
+        }
         self.character.animate(dt);
         match self.state {
             State::Setup => self.update_setup(ctx, buttons, dt),
@@ -614,8 +665,7 @@ impl Scene for DiceScene {
                 if buttons.was_just_pressed(Button::A) {
                     self.start(ctx);
                 } else if buttons.was_just_pressed(Button::B) {
-                    self.state = State::Setup;
-                    self.character.set_pose(PoseId::SittingSideNeutral);
+                    self.to_setup();
                 }
             }
         }
@@ -623,6 +673,10 @@ impl Scene for DiceScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         if self.state == State::Setup {
             self.draw_setup(r);
         } else {

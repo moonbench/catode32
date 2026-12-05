@@ -850,5 +850,9 @@
   "A:Store  B:Back": "A:Boutique B:Retour",
   "None": "Aucune",
   "OK": "OK",
-  "Damaged": "Abîmée"
+  "Damaged": "Abîmée",
+  "Clear all": "Tout effacer",
+  "Reset": "Réinitialiser",
+  "Settings": "Réglages",
+  "Rescan": "Relancer"
 }

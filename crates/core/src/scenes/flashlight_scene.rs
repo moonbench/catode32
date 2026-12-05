@@ -3,10 +3,11 @@
 //! Preset modes: Left/Right picks a mode, Up/Down sets brightness.
 //! RGB mode: Up/Down moves between the mode name and the R, G and B
 //! sliders; Left/Right changes whichever is selected (hold to speed up).
-//! A switches the light on and off in every mode.
+//! A switches the light on and off in every mode. Menu 2 opens the
+//! options (Exit).
 //!
 //! The device won't idle-sleep while the light is on (`ctx.keep_awake`).
-//! The LED goes dark as soon as the menu opens and on leaving: the WS2812
+//! The LED goes dark as soon as either menu opens and on leaving: the WS2812
 //! latches its colour, so it would otherwise stay lit. Mode, brightness
 //! and colour are kept in `ctx.flashlight` for next time.
 
@@ -20,8 +21,19 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::repeat::HoldRepeat,
+    scenes::tool,
+    ui::{
+        menu::{Menu, MenuItem, MenuResult},
+        repeat::HoldRepeat,
+    },
 };
+
+#[derive(Clone, Copy)]
+enum FlashlightAction {
+    Exit,
+}
+
+const OPTIONS_ITEMS: &[MenuItem<FlashlightAction>] = &[tool::exit_item(FlashlightAction::Exit)];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -145,6 +157,8 @@ pub struct FlashlightScene {
     t: f32,
     /// Colour last sent to the LED, so it's only written on change.
     sent: Option<(u8, u8, u8)>,
+    options_menu: Menu<FlashlightAction>,
+    menu_active: bool,
 }
 
 impl FlashlightScene {
@@ -158,7 +172,21 @@ impl FlashlightScene {
             on: true,
             t: 0.0,
             sent: None,
+            options_menu: Menu::new(OPTIONS_ITEMS),
+            menu_active: false,
         }
+    }
+
+    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
+        match self.options_menu.handle_input(buttons, false) {
+            MenuResult::Continue => {}
+            MenuResult::Closed => self.menu_active = false,
+            MenuResult::Action(FlashlightAction::Exit) => {
+                self.menu_active = false;
+                return Some(tool::exit_scene(ctx));
+            }
+        }
+        None
     }
 
     fn mode(&self) -> Mode {
@@ -298,6 +326,18 @@ impl Scene for FlashlightScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
+        if self.menu_active {
+            let to = self.handle_menu(ctx, buttons);
+            self.tick_background(ctx, dt);
+            return to;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.menu_active = true;
+            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.repeat.reset();
+            self.go_dark(ctx);
+            return None;
+        }
         let rgb_mode = self.mode() == Mode::Rgb;
         if rgb_mode {
             if buttons.was_just_pressed(Button::Up) && self.focus > 0 {
@@ -333,13 +373,17 @@ impl Scene for FlashlightScene {
         None
     }
 
-    /// The menu is open over the flashlight, which is how the player
+    /// A menu is open over the flashlight, which is how the player
     /// leaves, so the light goes out. Closing the menu relights it.
     fn tick_background(&mut self, ctx: &mut GameContext, _dt: f32) {
         self.go_dark(ctx);
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+        if self.menu_active {
+            self.options_menu.draw(r);
+            return;
+        }
         self.draw_title(r);
 
         if self.mode() == Mode::Rgb {

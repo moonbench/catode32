@@ -1,6 +1,6 @@
 //! Credits scene, a scrollable acknowledgements page.
 //!
-//! Up/Down scroll, B or Menu2 returns to the last main scene. Paragraphs are
+//! Up/Down scroll (hold to keep scrolling), B or Menu2 returns to the last main scene. Paragraphs are
 //! wrapped on-device at 18 chars per line inside a padded text column. The
 //! title draws as an inverted bar, dividers as solid lines, and pre-formatted
 //! text (the cat ASCII) passes through verbatim as `Raw` blocks.
@@ -16,6 +16,7 @@ use crate::{
     input::{Button, Buttons},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
+    ui::repeat::HoldRepeat,
 };
 
 const LINE_H: i32 = 10;
@@ -114,6 +115,7 @@ pub struct CreditsScene {
     lines: Vec<Line, LINES_CAP>,
     scroll: usize,
     max_scroll: usize,
+    repeat: HoldRepeat,
 }
 
 impl CreditsScene {
@@ -122,6 +124,7 @@ impl CreditsScene {
             lines: Vec::new(),
             scroll: 0,
             max_scroll: 0,
+            repeat: HoldRepeat::new(),
         }
     }
 
@@ -165,6 +168,7 @@ impl CreditsScene {
 impl Scene for CreditsScene {
     fn enter(&mut self, _ctx: &mut GameContext) {
         self.scroll = 0;
+        self.repeat.reset();
         self.build();
     }
 
@@ -172,15 +176,18 @@ impl Scene for CreditsScene {
         &mut self,
         ctx: &mut GameContext,
         buttons: &mut Buttons,
-        _dt: f32,
+        dt: f32,
     ) -> Option<SceneId> {
         if buttons.was_just_pressed(Button::B) || buttons.was_just_pressed(Button::Menu2) {
             return Some(ctx.last_main_scene);
         }
-        if buttons.was_just_pressed(Button::Up) && self.scroll > 0 {
-            self.scroll -= 1;
-        } else if buttons.was_just_pressed(Button::Down) && self.scroll < self.max_scroll {
-            self.scroll += 1;
+        if let Some(step) = self.repeat.poll(buttons, Button::Down, Button::Up, dt) {
+            // dir is +1 for Up, which scrolls toward the top.
+            if step.dir > 0 {
+                self.scroll = self.scroll.saturating_sub(1);
+            } else if self.scroll < self.max_scroll {
+                self.scroll += 1;
+            }
         }
         None
     }

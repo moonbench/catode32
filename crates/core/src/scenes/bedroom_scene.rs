@@ -1,36 +1,35 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
-    assets::{
-        furniture::{
-            draw_bed, draw_cat_bed_rim, draw_dresser, BASKET, BED_H, BED_MATTRESS_Y, CABINET_H, CABINET_W,
-            CAT_BED_RIM_WIDTH,
-        },
-        items::YARN_BALL,
+    assets::furniture::{
+        draw_bed, draw_cat_bed_rim, draw_dresser, BASKET, BED_H, BED_MATTRESS_Y, CABINET_H, CABINET_W,
+        CAT_BED_RIM_WIDTH,
     },
     behaviors::climbing::Perch,
     context::GameContext,
     environment::Layer,
     gardening_ui::PlantSurface,
     input::Buttons,
-    location_scene::LocationScene,
+    location_scene::{draw_window_cutout, LocationScene},
     plant_system::PlantLayer,
     render::Renderer,
     scene::{Scene, SceneId},
 };
 
-// Everything here sits 36px further right on the floor than it used to (and
-// 22px / 11px on the slower layers) to fit the whole dresser on the left.
-// The spawn moved with it, so the room opens on the same view as before.
+// The dresser stands on the left in the midground, with the laundry basket
+// behind it to the right and a window at the right end of the back wall.
 const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 70,  x_max: 218 },
-    // Top of the dresser.
-    PlantSurface { y_snap: DRESSER_Y, layer: PlantLayer::Foreground, x_min: 2, x_max: 52 },
-    PlantSurface { y_snap: 60, layer: PlantLayer::Midground,  x_min: 56,  x_max: 112 },
+    // Floor between the dresser and the bed.
+    PlantSurface { y_snap: 60, layer: PlantLayer::Midground,  x_min: DRESSER_X + CABINET_W + 3, x_max: 112 },
     // Top of the headboard.
     PlantSurface { y_snap: BED_Y, layer: PlantLayer::Midground,  x_min: 206, x_max: 210 },
-    // Right of the basket.
-    PlantSurface { y_snap: 56, layer: PlantLayer::Background, x_min: 72,  x_max: 126 },
+    // Top of the dresser.
+    PlantSurface { y_snap: DRESSER_Y, layer: PlantLayer::Midground, x_min: 2, x_max: 52 },
+    // Right of the basket, under the window.
+    PlantSurface { y_snap: BACKGROUND_FLOOR, layer: PlantLayer::Background, x_min: 104, x_max: 160 },
+    // Window sill, as in the living room.
+    PlantSurface { y_snap: 29, layer: PlantLayer::Background, x_min: WINDOW_WORLD_X - 5, x_max: WINDOW_WORLD_X + 50 },
 ];
 
 const WORLD_WIDTH: i32 = 292;
@@ -43,12 +42,21 @@ const MIDGROUND_FLOOR: i32 = 60;
 const BACKGROUND_FLOOR: i32 = 56;
 const BED_Y: i32 = MIDGROUND_FLOOR - BED_H;
 const CAT_BED_WORLD_X: i32 = 161;
-const YARN_WORLD_X: i32 = 104;
-/// Laundry basket at the back of the room. With the camera all the way left
-/// the dresser's right edge just overlaps it; panning right uncovers it.
-const BASKET_WORLD_X: i32 = 42;
+/// Laundry basket at the back of the room, just right of the dresser.
+const BASKET_WORLD_X: i32 = 74;
+/// Dresser at the left end of the room (midground layer). It stands a
+/// little lower than the midground floor (not down on the cat's) so
+/// there's more room above it to see plants on its top.
 const DRESSER_X: i32 = 0;
-const DRESSER_Y: i32 = 63 - CABINET_H;
+const CABINET_FLOOR: i32 = 62;
+const DRESSER_Y: i32 = CABINET_FLOOR - CABINET_H;
+// Window cutout at the right end of the back wall, the same size and
+// height as the living room's. The background layer shows world x 0..177
+// across a full pan, so the frame and sill end just inside it.
+const WINDOW_WORLD_X: i32 = 112;
+const WINDOW_Y: i32 = -10;
+const WINDOW_W: i32 = 56;
+const WINDOW_H: i32 = 36;
 /// The mattress's top edge, between the footboard and the pillow.
 const PERCHES: &[Perch] = &[Perch {
     layer: Layer::Midground,
@@ -72,6 +80,11 @@ impl BedroomScene {
         let mg_offset = self.base.environment.camera_offset(Layer::Midground);
         draw_bed(renderer, BED_WORLD_X - mg_offset, BED_Y, false);
     }
+
+    fn draw_window(&self, renderer: &mut Renderer) {
+        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+        draw_window_cutout(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+    }
 }
 
 // Approx foreground world-x of the bed interior; sleep/nap behaviors read
@@ -87,8 +100,6 @@ impl Scene for BedroomScene {
         ctx.scene_x_max = 218;
         ctx.cat_bed_x = Some(CAT_BED_X);
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
-        // Pawing scratches at the dresser's edge the same as a bookshelf's.
-        ctx.bookshelf_right_x = Some(DRESSER_X + CABINET_W);
         ctx.perches = PERCHES;
         self.base.environment.add_object(
             Layer::Background,
@@ -97,15 +108,12 @@ impl Scene for BedroomScene {
             BACKGROUND_FLOOR - BASKET.height as i32,
             false,
         );
-        let yarn_y = MIDGROUND_FLOOR - YARN_BALL.height as i32;
-        self.base.environment.add_object(Layer::Midground, &YARN_BALL, YARN_WORLD_X, yarn_y, false);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
-        ctx.bookshelf_right_x = None;
     }
 
     fn update(
@@ -134,15 +142,18 @@ impl Scene for BedroomScene {
             self.base.draw_menu(renderer);
             return;
         }
-        // Closed room, no sky.
+        self.base.draw_sky(renderer, ctx);
+        self.draw_window(renderer);
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
-        // Bed before the midground layer so its mask doesn't wipe the yarn.
+        // Dresser and bed before the midground layer so their masks don't
+        // wipe anything placed on it.
+        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
+        draw_dresser(renderer, DRESSER_X - mg_offset, DRESSER_Y);
         self.draw_bed(renderer);
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
         let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
-        draw_dresser(renderer, DRESSER_X - fg_offset, DRESSER_Y);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);
