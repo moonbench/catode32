@@ -35,7 +35,60 @@ const WORLD_WIDTH: i32 = 256;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
-const GRASS_WORLD_XS: &[i32] = &[10, 35, 80, 110, 150, 190, 230];
+/// A grass tuft as pixel offsets from its anchor on the ground row.
+type Tuft = &'static [(i32, i32)];
+
+/// ```text
+/// ...#...
+/// #..#..#
+/// .#.#.#.
+/// ```
+const TUFT_FULL: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (2, 0), (-3, -1), (3, -1)];
+/// ```text
+/// ...#
+/// #..#
+/// .#.#
+/// ```
+const TUFT_HALF: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (-3, -1)];
+/// ```text
+/// #..
+/// #.#
+/// ```
+const TUFT_SMALL: Tuft = &[(0, 0), (0, -1), (2, 0)];
+
+struct GrassLayer {
+    /// Ground row the tufts stand on.
+    ground_y: i32,
+    /// World x and shape of each tuft.
+    tufts: &'static [(i32, Tuft)],
+}
+
+/// Grass tufts per layer, indexed by `Layer`. Each layer only scrolls part of
+/// the world (parallax), so its x's stay within what that layer can show:
+/// fg 0..256, mg 0..204, bg 0..166. Ground rows match the bottom of plant
+/// pots on each `PLANT_SURFACES` entry (fg sits on the screen's bottom row).
+/// Smaller tufts go farther back.
+const GRASS: [GrassLayer; 3] = [
+    GrassLayer {
+        ground_y: 55,
+        // Kept clear of the weather station, which has its own grass.
+        tufts: &[(11, TUFT_HALF), (28, TUFT_SMALL), (70, TUFT_HALF), (109, TUFT_SMALL), (128, TUFT_HALF)],
+    },
+    GrassLayer {
+        ground_y: 60,
+        tufts: &[
+            (15, TUFT_FULL), (49, TUFT_SMALL), (96, TUFT_HALF),
+            (118, TUFT_FULL), (163, TUFT_SMALL), (197, TUFT_HALF),
+        ],
+    },
+    GrassLayer {
+        ground_y: 63,
+        tufts: &[
+            (4, TUFT_FULL), (37, TUFT_HALF), (58, TUFT_FULL), (103, TUFT_HALF),
+            (149, TUFT_FULL), (171, TUFT_HALF), (226, TUFT_FULL),
+        ],
+    },
+];
 
 /// Weather station's ground point (foot of the pole), in background-layer
 /// coordinates. Background parallax is 0.3, so with the camera at 0 the
@@ -200,16 +253,17 @@ impl OutsideScene {
             .find(|s| matches!(s.kind, CritterKind::Jumper(k) if k == kind))
     }
 
-    fn draw_grass(&self, renderer: &mut Renderer) {
-        let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
-        for &world_x in GRASS_WORLD_XS {
-            let sx = world_x - fg_offset;
+    fn draw_grass(&self, renderer: &mut Renderer, layer: Layer) {
+        let grass = &GRASS[layer as usize];
+        let offset = self.base.environment.camera_offset(layer);
+        for &(world_x, tuft) in grass.tufts {
+            let sx = world_x - offset;
             if sx < -5 || sx > 128 + 5 {
                 continue;
             }
-            renderer.draw_line(Point::new(sx, 64), Point::new(sx - 2, 60));
-            renderer.draw_line(Point::new(sx, 64), Point::new(sx, 60));
-            renderer.draw_line(Point::new(sx, 64), Point::new(sx + 2, 60));
+            for &(dx, dy) in tuft {
+                renderer.draw_pixel(Point::new(sx + dx, grass.ground_y + dy), true);
+            }
         }
     }
 
@@ -391,11 +445,13 @@ impl Scene for OutsideScene {
         self.base.draw_sky(renderer, ctx);
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.draw_station(ctx, renderer);
+        self.draw_grass(renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         self.base.environment.draw_layer(renderer, Layer::Midground);
+        self.draw_grass(renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
-        self.draw_grass(renderer);
+        self.draw_grass(renderer, Layer::Foreground);
         self.draw_critters(renderer);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);
