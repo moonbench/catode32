@@ -3,7 +3,7 @@ use crate::t;
 
 use crate::{
     assets::character::PoseId,
-    behavior::{BehaviorId, BehaviorManager, EatingSource, NextBehavior},
+    behavior::{BehaviorId, BehaviorManager, EatingSource, NextBehavior, SuspendedBehavior},
     context::GameContext,
     entities::{character::Character, visitor_cat::VisitorCat},
     environment::{Environment, Layer},
@@ -76,6 +76,90 @@ struct HeardFlash {
     remaining: f32,
     /// Time since the flash began, used to drive the y-bob animation.
     elapsed: f32,
+}
+
+/// How long a stepped-out-of room keeps the cat as it was. Past this the
+/// room starts fresh on return, as it does after a room change.
+pub const SUSPEND_MAX_AWAY_SECS: f32 = 120.0;
+
+/// The cat as it was when the player stepped out of a room to a non-room
+/// scene (stats, store, a minigame, a tool). Lives in RAM only, on the
+/// `SceneManager`, and puts the cat back on return to the same room.
+/// One instance is kept for the whole run and reused, so the behavior it
+/// holds is swapped in and out rather than copied.
+pub struct SuspendedPet {
+    active: bool,
+    scene: SceneId,
+    /// Seconds (game time) since the player left the room.
+    away: f32,
+    behavior: SuspendedBehavior,
+    pos: Point,
+    mirror_h: bool,
+    draw_y_offset: i32,
+    camera_x: i32,
+    perch: Option<crate::behaviors::climbing::Perched>,
+    in_cat_bed: bool,
+}
+
+impl SuspendedPet {
+    pub fn new() -> Self {
+        Self {
+            active: false,
+            scene: SceneId::Inside,
+            away: 0.0,
+            behavior: SuspendedBehavior::new(),
+            pos: Point::zero(),
+            mirror_h: false,
+            draw_y_offset: 0,
+            camera_x: 0,
+            perch: None,
+            in_cat_bed: false,
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        self.active
+    }
+
+    /// The room the cat was left in, while a stash is held.
+    pub fn scene(&self) -> Option<SceneId> {
+        self.active.then_some(self.scene)
+    }
+
+    /// The suspended behavior, while a stash is held.
+    pub fn behavior_id(&self) -> Option<BehaviorId> {
+        self.active.then(|| self.behavior.id())
+    }
+
+    pub fn tick(&mut self, dt: f32) {
+        if self.active {
+            self.away += dt;
+        }
+    }
+
+    /// Whether returning to `next` can't pick the cat back up: it's a
+    /// different room, the player was gone too long, or a playdate began
+    /// (which places both pets itself).
+    pub fn stale_for(&self, next: SceneId, ctx: &GameContext) -> bool {
+        self.away > SUSPEND_MAX_AWAY_SECS
+            || ctx.visit.is_some()
+            || (next.is_room() && next != self.scene)
+    }
+
+    /// Give up on the stash, paying the behavior's partial reward as
+    /// leaving the room would have. Call before a new room's `enter`
+    /// changes `last_main_scene`, which the reward reads. No-op when
+    /// nothing is held.
+    pub fn discard(&mut self, ctx: &mut GameContext) {
+        if !self.active {
+            return;
+        }
+        self.active = false;
+        ctx.perch = self.perch;
+        ctx.in_cat_bed = self.in_cat_bed;
+        println!("[Resume] Dropping {} from {:?}", self.behavior.id().name(), self.scene);
+        self.behavior.abort(ctx);
+    }
 }
 
 pub struct LocationScene {
@@ -382,6 +466,48 @@ impl LocationScene {
     /// The behavior the pet is running right now.
     pub fn current_behavior_id(&self) -> crate::behavior::BehaviorId {
         self.behaviors.current_id()
+    }
+
+    /// The player is stepping out to a non-room scene: set the cat aside in
+    /// `slot` instead of ending what it's doing. Call before `exit`, which
+    /// then has nothing to abort.
+    pub fn suspend_into(&mut self, ctx: &mut GameContext, slot: &mut SuspendedPet) {
+        // `SceneManager` never leaves an older stash behind, but if it did,
+        // end it properly (its discard borrows ctx's perch state, so put
+        // this room's back after).
+        if slot.active {
+            let (perch, in_cat_bed) = (ctx.perch, ctx.in_cat_bed);
+            slot.discard(ctx);
+            ctx.perch = perch;
+            ctx.in_cat_bed = in_cat_bed;
+        }
+        self.behaviors.suspend_into(&mut slot.behavior);
+        slot.active = true;
+        slot.scene = self.scene_id;
+        slot.away = 0.0;
+        slot.pos = self.character.pos;
+        slot.mirror_h = self.character.mirror_h;
+        slot.draw_y_offset = self.character.draw_y_offset;
+        slot.camera_x = self.environment.camera_x;
+        slot.perch = ctx.perch;
+        slot.in_cat_bed = ctx.in_cat_bed;
+    }
+
+    /// Put the cat back as `slot` left it. Call after `enter`, so the
+    /// scene's perches and bounds are already set up.
+    pub fn resume_from(&mut self, ctx: &mut GameContext, slot: &mut SuspendedPet) {
+        slot.active = false;
+        self.environment.set_camera(slot.camera_x);
+        self.character.pos = slot.pos;
+        self.character.mirror_h = slot.mirror_h;
+        self.character.draw_y_offset = slot.draw_y_offset;
+        ctx.perch = slot.perch;
+        ctx.in_cat_bed = slot.in_cat_bed;
+        self.behaviors.resume_from(&mut slot.behavior, ctx);
+        self.character.set_pose(self.behaviors.current_pose());
+        self.character.eye_override = self.behaviors.current_eye_frame_override();
+        self.prev_x_for_vx = self.character.pos.x;
+        self.sync_perch(ctx);
     }
 
     /// Per-scene exit hook. Call before the scene clears any ctx state, since

@@ -95,26 +95,6 @@ crate::enum_str_method! {
     Drinking      => "drinking",
 }
 
-#[allow(dead_code)]
-impl BehaviorId {
-    /// Interaction (player-initiated) behaviors that shouldn't auto-resume
-    /// when re-entering a scene.
-    pub fn is_interaction(self) -> bool {
-        matches!(
-            self,
-            BehaviorId::Affection
-                | BehaviorId::Attention
-                | BehaviorId::BeingGroomed
-                | BehaviorId::Eating
-                | BehaviorId::Playing
-                | BehaviorId::GiftBringing
-                | BehaviorId::Chattering
-                | BehaviorId::GoTo
-                | BehaviorId::Hearing
-        )
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BehaviorState {
     Running,
@@ -502,22 +482,34 @@ impl BehaviorManager {
     /// Cut the current behavior short, paying out a share of its reward
     /// along `partial_reward_scale`.
     fn abort_current(&mut self, ctx: &mut GameContext) {
-        let id = self.current.as_dyn().id();
-        let progress = self.current.as_dyn().progress();
-        self.current.as_dyn_mut().exit(ctx, false);
-        if id == BehaviorId::Climbing {
-            return;
-        }
-        let scale = partial_reward_scale(progress);
-        if scale > 0.0 {
-            println!(
-                "[\x1b[33mBehavior aborted\x1b[0m] {} {:.0}% -> {:.0}% reward",
-                id.name(),
-                progress * 100.0,
-                scale * 100.0
-            );
-            self.current.as_dyn().apply_completion_bonus(ctx, scale);
-        }
+        abort_behavior(&mut self.current, ctx);
+    }
+
+    /// The player stepped out of the room for a moment: move the running
+    /// behavior (and what it was chaining into) into `slot` without ending
+    /// it or paying anything out. Leaves the manager unstarted, so the
+    /// scene's `leave` on exit does nothing.
+    pub fn suspend_into(&mut self, slot: &mut SuspendedBehavior) {
+        core::mem::swap(&mut self.current, &mut slot.current);
+        slot.after_climb = self.after_climb.take();
+        slot.sickness_pending = core::mem::take(&mut self.sickness_pending);
+        slot.metabolism = core::mem::take(&mut self.metabolism);
+        self.started = false;
+    }
+
+    /// Pick a suspended behavior back up where it left off. Whatever the
+    /// manager was running (the Idle a fresh scene starts with) is ended
+    /// without a reward. The resumed behavior isn't entered again.
+    pub fn resume_from(&mut self, slot: &mut SuspendedBehavior, ctx: &mut GameContext) {
+        core::mem::swap(&mut self.current, &mut slot.current);
+        slot.current.as_dyn_mut().exit(ctx, false);
+        self.after_climb = slot.after_climb.take();
+        self.sickness_pending = core::mem::take(&mut slot.sickness_pending);
+        self.metabolism = core::mem::take(&mut slot.metabolism);
+        self.started = true;
+        let name = self.current.as_dyn().name();
+        ctx.current_behavior_name = Some(name);
+        println!("[\x1b[32mBehavior resumed\x1b[0m] {}", name);
     }
 
     pub fn mark_almost_done(&mut self, ctx: &mut GameContext) {
@@ -657,6 +649,67 @@ impl BehaviorManager {
         ctx.current_behavior_name = Some(name);
         println!("[\x1b[32mBehavior started\x1b[0m] {}", name);
         self.current.as_dyn_mut().enter(ctx, character);
+    }
+}
+
+/// A behavior set aside while the player is out of the room (see
+/// `BehaviorManager::suspend_into`). Holds the behavior itself plus the
+/// manager's bookkeeping that would otherwise be lost with the scene.
+pub struct SuspendedBehavior {
+    current: ActiveBehavior,
+    after_climb: Option<NextBehavior>,
+    sickness_pending: f32,
+    metabolism: crate::needs::Pending,
+}
+
+impl SuspendedBehavior {
+    pub fn new() -> Self {
+        Self {
+            current: ActiveBehavior::from_next(NextBehavior::Idle),
+            after_climb: None,
+            sickness_pending: 0.0,
+            metabolism: crate::needs::Pending::default(),
+        }
+    }
+
+    pub fn id(&self) -> BehaviorId {
+        self.current.as_dyn().id()
+    }
+
+    pub fn progress(&self) -> f32 {
+        self.current.as_dyn().progress()
+    }
+
+    /// The behavior won't be resumed: end it the way leaving the room
+    /// used to, paying its partial reward. The manager's drain
+    /// accumulators are below their apply step and are dropped, as they
+    /// are when a scene is rebuilt.
+    pub fn abort(&mut self, ctx: &mut GameContext) {
+        abort_behavior(&mut self.current, ctx);
+        self.after_climb = None;
+        self.sickness_pending = 0.0;
+        self.metabolism = crate::needs::Pending::default();
+    }
+}
+
+/// End `b` early, paying out a share of its reward along
+/// `partial_reward_scale`.
+fn abort_behavior(b: &mut ActiveBehavior, ctx: &mut GameContext) {
+    let id = b.as_dyn().id();
+    let progress = b.as_dyn().progress();
+    b.as_dyn_mut().exit(ctx, false);
+    if id == BehaviorId::Climbing {
+        return;
+    }
+    let scale = partial_reward_scale(progress);
+    if scale > 0.0 {
+        println!(
+            "[\x1b[33mBehavior aborted\x1b[0m] {} {:.0}% -> {:.0}% reward",
+            id.name(),
+            progress * 100.0,
+            scale * 100.0
+        );
+        b.as_dyn().apply_completion_bonus(ctx, scale);
     }
 }
 

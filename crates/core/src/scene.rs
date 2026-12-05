@@ -4,6 +4,7 @@ use crate::{
     context::GameContext,
     input::{Button, Buttons},
     render::Renderer,
+    location_scene::SuspendedPet,
     scenes::{menu_scene::MenuScene, ActiveScene},
 };
 
@@ -208,6 +209,19 @@ impl SceneId {
     pub fn allows_global_menu(self) -> bool {
         !matches!(self, SceneId::Adoption | SceneId::SaveRecovery)
     }
+
+    /// A place the pet is in (a home room or a vacation spot), built on
+    /// `LocationScene`. Everything else is a screen the player visits.
+    pub fn is_room(self) -> bool {
+        crate::behaviors::common::is_home_room(self)
+            || matches!(
+                self,
+                SceneId::VacationPark
+                    | SceneId::VacationForest
+                    | SceneId::VacationAquarium
+                    | SceneId::VacationBeach
+            )
+    }
 }
 
 // Keep `ALL` in declaration order: a reordered entry fails the build. A
@@ -262,6 +276,10 @@ pub struct SceneManager {
     /// covering the menu rather than briefly revealing the underlying scene.
     /// Cleared by `swap_to` when the transition midpoint actually fires.
     overlay_pending_close: bool,
+    /// The cat as it was when the player last stepped out of a room to a
+    /// non-room scene, put back if they return to that room soon enough.
+    /// RAM only: lost on reset and never saved.
+    suspended: SuspendedPet,
 }
 
 impl SceneManager {
@@ -293,6 +311,7 @@ impl SceneManager {
             addr_of_mut!((*p).current_id).write(start);
             addr_of_mut!((*p).overlay).write(None);
             addr_of_mut!((*p).overlay_pending_close).write(false);
+            addr_of_mut!((*p).suspended).write(SuspendedPet::new());
             let manager = slot.assume_init_mut();
             manager.current.as_scene_mut().enter(ctx);
             manager
@@ -304,7 +323,13 @@ impl SceneManager {
     /// reminder to initialise it there too.
     #[allow(dead_code)]
     fn init_in_covers_every_field(self) {
-        let Self { current: _, current_id: _, overlay: _, overlay_pending_close: _ } = self;
+        let Self {
+            current: _,
+            current_id: _,
+            overlay: _,
+            overlay_pending_close: _,
+            suspended: _,
+        } = self;
     }
 
     /// Replace the current scene with a fresh `next`, built in place. The
@@ -356,6 +381,7 @@ impl SceneManager {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        self.suspended.tick(dt);
         if let Some(overlay) = self.overlay.as_mut() {
             // Underlying scene keeps ticking (timers, animations, behaviors)
             // but doesn't receive input or get to request scene swaps.
@@ -420,14 +446,45 @@ impl SceneManager {
 
     /// Apply a deferred scene swap. Called from `Game` at the transition
     /// midpoint while the screen is fully black.
+    ///
+    /// Stepping out of a room to a non-room scene sets the cat aside
+    /// instead of ending its behavior, and coming back to the same room
+    /// soon after picks it up again (see `SuspendedPet`).
     pub fn swap_to(&mut self, ctx: &mut GameContext, next: SceneId) {
         if let Some(mut overlay) = self.overlay.take() {
             overlay.exit(ctx);
         }
         self.overlay_pending_close = false;
+        // Settle a stash that won't be resumed before a new room's `enter`
+        // changes the ctx its partial reward reads.
+        if self.suspended.active() && self.suspended.stale_for(next, ctx) {
+            self.suspended.discard(ctx);
+        }
+        if !next.is_room() {
+            if let Some(room) = self.current.as_scene_mut().location_mut() {
+                room.suspend_into(ctx, &mut self.suspended);
+            }
+        }
         self.current.as_scene_mut().exit(ctx);
         self.replace_current(next);
         self.current.as_scene_mut().enter(ctx);
+        if self.suspended.scene() == Some(next) {
+            if let Some(room) = self.current.as_scene_mut().location_mut() {
+                room.resume_from(ctx, &mut self.suspended);
+            }
+        }
+    }
+
+    /// The cat set aside while the player is out of the room, if any.
+    pub fn suspended(&self) -> &SuspendedPet {
+        &self.suspended
+    }
+
+    /// End a held stash now, paying its partial reward. Called before a
+    /// save that ends the session (reboot, quitting the simulator), so the
+    /// reward isn't lost with the RAM.
+    pub fn flush_suspended(&mut self, ctx: &mut GameContext) {
+        self.suspended.discard(ctx);
     }
 
     /// The current room, when the current scene is one (see `Scene::location_mut`).
@@ -445,6 +502,7 @@ impl SceneManager {
     /// rooms (wandering, sheltering from rain) are applied at once with no
     /// transition. Any other requested swap (menu, minigames) is dropped.
     pub fn sleep_update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) {
+        self.suspended.tick(dt);
         if let Some(next) = self.current.as_scene_mut().update(ctx, buttons, dt) {
             if crate::behaviors::common::is_home_room(next) && next != self.current_id {
                 println!("[Sleep] Pet moved to {:?}", next);

@@ -338,6 +338,7 @@ impl Game {
         if self.scene_manager.current_id() == SceneId::Adoption {
             return false;
         }
+        self.scene_manager.flush_suspended(&mut self.context);
         save::save(&mut self.context)
     }
 
@@ -486,6 +487,7 @@ impl Game {
                 // Persist state before the user-initiated reset so progress
                 // isn't lost. The reboot itself is the explicit action; the
                 // save is incidental.
+                self.scene_manager.flush_suspended(&mut self.context);
                 save::save(&mut self.context);
                 software_reset();
             }
