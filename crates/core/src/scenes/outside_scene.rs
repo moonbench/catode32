@@ -38,22 +38,8 @@ const CHAR_WORLD_Y: i32 = 64;
 /// A grass tuft as pixel offsets from its anchor on the ground row.
 type Tuft = &'static [(i32, i32)];
 
-/// ```text
-/// ...#...
-/// #..#..#
-/// .#.#.#.
-/// ```
 const TUFT_FULL: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (2, 0), (-3, -1), (3, -1)];
-/// ```text
-/// ...#
-/// #..#
-/// .#.#
-/// ```
 const TUFT_HALF: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (-3, -1)];
-/// ```text
-/// #..
-/// #.#
-/// ```
 const TUFT_SMALL: Tuft = &[(0, 0), (0, -1), (2, 0)];
 
 struct GrassLayer {
