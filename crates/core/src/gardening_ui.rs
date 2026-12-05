@@ -211,6 +211,22 @@ impl PlacementMode {
         self.kind
     }
 
+    /// While relocating an existing plant: `(plant_id, layer, x, y_snap)` of
+    /// where it would land. The scene hides the plant from its old spot and
+    /// draws it here instead, in that layer's pass so depth looks right.
+    pub fn moving_plant(&self) -> Option<(u32, PlantLayer, i32, i32)> {
+        if !self.active {
+            return None;
+        }
+        match self.kind {
+            PlacementKind::Move { plant_id, .. } => {
+                let surf = self.surfaces[self.surface_idx];
+                Some((plant_id, surf.layer, self.cursor_x, surf.y_snap))
+            }
+            _ => None,
+        }
+    }
+
     pub fn update(&mut self, dt: f32) {
         self.bounce_t = (self.bounce_t + dt) % (BOUNCE_PERIOD * 2.0);
     }
@@ -307,11 +323,15 @@ impl PlacementMode {
             PlacementKind::Pot(pot) | PlacementKind::Move { pot, .. } => {
                 if let Some(spr) = pot_sprite(pot) {
                     let sy = surf.y_snap - spr.height as i32;
-                    renderer.draw_sprite(
-                        spr,
-                        Point::new(sx, sy),
-                        SpriteOpts::default(),
-                    );
+                    // A moved plant is drawn whole by the scene's plant pass
+                    // (see `moving_plant`); only a new empty pot is drawn here.
+                    if matches!(self.kind, PlacementKind::Pot(_)) {
+                        renderer.draw_sprite(
+                            spr,
+                            Point::new(sx, sy),
+                            SpriteOpts::default(),
+                        );
+                    }
                     let icon_x = sx + (spr.width as i32) / 2
                         - (icons::PLACE_DOWN_W as i32) / 2;
                     (sy, icon_x)

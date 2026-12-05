@@ -12,7 +12,7 @@ use crate::{
         rehome_stranded_plants, PlantSurface, SelectionFilter, SelectionResult,
     },
     input::{Button, Buttons},
-    plant_renderer::draw_plants_layer,
+    plant_renderer::{draw_plant_at, draw_plants_layer},
     plant_system::{
         self, fertilize_plant, get_plant, get_plant_mut, move_plant, place_empty_pot,
         plant_in_ground, plant_seed_into_pot, pluck_plant, repot_plant, scene_plant_health_score,
@@ -1079,7 +1079,26 @@ impl LocationScene {
         if self.plant_surfaces.is_empty() {
             return;
         }
-        draw_plants_layer(ctx, renderer, &self.environment, self.scene_id, layer);
+        let moving = self.placement.moving_plant();
+        draw_plants_layer(
+            ctx,
+            renderer,
+            &self.environment,
+            self.scene_id,
+            layer,
+            moving.map(|(id, ..)| id),
+        );
+        // The plant being moved follows the cursor, drawn in the layer it
+        // would land on. Looked up by id, not scene, so a plant arriving
+        // from another scene shows up too.
+        if let Some((id, move_layer, x, y_snap)) = moving {
+            if move_layer == layer {
+                if let Some(plant) = ctx.plants.iter().find(|p| p.id == id) {
+                    let offset = self.environment.camera_offset(layer.to_env());
+                    draw_plant_at(renderer, plant, x - offset, y_snap);
+                }
+            }
+        }
     }
 
     pub fn draw_character(&self, renderer: &mut Renderer, ctx: &GameContext) {
