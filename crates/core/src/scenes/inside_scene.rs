@@ -33,6 +33,16 @@ const PLANT_SURFACES: &[PlantSurface] = &[
         x_min: BOOKSHELF_X + CABINET_W + 3,
         x_max: COUCH_WORLD_X - 18,
     },
+    // Back wall floor, between the bookshelf and the couch. These plants
+    // sit behind both, and the couch slides over them as you pan right:
+    // past x 120 the cursor can't pan to a spot where a large pot shows
+    // whole, clear of the couch's arm.
+    PlantSurface {
+        y_snap: BACKGROUND_FLOOR,
+        layer: PlantLayer::Background,
+        x_min: BOOKSHELF_X + CABINET_W + 3,
+        x_max: WINDOW_WORLD_X + 16,
+    },
     // Window sill.
     PlantSurface {
         y_snap: 29,
@@ -59,9 +69,10 @@ const WINDOW_H: i32 = 36;
 /// panning right only slides the bookshelf further away.
 const CLOCK_WORLD_X: i32 = 75;
 
-/// The midground's floor line: higher up than the cat's, so the back wall
-/// furniture reads as further away. Plants there snap to the same line.
+// Each layer stands on its own floor line, higher up the further back it
+// is (the same lines plants snap to), so the depth reads as you pan.
 const MIDGROUND_FLOOR: i32 = 60;
+const BACKGROUND_FLOOR: i32 = 56;
 
 /// Bookshelf at the left end of the room (midground layer). It stands a
 /// little lower than the midground floor (not down on the cat's) so
@@ -180,10 +191,12 @@ impl Scene for InsideScene {
         }
         self.base.draw_sky(renderer, ctx);
         self.draw_window(renderer);
-        self.base.environment.draw_layer(renderer, Layer::Background);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        // Clock before the back floor's plants, so a tall one stands in
+        // front of it.
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         self.clock.draw(renderer, bg_offset);
+        self.base.environment.draw_layer(renderer, Layer::Background);
+        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         // Midground furniture before the midground layer so the box on the
         // bookshelf draws on top.
         let mg_offset = self.base.environment.camera_offset(Layer::Midground);

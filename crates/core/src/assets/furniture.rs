@@ -433,8 +433,8 @@ pub fn draw_fridge_feet(renderer: &mut Renderer, x: i32, y: i32) {
 
 /// Couch, 84x34. The armrests are a sprite (the right one is the left
 /// mirrored) and the long middle is drawn with lines, so the mostly empty
-/// span costs no sprite bytes. Unmasked: it never stands in front of
-/// anything.
+/// span costs no sprite bytes. Masked with rectangles (no fill sprite), so
+/// anything further back hides behind it.
 pub const COUCH_W: i32 = 84;
 pub const COUCH_H: i32 = 34;
 /// Row of the seat cushions' top edge, from the top of the couch.
@@ -471,6 +471,15 @@ pub fn draw_couch(renderer: &mut Renderer, x: i32, y: i32) {
             start = cx + half + 1;
         }
         off(renderer, start, row, x1 + 1 - start, 1);
+    }
+    // The armrests mask too (the living room's back-floor plants pass
+    // behind them): one rectangle from the inside of the arm's rounded top
+    // down to the base line, and one between the feet. `col` mirrors a
+    // left-arm column span for the right arm.
+    for (ax, mirror) in [(0, false), (COUCH_W - COUCH_ARM_W, true)] {
+        let col = |c: i32, w: i32| if mirror { ax + COUCH_ARM_W - c - w } else { ax + c };
+        off(renderer, col(1, 7), 10, 7, 21);
+        off(renderer, col(3, 3), 31, 3, 2);
     }
     renderer.draw_sprite(&COUCH_ARM, Point::new(x, y), SpriteOpts::default());
     renderer.draw_sprite(
