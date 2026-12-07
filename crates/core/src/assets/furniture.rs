@@ -570,6 +570,22 @@ pub fn draw_trashcan(renderer: &mut Renderer, x: i32, floor_y: i32) {
     renderer.draw_sprite(&TRASHCAN_LID, Point::new(x, body_y - TRASHCAN_LID.height as i32 + 1), SpriteOpts::default());
 }
 
+// Cardboard box, 30x15, open at the top with its flaps folded out. The fill
+// mask covers the flaps and body edge to edge, so a treat dropped inside is
+// hidden.
+const CARDBOARD_BOX_FRAMES: &[&[u8]] = &[
+    b"\x0f\xff\xff\xc0\x10\x70\x00\x20\x20\xa8\x00\x10\x41\x24\x00\x08\xfe\x23\xff\xfc\x08\x20\x00\x40\x08\x20\x00\x40\x08\x20\x00\x40\x08\x20\x04\x40\x08\x20\x0a\x40\x08\x2c\x15\x40\x08\x20\x04\x40\x08\xab\x84\x40\x08\x20\x00\x40\x07\xff\xff\x80",
+];
+const CARDBOARD_BOX_FILL_FRAMES: &[&[u8]] = &[
+    b"\x0f\xff\xff\xc0\x1f\xff\xff\xe0\x3f\xff\xff\xf0\x7f\xff\xff\xf8\xff\xff\xff\xfc\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x0f\xff\xff\xc0\x07\xff\xff\x80",
+];
+pub static CARDBOARD_BOX: Sprite = Sprite {
+    width: 30,
+    height: 15,
+    frames: CARDBOARD_BOX_FRAMES,
+    fill_frames: Some(CARDBOARD_BOX_FILL_FRAMES),
+};
+
 // Paper bag, 42x22, lying on its side: the open mouth and its curled cuff
 // on the left, the folded bottom on the right.
 const PAPER_BAG_FRAMES: &[&[u8]] = &[

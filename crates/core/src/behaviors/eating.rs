@@ -115,7 +115,7 @@ impl Behavior for EatingBehavior {
 
         // Don't serve the meal on top of the scene's water bowl: if the food
         // would land on it, turn around so it lands on the other side.
-        if let Some(bowl_x) = ctx.water_bowl_x {
+        if let Some(bowl_x) = ctx.water_bowl_fg_x() {
             let dir = if character.mirror_h { 1 } else { -1 };
             let food_x = character.pos.x + dir * FOOD_OFFSET_X;
             let clearance = (self.sprite.width + FOOD_BOWL.width) as i32 / 2;

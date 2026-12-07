@@ -1,13 +1,16 @@
 use embedded_graphics::prelude::{Point, Size};
 
 use crate::{
-    assets::{furniture::draw_trashcan, nature::COBWEB},
+    assets::{
+        furniture::{draw_trashcan, CARDBOARD_BOX},
+        nature::COBWEB,
+    },
     context::GameContext,
     entities::dust::DustBeam,
     environment::Layer,
     gardening_ui::PlantSurface,
     input::Buttons,
-    location_scene::{draw_window_cutout, LocationScene},
+    location_scene::{draw_window_cutout_no_sill, LocationScene},
     plant_system::PlantLayer,
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
@@ -16,29 +19,31 @@ use crate::{
 
 const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 0, x_max: WORLD_WIDTH - 12 },
-    // Window sill, as in the living room.
-    PlantSurface { y_snap: 29, layer: PlantLayer::Midground, x_min: WINDOW_WORLD_X - 5, x_max: WINDOW_WORLD_X + 50 },
     // Workbench top.
-    PlantSurface { y_snap: BENCH_TOP_Y, layer: PlantLayer::Midground, x_min: BENCH_X_START + 2, x_max: BENCH_X_END - 14 },
+    PlantSurface { y_snap: BENCH_TOP_Y, layer: PlantLayer::Background, x_min: BENCH_X_START + 2, x_max: BENCH_X_END - 14 },
 ];
 
 const WORLD_WIDTH: i32 = 256;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
-/// Everything below is on the midground (the back wall), whose floor line
-/// sits a little above the cat's.
+// Each layer stands on its own floor line, higher up the further back it
+// is, so the depth reads as you pan. The window, workbench and bins are on
+// the back wall (background layer); the boxes stand in front of it on the
+// midground, and slide across the bench and bins as you pan right.
 const MIDGROUND_FLOOR: i32 = 60;
+const BACKGROUND_FLOOR: i32 = 56;
 
-// Window opening above the bench, the same size and height as the living
-// room's: it runs off the top of the screen, sill just above the bench.
+// Window opening above the bench, as wide as the living room's and running
+// off the top of the screen the same way, but shorter and with no sill: a
+// garage window set high in the wall.
 const WINDOW_WORLD_X: i32 = 40;
 const WINDOW_Y: i32 = -10;
 const WINDOW_W: i32 = 56;
-const WINDOW_H: i32 = 36;
+const WINDOW_H: i32 = 30;
 
-/// The workbench: lower than the kitchen counter (top at 24), so it sits just
-/// under the window sill.
+/// The workbench: lower than the kitchen counter (top at 24), under the
+/// window.
 const BENCH_X_START: i32 = 18;
 const BENCH_X_END: i32 = 118;
 const BENCH_TOP_Y: i32 = 36;
@@ -47,8 +52,11 @@ const BENCH_SHELF_Y: i32 = 50;
 const BENCH_LEG_W: i32 = 2;
 const BENCH_LEGS: [i32; 3] = [BENCH_X_START + 3, (BENCH_X_START + BENCH_X_END) / 2, BENCH_X_END - 3 - BENCH_LEG_W];
 
-/// Two bins side by side, right of the bench.
-const TRASH_XS: [i32; 2] = [138, 161];
+/// Two bins side by side, just right of the bench. The background only pans
+/// across world x 0..165, so they fit with a couple of pixels to spare.
+const TRASH_XS: [i32; 2] = [120, 143];
+/// Two cardboard boxes on the midground, in front of the bins.
+const BOX_XS: [i32; 2] = [122, 156];
 /// Cobweb in the top-right corner of the back wall, which only pans into
 /// view at the far right of the room.
 const COBWEB_WORLD_X: i32 = 180;
@@ -67,7 +75,7 @@ impl GarageScene {
     }
 
     fn new_dust(seed: u32) -> DustBeam {
-        DustBeam::new(WINDOW_WORLD_X, WINDOW_Y, WINDOW_W, WINDOW_H, MIDGROUND_FLOOR, seed)
+        DustBeam::new(WINDOW_WORLD_X, WINDOW_Y, WINDOW_W, WINDOW_H, BACKGROUND_FLOOR, seed)
     }
 
     fn tick_dust(&mut self, ctx: &GameContext, dt: f32) {
@@ -76,14 +84,14 @@ impl GarageScene {
     }
 
     fn draw_window(&self, renderer: &mut Renderer) {
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
-        draw_window_cutout(renderer, WINDOW_WORLD_X - mg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+        draw_window_cutout_no_sill(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
     }
 
     fn draw_bench(&self, renderer: &mut Renderer) {
-        let mg = self.base.environment.camera_offset(Layer::Midground);
-        let sx = BENCH_X_START - mg;
-        let ex = BENCH_X_END - mg;
+        let bg = self.base.environment.camera_offset(Layer::Background);
+        let sx = BENCH_X_START - bg;
+        let ex = BENCH_X_END - bg;
         if ex < 0 || sx >= 128 {
             return;
         }
@@ -100,25 +108,25 @@ impl GarageScene {
         let leg_top = BENCH_TOP_Y + BENCH_TOP_H;
         for &lx in &BENCH_LEGS {
             renderer.draw_rect(
-                Point::new(lx - mg, leg_top),
-                Size::new(BENCH_LEG_W as u32, (MIDGROUND_FLOOR - leg_top) as u32),
+                Point::new(lx - bg, leg_top),
+                Size::new(BENCH_LEG_W as u32, (BACKGROUND_FLOOR - leg_top) as u32),
                 true,
             );
         }
         // Lower shelf between the outer legs.
         renderer.draw_line(
-            Point::new(BENCH_LEGS[0] - mg, BENCH_SHELF_Y),
-            Point::new(BENCH_LEGS[2] + BENCH_LEG_W - 1 - mg, BENCH_SHELF_Y),
+            Point::new(BENCH_LEGS[0] - bg, BENCH_SHELF_Y),
+            Point::new(BENCH_LEGS[2] + BENCH_LEG_W - 1 - bg, BENCH_SHELF_Y),
         );
 
         // Odds and ends on the shelf: a box and a paint can.
-        let box_x = BENCH_LEGS[0] + BENCH_LEG_W + 4 - mg;
+        let box_x = BENCH_LEGS[0] + BENCH_LEG_W + 4 - bg;
         renderer.draw_rect(Point::new(box_x, BENCH_SHELF_Y - 7), Size::new(12, 7), false);
         renderer.draw_line(
             Point::new(box_x + 4, BENCH_SHELF_Y - 7),
             Point::new(box_x + 7, BENCH_SHELF_Y - 7),
         );
-        let can_x = BENCH_LEGS[1] + BENCH_LEG_W + 10 - mg;
+        let can_x = BENCH_LEGS[1] + BENCH_LEG_W + 10 - bg;
         renderer.draw_rect(Point::new(can_x, BENCH_SHELF_Y - 8), Size::new(8, 8), false);
         renderer.draw_line(
             Point::new(can_x, BENCH_SHELF_Y - 6),
@@ -133,11 +141,26 @@ impl GarageScene {
         renderer.draw_pixel(Point::new(can_x + 6, BENCH_SHELF_Y - 9), true);
     }
 
-    fn draw_back_wall(&self, renderer: &mut Renderer) {
-        let mg = self.base.environment.camera_offset(Layer::Midground);
+    fn draw_bins(&self, renderer: &mut Renderer) {
+        let bg = self.base.environment.camera_offset(Layer::Background);
         for &tx in &TRASH_XS {
-            draw_trashcan(renderer, tx - mg, MIDGROUND_FLOOR);
+            draw_trashcan(renderer, tx - bg, BACKGROUND_FLOOR);
         }
+    }
+
+    fn draw_boxes(&self, renderer: &mut Renderer) {
+        let mg = self.base.environment.camera_offset(Layer::Midground);
+        for &bx in &BOX_XS {
+            renderer.draw_sprite(
+                &CARDBOARD_BOX,
+                Point::new(bx - mg, MIDGROUND_FLOOR - CARDBOARD_BOX.height as i32),
+                SpriteOpts::default(),
+            );
+        }
+    }
+
+    fn draw_cobweb(&self, renderer: &mut Renderer) {
+        let mg = self.base.environment.camera_offset(Layer::Midground);
         renderer.draw_sprite(
             &COBWEB,
             Point::new(COBWEB_WORLD_X - mg, 0),
@@ -192,13 +215,17 @@ impl Scene for GarageScene {
         self.base.draw_sky(renderer, ctx);
         self.draw_window(renderer);
         self.base.environment.draw_layer(renderer, Layer::Background);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
-        self.draw_back_wall(renderer);
+        // Bench before the back wall's plants, so the ones on top stand on it.
         self.draw_bench(renderer);
+        self.draw_bins(renderer);
+        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+        self.dust.draw(renderer, bg_offset);
+        // The boxes mask whatever of the bench and bins is behind them.
+        self.draw_boxes(renderer);
+        self.draw_cobweb(renderer);
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
-        self.dust.draw(renderer, mg_offset);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);

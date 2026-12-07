@@ -59,6 +59,11 @@ fn on_a_surface(surfaces: &[PlantSurface], world_width: i32, layer: PlantLayer, 
 /// surfaces down to the foreground floor. Lets a scene's layout change (a
 /// counter moved, a shelf removed) without a save migration: plants left
 /// floating in old spots land on the ground the next time the scene opens.
+/// A surface that only changed layer, at the same height and x, keeps its
+/// plants: they just switch layer with it. One that moved along its layer
+/// (the only surface there at that height, say a headboard when the bed
+/// moved) takes its plants with it, nudged onto its nearest end, unless
+/// another plant already stands there.
 ///
 /// The plant keeps roughly the same place on screen. If another plant
 /// already stands at exactly that spot on the floor, it shuffles over two
@@ -83,6 +88,26 @@ pub fn rehome_stranded_plants(
         let p = ctx.plants[i];
         if p.scene != scene || on_a_surface(surfaces, world_width, p.layer, p.x, p.y_snap) {
             continue;
+        }
+        // The same shelf, moved to another layer (a piece of furniture
+        // pushed further back): it keeps its place on it.
+        if let Some(s) = surfaces.iter().find(|s| {
+            s.layer != p.layer && on_a_surface(core::slice::from_ref(*s), world_width, s.layer, p.x, p.y_snap)
+        }) {
+            ctx.plants[i].layer = s.layer;
+            continue;
+        }
+        // The same shelf, moved along its layer.
+        let mut same_height = surfaces.iter().filter(|s| s.layer == p.layer && s.y_snap == p.y_snap);
+        if let (Some(s), None) = (same_height.next(), same_height.next()) {
+            let x = p.x.clamp(s.x_min, surface_x_max(s, world_width));
+            let taken = ctx.plants.iter().any(|q| {
+                q.id != p.id && q.scene == scene && q.layer == p.layer && q.y_snap == p.y_snap && q.x == x
+            });
+            if !taken {
+                ctx.plants[i].x = x;
+                continue;
+            }
         }
         // Where the plant shows on screen with the camera centred on it,
         // then the floor x that shows in the same place.

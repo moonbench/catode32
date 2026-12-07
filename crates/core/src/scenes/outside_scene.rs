@@ -25,13 +25,15 @@ const JUMPER_RESPAWN_CHANCE: f32 = 0.6;
 const JUMPER_RESPAWN_MIN_S: f32 = 5.0;
 const JUMPER_RESPAWN_MAX_S: f32 = 90.0;
 
+/// `x_max: 0` runs each surface as far as its layer pans, so these grow with
+/// `WORLD_WIDTH`.
 const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 0, x_max: 0 },
     PlantSurface { y_snap: 61, layer: PlantLayer::Midground,  x_min: 0, x_max: 0 },
     PlantSurface { y_snap: 56, layer: PlantLayer::Background, x_min: 0, x_max: 0 },
 ];
 
-const WORLD_WIDTH: i32 = 256;
+const WORLD_WIDTH: i32 = 384;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
@@ -53,20 +55,24 @@ struct GrassLayer {
 
 /// Grass tufts per layer, indexed by `Layer`. Each layer only scrolls part of
 /// the world (parallax), so its x's stay within what that layer can show:
-/// fg 0..256, mg 0..204, bg 0..166. Ground rows match the bottom of plant
+/// fg 0..384, mg 0..281, bg 0..204. Ground rows match the bottom of plant
 /// pots on each `PLANT_SURFACES` entry (fg sits on the screen's bottom row).
 /// Smaller tufts go farther back.
 const GRASS: [GrassLayer; 3] = [
     GrassLayer {
         ground_y: 55,
         // Kept clear of the weather station, which has its own grass.
-        tufts: &[(11, TUFT_HALF), (28, TUFT_SMALL), (70, TUFT_HALF_FLIP), (109, TUFT_SMALL), (128, TUFT_HALF)],
+        tufts: &[
+            (11, TUFT_HALF), (28, TUFT_SMALL), (70, TUFT_HALF_FLIP), (109, TUFT_SMALL),
+            (128, TUFT_HALF), (151, TUFT_SMALL), (166, TUFT_HALF_FLIP), (199, TUFT_SMALL),
+        ],
     },
     GrassLayer {
         ground_y: 60,
         tufts: &[
             (15, TUFT_FULL), (49, TUFT_SMALL), (96, TUFT_HALF_FLIP),
             (118, TUFT_FULL), (163, TUFT_SMALL), (197, TUFT_HALF),
+            (229, TUFT_SMALL), (254, TUFT_FULL), (276, TUFT_HALF_FLIP),
         ],
     },
     GrassLayer {
@@ -74,15 +80,40 @@ const GRASS: [GrassLayer; 3] = [
         tufts: &[
             (4, TUFT_FULL), (37, TUFT_HALF), (58, TUFT_FULL), (103, TUFT_HALF_FLIP),
             (149, TUFT_FULL), (171, TUFT_HALF), (226, TUFT_FULL),
+            (262, TUFT_HALF_FLIP), (291, TUFT_FULL), (318, TUFT_SMALL),
+            (342, TUFT_HALF), (371, TUFT_FULL),
         ],
     },
 ];
 
+/// The horizon: a sparse scatter of single pixels where the far-off ground
+/// meets the sky, just above the tops of the background grass (its tufts
+/// stand on row 55 and reach row 53). Scrolls with the background layer,
+/// like the stars, and leaves a gap around the weather station's pole.
+const HORIZON_Y: i32 = 51;
+/// Out of 256: roughly one column in nine gets a dot.
+const HORIZON_DENSITY: u32 = 28;
+
+/// Whether background-layer column `x` has a horizon dot. A hash rather than
+/// a pattern so the spacing looks scattered, and never two side by side.
+fn horizon_dot(x: i32) -> bool {
+    fn hit(x: i32) -> bool {
+        let mut h = x as u32;
+        h ^= h >> 16;
+        h = h.wrapping_mul(0x7feb_352d);
+        h ^= h >> 15;
+        h = h.wrapping_mul(0x846c_a68b);
+        h ^= h >> 16;
+        (h >> 24) < HORIZON_DENSITY
+    }
+    hit(x) && !hit(x - 1)
+}
+
 /// Weather station's ground point (foot of the pole), in background-layer
 /// coordinates. Background parallax is 0.3, so with the camera at 0 the
-/// layer shows x 0..127 and fully scrolled it shows 38..165: the station is
+/// layer shows x 0..127 and fully scrolled it shows 76..203: the station is
 /// off screen on arrival and comes into view near the right end of the yard.
-const STATION_X: i32 = 148;
+const STATION_X: i32 = 184;
 /// The background plant surface.
 const STATION_GROUND_Y: i32 = 56;
 /// Extra pole length lifting the station head (and the broken one's bend)
@@ -233,6 +264,20 @@ impl OutsideScene {
         // Grass at the foot.
         line(renderer, x - 2, y - 2, x - 2, y);
         renderer.draw_pixel(Point::new(x + 2, y), true);
+    }
+
+    fn draw_horizon(&self, ctx: &GameContext, renderer: &mut Renderer) {
+        let offset = self.base.environment.camera_offset(Layer::Background);
+        let station = ctx.weather_station.owned;
+        for sx in 0..128 {
+            let x = sx + offset;
+            if station && (STATION_X - STATION_LEFT - 1..=STATION_X + STATION_RIGHT + 1).contains(&x) {
+                continue;
+            }
+            if horizon_dot(x) {
+                renderer.draw_pixel(Point::new(sx, HORIZON_Y), true);
+            }
+        }
     }
 
     fn find_jumper_spec(kind: JumperKind) -> Option<&'static CritterSpec> {
@@ -430,6 +475,7 @@ impl Scene for OutsideScene {
             return;
         }
         self.base.draw_sky(renderer, ctx);
+        self.draw_horizon(ctx, renderer);
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.draw_station(ctx, renderer);
         self.draw_grass(renderer, Layer::Background);

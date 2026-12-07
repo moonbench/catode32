@@ -13,7 +13,7 @@ use crate::{
     behaviors::common,
     context::GameContext,
     entities::character::Character,
-    environment::{parallax_offset, Layer},
+    environment::{foreground_x, Layer},
     rand,
 };
 
@@ -33,7 +33,7 @@ impl Perch {
     /// The foreground world-x that's on screen at the same spot as `x` on
     /// this perch's layer.
     pub fn fg_x(&self, x: i32, camera_x: i32) -> i32 {
-        x - parallax_offset(camera_x, self.layer) + camera_x
+        foreground_x(x, self.layer, camera_x)
     }
 }
 

@@ -18,17 +18,25 @@ use crate::{
 
 const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 0,  x_max: WORLD_WIDTH - 12 },
-    PlantSurface { y_snap: 24, layer: PlantLayer::Midground,  x_min: COUNTER_X_START, x_max: 160 },
+    PlantSurface { y_snap: 24, layer: PlantLayer::Background, x_min: COUNTER_X_START, x_max: 160 },
 ];
 
-/// Wide enough that the bin past the end of the counter scrolls into view.
-const WORLD_WIDTH: i32 = 256;
+/// Wide enough that the bin past the end of the counter scrolls into view
+/// on the background layer, which pans across world x 0..203.
+const WORLD_WIDTH: i32 = 384;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
-/// The fridge stands at the far left of the midground, feet on the floor.
+// Each layer stands on its own floor line, higher up the further back it
+// is, so the depth reads as you pan. The fridge, counter, bin and clock are
+// on the back wall (background layer); the water bowl stands in front of
+// them on the midground. The back floor is as low as it goes with the whole
+// fridge still on screen.
+const BACKGROUND_FLOOR: i32 = 58;
+const MIDGROUND_FLOOR: i32 = 60;
+
+/// The fridge stands at the far left of the back wall.
 const FRIDGE_X: i32 = 4;
-const FRIDGE_FLOOR_Y: i32 = 60;
 const COUNTER_X_START: i32 = FRIDGE_X + FRIDGE_W + 6;
 const COUNTER_X_END: i32 = 175;
 const COUNTER_TOP_Y: i32 = 24;
@@ -37,10 +45,11 @@ const FAUCET_WORLD_X: i32 = 104;
 const CLOCK_WORLD_X: i32 = (FRIDGE_X + FRIDGE_W + FAUCET_WORLD_X - CLOCKFACE.width as i32) / 2;
 /// The bin stands on the floor just past the end of the counter.
 const TRASH_X: i32 = COUNTER_X_END + 5;
-/// The water bowl sits on the floor (foreground), left edge in world x. It
-/// is the empty last frame of the food bowl, same as in Treat Toss.
+/// The water bowl stands on the midground floor, left edge in that layer's
+/// world x. It is the empty last frame of the food bowl, same as in Treat
+/// Toss.
 const WATER_BOWL_X: i32 = 140;
-const WATER_BOWL_Y: i32 = CHAR_WORLD_Y - FOOD_BOWL.height as i32;
+const WATER_BOWL_Y: i32 = MIDGROUND_FLOOR - FOOD_BOWL.height as i32;
 
 pub struct KitchenScene {
     base: LocationScene,
@@ -58,10 +67,10 @@ impl KitchenScene {
     }
 
     fn draw_counter(&self, renderer: &mut Renderer) {
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
-        draw_fridge(renderer, FRIDGE_X - mg_offset, FRIDGE_FLOOR_Y - FRIDGE_H, &self.fridge);
-        let sx = (COUNTER_X_START - mg_offset).max(0);
-        let ex = (COUNTER_X_END - mg_offset).min(128);
+        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+        draw_fridge(renderer, FRIDGE_X - bg_offset, BACKGROUND_FLOOR - FRIDGE_H, &self.fridge);
+        let sx = (COUNTER_X_START - bg_offset).max(0);
+        let ex = (COUNTER_X_END - bg_offset).min(128);
         if sx >= ex {
             return;
         }
@@ -81,7 +90,7 @@ impl KitchenScene {
         // Cabinet door dividers
         let mut door_wx = COUNTER_X_START + 15;
         while door_wx < COUNTER_X_END {
-            let dx = door_wx - mg_offset;
+            let dx = door_wx - bg_offset;
             if sx < dx && dx < ex {
                 renderer.draw_line(Point::new(dx, COUNTER_TOP_Y + 4), Point::new(dx, 57));
             }
@@ -89,19 +98,19 @@ impl KitchenScene {
         }
 
         // Faucet sits on the counter (sprite y = top_y - faucet_h)
-        let fx = FAUCET_WORLD_X - mg_offset;
+        let fx = FAUCET_WORLD_X - bg_offset;
         let fy = COUNTER_TOP_Y - FAUCET.height as i32;
         renderer.draw_sprite(&FAUCET, Point::new(fx, fy), SpriteOpts::default());
 
-        draw_trashcan(renderer, TRASH_X - mg_offset, FRIDGE_FLOOR_Y);
+        draw_trashcan(renderer, TRASH_X - bg_offset, BACKGROUND_FLOOR);
     }
 
     fn draw_water_bowl(&self, renderer: &mut Renderer) {
-        let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
+        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
         let empty = FOOD_BOWL.frames.len() - 1;
         renderer.draw_sprite(
             &FOOD_BOWL,
-            Point::new(WATER_BOWL_X - fg_offset, WATER_BOWL_Y),
+            Point::new(WATER_BOWL_X - mg_offset, WATER_BOWL_Y),
             SpriteOpts { frame: empty, ..Default::default() },
         );
     }
@@ -111,12 +120,12 @@ impl Scene for KitchenScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.fridge = FridgeLayout::from_seed(ctx.pet_seed);
         self.base.enter(ctx, SceneId::Kitchen, PLANT_SURFACES);
-        ctx.water_bowl_x = Some(WATER_BOWL_X + FOOD_BOWL.width as i32 / 2);
+        ctx.water_bowl = Some((Layer::Midground, WATER_BOWL_X + FOOD_BOWL.width as i32 / 2));
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.base.exit(ctx);
-        ctx.water_bowl_x = None;
+        ctx.water_bowl = None;
     }
 
     fn update(
@@ -152,15 +161,17 @@ impl Scene for KitchenScene {
         }
         // Closed room, no sky.
         self.base.environment.draw_layer(renderer, Layer::Background);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
-        self.clock.draw(renderer, mg_offset);
-        self.base.environment.draw_layer(renderer, Layer::Midground);
+        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+        self.clock.draw(renderer, bg_offset);
+        // Counter before the back wall's plants, so the ones on top stand
+        // on it.
         self.draw_counter(renderer);
+        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        self.base.environment.draw_layer(renderer, Layer::Midground);
+        self.draw_water_bowl(renderer);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
-        self.draw_water_bowl(renderer);
         self.base.draw_character(renderer, ctx);
         self.base.draw_overlay(ctx, renderer);
     }

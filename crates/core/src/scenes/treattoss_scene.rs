@@ -41,7 +41,7 @@ use crate::{
             draw_fridge_feet, draw_rug, FridgeLayout, RUG_W, BED_H, BED_MATTRESS_Y, BED_PILLOW_X, BED_PILLOW_Y, BED_RAIL_BOTTOM_Y,
             BED_W, CABINET_H, CABINET_W, CAT_BED_RIM_WIDTH, COUCH_BASE_Y,
             COUCH_H, COUCH_SEAT_Y, COUCH_W, FRIDGE_FEET_H, FRIDGE_H, FRIDGE_W, PILLOW, PARK_BENCH,
-            TRASHCAN_BODY, BASKET, PAPER_BAG, FAUCET,
+            TRASHCAN_BODY, BASKET, CARDBOARD_BOX, PAPER_BAG, FAUCET,
         },
         items::{FOOD_BOWL, FOOD_BOWL_KIBBLE, HAND, YARN_BALL},
         minigame_assets::TREAT,
@@ -200,6 +200,7 @@ const L_WATER: &str = t!("In the water bowl");
 const L_FOOD: &str = t!("In the food bowl");
 const L_BAG: &str = t!("In the paper bag");
 const L_BIN: &str = t!("In the bin");
+const L_BOX: &str = t!("In the box");
 const L_MAT: &str = t!("On the mat");
 const L_UNDER_COUCH: &str = t!("Under the couch");
 const L_ON_COUCH: &str = t!("On the couch");
@@ -397,6 +398,8 @@ enum Kind {
     FoodBowl,
     PaperBag,
     Bin,
+    /// Open-topped cardboard box, flaps folded out.
+    Box,
     Mat,
     Couch,
     Tunnel,
@@ -431,6 +434,7 @@ impl Kind {
             Kind::WaterBowl | Kind::FoodBowl => 22.0,
             Kind::PaperBag => PAPER_BAG.width as f32,
             Kind::Bin => TRASHCAN_BODY.width as f32,
+            Kind::Box => CARDBOARD_BOX.width as f32,
             Kind::Mat => 30.0,
             Kind::Couch => COUCH_W as f32,
             Kind::Tunnel => 44.0,
@@ -484,9 +488,9 @@ const FIXTURES: [(Kind, f32, f32); 2] = [
 /// Each room's pool of random extras and how many it gets.
 const EXTRAS: [(&[Kind], u32, u32); 4] = [
     (&[Kind::Tunnel, Kind::Table, Kind::Rug, Kind::Basket, Kind::Bookshelf, Kind::Vacuum, Kind::Yarn], 3, 3),
-    (&[Kind::WaterBowl, Kind::FoodBowl, Kind::PaperBag, Kind::Bin, Kind::Mat], 1, 2),
+    (&[Kind::WaterBowl, Kind::FoodBowl, Kind::PaperBag, Kind::Bin, Kind::Box, Kind::Mat], 1, 2),
     (&[Kind::Pillow, Kind::CatBed, Kind::Laundry, Kind::Blanket, Kind::Rug, Kind::Dresser], 2, 3),
-    (&[Kind::Bush, Kind::Pot, Kind::Puddle, Kind::Bench], 2, 3),
+    (&[Kind::Bush, Kind::Pot, Kind::Puddle, Kind::Bench, Kind::Box], 2, 3),
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -688,6 +692,15 @@ impl House {
                 self.solid(x, f - h, x + 3.0, f, Surface::Wood, Find::Hidden, L_UP_HIGH, 0);
                 self.solid(x + w - 3.0, f - h, x + w, f, Surface::Wood, Find::Hidden, L_UP_HIGH, 0);
                 self.zone(x + 3.0, f - h + 1.0, x + w - 3.0, f, ZoneKind::Gone { splash: false }, L_BIN, None);
+            }
+            Kind::Box => {
+                // Open-topped, like the basket: cardboard walls inside the
+                // folded-out flaps, whose tips aren't solid. Anything that
+                // drops in stays there, out of sight.
+                let h = CARDBOARD_BOX.height as f32;
+                self.solid(x + 3.0, f - h, x + 7.0, f, Surface::Fabric, Find::Hidden, L_UP_HIGH, 0);
+                self.solid(x + w - 7.0, f - h, x + w - 3.0, f, Surface::Fabric, Find::Hidden, L_UP_HIGH, 0);
+                self.zone(x + 7.0, f - h + 1.0, x + w - 7.0, f, ZoneKind::Inside, L_BOX, Some(Surface::Rug));
             }
             Kind::Mat => {
                 self.zone(x, f - 4.0, x + w, f + 1.0, ZoneKind::Rug, L_MAT, Some(Surface::Rug));
@@ -1861,7 +1874,7 @@ impl TreatTossScene {
                 r.draw_sprite(&ROCK_PILE, Point::new(s, f - 23), SpriteOpts::default());
             }
             // Drawn in front of the treat, or by themselves.
-            Kind::PaperBag | Kind::Bin | Kind::Tunnel | Kind::Basket | Kind::Vacuum
+            Kind::PaperBag | Kind::Bin | Kind::Box | Kind::Tunnel | Kind::Basket | Kind::Vacuum
             | Kind::Laundry | Kind::Blanket | Kind::Bush => {}
         }
     }
@@ -1904,6 +1917,9 @@ impl TreatTossScene {
                 }
                 line(r, s + 1, f - 12, s + 1, f - 3);
                 line(r, s + w - 2, f - 12, s + w - 2, f - 3);
+            }
+            Kind::Box => {
+                r.draw_sprite(&CARDBOARD_BOX, Point::new(s, f - CARDBOARD_BOX.height as i32), SpriteOpts::default());
             }
             Kind::Basket => {
                 r.draw_sprite(&BASKET, Point::new(s, f - BASKET.height as i32), SpriteOpts::default());
@@ -2373,6 +2389,33 @@ mod tests {
         // Dropped from above: sits on the flat top.
         let t = run(Treat { x: bag_x + 20.0, y: 0.0, vx: 0.0, vy: 0.0 });
         assert!((t.y - (FLOOR - PAPER_BAG.height as f32 - R)).abs() < 1.0, "{:?}", t);
+    }
+
+    #[test]
+    fn a_treat_dropped_in_the_box_is_inside() {
+        let box_x = LIVING_END + 100.0;
+        let mut h = House::empty();
+        let mut spans = Vec::new();
+        h.add(Kind::Box, box_x, &mut spans);
+        h.add_structure();
+        let drop = |x: f32| {
+            let mut t = Treat { x, y: 0.0, vx: 0.0, vy: 0.0 };
+            let (mut f, mut rng) = (Flight::default(), 7u32);
+            for _ in 0..300 {
+                if fly(&h, &mut t, &mut f, &mut rng, 1.0 / 30.0) != Fly::Moving {
+                    break;
+                }
+            }
+            t
+        };
+        // Through the open top: inside, out of sight but still there.
+        let t = drop(box_x + 15.0);
+        let spot = h.spot(&t);
+        assert_eq!(spot.label, L_BOX, "{:?}", t);
+        assert_eq!(spot.find, Find::Hidden, "{:?}", t);
+        // Onto a wall: sits on top of it.
+        let t = drop(box_x + 5.0);
+        assert!((t.y - (FLOOR - CARDBOARD_BOX.height as f32 - R)).abs() < 1.0, "{:?}", t);
     }
 
     #[test]

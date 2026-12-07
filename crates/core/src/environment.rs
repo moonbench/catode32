@@ -20,6 +20,12 @@ pub fn parallax_offset(camera_x: i32, layer: Layer) -> i32 {
     (camera_x as f32 * PARALLAX[layer as usize]) as i32
 }
 
+/// The foreground world-x that's on screen at the same spot as `x` on
+/// `layer`, with the camera at `camera_x`.
+pub fn foreground_x(x: i32, layer: Layer, camera_x: i32) -> i32 {
+    x - parallax_offset(camera_x, layer) + camera_x
+}
+
 #[derive(Clone, Copy)]
 pub struct EnvObject {
     pub sprite: &'static Sprite,

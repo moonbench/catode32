@@ -676,8 +676,9 @@ pub struct GameContext {
     /// Foreground world-x span (left, right) of the cat bed rim, for
     /// behaviors that interact with the bed's edge (e.g. pawing at it).
     pub cat_bed_span: Option<(i32, i32)>,
-    /// Foreground world-x of the water bowl's center, when the scene has one.
-    pub water_bowl_x: Option<i32>,
+    /// The water bowl's center, when the scene has one: the layer it's
+    /// drawn in and its x in that layer's world.
+    pub water_bowl: Option<(crate::environment::Layer, i32)>,
     pub in_cat_bed: bool,
     /// Furniture in this scene the cat can hop up onto (couch, bed).
     pub perches: &'static [crate::behaviors::climbing::Perch],
@@ -940,7 +941,7 @@ impl GameContext {
             scene_x_max: 118,
             cat_bed_x: None,
             cat_bed_span: None,
-            water_bowl_x: None,
+            water_bowl: None,
             in_cat_bed: false,
             perches: &[],
             perch: None,
@@ -1024,6 +1025,13 @@ impl GameContext {
 
     pub fn meteor_shower_happening(&self) -> bool {
         self.meteor_shower_timer > 0.0
+    }
+
+    /// The foreground world-x that's on screen at the water bowl's center
+    /// right now. Moves as the camera pans when the bowl is on another layer.
+    pub fn water_bowl_fg_x(&self) -> Option<i32> {
+        self.water_bowl
+            .map(|(layer, x)| crate::environment::foreground_x(x, layer, self.scene_camera_x))
     }
 
     /// Daylight predicate. True when the in-game hour is between 6 (sunrise)

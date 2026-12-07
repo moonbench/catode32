@@ -5,6 +5,7 @@ use crate::{
     behaviors::{auto_select, ActiveBehavior},
     context::{FoodItem, GameContext},
     entities::character::Character,
+    environment::Layer,
     render::Renderer,
 };
 
@@ -331,6 +332,15 @@ pub trait Behavior {
     fn captures_dpad(&self) -> bool {
         false
     }
+
+    /// A spot on another layer, as (layer, that layer's world-x), to hold
+    /// the cat at while this behavior runs. The location scene re-pins the
+    /// cat there every frame, so it stays lined up with something drawn on
+    /// that layer (the kitchen's water bowl) as the layers scroll at their
+    /// own speeds.
+    fn pin(&self) -> Option<(Layer, i32)> {
+        None
+    }
 }
 
 pub struct BehaviorManager {
@@ -530,6 +540,10 @@ impl BehaviorManager {
 
     pub fn current_captures_dpad(&self) -> bool {
         self.current.as_dyn().captures_dpad()
+    }
+
+    pub fn current_pin(&self) -> Option<(Layer, i32)> {
+        self.current.as_dyn().pin()
     }
 
     pub fn draw_overlay(

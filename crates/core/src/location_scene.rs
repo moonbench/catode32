@@ -8,7 +8,7 @@ use crate::{
         character::Character,
         visitor_cat::{MotionSender, VisitorCat},
     },
-    environment::{Environment, Layer},
+    environment::{foreground_x, Environment, Layer},
     gardening_ui::{
         PlacementKind, PlacementMode, PlacementResult, PlantBursts, PlantSelectionMode,
         rehome_stranded_plants, PlantSurface, SelectionFilter, SelectionResult,
@@ -543,9 +543,13 @@ impl LocationScene {
 
     /// Keep a perched cat on its furniture as the layers scroll at their
     /// own speeds, and put the cat back on the floor if a hop down was cut
-    /// short. Runs before the behavior update so the camera follow doesn't
-    /// mistake the shift for the cat walking.
+    /// short. A behavior's pin (drinking from a bowl further back) holds the
+    /// cat the same way. Runs before the behavior update so the camera
+    /// follow doesn't mistake the shift for the cat walking.
     fn sync_perch(&mut self, ctx: &GameContext) {
+        if let Some((layer, x)) = self.behaviors.current_pin() {
+            self.character.pos.x = foreground_x(x, layer, self.environment.camera_x);
+        }
         if let Some(at) = ctx.perch {
             if let Some(p) = ctx.perches.get(at.idx as usize) {
                 self.character.pos.x = p.fg_x(at.x, self.environment.camera_x);
@@ -1145,6 +1149,15 @@ pub use plant_system::scene_plant_health_score as plant_health;
 /// sprites such as the balloon or plane included), then draws the frame and a
 /// filled sill. `win_sx` is the opening's left edge on screen.
 pub fn draw_window_cutout(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
+    draw_window_cutout_with(renderer, win_sx, win_y, win_w, win_h, true);
+}
+
+/// `draw_window_cutout` without the sill: just the opening and its frame.
+pub fn draw_window_cutout_no_sill(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
+    draw_window_cutout_with(renderer, win_sx, win_y, win_w, win_h, false);
+}
+
+fn draw_window_cutout_with(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32, sill: bool) {
     use embedded_graphics::prelude::Size;
     const DISPLAY_WIDTH: i32 = 128;
     const DISPLAY_HEIGHT: i32 = 64;
@@ -1191,9 +1204,11 @@ pub fn draw_window_cutout(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_
         Size::new((win_w + 8) as u32, (win_h + 8) as u32),
         false,
     );
-    renderer.draw_rect(
-        Point::new(win_sx - 6, win_y + win_h + 4),
-        Size::new((win_w + 12) as u32, 3),
-        true,
-    );
+    if sill {
+        renderer.draw_rect(
+            Point::new(win_sx - 6, win_y + win_h + 4),
+            Size::new((win_w + 12) as u32, 3),
+            true,
+        );
+    }
 }

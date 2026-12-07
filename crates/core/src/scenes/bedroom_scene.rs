@@ -19,11 +19,11 @@ use crate::{
 // The dresser stands on the left in the midground, with the laundry basket
 // behind it to the right and a window at the right end of the back wall.
 const PLANT_SURFACES: &[PlantSurface] = &[
-    PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 70,  x_max: 218 },
+    PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 70,  x_max: WALK_X_MAX },
     // Floor between the dresser and the bed.
-    PlantSurface { y_snap: 60, layer: PlantLayer::Midground,  x_min: DRESSER_X + CABINET_W + 3, x_max: 112 },
+    PlantSurface { y_snap: 60, layer: PlantLayer::Midground,  x_min: DRESSER_X + CABINET_W + 3, x_max: BED_WORLD_X - 18 },
     // Top of the headboard.
-    PlantSurface { y_snap: BED_Y, layer: PlantLayer::Midground,  x_min: 206, x_max: 210 },
+    PlantSurface { y_snap: BED_Y, layer: PlantLayer::Midground,  x_min: BED_WORLD_X + 76, x_max: BED_WORLD_X + 80 },
     // Top of the dresser.
     PlantSurface { y_snap: DRESSER_Y, layer: PlantLayer::Midground, x_min: 2, x_max: 52 },
     // Right of the basket, under the window.
@@ -32,18 +32,25 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 29, layer: PlantLayer::Background, x_min: WINDOW_WORLD_X - 5, x_max: WINDOW_WORLD_X + 50 },
 ];
 
-const WORLD_WIDTH: i32 = 292;
-const CHAR_WORLD_X: i32 = 100;
+const WORLD_WIDTH: i32 = 384;
+const CHAR_WORLD_X: i32 = 164;
 const CHAR_WORLD_Y: i32 = 64;
-const BED_WORLD_X: i32 = 130;
+/// The bed stands at the right end of the midground, which pans across
+/// world x 0..281, so it ends just inside that.
+const BED_WORLD_X: i32 = 184;
 // Each layer stands on its own floor line, higher up the further back it
 // is (the same lines plants snap to), so the depth reads as you pan.
 const MIDGROUND_FLOOR: i32 = 60;
 const BACKGROUND_FLOOR: i32 = 56;
 const BED_Y: i32 = MIDGROUND_FLOOR - BED_H;
-const CAT_BED_WORLD_X: i32 = 161;
+/// The cat's own bed, on the floor at the right end of the walkable strip.
+/// Fully panned right it sits in front of the foot of the big bed.
+const CAT_BED_WORLD_X: i32 = 218;
+/// Right end of the walkable strip (and the floor plants), a little way
+/// past the cat bed. The bed fills the rest of the room.
+const WALK_X_MAX: i32 = CAT_BED_WORLD_X + 57;
 /// Laundry basket at the back of the room, just right of the dresser.
-const BASKET_WORLD_X: i32 = 74;
+const BASKET_WORLD_X: i32 = 50;
 /// Dresser at the left end of the room (midground layer). It stands a
 /// little lower than the midground floor (not down on the cat's) so
 /// there's more room above it to see plants on its top.
@@ -51,8 +58,7 @@ const DRESSER_X: i32 = 0;
 const CABINET_FLOOR: i32 = 62;
 const DRESSER_Y: i32 = CABINET_FLOOR - CABINET_H;
 // Window cutout at the right end of the back wall, the same size and
-// height as the living room's. The background layer shows world x 0..177
-// across a full pan, so the frame and sill end just inside it.
+// height as the living room's. Fully panned right it's above the bed.
 const WINDOW_WORLD_X: i32 = 112;
 const WINDOW_Y: i32 = -10;
 const WINDOW_W: i32 = 56;
@@ -89,7 +95,7 @@ impl BedroomScene {
 
 // Approx foreground world-x of the bed interior; sleep/nap behaviors read
 // this so the cat can walk to the bed and get the in-bed comfort bonus.
-const CAT_BED_X: i32 = 190;
+const CAT_BED_X: i32 = CAT_BED_WORLD_X + 29;
 
 impl Scene for BedroomScene {
     fn enter(&mut self, ctx: &mut GameContext) {
@@ -97,7 +103,7 @@ impl Scene for BedroomScene {
         // Walkable strip stops well short of the world_width because the
         // bed occupies the right side of the room.
         ctx.scene_x_min = 10;
-        ctx.scene_x_max = 218;
+        ctx.scene_x_max = WALK_X_MAX;
         ctx.cat_bed_x = Some(CAT_BED_X);
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
         ctx.perches = PERCHES;

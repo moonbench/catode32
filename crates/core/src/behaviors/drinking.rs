@@ -1,5 +1,10 @@
 //! Drinking: the cat walks over to the scene's water bowl, leans down and
-//! laps at it. Only eligible where a scene sets `ctx.water_bowl_x`.
+//! laps at it. Only eligible where a scene sets `ctx.water_bowl`.
+//!
+//! The bowl may stand on a layer behind the cat's (the kitchen's is on the
+//! midground), so it slides against the floor as the camera pans. The cat
+//! heads for wherever the bowl shows on screen, and once there it's pinned
+//! beside the bowl until it's done.
 
 use crate::{
     assets::character::PoseId,
@@ -7,6 +12,7 @@ use crate::{
     behaviors::common,
     context::{GameContext, StatId},
     entities::character::Character,
+    environment::Layer,
     rand,
 };
 
@@ -31,6 +37,10 @@ pub struct DrinkingBehavior {
     phase_timer: f32,
     lap_duration: f32,
     stand_x: i32,
+    /// The bowl's layer and center x in it, and which side of it the cat
+    /// stands: `stand_x` is the bowl's on-screen spot plus `side`.
+    bowl: (Layer, i32),
+    side: i32,
     face_right: bool,
     walker_accum: f32,
     pose_id: PoseId,
@@ -45,6 +55,8 @@ impl DrinkingBehavior {
             phase_timer: 0.0,
             lap_duration: 6.0,
             stand_x: 0,
+            bowl: (Layer::Foreground, 0),
+            side: 0,
             face_right: false,
             walker_accum: 0.0,
             pose_id: PoseId::WalkingSideNeutral,
@@ -53,7 +65,7 @@ impl DrinkingBehavior {
     }
 
     pub fn can_trigger(ctx: &GameContext) -> bool {
-        ctx.water_bowl_x.is_some() && ctx.visit.is_none()
+        ctx.water_bowl.is_some() && ctx.visit.is_none()
     }
 
     pub fn priority(_ctx: &GameContext, rng: &mut u32) -> u32 {
@@ -108,15 +120,25 @@ impl Behavior for DrinkingBehavior {
         self.pose_id
     }
 
+    /// Beside the bowl from the moment the cat gets there.
+    fn pin(&self) -> Option<(Layer, i32)> {
+        if self.phase == Phase::Approaching {
+            return None;
+        }
+        Some((self.bowl.0, self.bowl.1 + self.side))
+    }
+
     fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
         self.phase_timer = 0.0;
         self.walker_accum = 0.0;
         self.gave_up = false;
         self.lap_duration = rand::rand_range_f32(&mut ctx.rng, 4.0, 10.0);
-        let bowl_x = ctx.water_bowl_x.unwrap_or(character.pos.x);
+        self.bowl = ctx.water_bowl.unwrap_or((Layer::Foreground, character.pos.x));
+        let bowl_x = ctx.water_bowl_fg_x().unwrap_or(character.pos.x);
         let (stand_x, face_right) =
             drinking_spot(bowl_x, character.pos.x, ctx.scene_x_min, ctx.scene_x_max);
         self.stand_x = stand_x;
+        self.side = stand_x - bowl_x;
         self.face_right = face_right;
         if common::distance_to(character, stand_x) <= 1 {
             character.pos.x = stand_x;
@@ -137,6 +159,10 @@ impl Behavior for DrinkingBehavior {
         self.phase_timer += dt;
         match self.phase {
             Phase::Approaching => {
+                // The bowl's on-screen spot moves as the camera follows.
+                if let Some(bowl_x) = ctx.water_bowl_fg_x() {
+                    self.stand_x = (bowl_x + self.side).clamp(ctx.scene_x_min, ctx.scene_x_max);
+                }
                 let bounced = common::step_walker_to(
                     character,
                     ctx,
