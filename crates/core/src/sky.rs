@@ -79,6 +79,30 @@ const SKY_PARALLAX_BG: f32 = 0.3;
 const LIGHTNING_FLASH_INTERVAL: f32 = 0.05;
 const LIGHTNING_SPAWN_RATE: f32 = 0.003;
 
+/// Share of lightning events that draw a visible bolt instead of only
+/// flickering the screen.
+const LIGHTNING_STRIKE_CHANCE_PCT: u32 = 5;
+/// Lowest row a bolt may reach: the outside scene's background ground
+/// (`STATION_GROUND_Y` / its background plant surface). Every other scene
+/// that draws the sky has its ground at or below this, and windows clip
+/// well above it.
+const LIGHTNING_GROUND_Y: i32 = 56;
+/// Highest row a bolt may end on, so it always reads as reaching the ground.
+const LIGHTNING_BOTTOM_MIN_Y: i32 = 48;
+const STRIKE_MAX_NODES: usize = 14;
+/// Bolt thickness in pixels (drawn as side-by-side 1px lines).
+const LIGHTNING_STRIKE_WIDTH: i32 = 2;
+const STRIKE_SEG_DY_MIN: u32 = 4;
+const STRIKE_SEG_DY_MAX: u32 = 9;
+const STRIKE_SEG_DX_MIN: i32 = 2;
+const STRIKE_SEG_DX_MAX: i32 = 7;
+/// Chance (percent) each kink reverses the bolt's sideways direction.
+const STRIKE_FLIP_PCT: u32 = 70;
+/// How far a bolt may wander sideways from where it started.
+const STRIKE_MAX_DRIFT: i32 = 14;
+/// Horizontal screen margin for a bolt's starting point.
+const STRIKE_START_MARGIN: i32 = 16;
+
 const MOON_PHASE_FRAMES: [Option<u8>; 8] = [
     None,    // New
     Some(0), // Wax Cres
@@ -499,8 +523,108 @@ fn cloud_parallax(base_speed: f32) -> f32 {
     CLOUD_PARALLAX_FAR + t * (CLOUD_PARALLAX_NEAR - CLOUD_PARALLAX_FAR)
 }
 
+/// A drawn lightning bolt: a zig-zag of line segments between random
+/// nodes, in background-parallax world coordinates (like the sun and moon).
+///
+/// Its timeline is counted in frames (`step` advances once per sky update,
+/// and the game draws once per update): the bolt grows down over
+/// `draw_steps` frames, the screen flashes on the frame it reaches the
+/// ground, then it holds for `hold_steps` frames and vanishes.
+struct LightningStrike {
+    nodes: Vec<(i16, i16), STRIKE_MAX_NODES>,
+    draw_steps: u8,
+    hold_steps: u8,
+    step: u8,
+}
+
+impl LightningStrike {
+    /// Build a bolt that starts at the top of the screen, somewhere within
+    /// the visible span for `bg_offset`, and steps down to the ground.
+    fn generate(rng: &mut u32, bg_offset: i32) -> Self {
+        use crate::rand::rand_range_u32;
+
+        let start_x = bg_offset
+            + rand_range_u32(
+                rng,
+                STRIKE_START_MARGIN as u32,
+                (DISPLAY_WIDTH - 1 - STRIKE_START_MARGIN) as u32,
+            ) as i32;
+        let bottom =
+            rand_range_u32(rng, LIGHTNING_BOTTOM_MIN_Y as u32, LIGHTNING_GROUND_Y as u32) as i32;
+
+        // Each kink jumps sideways by at least STRIKE_SEG_DX_MIN and usually
+        // reverses direction, so the bolt zig-zags rather than meandering.
+        // Sideways travel never exceeds the drop, so no segment goes flat.
+        let mut dir: i32 = if xorshift32(rng) % 2 == 0 { 1 } else { -1 };
+        let mut kink = |rng: &mut u32, x: i32, dy: i32| {
+            if xorshift32(rng) % 100 < STRIKE_FLIP_PCT {
+                dir = -dir;
+            }
+            let max = STRIKE_SEG_DX_MAX.min(dy).max(STRIKE_SEG_DX_MIN);
+            let dx = rand_range_u32(rng, STRIKE_SEG_DX_MIN as u32, max as u32) as i32 * dir;
+            let nx = x + dx;
+            // Bounce back rather than pinning against the drift limit.
+            if (nx - start_x).abs() > STRIKE_MAX_DRIFT {
+                dir = -dir;
+                x - dx
+            } else {
+                nx
+            }
+        };
+
+        let mut nodes = Vec::new();
+        let _ = nodes.push((start_x as i16, 0));
+        let (mut x, mut y) = (start_x, 0);
+        // Leave room for the final ground node.
+        while nodes.len() < STRIKE_MAX_NODES - 1 {
+            let dy = rand_range_u32(rng, STRIKE_SEG_DY_MIN, STRIKE_SEG_DY_MAX) as i32;
+            // Stop while there is still a full-size drop left to the ground.
+            if y + dy + STRIKE_SEG_DY_MIN as i32 > bottom {
+                break;
+            }
+            y += dy;
+            x = kink(rng, x, dy);
+            let _ = nodes.push((x as i16, y as i16));
+        }
+        x = kink(rng, x, bottom - y);
+        let _ = nodes.push((x as i16, bottom as i16));
+
+        Self {
+            nodes,
+            draw_steps: rand_range_u32(rng, 2, 3) as u8,
+            hold_steps: rand_range_u32(rng, 1, 2) as u8,
+            step: 0,
+        }
+    }
+
+    /// The frame on which the bolt reaches the ground (and the screen flashes).
+    fn connect_step(&self) -> u8 {
+        self.draw_steps - 1
+    }
+
+    fn finished(&self) -> bool {
+        self.step >= self.draw_steps + self.hold_steps
+    }
+
+    /// Nodes visible this frame: a growing prefix while drawing, then all.
+    fn revealed_nodes(&self) -> &[(i16, i16)] {
+        let segs = self.nodes.len().saturating_sub(1);
+        let shown = if self.step < self.draw_steps {
+            let num = segs * (self.step as usize + 1);
+            let den = self.draw_steps as usize;
+            (num + den - 1) / den
+        } else {
+            segs
+        };
+        &self.nodes[..(shown + 1).min(self.nodes.len())]
+    }
+}
+
 pub struct SkyRenderer {
     world_width: i32,
+    /// Camera position, set by the scene before each update so spawning can
+    /// place things on screen.
+    camera_x: i32,
     elapsed_time: f32,
     stars: [Star; STAR_COUNT],
     twinkle_timer: f32,
@@ -519,6 +643,7 @@ pub struct SkyRenderer {
     lightning_flashes_remaining: u8,
     lightning_timer: f32,
     lightning_invert: bool,
+    strike: Option<LightningStrike>,
     rng: u32,
     star_seed: u32,
     /// Parameters of the most recently spawned shooting star, if it
@@ -542,6 +667,7 @@ impl SkyRenderer {
         }
         Self {
             world_width,
+            camera_x: 0,
             elapsed_time: 0.0,
             stars: generate_stars(STAR_SEED),
             twinkle_timer: 0.0,
@@ -560,6 +686,7 @@ impl SkyRenderer {
             lightning_flashes_remaining: 0,
             lightning_timer: 0.0,
             lightning_invert: false,
+            strike: None,
             rng: seed,
             star_seed: STAR_SEED,
             just_spawned_ss: None,
@@ -581,6 +708,12 @@ impl SkyRenderer {
 
     pub fn lightning_invert(&self) -> bool {
         self.lightning_invert
+    }
+
+    /// Tell the sky where the camera is, so things spawned during `update`
+    /// (a lightning bolt) can be placed on screen.
+    pub fn set_camera_x(&mut self, camera_x: i32) {
+        self.camera_x = camera_x;
     }
 
     pub fn force_spawn_random(&mut self) {
@@ -850,7 +983,16 @@ impl SkyRenderer {
     }
 
     fn update_lightning(&mut self, ctx: &GameContext, dt: f32) {
-        if self.lightning_active {
+        if let Some(strike) = self.strike.as_mut() {
+            strike.step += 1;
+            if strike.finished() {
+                self.strike = None;
+                self.lightning_active = false;
+                self.lightning_invert = false;
+            } else {
+                self.lightning_invert = strike.step == strike.connect_step();
+            }
+        } else if self.lightning_active {
             self.lightning_timer -= dt;
             if self.lightning_timer <= 0.0 {
                 self.lightning_invert = !self.lightning_invert;
@@ -866,6 +1008,15 @@ impl SkyRenderer {
             let roll = (xorshift32(&mut self.rng) % 100_000) as f32 / 100_000.0;
             if roll < LIGHTNING_SPAWN_RATE {
                 self.lightning_active = true;
+                if xorshift32(&mut self.rng) % 100 < LIGHTNING_STRIKE_CHANCE_PCT {
+                    let bg_offset = (self.camera_x as f32 * SKY_PARALLAX_BG) as i32;
+                    let strike = LightningStrike::generate(&mut self.rng, bg_offset);
+                    // Stays un-inverted while the bolt grows, unless it
+                    // connects on its very first frame.
+                    self.lightning_invert = strike.step == strike.connect_step();
+                    self.strike = Some(strike);
+                    return;
+                }
                 let num_inversions = (xorshift32(&mut self.rng) % 4 + 2) as u8;
                 self.lightning_flashes_remaining = num_inversions * 2;
                 self.lightning_timer = LIGHTNING_FLASH_INTERVAL;
@@ -917,9 +1068,28 @@ impl SkyRenderer {
         }
         // Clouds sit in front of celestial bodies so they pass over the sun/moon.
         self.draw_clouds(renderer, camera_x);
+        // The bolt comes down out of the clouds, behind the rain.
+        self.draw_lightning_strike(renderer, bg_offset);
         // Precipitation falls in front of clouds.
         let precip_offset = (camera_x as f32 * PRECIP_PARALLAX) as i32;
         self.draw_precipitation(renderer, precip_offset);
+    }
+
+    fn draw_lightning_strike(&self, renderer: &mut Renderer, bg_offset: i32) {
+        let Some(strike) = &self.strike else { return };
+        for seg in strike.revealed_nodes().windows(2) {
+            let (x0, y0) = seg[0];
+            let (x1, y1) = seg[1];
+            // Two 1px lines side by side make a 2px bolt. The bolt is mostly
+            // vertical, so this stays solid through the kinks, unlike a
+            // thick stroke, which leaves notches where segments meet.
+            for dx in 0..LIGHTNING_STRIKE_WIDTH {
+                renderer.draw_line(
+                    Point::new(x0 as i32 - bg_offset + dx, y0 as i32),
+                    Point::new(x1 as i32 - bg_offset + dx, y1 as i32),
+                );
+            }
+        }
     }
 
     fn draw_precipitation(&self, renderer: &mut Renderer, camera_offset: i32) {
@@ -1231,6 +1401,43 @@ mod tests {
                     }
                 }
                 ss.update(dt);
+            }
+        }
+    }
+
+    /// A bolt starts at the top of the visible screen, only ever moves down,
+    /// lands between the minimum bottom and the ground, and grows in
+    /// monotonically until fully shown on its connect frame.
+    #[test]
+    fn lightning_strike_shape_and_reveal() {
+        for seed in 1..500u32 {
+            let mut rng = seed.wrapping_mul(2_654_435_761) | 1;
+            let bg_offset = (seed as i32 * 7) % 80;
+            let mut strike = LightningStrike::generate(&mut rng, bg_offset);
+            let nodes = strike.nodes.clone();
+            assert!(nodes.len() >= 2 && nodes.len() <= STRIKE_MAX_NODES);
+            assert_eq!(nodes[0].1, 0);
+            let sx = nodes[0].0 as i32 - bg_offset;
+            assert!((0..DISPLAY_WIDTH).contains(&sx), "start off screen: {sx}");
+            for w in nodes.windows(2) {
+                assert!(w[1].1 > w[0].1, "bolt went back up");
+            }
+            let bottom = nodes[nodes.len() - 1].1 as i32;
+            assert!((LIGHTNING_BOTTOM_MIN_Y..=LIGHTNING_GROUND_Y).contains(&bottom));
+
+            assert!((2..=3).contains(&strike.draw_steps));
+            assert!((1..=2).contains(&strike.hold_steps));
+            let mut shown = 0;
+            while !strike.finished() {
+                let now = strike.revealed_nodes().len();
+                assert!(now >= 2 && now >= shown);
+                if strike.step >= strike.connect_step() {
+                    assert_eq!(now, nodes.len());
+                } else {
+                    assert!(now < nodes.len(), "bolt complete before connecting");
+                }
+                shown = now;
+                strike.step += 1;
             }
         }
     }

@@ -507,6 +507,7 @@ impl LocationScene {
         let score = scene_plant_health_score(ctx, self.scene_id).clamp(-100, 100);
         ctx.scene_plant_health = score as i8;
 
+        self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
         tick_plants(ctx);
         self.maybe_scan_sniff(ctx);
@@ -588,6 +589,7 @@ impl LocationScene {
         ctx.scene_plant_health = score as i8;
 
         // World ticks regardless of menu state.
+        self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
         // Advance plants once per in-game hour (catches up if many hours elapsed).
         tick_plants(ctx);
