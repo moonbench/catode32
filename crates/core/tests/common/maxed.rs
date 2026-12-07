@@ -136,6 +136,8 @@ pub fn maxed_context() -> GameContext {
     ctx.fertilizer = 9;
     ctx.medicine = 2;
     ctx.medicine_pending = true;
+    ctx.last_checkup_day = Some(41);
+    ctx.vaccine_until_day = 45;
 
     ctx.friends.clear();
     for i in 0..FRIENDS_MAX {

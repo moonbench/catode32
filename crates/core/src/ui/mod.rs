@@ -10,5 +10,6 @@ pub mod repeat;
 pub mod timefmt;
 pub mod scrollbar;
 pub mod settings;
+pub mod text_page;
 pub mod tiny_font;
 pub mod wrap;

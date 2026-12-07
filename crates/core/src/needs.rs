@@ -169,6 +169,20 @@ pub const LONELY_SICK_BELOW: f32 = 30.0;
 pub const LONELY_SICK_MULT: f32 = 0.5;
 pub const BAD_WEATHER_SICK_MULT: f32 = 0.5;
 
+/// The vet's vaccine (`GameContext::vaccinated`) cuts sickness from bad
+/// weather outdoors and from snack binges to this share. Sickness from
+/// going hungry isn't affected: the vaccine doesn't excuse neglect.
+pub const VACCINE_SICK_SCALE: f32 = 0.5;
+
+/// Scale for exposure sickness (weather, snack binges).
+pub fn exposure_sick_scale(vaccinated: bool) -> f32 {
+    if vaccinated {
+        VACCINE_SICK_SCALE
+    } else {
+        1.0
+    }
+}
+
 // --- Rest -------------------------------------------------------------------------
 
 /// How one kind of rest restores the cat, per real minute asleep. Durations

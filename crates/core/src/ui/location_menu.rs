@@ -90,6 +90,8 @@ pub enum LocationAction {
     Medicine,
     /// Open the store on the given section.
     GoToStore(crate::scenes::store_scene::StoreSection),
+    /// Open the vet (for medicine).
+    GoToVet,
     Gardening(GardeningAction),
     /// Vacation scenes inject this as the top menu item; selecting it (with
     /// the "Ready to go home?" confirm) returns the player to the inside scene.
@@ -465,6 +467,10 @@ fn build_page(
                 });
             }
             push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Food)), None, None);
+            // Medicine is sold at the vet: point a sick pet's owner there.
+            if ctx.medicine == 0 && ctx.sickness > 0.0 {
+                push_item(items, t!("Vet..."), None, Some(LocationAction::GoToVet), None, None);
+            }
         }
         Page::FeedMeals => {
             push_food_items(items, ctx, true);

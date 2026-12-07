@@ -14,6 +14,7 @@ use catode32_core::{
     plant_system,
     reward::Reward,
     scene::{SceneId, SceneManager},
+    scenes::vet_scene::{service_care_kind, service_reward, ServiceKind},
     sim_hooks,
     time_system::{TimeSystem, Weather},
     ui::location_menu::LocationAction,
@@ -171,8 +172,8 @@ pub enum Action {
     Medicine,
     WaterPlants,
     Minigame(crate::minigames::Minigame, crate::minigames::Perf),
-    StoreGroom,
-    StoreTrain,
+    VetGroom,
+    VetTrain,
 }
 
 impl Action {
@@ -181,9 +182,9 @@ impl Action {
             Action::Feed(f) if f.is_snack() => "snack",
             Action::Feed(_) => "feed",
             Action::Affection(_) => "affection",
-            Action::Groom | Action::StoreGroom => "groom",
+            Action::Groom | Action::VetGroom => "groom",
             Action::Play(_) => "play",
-            Action::Train(_) | Action::StoreTrain => "train",
+            Action::Train(_) | Action::VetTrain => "train",
             Action::Medicine => "medicine",
             Action::WaterPlants => "plants",
             Action::Minigame(..) => "minigame",
@@ -202,8 +203,8 @@ impl Action {
             Action::Medicine => "player:medicine",
             Action::WaterPlants => "player:plants",
             Action::Minigame(g, _) => g.source(),
-            Action::StoreGroom => "store:groom",
-            Action::StoreTrain => "store:train",
+            Action::VetGroom => "vet:groom",
+            Action::VetTrain => "vet:train",
         }
     }
 
@@ -217,8 +218,8 @@ impl Action {
             Action::Medicine => "medicine".into(),
             Action::WaterPlants => "water plants".into(),
             Action::Minigame(g, p) => format!("{} ({:?})", g.name(), p).to_lowercase(),
-            Action::StoreGroom => "spa groom".into(),
-            Action::StoreTrain => "pro training".into(),
+            Action::VetGroom => "spa groom".into(),
+            Action::VetTrain => "pro training".into(),
         }
     }
 }
@@ -532,20 +533,8 @@ impl Sim {
                 let (reward, minutes) = game.session(perf);
                 self.away_session(game.source(), reward, minutes);
             }
-            Action::StoreGroom => self.away_session(
-                "store:groom",
-                catode32_core::scenes::store_scene::service_reward(
-                    catode32_core::scenes::store_scene::ServiceKind::Groom,
-                ),
-                3.0,
-            ),
-            Action::StoreTrain => self.away_session(
-                "store:train",
-                catode32_core::scenes::store_scene::service_reward(
-                    catode32_core::scenes::store_scene::ServiceKind::Train,
-                ),
-                3.0,
-            ),
+            Action::VetGroom => self.vet_session("vet:groom", ServiceKind::Groom, 3.0),
+            Action::VetTrain => self.vet_session("vet:train", ServiceKind::Train, 3.0),
         }
         self.wake();
     }
@@ -618,23 +607,38 @@ impl Sim {
     /// The player takes the pet out of the room (minigame, store): the room
     /// behavior is cut short, time passes with the pet "busy", then the
     /// reward lands and the pet is back in its room.
-    fn away_session(&mut self, source: &'static str, reward: Reward, minutes: f64) {
+    /// Time away from the pet's room (the Stats viewer has no pet in it;
+    /// only the world advances).
+    fn step_away(&mut self, minutes: f64) {
         self.scenes.swap_to(&mut self.ctx, SceneId::Stats);
         let end = self.now + minutes * 60.0;
         while self.now < end {
-            // The Stats viewer has no pet in it; only the world advances.
             self.awake_until = self.now + AWAKE_AFTER_VISIT;
             self.step(IDLE_DT);
         }
-        sim_hooks::set_source(Some(source));
-        if source.starts_with("store:") {
-            reward.apply_as(&mut self.ctx, catode32_core::care_memory::CareKind::Store);
-        } else {
-            reward.apply(&mut self.ctx);
-        }
-        sim_hooks::set_source(None);
+    }
+
+    fn come_back(&mut self) {
         let room = self.ctx.last_main_scene;
         self.scenes.swap_to(&mut self.ctx, room);
+    }
+
+    fn away_session(&mut self, source: &'static str, reward: Reward, minutes: f64) {
+        self.step_away(minutes);
+        sim_hooks::set_source(Some(source));
+        reward.apply(&mut self.ctx);
+        sim_hooks::set_source(None);
+        self.come_back();
+    }
+
+    /// A paid vet service. Its reward depends on the pet at the end of the
+    /// visit (a groom cleans less soon after the last one).
+    fn vet_session(&mut self, source: &'static str, kind: ServiceKind, minutes: f64) {
+        self.step_away(minutes);
+        sim_hooks::set_source(Some(source));
+        service_reward(kind, &self.ctx).apply_as(&mut self.ctx, service_care_kind(kind));
+        sim_hooks::set_source(None);
+        self.come_back();
     }
 
     pub fn current_stats(&self) -> [f32; 17] {

@@ -77,6 +77,7 @@ pub mod vacation_base;
 pub mod vacation_beach_scene;
 pub mod vacation_forest_scene;
 pub mod vacation_park_scene;
+pub mod vet_scene;
 #[cfg(feature = "wifi")]
 pub mod wifiscan_scene;
 pub mod yarnball_scene;
@@ -138,6 +139,7 @@ use snake_scene::SnakeScene;
 use social_scene::SocialScene;
 use stats_scene::StatsScene;
 use store_scene::StoreScene;
+use vet_scene::VetScene;
 use sudokat_scene::SudokatScene;
 use sunnyspot_scene::SunnySpotScene;
 use tictactoe_scene::TicTacToeScene;
@@ -249,5 +251,6 @@ crate::dispatch_enum! {
         Morse(MorseScene)                         = MorseScene::new(),
         Remote(RemoteScene)                       = RemoteScene::new(),
         Converter(ConverterScene)                 = ConverterScene::new(),
+        Vet(VetScene)                             = VetScene::new(),
     }
 }

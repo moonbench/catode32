@@ -14,6 +14,37 @@ pub enum PetGender {
     Queen,
 }
 
+/// Translated pronouns for writing about the pet. Lowercase forms are
+/// derived from the translated uppercase ones so languages with different
+/// pronouns (e.g. es "Ella" → "ella", de "Sie" → "sie") work.
+pub struct Pronouns {
+    /// "She" / "He".
+    pub she: &'static str,
+    /// "Her" / "His".
+    pub her_cap: &'static str,
+    /// "queen" / "tom".
+    pub noun: &'static str,
+    pub she_l: heapless::String<8>,
+    pub her: heapless::String<8>,
+}
+
+impl PetGender {
+    /// Pronouns for a pet of this gender; an unknown one reads as a queen.
+    pub fn pronouns(gender: Option<PetGender>) -> Pronouns {
+        let (she, her_cap, noun) = match gender.unwrap_or(PetGender::Queen) {
+            PetGender::Tom => (t!("He"), t!("His"), t!("tom")),
+            PetGender::Queen => (t!("She"), t!("Her"), t!("queen")),
+        };
+        Pronouns {
+            she,
+            her_cap,
+            noun,
+            she_l: crate::i18n::to_lower(she),
+            her: crate::i18n::to_lower(her_cap),
+        }
+    }
+}
+
 #[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]

@@ -276,9 +276,11 @@ fn migrates_largest_possible_v0_save() {
     let cat = migrate_fixture("v0_maxed.json");
     let mut want = maxed_context();
     want.plants.truncate(74);
-    // v0 predates the feather ball and the weather station.
+    // v0 predates the feather ball, the weather station, and the vet.
     want.toys.retain(|t| t.variant != ToyVariant::FeatherBall);
     want.weather_station = Default::default();
+    want.last_checkup_day = None;
+    want.vaccine_until_day = 0;
     assert_same_cat(&want, &cat, PLANT_TOL);
 }
 
@@ -326,6 +328,54 @@ fn save_without_weather_station_loads_without_one() {
     assert!(!back.weather_station.owned);
     let mut want = ctx;
     want.weather_station = Default::default();
+    assert_same_cat(&want, &back, PLANT_TOL);
+}
+
+/// Pet-section tags for the vet's checkup day and vaccine expiry.
+const PET_LAST_CHECKUP: u8 = 18;
+const PET_VACCINE_UNTIL: u8 = 19;
+
+#[test]
+fn vet_fields_round_trip() {
+    let mut ctx = fresh();
+    ctx.last_checkup_day = Some(1234);
+    ctx.vaccine_until_day = 1239;
+    let mut back = fresh();
+    decode(&encode(&ctx), &mut back);
+    assert_eq!(back.last_checkup_day, Some(1234));
+    assert_eq!(back.vaccine_until_day, 1239);
+
+    // A pet that never had a checkup writes no checkup field and reads
+    // back as never checked.
+    let ctx = fresh();
+    let payload = encode(&ctx);
+    let pet = save_v1::section(&payload, SECTION_PET).unwrap();
+    assert_eq!(without_field(pet, PET_LAST_CHECKUP).len(), pet.len());
+    let mut back = fresh();
+    back.last_checkup_day = Some(7);
+    decode(&payload, &mut back);
+    assert_eq!(back.last_checkup_day, Some(7), "absent field leaves the default alone");
+}
+
+#[test]
+fn save_without_vet_fields_loads_unvaccinated_and_unchecked() {
+    // Every save from before the vet existed: the rest of the pet loads,
+    // it's not vaccinated, and its first checkup is available.
+    let ctx = maxed_context();
+    let payload = encode(&ctx);
+    let pet = save_v1::section(&payload, SECTION_PET).unwrap();
+    let old_pet = without_field(&without_field(pet, PET_LAST_CHECKUP), PET_VACCINE_UNTIL);
+    assert!(old_pet.len() + 14 == pet.len(), "both vet fields were present to remove");
+
+    let mut back = fresh();
+    save_v1::decode_pet(&old_pet, &mut back);
+    save_v1::decode_world(save_v1::section(&payload, SECTION_WORLD).unwrap(), &mut back);
+    assert_eq!(back.last_checkup_day, None);
+    assert_eq!(back.vaccine_until_day, 0);
+    assert!(!back.vaccinated());
+    let mut want = ctx;
+    want.last_checkup_day = None;
+    want.vaccine_until_day = 0;
     assert_same_cat(&want, &back, PLANT_TOL);
 }
 

@@ -926,6 +926,7 @@ impl LocationScene {
                 ctx.store_section = Some(section);
                 return Some(SceneId::Store);
             }
+            LocationAction::GoToVet => return Some(SceneId::Vet),
             LocationAction::Gardening(action) => return self.apply_gardening_action(ctx, action),
             LocationAction::GoHome => return Some(SceneId::Inside),
         }

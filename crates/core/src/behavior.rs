@@ -381,7 +381,6 @@ impl BehaviorManager {
     /// Rested time (sleeping / napping) doesn't count. Applied in small steps
     /// so the log isn't spammed every frame.
     fn accumulate_sickness(&mut self, ctx: &mut GameContext, dt: f32) {
-        use crate::time_system::Weather;
         if ctx.fullness < crate::needs::HUNGER_SICK_BELOW {
             ctx.starving_secs += dt;
         } else {
@@ -391,16 +390,9 @@ impl BehaviorManager {
             return;
         }
         use crate::needs::*;
-        let mut per_min = 0.0;
-        let mut bad_weather = false;
-        if crate::behaviors::common::is_outdoor(ctx.last_main_scene) {
-            per_min += match ctx.weather {
-                Weather::Storm => SICK_PER_MIN_STORM,
-                Weather::Rain | Weather::Snow => SICK_PER_MIN_RAIN,
-                _ => 0.0,
-            };
-            bad_weather = per_min > 0.0;
-        }
+        let outdoor = crate::behaviors::common::is_outdoor(ctx.last_main_scene);
+        let mut per_min = weather_sick_per_min(ctx.weather, outdoor, ctx.vaccinated());
+        let bad_weather = per_min > 0.0;
         // Hunger starts it; dirt, loneliness, and bad weather make it worse.
         let below = |v: f32, t: f32| ((t - v) / t).clamp(0.0, 1.0);
         let hunger = if ctx.starving_secs >= STARVING_DELAY_H * 3600.0 {
@@ -774,6 +766,21 @@ pub fn partial_reward_scale(progress: f32) -> f32 {
 const SICK_PER_MIN_STORM: f32 = 0.08;
 const SICK_PER_MIN_RAIN: f32 = 0.04;
 const SICK_APPLY_STEP: f32 = 0.05;
+
+/// Sickness per minute awake from the weather (none indoors). The vet's
+/// vaccine cuts it to `needs::VACCINE_SICK_SCALE`.
+pub fn weather_sick_per_min(weather: crate::time_system::Weather, outdoor: bool, vaccinated: bool) -> f32 {
+    use crate::time_system::Weather;
+    if !outdoor {
+        return 0.0;
+    }
+    let rate = match weather {
+        Weather::Storm => SICK_PER_MIN_STORM,
+        Weather::Rain | Weather::Snow => SICK_PER_MIN_RAIN,
+        _ => 0.0,
+    };
+    rate * crate::needs::exposure_sick_scale(vaccinated)
+}
 
 // When a sleep-type behavior starts in a room with a cat bed and the cat is
 // not already near it, 60% of the time walk to the bed first and chain into

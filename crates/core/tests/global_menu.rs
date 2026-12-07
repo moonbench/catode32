@@ -34,6 +34,7 @@ fn menu1_opens_the_menu_everywhere_except_guarded_scenes() {
         SceneId::Stats,
         SceneId::PetInfo,
         SceneId::Store,
+        SceneId::Vet,
         SceneId::Forecast,
         SceneId::Credits,
         SceneId::PoseViewer,

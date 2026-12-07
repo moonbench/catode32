@@ -184,6 +184,8 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     assert_eq!(a.fertilizer, b.fertilizer, "fertilizer");
     assert_eq!(a.medicine, b.medicine, "medicine");
     assert_eq!(a.medicine_pending, b.medicine_pending, "medicine_pending");
+    assert_eq!(a.last_checkup_day, b.last_checkup_day, "last_checkup_day");
+    assert_eq!(a.vaccine_until_day, b.vaccine_until_day, "vaccine_until_day");
     assert_eq!(
         a.friends.iter().map(|f| (f.mac, f.name.clone(), f.total_secs.to_bits(), f.visits)).collect::<Vec<_>>(),
         b.friends.iter().map(|f| (f.mac, f.name.clone(), f.total_secs.to_bits(), f.visits)).collect::<Vec<_>>(),

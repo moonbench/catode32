@@ -120,6 +120,7 @@ const BIG_MENU: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Locations"),  icon: Some(icons::HOUSE),     submenu: Some(LOCATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Games"),      icon: Some(icons::MINIGAMES), submenu: Some(MINIGAMES),  action: None,                          confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Store"),      icon: Some(icons::STORE),     submenu: None,             action: Some(MenuAction::Store(None)),    confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Vet"),        icon: Some(icons::PILL),      submenu: None,             action: Some(Go(SceneId::Vet)),            confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Pet info"),   icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::PetInfo)),        confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Forecast"),   icon: Some(icons::SUN),       submenu: None,             action: Some(Go(SceneId::Forecast)),       confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Tools"),      icon: Some(icons::TOOLS),     submenu: Some(TOOLS),      action: None,                          confirm: None, confirm_on_vacation: None },

@@ -75,10 +75,12 @@ pub enum CareKind {
     Minigame,
     Store,
     Vacation,
+    /// A vet checkup (once a game day, gated by `checkup::boost_scale`).
+    Vet,
     /// Not player care: the cat playing by itself (`take_own_care`).
     OwnPlay,
 }
-const KINDS: usize = 10;
+const KINDS: usize = 11;
 
 /// How much of the cat's own behaviors' effect on a slow stat counts.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

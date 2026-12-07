@@ -114,7 +114,7 @@ pub fn devoted_care() -> Routine {
                 Action::Train(TrainingKind::Behavior),
                 Action::Train(TrainingKind::Sociability),
             ]),
-            Rule::every(168.0, vec![Action::StoreGroom, Action::StoreTrain]),
+            Rule::every(168.0, vec![Action::VetGroom, Action::VetTrain]),
             Rule::daily(&[8.5], vec![Action::WaterPlants]),
         ],
         responsive_medicine: true,

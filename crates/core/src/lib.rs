@@ -43,6 +43,7 @@ pub mod board;
 pub mod calc;
 pub mod care_memory;
 pub mod character;
+pub mod checkup;
 pub mod clock;
 pub mod context;
 pub mod entities;

@@ -6,19 +6,13 @@ use crate::t;
 
 use crate::{
     assets::store as art,
-    context::{FoodItem, GameContext, PotSize, SeedKind, StatId, ToolKind, ToyVariant},
+    context::{FoodItem, GameContext, PotSize, SeedKind, ToolKind, ToyVariant},
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
 };
-
-#[derive(Clone, Copy)]
-pub enum ServiceKind {
-    Groom,
-    Train,
-}
 
 #[derive(Clone, Copy)]
 pub enum StoreAction {
@@ -28,8 +22,6 @@ pub enum StoreAction {
     BuySeeds(SeedKind, u8),
     BuyTool(ToolKind, u8),
     BuyFertilizer(u8),
-    BuyMedicine(u8),
-    BuyService(ServiceKind, u8),
     BuyTrip(SceneId, u8),
     /// What this does depends on the station's state; it's resolved when
     /// picked (see `resolve_action`).
@@ -46,9 +38,6 @@ pub enum StationDeal {
 const FOOD_USES: u8 = 5;
 const SEEDS_PER_PACK: u8 = 3;
 const FERTILIZER_COST: u8 = 25;
-const MEDICINE_COST: u8 = 50;
-const GROOM_COST: u8 = 50;
-const TRAIN_COST: u8 = 100;
 pub const STATION_COST: u8 = 80;
 pub const STATION_REPAIR_COST: u8 = 40;
 
@@ -141,25 +130,6 @@ const GARDEN: &[MenuItem<StoreAction>] = &[
     },
 ];
 
-const SERVICE: &[MenuItem<StoreAction>] = &[
-    MenuItem {
-        label: t!("Groom"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyService(ServiceKind::Groom, GROOM_COST)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-    MenuItem {
-        label: t!("Train"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyService(ServiceKind::Train, TRAIN_COST)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-];
-
 const TRIPS: &[MenuItem<StoreAction>] = &[
     MenuItem {
         label: t!("Park"),
@@ -200,16 +170,7 @@ const ROOT: &[MenuItem<StoreAction>] = &[
     MenuItem { label: t!("Snacks"),  icon: None, submenu: Some(SNACKS),  action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Toys"),    icon: None, submenu: Some(TOYS),    action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Garden"),  icon: None, submenu: Some(GARDEN),  action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Service"), icon: None, submenu: Some(SERVICE), action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Trips"),   icon: None, submenu: Some(TRIPS),   action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem {
-        label: t!("store_medicine"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyMedicine(MEDICINE_COST)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
     MenuItem {
         label: t!("Exit"),
         icon: None,
@@ -475,28 +436,6 @@ impl StoreScene {
                     &[("cost", cost_b.as_str())],
                 );
             }
-            StoreAction::BuyMedicine(cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("{item}: {cost}c"),
-                    &[("item", t!("Medicine")), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyService(kind, cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                let label = match kind {
-                    ServiceKind::Groom => t!("Groom"),
-                    ServiceKind::Train => t!("Train"),
-                };
-                substitute(
-                    &mut buf,
-                    t!("{item}: {cost}c"),
-                    &[("item", label), ("cost", cost_b.as_str())],
-                );
-            }
             StoreAction::BuyTrip(dest, cost) => {
                 let mut cost_b: heapless::String<8> = heapless::String::new();
                 let _ = write!(cost_b, "{}", cost);
@@ -620,27 +559,6 @@ impl StoreScene {
                     self.set_popup(t!("Fertilizer bought!"));
                 } else {
                     self.set_popup(t!("Can't afford!"));
-                }
-            }
-
-            StoreAction::BuyMedicine(cost) => {
-                if Self::try_spend(ctx, cost) {
-                    ctx.medicine = ctx.medicine.saturating_add(1);
-                    self.set_popup_with_item(t!("{item} bought!"), t!("Medicine"));
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
-            }
-
-            StoreAction::BuyService(kind, cost) => {
-                if !Self::try_spend(ctx, cost) {
-                    self.set_popup(t!("Can't afford!"));
-                } else {
-                    service_reward(kind).apply_as(ctx, crate::care_memory::CareKind::Store);
-                    match kind {
-                        ServiceKind::Groom => self.set_popup(t!("A luxurious spa day!")),
-                        ServiceKind::Train => self.set_popup(t!("Professional training done!")),
-                    }
                 }
             }
 
@@ -864,24 +782,6 @@ impl Scene for StoreScene {
         // Silence unused-import lint when ART_PANEL_X is not actively used as a
         // const expression at runtime. Kept as documentation of the layout.
         let _ = ART_PANEL_X;
-    }
-}
-
-/// What a store service does for the pet.
-pub fn service_reward(kind: ServiceKind) -> crate::reward::Reward {
-    match kind {
-        ServiceKind::Groom => crate::reward::Reward::new(&[
-            (StatId::Cleanliness, 40.0),
-            (StatId::Sociability, 8.0),
-            (StatId::Courage, 6.0),
-        ], 0),
-        ServiceKind::Train => crate::reward::Reward::new(&[
-            (StatId::Maturity, 5.0),
-            (StatId::Sociability, 5.0),
-            (StatId::Intelligence, 8.0),
-            (StatId::Fitness, 6.0),
-            (StatId::Mischievousness, -8.0),
-        ], 0),
     }
 }
 

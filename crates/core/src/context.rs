@@ -613,6 +613,12 @@ pub struct GameContext {
     /// Set when the player administers a dose; cleared by a sleep/nap cycle.
     /// Drives the healing tick during the next rest.
     pub medicine_pending: bool,
+    /// Game day of the last checkup that gave its boost, if any. The vet
+    /// gives one boosted checkup per game day (see `checkup`).
+    pub last_checkup_day: Option<u32>,
+    /// The vaccine protects while `day_number` is below this (0: never
+    /// vaccinated). See `vaccinated`.
+    pub vaccine_until_day: u32,
 
     pub zoomies_high_score: i32,
     pub maze_best_time: i32,
@@ -877,6 +883,8 @@ impl GameContext {
             fertilizer: 0,
             medicine: 0,
             medicine_pending: false,
+            last_checkup_day: None,
+            vaccine_until_day: 0,
             care: crate::care_memory::CareMemory::new(),
             starving_secs: 0.0,
             zoomies_high_score: 0,
@@ -1009,6 +1017,12 @@ impl GameContext {
         (6..20).contains(&self.time_hours)
     }
 
+    /// Whether the vet's vaccine is still protecting the pet: less sickness
+    /// from bad weather and snack binges (not from going hungry).
+    pub fn vaccinated(&self) -> bool {
+        self.day_number < self.vaccine_until_day
+    }
+
     /// Reset every numeric stat to its default baseline. Personality traits
     /// fall back to `50 + seed-derived offset` so pet identity survives;
     /// nothing else (inventory, plants, favorites, name, scores) is touched.
@@ -1034,6 +1048,8 @@ impl GameContext {
         self.sociability = 50.0 + offsets[4] as f32;
         self.sickness = 0.0;
         self.medicine_pending = false;
+        self.last_checkup_day = None;
+        self.vaccine_until_day = 0;
         crate::care_memory::reset(self);
         self.starving_secs = 0.0;
         self.recompute_health();

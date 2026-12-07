@@ -77,6 +77,8 @@ mod pet {
     pub const MEDICINE: u8 = 15;
     pub const MEDICINE_PENDING: u8 = 16;
     pub const FRIENDS: u8 = 17;
+    pub const LAST_CHECKUP: u8 = 18;
+    pub const VACCINE_UNTIL: u8 = 19;
 }
 
 mod world {
@@ -528,6 +530,11 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
     w.field(pet::FERTILIZER, |w| w.u8(ctx.fertilizer));
     w.field(pet::MEDICINE, |w| w.u8(ctx.medicine));
     w.field(pet::MEDICINE_PENDING, |w| w.u8(ctx.medicine_pending as u8));
+    // Absent means "never had a boosted checkup".
+    if let Some(day) = ctx.last_checkup_day {
+        w.field(pet::LAST_CHECKUP, |w| w.u32(day));
+    }
+    w.field(pet::VACCINE_UNTIL, |w| w.u32(ctx.vaccine_until_day));
     w.field(pet::FRIENDS, |w| {
         w.u8(ctx.friends.len() as u8);
         for f in ctx.friends.iter() {
@@ -810,6 +817,16 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
         pet::MEDICINE_PENDING => {
             if let Some(v) = r.u8() {
                 ctx.medicine_pending = v != 0;
+            }
+        }
+        pet::LAST_CHECKUP => {
+            if let Some(v) = r.u32() {
+                ctx.last_checkup_day = Some(v);
+            }
+        }
+        pet::VACCINE_UNTIL => {
+            if let Some(v) = r.u32() {
+                ctx.vaccine_until_day = v;
             }
         }
         pet::FRIENDS => {

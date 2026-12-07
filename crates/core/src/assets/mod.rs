@@ -11,3 +11,4 @@ pub mod platformer_levels;
 pub mod platformer_terrain;
 pub mod sunnyspot_puzzles;
 pub mod store;
+pub mod vet;

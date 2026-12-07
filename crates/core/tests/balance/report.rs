@@ -37,7 +37,7 @@ pub const SOURCE_GROUPS: [&str; 8] = [
 fn source_group(src: &str) -> usize {
     if src.starts_with("player:") {
         0
-    } else if src.starts_with("minigame:") || src.starts_with("store:") {
+    } else if src.starts_with("minigame:") || src.starts_with("vet:") {
         1
     } else {
         match src {

@@ -269,7 +269,8 @@ impl Behavior for EatingBehavior {
                 }
                 let avg = sum / n as f32;
                 let base = if n >= 5 { 2.0 } else { 1.0 };
-                ctx.sickness = (ctx.sickness + base * avg).min(10.0);
+                let scale = crate::needs::exposure_sick_scale(ctx.vaccinated());
+                ctx.sickness = (ctx.sickness + base * avg * scale).min(10.0);
             }
         }
 

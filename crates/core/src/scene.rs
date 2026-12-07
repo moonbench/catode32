@@ -91,6 +91,7 @@ pub enum SceneId {
     Morse,
     Remote,
     Converter,
+    Vet,
 }
 
 impl SceneId {
@@ -176,6 +177,7 @@ impl SceneId {
         SceneId::Morse,
         SceneId::Remote,
         SceneId::Converter,
+        SceneId::Vet,
     ];
 
     pub fn to_u8(self) -> u8 {

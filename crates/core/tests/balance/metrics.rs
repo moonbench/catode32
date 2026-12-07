@@ -117,7 +117,7 @@ pub fn share(run: &Run, pred: &dyn Fn(&Sample) -> bool) -> f64 {
 }
 
 pub fn is_player_source(source: &str) -> bool {
-    source.starts_with("player:") || source.starts_with("minigame:") || source.starts_with("store:")
+    source.starts_with("player:") || source.starts_with("minigame:") || source.starts_with("vet:")
 }
 
 /// Average daily gain in `stat` from sources matching `pick`.
