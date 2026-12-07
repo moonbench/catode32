@@ -1,6 +1,6 @@
 [package]
 name = "catode32-savetool"
-version = "0.21.0"
+version = "0.22.0"
 edition = "2021"
 description = "Back up, inspect and restore a catode32 save over USB"
 license = "MIT"
