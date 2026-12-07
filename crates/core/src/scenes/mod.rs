@@ -11,8 +11,8 @@ pub mod credits_scene;
 pub mod debug_behaviors_scene;
 pub mod debug_context_scene;
 pub mod debug_env_scene;
-#[cfg(feature = "wifi")]
-pub mod debug_espnow_scene;
+#[cfg(feature = "ble")]
+pub mod debug_social_scene;
 #[cfg(rgb_led)]
 pub mod debug_led_scene;
 pub mod debug_plants_scene;
@@ -55,13 +55,14 @@ pub mod platformer_scene;
 pub mod pomodoro_scene;
 pub mod pose_scene;
 pub mod purrimeter_scene;
+#[cfg(feature = "ble")]
 pub mod remote_scene;
 pub mod reversi_scene;
 pub mod save_recovery_scene;
 pub mod scratch_scene;
 pub mod sleepingdogs_scene;
 pub mod snake_scene;
-#[cfg(feature = "wifi")]
+#[cfg(feature = "ble")]
 pub mod social_scene;
 pub mod stats_scene;
 pub mod store_scene;
@@ -95,8 +96,8 @@ use credits_scene::CreditsScene;
 use debug_behaviors_scene::DebugBehaviorsScene;
 use debug_context_scene::DebugContextScene;
 use debug_env_scene::DebugEnvScene;
-#[cfg(feature = "wifi")]
-use debug_espnow_scene::DebugEspnowScene;
+#[cfg(feature = "ble")]
+use debug_social_scene::DebugSocialScene;
 #[cfg(rgb_led)]
 use debug_led_scene::DebugLedScene;
 use debug_plants_scene::DebugPlantsScene;
@@ -135,7 +136,7 @@ use purrimeter_scene::PurrimeterScene;
 use reversi_scene::ReversiScene;
 use sleepingdogs_scene::SleepingDogsScene;
 use snake_scene::SnakeScene;
-#[cfg(feature = "wifi")]
+#[cfg(feature = "ble")]
 use social_scene::SocialScene;
 use stats_scene::StatsScene;
 use store_scene::StoreScene;
@@ -165,6 +166,7 @@ use pomodoro_scene::PomodoroScene;
 use breathe_scene::BreatheScene;
 use metronome_scene::MetronomeScene;
 use morse_scene::MorseScene;
+#[cfg(feature = "ble")]
 use remote_scene::RemoteScene;
 
 crate::dispatch_enum! {
@@ -197,9 +199,9 @@ crate::dispatch_enum! {
         DebugTime(DebugTimeScene)                 = DebugTimeScene::new(),
         #[cfg(feature = "wifi")]
         DebugWifi(DebugWifiScene)                 = DebugWifiScene::new(),
-        #[cfg(feature = "wifi")]
-        DebugEspnow(DebugEspnowScene)             = DebugEspnowScene::new(),
-        #[cfg(feature = "wifi")]
+        #[cfg(feature = "ble")]
+        DebugSocial(DebugSocialScene)             = DebugSocialScene::new(),
+        #[cfg(feature = "ble")]
         Social(SocialScene)                       = SocialScene::new(),
         Zoomies(ZoomiesScene)                     = ZoomiesScene::new(),
         Breakout(BreakoutScene)                   = BreakoutScene::new(),
@@ -249,6 +251,7 @@ crate::dispatch_enum! {
         Breathe(BreatheScene)                     = BreatheScene::new(),
         Metronome(MetronomeScene)                 = MetronomeScene::new(),
         Morse(MorseScene)                         = MorseScene::new(),
+        #[cfg(feature = "ble")]
         Remote(RemoteScene)                       = RemoteScene::new(),
         Converter(ConverterScene)                 = ConverterScene::new(),
         Vet(VetScene)                             = VetScene::new(),

@@ -3,7 +3,8 @@
 //! presentation, Media controls playback.
 //!
 //! Bluetooth has the radio to itself while this is open: WiFi scans and
-//! ESP-NOW wait until it's left. The screen lists what each button sends
+//! pet-to-pet listening wait until it's left (a playdate in progress
+//! keeps the radio, and the Remote shows "Radio busy"). The screen lists what each button sends
 //! in the current mode; Menu2 switches mode, forgets pairings or exits. Pairings are kept in their own flash sector so phones
 //! reconnect after a reboot without pairing again.
 
@@ -13,6 +14,7 @@ use heapless::{String, Vec};
 use crate::t;
 use crate::{
     ble::{self, bonds, keys, BondRecord, Mode, StartConfig, Status, MAX_BONDS},
+    social_link,
     context::GameContext,
     input::{Button, Buttons},
     led::{scale_rgb, LedLatch},
@@ -60,28 +62,6 @@ const INFO_Y: i32 = 42;
 /// The Menu2 hint sits on a solid bar along the bottom, like the banner.
 const FOOTER_TOP: i32 = 53;
 
-/// A button and what it does in a mode.
-pub type KeyCell = Option<(Button, &'static str)>;
-
-/// The on-screen key guide for `mode`: rows of two cells. Each button keeps
-/// the same cell in every mode that uses it.
-pub fn key_rows(mode: Mode) -> &'static [[KeyCell; 2]] {
-    match mode {
-        // B sends Volume Down, which camera apps also take as the shutter.
-        Mode::Camera => &[[Some((Button::A, t!("Photo"))), Some((Button::B, t!("Photo")))]],
-        Mode::Slides => &[
-            [Some((Button::Left, t!("Back"))), Some((Button::Right, t!("Next")))],
-            [Some((Button::Up, t!("Start"))), Some((Button::Down, t!("Blank")))],
-            [Some((Button::A, t!("Next"))), Some((Button::B, t!("Back")))],
-        ],
-        Mode::Media => &[
-            [Some((Button::Left, t!("Prev"))), Some((Button::Right, t!("Next")))],
-            [Some((Button::Up, t!("Vol+"))), Some((Button::Down, t!("Vol-")))],
-            [Some((Button::A, t!("Play/Pause"))), Some((Button::B, t!("Mute")))],
-        ],
-    }
-}
-
 fn mode_label(mode: Mode) -> &'static str {
     match mode {
         Mode::Camera => t!("Camera"),
@@ -117,7 +97,7 @@ pub struct RemoteScene {
     mode: usize,
     menu: Menu<Action>,
     menu_open: bool,
-    /// The radio was busy (an ESP-NOW playdate) when we tried to start.
+    /// The radio was busy (Wi-Fi, or a playdate) when we tried to start.
     blocked: bool,
     bonds: Vec<BondRecord, MAX_BONDS>,
     sent_at: Option<u64>,
@@ -149,14 +129,15 @@ impl RemoteScene {
     }
 
     fn start(&mut self, ctx: &mut GameContext) {
-        if ble::status() == Status::Unavailable {
-            return;
-        }
-        // Bluetooth can't share the radio; wait for WiFi/ESP-NOW to finish.
-        self.blocked = ctx.radio_users > 0;
+        // The radio does one thing at a time: wait for Wi-Fi, and for a
+        // playdate (which keeps pet-to-pet Bluetooth up) to end.
+        self.blocked = ctx.radio_users > 0 || social_link::wanted(ctx);
         if self.blocked {
             return;
         }
+        // Pet-to-pet listening from the scene we came from may still be
+        // winding down (or a failed session needs resetting).
+        ble::stop_and_wait(STOP_TIMEOUT_MS);
         self.bonds = storage::open_bond_partition()
             .map(|mut p| bonds::load(&mut p))
             .unwrap_or_default();
@@ -178,7 +159,9 @@ impl RemoteScene {
     }
 
     fn forget(&mut self, ctx: &mut GameContext) {
-        ble::stop_and_wait(STOP_TIMEOUT_MS);
+        if !self.blocked {
+            ble::stop_and_wait(STOP_TIMEOUT_MS);
+        }
         self.bonds.clear();
         if let Some(mut p) = storage::open_bond_partition() {
             bonds::store(&mut p, &[]);
@@ -211,12 +194,12 @@ impl RemoteScene {
             return t!("Radio busy");
         }
         match status {
-            Status::Unavailable => t!("Unavailable"),
             Status::Off | Status::Starting => t!("Starting..."),
             Status::Advertising => t!("Not connected"),
             Status::Connected { secure: false } => t!("Pairing..."),
             Status::Connected { secure: true } => t!("Connected"),
             Status::Failed => t!("Failed"),
+            Status::Social | Status::Surveying => t!("Radio busy"),
         }
     }
 
@@ -228,9 +211,6 @@ impl RemoteScene {
             return line;
         }
         match status {
-            Status::Unavailable => {
-                let _ = line.push_str(t!("Real device only"));
-            }
             Status::Advertising => {
                 let name = ble::device_name(&ctx.pet_name);
                 let pair = t!("Pair with");
@@ -275,7 +255,7 @@ impl RemoteScene {
     }
 
     fn draw_keys(&self, r: &mut Renderer) {
-        let rows = key_rows(self.mode());
+        let rows = keys::key_rows(self.mode());
         // Fewer rows sit in the middle of the grid area.
         let top = GRID_TOP + (GRID_ROWS - rows.len() as i32) * ROW_H / 2;
         for (i, row) in rows.iter().enumerate() {
@@ -307,7 +287,8 @@ impl Scene for RemoteScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        if !ble::stop_and_wait(STOP_TIMEOUT_MS) {
+        // When blocked, the radio belongs to a playdate: leave it be.
+        if !self.blocked && !ble::stop_and_wait(STOP_TIMEOUT_MS) {
             crate::println!("[BLE] did not stop in time");
         }
         ctx.keep_awake = false;
@@ -329,7 +310,6 @@ impl Scene for RemoteScene {
             self.menu_open = true;
         } else if self.blocked || status == Status::Failed {
             if buttons.was_just_pressed(Button::A) {
-                ble::stop_and_wait(STOP_TIMEOUT_MS);
                 self.start(ctx);
             }
         } else {
@@ -350,7 +330,7 @@ impl Scene for RemoteScene {
         let flashing = self.sent_at.is_some_and(|t| self.now - t < SENT_FLASH_MS);
         let rgb = if flashing { scale_rgb(BLUE, LED_LEVEL) } else { (0, 0, 0) };
         self.led.show(&mut ctx.led, rgb);
-        ctx.keep_awake = status.is_active();
+        ctx.keep_awake = !self.blocked && status.is_active();
         to
     }
 

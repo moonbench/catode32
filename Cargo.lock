@@ -187,6 +187,7 @@ checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 name = "catode32-core"
 version = "0.22.0"
 dependencies = [
+ "bt-hci",
  "catode32-i18n-macros",
  "embassy-executor",
  "embassy-futures",

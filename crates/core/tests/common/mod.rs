@@ -233,6 +233,13 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
         )
     };
     assert_eq!(wifi(a), wifi(b), "wifi");
+    let ble = |c: &GameContext| {
+        (
+            c.ble_familiar.iter().map(|e| (e.bssid, e.count.to_bits())).collect::<Vec<_>>(),
+            c.ble_recent.iter().map(|e| (e.bssid, e.count.to_bits())).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(ble(a), ble(b), "ble home lists");
     assert_eq!(a.scan_started, b.scan_started, "scan_started");
     assert_eq!(a.weather_station, b.weather_station, "weather_station");
 }

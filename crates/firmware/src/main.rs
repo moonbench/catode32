@@ -13,7 +13,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 #[main]
 fn main() -> ! {
     // The heap is for the radio stacks: esp-rtos (the scheduler), esp-radio's
-    // Wi-Fi/ESP-NOW driver and the BLE controller and host. The only other
+    // Wi-Fi driver and the BLE controller and host. The only other
     // allocation is a one-off at boot: reading a legacy (v0) save to migrate
     // it. Two regions, filled first-fit in this order:
     //
@@ -23,8 +23,9 @@ fn main() -> ! {
     //   so every KB here is a KB of stack.
     //
     // Measured high-water marks (2026-12, C3 and C6): 16.7 KB at boot, about
-    // 57 KB with Wi-Fi up (scanning or ESP-NOW), 61 KB with the BLE Remote
-    // open. Wi-Fi and BLE never run together. The Wi-Fi driver's buffer
+    // 57 KB with Wi-Fi up (scanning, or ESP-NOW before social moved to BLE),
+    // 61 KB with the BLE Remote open; BLE social not measured yet. Wi-Fi
+    // and BLE never run together. The Wi-Fi driver's buffer
     // pools are capped in `radio.rs`, so a busy channel adds at most ~26 KB
     // to the Wi-Fi figure; 96 KB in all leaves room above that.
     //
@@ -75,9 +76,8 @@ fn main() -> ! {
     //
     // No wifi init at boot (on boards that have it). The radio is brought
     // up on demand by `radio::acquire` and dropped again on the last
-    // release. The peripheral is stashed on the game context, beside an
-    // empty ESP-NOW manager, so the first acquire can do the actual
-    // `wifi::new`.
+    // release. The peripheral is stashed on the game context so the first
+    // acquire can do the actual `wifi::new`.
     static GAME: StaticCell<Game> = StaticCell::new();
     let game = Game::init_in(
         GAME.uninit(),

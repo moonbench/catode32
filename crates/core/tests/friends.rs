@@ -61,15 +61,19 @@ impl Drop for CwdGuard {
     }
 }
 
+/// A visit from the pet whose id is `mac`. Its air address deliberately
+/// differs: friendships must follow the id.
 fn visit(mac: [u8; 6], name: &str, secs: f32) -> VisitState {
     let mut peer_name = heapless::String::new();
     let _ = peer_name.push_str(name);
     VisitState {
-        peer_mac: mac,
+        peer_addr: air_addr(mac),
+        peer_id: mac,
         peer_name,
         role: VisitRole::Inviter,
         play_time: secs,
         greeted: true,
+        room: Default::default(),
     }
 }
 
@@ -87,6 +91,27 @@ fn playtime_accumulates_into_familiarity() {
     assert_eq!(ctx.friends[0].visits, 2);
     assert_eq!(ctx.friends[0].name.as_str(), "Mochi2");
     assert_eq!(ctx.friendship_level(&B), 0.0);
+}
+
+/// A made-up Bluetooth address for a pet, unlike its id.
+fn air_addr(mac: [u8; 6]) -> [u8; 6] {
+    let mut a = mac;
+    a.reverse();
+    a[0] ^= 0x5A;
+    a[5] |= 0xC0;
+    a
+}
+
+#[test]
+fn friendship_follows_the_pet_id_not_its_air_address() {
+    // Friends made over ESP-NOW were stored under the chip's MAC, which is
+    // the pet id the Bluetooth frames carry; the air address is different.
+    let mut ctx = GameContext::new(Led::new());
+    ctx.update_friend(A, "Mochi", 450.0);
+    ctx.record_visit_end(&visit(A, "Mochi", 450.0));
+    assert_eq!(ctx.friends.len(), 1);
+    assert_eq!(ctx.friendship_level(&A), 1.0);
+    assert_eq!(ctx.friendship_level(&air_addr(A)), 0.0);
 }
 
 #[test]

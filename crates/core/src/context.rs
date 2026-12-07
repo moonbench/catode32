@@ -21,6 +21,10 @@ pub const PET_NAME_MAX: usize = 12;
 pub const WIFI_FAMILIAR_MAX: usize = 16;
 pub const WIFI_RECENT_MAX: usize = 8;
 
+/// Caps for the Bluetooth home lists (boards without Wi-Fi).
+pub const BLE_FAMILIAR_MAX: usize = 12;
+pub const BLE_RECENT_MAX: usize = 8;
+
 /// Max SSID length we persist with each tracked AP. Truncated to 16 at scan
 /// time so saves round-trip cleanly.
 pub const WIFI_SSID_MAX: usize = 16;
@@ -126,11 +130,14 @@ pub enum VisitRole {
 
 /// Active playdate session. Set by the social scene the moment the
 /// vreq/vok handshake completes; cleared when the visit ends (`vbye`,
-/// timeout, or local exit). While `Some`, the radio refcount is held
+/// timeout, or local exit). While `Some`, it holds a social session
 /// across scene transitions so the visit runtime keeps receiving.
 #[derive(Clone)]
 pub struct VisitState {
-    pub peer_mac: [u8; 6],
+    /// The peer's air address, which frames are sent to and come from.
+    pub peer_addr: [u8; 6],
+    /// The peer's lasting identity, which the friendship is kept under.
+    pub peer_id: [u8; 6],
     pub peer_name: heapless::String<PET_NAME_MAX>,
     pub role: VisitRole,
     /// Seconds the visit has been running in a location scene. Bumped
@@ -140,6 +147,8 @@ pub struct VisitState {
     /// Becomes true after the greeting ritual has fired on local-cat
     /// scene entry. Phase-5 hook.
     pub greeted: bool,
+    /// Which room each pet is in, so they stay together.
+    pub room: crate::room_sync::RoomSync,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -529,6 +538,7 @@ pub struct ToolPrefs {
     pub metronome_beats: u8,
     pub morse_wpm: u8,
     /// Remote mode, an index into `ble::keys::MODES`.
+    #[cfg(feature = "ble")]
     pub remote_mode: u8,
 }
 
@@ -544,6 +554,7 @@ impl ToolPrefs {
         metronome_bpm: 100,
         metronome_beats: 4,
         morse_wpm: 8,
+        #[cfg(feature = "ble")]
         remote_mode: 0,
     };
 }
@@ -704,10 +715,10 @@ pub struct GameContext {
     /// Set by the Vocalizing behavior when it transitions from
     /// WindingUp into the actual Vocalizing phase. `LocationScene`
     /// reads-and-clears this each frame and, if the cat is currently
-    /// in a scene that has the ESP-NOW radio acquired
+    /// in a scene listening for other pets
     /// (outside/treehouse), broadcasts a `voc ` frame so nearby cats
     /// can hear the vocalization.
-    #[cfg(feature = "wifi")]
+    #[cfg(feature = "ble")]
     pub pending_vocalize_broadcast: Option<&'static str>,
     /// Target x for the next Greeting trigger. Set by `LocationScene`
     /// when entering a scene during an active visit or when a
@@ -732,6 +743,11 @@ pub struct GameContext {
     /// Short-lived AP list. Entries here are candidates that haven't been
     /// seen enough times yet to count as "familiar".
     pub wifi_recent: Vec<WifiEntry, WIFI_RECENT_MAX>,
+    /// The same two lists for Bluetooth devices, which is how boards
+    /// without Wi-Fi learn where home is (`bssid` holds the device
+    /// address). Kept in the save on every board.
+    pub ble_familiar: Vec<WifiEntry, BLE_FAMILIAR_MAX>,
+    pub ble_recent: Vec<WifiEntry, BLE_RECENT_MAX>,
     /// Playdate peers this pet has spent time with. Drives familiarity.
     pub friends: Vec<FriendEntry, FRIENDS_MAX>,
     /// Set by the debug scene's "Scan" action; Game::update consumes it
@@ -762,12 +778,6 @@ pub struct GameContext {
     /// at boot for the Power debug screen; never saved.
     pub last_crash: Option<crate::platform::persist::CrashRecord>,
 
-    /// ESP-NOW transport. The manager struct itself is always present;
-    /// its inner driver handle is bound only while
-    /// [`crate::radio::acquire`] has the radio up.
-    #[cfg(feature = "wifi")]
-    pub espnow: Option<crate::espnow_manager::EspNowManager>,
-
     /// WiFi radio controller. `Some` only while the radio is acquired;
     /// `None` at rest. Managed by [`crate::radio`].
     #[cfg(feature = "wifi")]
@@ -779,16 +789,20 @@ pub struct GameContext {
     #[cfg(feature = "wifi")]
     pub wifi_peripheral: Option<WIFI<'static>>,
 
-    /// Refcount of how many subsystems currently want the radio up.
+    /// Refcount of how many subsystems currently want the Wi-Fi radio up.
     /// Bumped by [`crate::radio::acquire`], decremented by
     /// [`crate::radio::release`]; the actual init/teardown happens on
     /// the 0/1 transitions. Always 0 on boards without `wifi`.
     pub radio_users: u8,
 
-    /// Active playdate, if any. Owns one slot in `radio_users` for as
-    /// long as it is `Some`. The social scene takes that ref on
-    /// handshake success and the visit manager (Phase 5) releases it
-    /// on visit end.
+    /// Pet-to-pet sessions and the Bluetooth session serving them.
+    /// Managed by [`crate::social_link`].
+    #[cfg(feature = "ble")]
+    pub social: crate::social_link::SocialSessions,
+
+    /// Active playdate, if any. Holds one social session for as long as
+    /// it is `Some`: the social scene starts it on handshake success and
+    /// `end_visit` stops it.
     pub visit: Option<VisitState>,
 
     /// True while the player is on a vacation scene. Suppresses the
@@ -940,7 +954,7 @@ impl GameContext {
 
             pending_scene: None,
             pending_popup_icon: None,
-            #[cfg(feature = "wifi")]
+            #[cfg(feature = "ble")]
             pending_vocalize_broadcast: None,
             pending_greeting_target_x: None,
             pending_scan_sniff: false,
@@ -950,6 +964,8 @@ impl GameContext {
             in_familiar_location: true,
             wifi_familiar: Vec::new(),
             wifi_recent: Vec::new(),
+            ble_familiar: Vec::new(),
+            ble_recent: Vec::new(),
             friends: Vec::new(),
             #[cfg(feature = "wifi")]
             wifi_scan_requested: false,
@@ -962,12 +978,12 @@ impl GameContext {
             last_reset_reason: heapless::String::new(),
             last_crash: None,
             #[cfg(feature = "wifi")]
-            espnow: None,
-            #[cfg(feature = "wifi")]
             wifi: None,
             #[cfg(feature = "wifi")]
             wifi_peripheral: None,
             radio_users: 0,
+            #[cfg(feature = "ble")]
+            social: crate::social_link::SocialSessions::default(),
             visit: None,
 
             on_vacation: false,
@@ -1355,7 +1371,7 @@ impl GameContext {
     /// visits (dropped connections, immediate exits) are ignored.
     pub fn record_visit_end(&mut self, visit: &VisitState) {
         if visit.play_time > FRIEND_MIN_VISIT_SECS {
-            self.update_friend(visit.peer_mac, visit.peer_name.as_str(), visit.play_time);
+            self.update_friend(visit.peer_id, visit.peer_name.as_str(), visit.play_time);
         }
     }
 

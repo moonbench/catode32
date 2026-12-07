@@ -8,7 +8,7 @@ mod common;
 use catode32_core::{
     context::GameContext,
     led::Led,
-    ring::{self, Flash, MAX_PAYLOAD, SECTOR_SIZE, SLOTS_PER_SECTOR},
+    ring::{self, Flash, MAX_PAYLOAD, SECTOR_SIZE, SLOTS_PER_SECTOR, SLOT_SIZE},
     save_v1,
 };
 use common::{maxed::maxed_context, MemFlash};
@@ -63,7 +63,13 @@ fn simulate(payload: &[u8], saves: u32) -> (f64, Vec<u32>, bool) {
 
 #[test]
 fn worst_case_save_lifespan_and_even_wear() {
-    let payload = encode(&maxed_context());
+    let mut payload = encode(&maxed_context());
+    // The wrap-around path only runs when snapshots don't tile the ring
+    // exactly. If the maxed save happens to, grow it by a slot (which only
+    // makes the lifespan check stricter).
+    while (SECTORS * SLOTS_PER_SECTOR) % ring::slots_for(payload.len()) == 0 {
+        payload.extend_from_slice(&[0; SLOT_SIZE]);
+    }
     let (years, erases, wrapped) = simulate(&payload, 10_000);
     println!(
         "maxed {} B: {:.1} years at {} saves/day, erases per sector {:?}",

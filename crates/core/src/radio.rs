@@ -1,4 +1,4 @@
-//! Refcounted lifecycle for the shared WiFi/ESP-NOW radio.
+//! Refcounted lifecycle for the Wi-Fi radio.
 //!
 //! esp-radio does not expose a `WifiController::stop`. The only way
 //! to truly power the WiFi MAC down is to drop the controller. This
@@ -7,24 +7,22 @@
 //!
 //! At rest, the WiFi peripheral handle sits in `ctx.wifi_peripheral` and
 //! the radio is fully off. The first call to [`acquire`] consumes the
-//! peripheral via `WifiController::new`, parks the new controller into
-//! `ctx.wifi`, and binds the freshly-minted ESP-NOW handle onto
-//! `ctx.espnow`. Each subsequent caller just bumps the refcount.
-//! [`release`] decrements; on the last release the controller and
-//! ESP-NOW handle are dropped (which de-inits the WiFi MAC) and the
-//! peripheral is recovered via `unsafe { WIFI::steal() }` for the next
-//! cycle.
+//! peripheral via `WifiController::new` and parks the new controller in
+//! `ctx.wifi`. Each subsequent caller just bumps the refcount.
+//! [`release`] decrements; on the last release the controller is dropped
+//! (which de-inits the WiFi MAC) and the peripheral is recovered via
+//! `unsafe { WIFI::steal() }` for the next cycle.
 //!
 //! Only boards with the `wifi` capability have this module.
 
 mod firmware {
     use esp_hal::peripherals::WIFI;
-    use esp_radio::wifi::{ControllerConfig, Interface, WifiController};
+    use esp_radio::wifi::{ControllerConfig, WifiController};
 
     use crate::context::GameContext;
 
-    /// Driver buffers sized for what the radio does here: scans and small,
-    /// occasional ESP-NOW frames, no IP traffic. esp-radio's defaults are
+    /// Driver buffers sized for what the radio does here: scans, no IP
+    /// traffic. esp-radio's defaults are
     /// sized for TCP/IP throughput: 10 static RX buffers (~1.6 KB each, held
     /// while the radio is up), up to 32 dynamic RX and 32 dynamic TX, and
     /// AMPDU aggregation. The dynamic ones grow with traffic on the channel,
@@ -44,18 +42,19 @@ mod firmware {
     /// Bring the radio up (or just bump the refcount). Returns `true` if
     /// the radio is usable on exit, `false` if init failed.
     pub fn acquire(ctx: &mut GameContext) -> bool {
-        // Bluetooth has the radio to itself while the Remote is open; WiFi
-        // scans and ESP-NOW wait (there's no coexistence arbitration).
-        if crate::ble::status().is_active() {
-            return false;
-        }
-        if ctx.radio_users == 0 {
-            if !init_radio(ctx) {
+        // Wi-Fi and Bluetooth can't share the radio (there's no
+        // coexistence arbitration). Pet-to-pet listening steps aside and
+        // comes back once Wi-Fi is done; the Remote keeps it, and Wi-Fi
+        // waits.
+        #[cfg(feature = "ble")]
+        {
+            crate::social_link::pause_for_radio(ctx);
+            if crate::ble::status().is_active() {
                 return false;
             }
-            if let Some(espnow) = ctx.espnow.as_mut() {
-                espnow.activate();
-            }
+        }
+        if ctx.radio_users == 0 && !init_radio(ctx) {
+            return false;
         }
         ctx.radio_users = ctx.radio_users.saturating_add(1);
         true
@@ -69,9 +68,6 @@ mod firmware {
         }
         ctx.radio_users -= 1;
         if ctx.radio_users == 0 {
-            if let Some(espnow) = ctx.espnow.as_mut() {
-                espnow.deactivate();
-            }
             teardown_radio(ctx);
         }
     }
@@ -83,10 +79,6 @@ mod firmware {
         };
         match WifiController::new(peripheral, controller_config()) {
             Ok(controller) => {
-                let mac = Interface::station().mac_address();
-                if let Some(espnow) = ctx.espnow.as_mut() {
-                    espnow.attach(controller.esp_now(), mac);
-                }
                 ctx.wifi = Some(controller);
                 true
             }
@@ -99,9 +91,6 @@ mod firmware {
     }
 
     fn teardown_radio(ctx: &mut GameContext) {
-        if let Some(espnow) = ctx.espnow.as_mut() {
-            drop(espnow.detach());
-        }
         drop(ctx.wifi.take());
         ctx.wifi_peripheral = Some(unsafe { WIFI::steal() });
         crate::platform::analog::release_adc_from_radio();

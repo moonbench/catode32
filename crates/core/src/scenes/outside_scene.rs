@@ -381,16 +381,15 @@ impl Scene for OutsideScene {
         self.last_weather = Some(ctx.weather);
         // Already turning at the current weather's speed on arrival.
         self.spin_speed = crate::weather_station::spin_fps(ctx.weather);
-        // Acquire the radio for passive ESP-NOW listening. Phase 4
-        // will gate this on "not currently visiting" once visits exist.
-        #[cfg(feature = "wifi")]
-        crate::espnow_manager::start_session(ctx);
+        // Listen for other pets nearby.
+        #[cfg(feature = "ble")]
+        crate::social_link::start_session(ctx, crate::social_link::Listen::Passive);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.base.exit(ctx);
-        #[cfg(feature = "wifi")]
-        crate::espnow_manager::stop_session(ctx);
+        #[cfg(feature = "ble")]
+        crate::social_link::stop_session(ctx, crate::social_link::Listen::Passive);
     }
 
     fn update(

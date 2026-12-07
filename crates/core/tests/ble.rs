@@ -1,5 +1,6 @@
 //! Bluetooth Remote mechanics that don't need a radio: key mapping, HID
-//! report bytes, the bond store, and the desktop stub.
+//! report bytes and the bond store. (The Remote itself is compiled out of
+//! the desktop build.)
 
 #![cfg(feature = "desktop")]
 
@@ -8,15 +9,9 @@ use catode32_core::{
         self,
         bonds::{self, BondRecord, MAX_BONDS},
         keys::{self, usage, Key, Mode},
-        Status,
     },
-    context::GameContext,
-    input::{Button, ButtonPin, Buttons},
-    led::Led,
-    render::Renderer,
+    input::Button,
     ring::{Flash, SECTOR_SIZE},
-    scene::Scene,
-    scenes::remote_scene::RemoteScene,
 };
 use heapless::Vec;
 
@@ -208,39 +203,13 @@ fn device_name_falls_back_and_fits() {
     assert_eq!(ble::device_name(long).len(), ble::NAME_MAX);
 }
 
-// --- Desktop -------------------------------------------------------------
-
-#[test]
-fn desktop_has_no_bluetooth() {
-    assert_eq!(ble::status(), Status::Unavailable);
-    assert!(!ble::status().is_active());
-    assert!(!ble::send(Key::Consumer(usage::VOLUME_UP)));
-    assert!(ble::stop_and_wait(10));
-}
-
-#[test]
-fn remote_scene_runs_without_holding_the_device_awake() {
-    let mut ctx = GameContext::new(Led::new());
-    let mut scene = RemoteScene::new();
-    let mut b = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
-    let mut r = Renderer::new();
-    scene.enter(&mut ctx);
-    for _ in 0..10 {
-        assert!(scene.update(&mut ctx, &mut b, 1.0 / 12.0).is_none());
-        r.clear();
-        scene.draw(&ctx, &mut r, 83);
-    }
-    assert!(!ctx.keep_awake);
-    scene.exit(&mut ctx);
-    assert!(!ctx.keep_awake);
-}
+// --- Key guide -----------------------------------------------------------
 
 #[test]
 fn key_guide_matches_what_each_button_sends() {
-    use catode32_core::scenes::remote_scene::key_rows;
     for mode in keys::MODES {
         let shown: std::vec::Vec<Button> =
-            key_rows(mode).iter().flatten().filter_map(|c| c.map(|(b, _)| b)).collect();
+            keys::key_rows(mode).iter().flatten().filter_map(|c| c.map(|(b, _)| b)).collect();
         for b in keys::KEY_BUTTONS {
             assert_eq!(
                 shown.contains(&b),

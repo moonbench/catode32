@@ -96,18 +96,17 @@ impl Scene for TreehouseScene {
         ctx.scene_x_max = 236;
         ctx.cat_bed_x = Some(CAT_BED_X);
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
-        // Acquire the radio for passive ESP-NOW listening. Phase 4
-        // will gate this on "not currently visiting" once visits exist.
-        #[cfg(feature = "wifi")]
-        crate::espnow_manager::start_session(ctx);
+        // Listen for other pets nearby.
+        #[cfg(feature = "ble")]
+        crate::social_link::start_session(ctx, crate::social_link::Listen::Passive);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
-        #[cfg(feature = "wifi")]
-        crate::espnow_manager::stop_session(ctx);
+        #[cfg(feature = "ble")]
+        crate::social_link::stop_session(ctx, crate::social_link::Listen::Passive);
     }
 
     fn update(

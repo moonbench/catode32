@@ -22,9 +22,8 @@ use crate::{
     transition::{TransitionManager, TransitionStep},
     wifi_tracker,
 };
-// Both the WiFi peripheral stash and the ESP-NOW manager live on
-// `GameContext`. The wifi controller itself only exists between
-// `radio::acquire` / `radio::release` calls.
+// The WiFi peripheral stash lives on `GameContext`. The wifi controller
+// itself only exists between `radio::acquire` / `radio::release` calls.
 
 /// Boots allowed to resume an interrupted scene change before giving up.
 const MAX_RESUME_ATTEMPTS: u8 = 2;
@@ -54,8 +53,7 @@ pub struct Game {
     last_dt_ms: u64,
     /// Real-time instant at which the next hourly save and wifi scan
     /// become due. `None` means "ASAP" (used on boot). The wifi
-    /// controller itself lives on `GameContext` so the ESP-NOW manager
-    /// and scenes can share it.
+    /// controller itself lives on `GameContext` so scenes can share it.
     next_hourly_save: Option<Instant>,
     /// Promoted from a local in `run()` so `tick()` can compute dt across
     /// calls. Initialised lazily on the first tick.
@@ -122,7 +120,6 @@ impl Game {
         context.analog = Some(analog);
         #[cfg(feature = "wifi")]
         {
-            context.espnow = Some(crate::espnow_manager::EspNowManager::new());
             context.wifi_peripheral = Some(wifi_peripheral);
         }
         let (reset_label, brownout) = persist::reset_reason();
@@ -255,13 +252,12 @@ impl Game {
         }
         self.sleep_manager.update_dim(&mut self.renderer);
 
-        // Pull any inbound ESP-NOW frames from the driver into our inbox
-        // before scene update so a scene-side dispatcher can drain them.
-        // No-op when the manager has not been started by a social scene.
-        #[cfg(feature = "wifi")]
-        if let Some(espnow) = self.context.espnow.as_mut() {
-            espnow.poll();
-        }
+        // Bring pet-to-pet listening up or down to match what the scenes
+        // want (frames themselves are read by the scenes).
+        #[cfg(feature = "ble")]
+        crate::social_link::tick(&mut self.context);
+        #[cfg(all(feature = "ble", not(feature = "wifi")))]
+        crate::ble_tracker::poll(&mut self.context);
 
         self.update(dt);
 
@@ -444,10 +440,16 @@ impl Game {
         if !due {
             return;
         }
-        // Bluetooth holds the radio while the Remote is open. Leave the
-        // schedule alone so the scan runs at the first swap after it closes.
-        #[cfg(feature = "wifi")]
-        if crate::ble::status().is_active() {
+        // Bluetooth holds the radio while the Remote is open, and a
+        // playdate needs the link (a scan would drop it for seconds, and
+        // the swap into a visit is itself a scene swap). Leave the
+        // schedule alone so the scan runs at the first swap after.
+        // (Pets merely listening from Outside aren't in the way: the scan
+        // pauses that.)
+        #[cfg(feature = "ble")]
+        if self.context.visit.is_some()
+            || (crate::ble::status().is_active() && !crate::social_link::holds_bluetooth(&self.context))
+        {
             return;
         }
         // Push the next scan out before scanning, success or not, so a
@@ -465,6 +467,9 @@ impl Game {
 
         #[cfg(feature = "wifi")]
         wifi_tracker::scan_now(&mut self.context);
+        // Boards without Wi-Fi learn home from Bluetooth devices instead.
+        #[cfg(all(feature = "ble", not(feature = "wifi")))]
+        crate::ble_tracker::start_scan(&mut self.context);
         // The pet "smells" the airwaves. Set regardless of the result, and
         // on boards without wifi too, so the sniff always plays.
         self.context.pending_scan_sniff = true;

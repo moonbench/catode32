@@ -1,7 +1,7 @@
 //! What the Remote sends: which key each button presses in each mode, and
 //! the HID report bytes for it. Pure, so it's tested on the host.
 
-use crate::input::Button;
+use crate::{input::Button, t};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -15,6 +15,28 @@ pub enum Mode {
 }
 
 pub const MODES: [Mode; 3] = [Mode::Camera, Mode::Slides, Mode::Media];
+
+/// A button and what it does in a mode.
+pub type KeyCell = Option<(Button, &'static str)>;
+
+/// The on-screen key guide for `mode`: rows of two cells. Each button keeps
+/// the same cell in every mode that uses it.
+pub fn key_rows(mode: Mode) -> &'static [[KeyCell; 2]] {
+    match mode {
+        // B sends Volume Down, which camera apps also take as the shutter.
+        Mode::Camera => &[[Some((Button::A, t!("Photo"))), Some((Button::B, t!("Photo")))]],
+        Mode::Slides => &[
+            [Some((Button::Left, t!("Back"))), Some((Button::Right, t!("Next")))],
+            [Some((Button::Up, t!("Start"))), Some((Button::Down, t!("Blank")))],
+            [Some((Button::A, t!("Next"))), Some((Button::B, t!("Back")))],
+        ],
+        Mode::Media => &[
+            [Some((Button::Left, t!("Prev"))), Some((Button::Right, t!("Next")))],
+            [Some((Button::Up, t!("Vol+"))), Some((Button::Down, t!("Vol-")))],
+            [Some((Button::A, t!("Play/Pause"))), Some((Button::B, t!("Mute")))],
+        ],
+    }
+}
 
 /// One key press on one of the two input reports.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

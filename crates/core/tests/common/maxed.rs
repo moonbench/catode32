@@ -6,7 +6,8 @@ use catode32_core::{
     assets::plants::{PlantStage, PotKind},
     context::{
         FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, ToyEntry, ToyVariant,
-        WifiEntry, FOOD_ITEM_COUNT, FRIENDS_MAX, MAX_PLANTS, WIFI_FAMILIAR_MAX, WIFI_RECENT_MAX,
+        WifiEntry, BLE_FAMILIAR_MAX, BLE_RECENT_MAX, FOOD_ITEM_COUNT, FRIENDS_MAX, MAX_PLANTS, WIFI_FAMILIAR_MAX,
+        WIFI_RECENT_MAX,
     },
     led::Led,
     pet_seed::{PetGender, StarSign},
@@ -228,6 +229,17 @@ pub fn maxed_context() -> GameContext {
             .push(WifiEntry { bssid: [0xB0, 9, 8, 7, 6, i as u8], ssid, count: 1.75 })
             .is_ok();
         assert!(pushed);
+    }
+    // Bluetooth devices carry no label.
+    ctx.ble_familiar.clear();
+    for i in 0..BLE_FAMILIAR_MAX {
+        let entry = WifiEntry { bssid: [i as u8, 2, 3, 4, 5, 0xC6], ssid: heapless::String::new(), count: 6.5 + i as f32 };
+        assert!(ctx.ble_familiar.push(entry).is_ok());
+    }
+    ctx.ble_recent.clear();
+    for i in 0..BLE_RECENT_MAX {
+        let entry = WifiEntry { bssid: [i as u8, 7, 7, 7, 7, 0xC7], ssid: heapless::String::new(), count: 2.25 };
+        assert!(ctx.ble_recent.push(entry).is_ok());
     }
     ctx.scan_started = true;
     ctx.weather_station.owned = true;

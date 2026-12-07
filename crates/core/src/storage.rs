@@ -281,13 +281,11 @@ pub use desktop::{init, Partition};
 #[cfg(feature = "desktop")]
 use desktop::{erase_all as platform_erase_all, legacy, open, read_legacy as platform_read_legacy};
 
-/// Open the Bluetooth bond store (see `ble::bonds`), or `None` where there
-/// isn't one (the desktop build, which has no Bluetooth).
+/// Open the Bluetooth bond store (see `ble::bonds`), or `None` if the
+/// partition is missing.
+#[cfg(feature = "ble")]
 pub fn open_bond_partition() -> Option<Partition> {
-    #[cfg(not(feature = "desktop"))]
-    return open_bonds();
-    #[cfg(feature = "desktop")]
-    None
+    open_bonds()
 }
 
 /// Open the save partition, or `None` if there isn't one.

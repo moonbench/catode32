@@ -24,6 +24,7 @@ pub const ALL: &[SceneId] = &[
     SceneId::LuckyNumbers,
     SceneId::EightBall,
     SceneId::Morse,
+    #[cfg(feature = "ble")]
     SceneId::Remote,
     #[cfg(feature = "wifi")]
     SceneId::WifiScanner,

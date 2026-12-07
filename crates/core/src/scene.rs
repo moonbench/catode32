@@ -35,9 +35,9 @@ pub enum SceneId {
     DebugContext,
     #[cfg(feature = "wifi")]
     DebugWifi,
-    #[cfg(feature = "wifi")]
-    DebugEspnow,
-    #[cfg(feature = "wifi")]
+    #[cfg(feature = "ble")]
+    DebugSocial,
+    #[cfg(feature = "ble")]
     Social,
     Zoomies,
     Breakout,
@@ -89,6 +89,7 @@ pub enum SceneId {
     Breathe,
     Metronome,
     Morse,
+    #[cfg(feature = "ble")]
     Remote,
     Converter,
     Vet,
@@ -121,9 +122,9 @@ impl SceneId {
         SceneId::DebugContext,
         #[cfg(feature = "wifi")]
         SceneId::DebugWifi,
-        #[cfg(feature = "wifi")]
-        SceneId::DebugEspnow,
-        #[cfg(feature = "wifi")]
+        #[cfg(feature = "ble")]
+        SceneId::DebugSocial,
+        #[cfg(feature = "ble")]
         SceneId::Social,
         SceneId::Zoomies,
         SceneId::Breakout,
@@ -175,6 +176,7 @@ impl SceneId {
         SceneId::Breathe,
         SceneId::Metronome,
         SceneId::Morse,
+        #[cfg(feature = "ble")]
         SceneId::Remote,
         SceneId::Converter,
         SceneId::Vet,
@@ -189,15 +191,17 @@ impl SceneId {
     }
 
     /// Whether a crash-resume intent may boot straight into this scene.
-    /// Adoption only runs without a save, Social needs a live ESP-NOW
-    /// session, Menu is an overlay that is never swapped to, and
+    /// Adoption only runs without a save, Social needs a live
+    /// Bluetooth session, Menu is an overlay that is never swapped to, and
     /// SaveRecovery is chosen by the boot path itself. Remote would start
     /// Bluetooth advertising unasked after a reset (and loop if BLE was
     /// what crashed).
     pub fn resumable(self) -> bool {
         match self {
-            SceneId::Adoption | SceneId::Menu | SceneId::SaveRecovery | SceneId::Remote => false,
-            #[cfg(feature = "wifi")]
+            SceneId::Adoption | SceneId::Menu | SceneId::SaveRecovery => false,
+            #[cfg(feature = "ble")]
+            SceneId::Remote => false,
+            #[cfg(feature = "ble")]
             SceneId::Social => false,
             _ => true,
         }

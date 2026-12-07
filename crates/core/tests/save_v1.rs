@@ -276,9 +276,12 @@ fn migrates_largest_possible_v0_save() {
     let cat = migrate_fixture("v0_maxed.json");
     let mut want = maxed_context();
     want.plants.truncate(74);
-    // v0 predates the feather ball, the weather station, and the vet.
+    // v0 predates the feather ball, the weather station, the vet, and
+    // Bluetooth home detection.
     want.toys.retain(|t| t.variant != ToyVariant::FeatherBall);
     want.weather_station = Default::default();
+    want.ble_familiar.clear();
+    want.ble_recent.clear();
     want.last_checkup_day = None;
     want.vaccine_until_day = 0;
     assert_same_cat(&want, &cat, PLANT_TOL);
@@ -328,6 +331,29 @@ fn save_without_weather_station_loads_without_one() {
     assert!(!back.weather_station.owned);
     let mut want = ctx;
     want.weather_station = Default::default();
+    assert_same_cat(&want, &back, PLANT_TOL);
+}
+
+/// World-section tags for the Bluetooth home lists.
+const WORLD_BLE_FAMILIAR: u8 = 12;
+const WORLD_BLE_RECENT: u8 = 13;
+
+#[test]
+fn save_without_bluetooth_home_lists_loads_with_them_empty() {
+    // Every save from before Bluetooth home detection.
+    let ctx = maxed_context();
+    let payload = encode(&ctx);
+    let world = save_v1::section(&payload, SECTION_WORLD).unwrap();
+    let old_world = without_field(&without_field(world, WORLD_BLE_FAMILIAR), WORLD_BLE_RECENT);
+    assert!(old_world.len() < world.len(), "the fields were present to remove");
+
+    let mut back = fresh();
+    save_v1::decode_pet(save_v1::section(&payload, SECTION_PET).unwrap(), &mut back);
+    save_v1::decode_world(&old_world, &mut back);
+    assert!(back.ble_familiar.is_empty() && back.ble_recent.is_empty());
+    let mut want = ctx;
+    want.ble_familiar.clear();
+    want.ble_recent.clear();
     assert_same_cat(&want, &back, PLANT_TOL);
 }
 

@@ -1,8 +1,10 @@
-//! Playdates and pet-to-pet sounds over ESP-NOW, for [`LocationScene`]:
+//! Playdates and pet-to-pet sounds over Bluetooth, for [`LocationScene`]:
 //! the per-frame radio hook, the visit-state broadcasts, and reactions to
-//! what the other pet does. Only boards with the `wifi` capability have
+//! what the other pet does. Only boards with the `ble` capability have
 //! it; without it there is never a visit or a heard sound, and the scene
 //! draws neither.
+
+use crate::social_link::{self, PeerAddr};
 
 use super::*;
 
@@ -16,15 +18,10 @@ const HEARD_FLASH_DURATION: f32 = 5.5;
 /// only shows the corner bubble.
 const HEARING_CROWD_CAP: usize = 3;
 
-/// Minimum on-screen x drift that triggers an out-of-cycle `vst `
-/// broadcast. Picks up walking motion smoothly without spamming the
-/// radio for every per-frame pixel nudge.
-const VST_POS_DELTA: i32 = 4;
-
 /// How long to wait for any `vst ` (or other visit traffic) from the
 /// peer before declaring the playdate dead and tearing it down. The
-/// peer is sending heartbeats every 3 s, so 10 s is comfortably
-/// past three missed beats (a real silence).
+/// peer sends its state at least every second, so 10 s is a real
+/// silence, not a few missed frames.
 const VISIT_SILENCE_TIMEOUT: f32 = 10.0;
 
 /// World-pixel distance at which the inviter triggers a proximity
@@ -59,24 +56,21 @@ const VOC_REPLY_DELAY_MAX: f32 = 4.0;
 const FAMILIAR_THRESHOLD: f32 = 0.5;
 
 impl LocationScene {
-    /// Per-frame ESP-NOW dispatch hook. Called from [`Self::update`].
-    /// Drains the manager's inbox, processes any `voc ` frames into a
+    /// Per-frame pet-to-pet hook. Called from [`Self::update`].
+    /// Drains the link's inbox, processes any `voc ` frames into a
     /// heard-bubble overlay + maybe-Hearing trigger, ticks the
     /// existing flash timer, and broadcasts a `voc ` of our own if
     /// the Vocalizing behavior asked us to.
     ///
-    /// Whole method is a no-op when ESP-NOW has not been activated for
-    /// this scene (the inbox stays empty and the broadcast no-ops).
-    pub(super) fn tick_espnow(&mut self, ctx: &mut GameContext, dt: f32) {
+    /// Whole method is a no-op when no scene is listening for other
+    /// pets (the inbox stays empty and the broadcast no-ops).
+    pub(super) fn tick_social(&mut self, ctx: &mut GameContext, dt: f32) {
         // Outgoing: behaviors set `pending_vocalize_broadcast` when
         // they want a sound to travel over the air; we read-and-clear
         // it here so the same vocalization only goes out once.
         if let Some(name) = ctx.pending_vocalize_broadcast.take() {
             if let Some(icon) = BubbleIcon::from_name(name) {
-                if let Some(espnow) = ctx.espnow.as_mut() {
-                    let frame = espnow_msg::encode_vocalize(icon);
-                    espnow.send_broadcast(&frame);
-                }
+                social_link::send_broadcast(ctx, &social_msg::encode_vocalize(icon));
             }
         }
 
@@ -87,7 +81,7 @@ impl LocationScene {
             if self.visit_silence_timer >= VISIT_SILENCE_TIMEOUT {
                 // Peer hasn't been heard in a while. End the visit
                 // locally without notifying; they're probably gone.
-                crate::espnow_manager::end_visit(ctx, false);
+                crate::social_link::end_visit(ctx, false);
             }
         }
 
@@ -98,11 +92,12 @@ impl LocationScene {
         // heartbeat fired.
         if let Some(visit) = ctx.visit.as_mut() {
             visit.play_time += dt;
-            let peer_mac = visit.peer_mac;
+            let peer_addr = visit.peer_addr;
+            let peer_id = visit.peer_id;
             let role = visit.role;
-            self.broadcast_vst(ctx, peer_mac, dt);
-            self.broadcast_vbeh_on_change(ctx, peer_mac);
-            self.maybe_proximity_sniff(ctx, peer_mac, role, dt);
+            self.broadcast_vst(ctx, peer_addr, dt);
+            self.broadcast_vbeh_on_change(ctx, peer_addr);
+            self.maybe_proximity_sniff(ctx, peer_addr, peer_id, role, dt);
             // Inviter is the authority on time-of-day during a
             // visit. Sending hour/minute/weather/season every ~1 s
             // keeps both screens visually in sync.
@@ -110,15 +105,13 @@ impl LocationScene {
                 self.venv_timer += dt;
                 if self.venv_timer >= VENV_INTERVAL {
                     self.venv_timer = 0.0;
-                    if let Some(espnow) = ctx.espnow.as_mut() {
-                        let frame = espnow_msg::encode_venv(
-                            ctx.time_hours,
-                            ctx.time_minutes,
-                            espnow_msg::weather_to_wire(ctx.weather),
-                            espnow_msg::season_to_wire(ctx.season),
-                        );
-                        espnow.send_to(peer_mac, &frame);
-                    }
+                    let frame = social_msg::encode_venv(
+                        ctx.time_hours,
+                        ctx.time_minutes,
+                        social_msg::weather_to_wire(ctx.weather),
+                        social_msg::season_to_wire(ctx.season),
+                    );
+                    social_link::send_to(ctx, peer_addr, &frame);
                 }
                 // Sky event sync: any locally-spawned shooting star
                 // gets relayed to the invitee so both screens see the
@@ -127,24 +120,20 @@ impl LocationScene {
                 if let Some((sx_pos, sy_pos, max_len, vx, vy)) =
                     self.sky.take_just_spawned_shooting_star()
                 {
-                    if let Some(espnow) = ctx.espnow.as_mut() {
-                        let frame = espnow_msg::encode_vss(
-                            sx_pos as i32,
-                            sy_pos as i32,
-                            max_len as i32,
-                            vx as i32,
-                            vy as i32,
-                        );
-                        espnow.send_to(peer_mac, &frame);
-                    }
+                    let frame = social_msg::encode_vss(
+                        sx_pos as i32,
+                        sy_pos as i32,
+                        max_len as i32,
+                        vx as i32,
+                        vy as i32,
+                    );
+                    social_link::send_to(ctx, peer_addr, &frame);
                 }
                 if let Some((idx, going_right, y, speed)) =
                     self.sky.take_just_spawned_sky_event()
                 {
-                    if let Some(espnow) = ctx.espnow.as_mut() {
-                        let frame = espnow_msg::encode_vse(idx, going_right, y, speed);
-                        espnow.send_to(peer_mac, &frame);
-                    }
+                    let frame = social_msg::encode_vse(idx, going_right, y, speed);
+                    social_link::send_to(ctx, peer_addr, &frame);
                 }
             }
         } else {
@@ -158,14 +147,11 @@ impl LocationScene {
         // owned vec so the manager borrow ends before we touch other
         // ctx fields (Hearing trigger reads stats, recent_behaviors,
         // etc.).
-        let inbox = match ctx.espnow.as_mut() {
-            Some(m) => m.drain(),
-            None => Default::default(),
-        };
-        let peer_mac = ctx.visit.as_ref().map(|v| v.peer_mac);
+        let inbox = social_link::drain();
+        let peer_addr = ctx.visit.as_ref().map(|v| v.peer_addr);
         for item in inbox.iter() {
-            if let Some(icon) = espnow_msg::decode_vocalize(&item.data) {
-                if Some(item.src) == peer_mac && self.visitor.is_some() {
+            if let Some(icon) = social_msg::decode_vocalize(&item.data) {
+                if Some(item.src) == peer_addr && self.visitor.is_some() && self.peer_here(ctx) {
                     // The visiting pet made the sound: show it over
                     // their head rather than as a distant corner flash.
                     self.visit_silence_timer = 0.0;
@@ -175,50 +161,48 @@ impl LocationScene {
                 }
                 continue;
             }
-            if let Some(vst) = espnow_msg::decode_vst(&item.data) {
-                if Some(item.src) == peer_mac {
+            if let Some(vst) = social_msg::decode_vst(&item.data) {
+                if Some(item.src) == peer_addr {
                     self.visit_silence_timer = 0.0;
-                }
-                if let Some(visitor) = self.visitor.as_mut() {
-                    visitor.apply_state(vst.x, vst.pose, vst.mirror, vst.vx);
+                    self.handle_peer_state(ctx, &vst);
                 }
                 continue;
             }
-            if espnow_msg::matches_tag(espnow_msg::TAG_VBYE, &item.data) {
-                if Some(item.src) == peer_mac {
+            if social_msg::matches_tag(social_msg::TAG_VBYE, &item.data) {
+                if Some(item.src) == peer_addr {
                     // Peer is leaving. End locally without re-notifying.
-                    crate::espnow_manager::end_visit(ctx, false);
+                    crate::social_link::end_visit(ctx, false);
                 }
                 continue;
             }
-            if Some(item.src) == peer_mac {
-                if let Some(peer_id) = espnow_msg::decode_vbeh(&item.data) {
+            if Some(item.src) == peer_addr {
+                if let Some(peer_id) = social_msg::decode_vbeh(&item.data) {
                     self.visit_silence_timer = 0.0;
                     self.handle_peer_vbeh(ctx, peer_id);
                     continue;
                 }
-                if espnow_msg::matches_tag(espnow_msg::TAG_VGREET, &item.data) {
+                if social_msg::matches_tag(social_msg::TAG_VGREET, &item.data) {
                     self.visit_silence_timer = 0.0;
                     self.handle_peer_vgreet(ctx);
                     continue;
                 }
-                if espnow_msg::matches_tag(espnow_msg::TAG_VPROX, &item.data) {
+                if social_msg::matches_tag(social_msg::TAG_VPROX, &item.data) {
                     self.visit_silence_timer = 0.0;
                     self.handle_peer_vprox(ctx);
                     continue;
                 }
-                if let Some(env) = espnow_msg::decode_venv(&item.data) {
+                if let Some(env) = social_msg::decode_venv(&item.data) {
                     self.visit_silence_timer = 0.0;
                     // Invitee mirrors the inviter's clock + weather
                     // for the duration of the visit. We don't touch
                     // day_number or season_offset, those are local-only.
                     ctx.time_hours = env.hour.min(23);
                     ctx.time_minutes = env.minute.min(59);
-                    ctx.weather = espnow_msg::weather_from_wire(env.weather);
-                    ctx.season = espnow_msg::season_from_wire(env.season);
+                    ctx.weather = social_msg::weather_from_wire(env.weather);
+                    ctx.season = social_msg::season_from_wire(env.season);
                     continue;
                 }
-                if let Some(ss) = espnow_msg::decode_vss(&item.data) {
+                if let Some(ss) = social_msg::decode_vss(&item.data) {
                     self.visit_silence_timer = 0.0;
                     self.sky.spawn_shooting_star_from_packet(
                         ss.x as f32,
@@ -229,7 +213,7 @@ impl LocationScene {
                     );
                     continue;
                 }
-                if let Some(se) = espnow_msg::decode_vse(&item.data) {
+                if let Some(se) = social_msg::decode_vse(&item.data) {
                     self.visit_silence_timer = 0.0;
                     self.sky.spawn_sky_event_from_packet(
                         se.event_idx,
@@ -237,20 +221,6 @@ impl LocationScene {
                         se.y,
                         se.speed,
                     );
-                    continue;
-                }
-                if let Some(target_scene) = espnow_msg::decode_vloc(&item.data) {
-                    self.visit_silence_timer = 0.0;
-                    if target_scene != self.scene_id {
-                        // Stage a scene swap. `update` checks
-                        // `ctx.pending_scene` at the bottom of the
-                        // frame and returns it; the scene manager
-                        // then handles enter/exit. Our own follow-up
-                        // `vloc` after enter doesn't cause a ping-pong
-                        // because the peer will be in the same scene
-                        // by then and the comparison short-circuits.
-                        ctx.pending_scene = Some(target_scene);
-                    }
                     continue;
                 }
             }
@@ -267,7 +237,7 @@ impl LocationScene {
         // Extrapolate the visitor between packets + tick its
         // animation.
         if let Some(visitor) = self.visitor.as_mut() {
-            visitor.update(dt);
+            visitor.update(dt, ctx.scene_x_min, ctx.scene_x_max);
         }
 
         self.tick_voc_reply(ctx, dt);
@@ -290,57 +260,52 @@ impl LocationScene {
         }
     }
 
-    fn broadcast_vst(&mut self, ctx: &mut GameContext, peer_mac: [u8; 6], dt: f32) {
-        let cur_x = self.character.pos.x;
-        let cur_pose = self.character.pose_id;
-        let cur_mirror = self.character.mirror_h;
-        // Pixels per second over the last frame. Capped to keep
-        // teleporting pets (scene swap, behavior snap) from generating
-        // huge velocity spikes the visitor would extrapolate from.
-
-        let raw_vx = if dt > 0.0 {
-            (cur_x - self.prev_x_for_vx) as f32 / dt
-        } else {
-            0.0
-        };
-        let vx = raw_vx.clamp(-20.0, 20.0);
-        // Update the per-frame baseline regardless of whether we
-        // ended up broadcasting this tick.
-        self.prev_x_for_vx = cur_x;
-
-        self.vst_heartbeat += dt;
-        let pose_changed = cur_pose != self.last_vst_pose;
-        let pos_changed = self.last_vst_x == i32::MIN
-            || (cur_x - self.last_vst_x).abs() >= VST_POS_DELTA;
-        let stop_edge = vx == 0.0 && self.last_vst_vx != 0.0;
-        let heartbeat = self.vst_heartbeat >= VST_HEARTBEAT;
-        if !(pose_changed || pos_changed || stop_edge || heartbeat) {
-            return;
-        }
-        let Some(espnow) = ctx.espnow.as_mut() else {
+    fn broadcast_vst(&mut self, ctx: &mut GameContext, peer_addr: PeerAddr, dt: f32) {
+        let c = &self.character;
+        let Some(m) = self.vst.tick(c.pos.x, c.pose_id, c.mirror_h, dt) else {
             return;
         };
-        // Ensure the peer is registered for unicast; `start_session`
-        // only adds the broadcast peer. Idempotent on repeat calls.
-        espnow.add_peer(peer_mac);
-        let frame = espnow_msg::encode_vst(cur_x, cur_pose, cur_mirror, vx);
-        espnow.send_to(peer_mac, &frame);
-        self.last_vst_x = cur_x;
-        self.last_vst_pose = cur_pose;
-        self.last_vst_vx = vx;
-        self.vst_heartbeat = 0.0;
+        let Some((room, moves)) = ctx.visit.as_ref().map(|v| v.room.state()) else {
+            return;
+        };
+        let frame = social_msg::encode_vst(m.x, m.pose, m.mirror, m.vx, room, moves);
+        social_link::send_to(ctx, peer_addr, &frame);
     }
 
-    fn broadcast_vbeh_on_change(&mut self, ctx: &mut GameContext, peer_mac: [u8; 6]) {
+    /// The peer's `vst `: which room it's in (following it there if it
+    /// moved last), and its cat's pose and motion.
+    fn handle_peer_state(&mut self, ctx: &mut GameContext, vst: &social_msg::DecodedVst) {
+        let Some(visit) = ctx.visit.as_mut() else {
+            return;
+        };
+        let was_here = visit.room.peer_room() == Some(self.scene_id);
+        if let Some(room) = vst.room {
+            let peer_leads_ties = matches!(visit.role, crate::context::VisitRole::Invitee);
+            if let Some(go) = visit.room.heard(room, vst.moves, peer_leads_ties) {
+                // `update` returns it at the end of the frame.
+                ctx.pending_scene = Some(go);
+            }
+        }
+        if !self.peer_here(ctx) {
+            return;
+        }
+        if !was_here {
+            // It just arrived: show it our cat now, not at our next
+            // change or heartbeat.
+            self.vst.resend();
+        }
+        if let Some(visitor) = self.visitor.as_mut() {
+            visitor.apply_state(vst.x, vst.pose, vst.mirror, vst.vx);
+        }
+    }
+
+    fn broadcast_vbeh_on_change(&mut self, ctx: &mut GameContext, peer_addr: PeerAddr) {
         let cur = self.behaviors.current_id();
         if Some(cur) == self.last_vbeh {
             return;
         }
         self.last_vbeh = Some(cur);
-        if let Some(espnow) = ctx.espnow.as_mut() {
-            let frame = espnow_msg::encode_vbeh(cur);
-            espnow.send_to(peer_mac, &frame);
-        }
+        social_link::send_to(ctx, peer_addr, &social_msg::encode_vbeh(cur));
     }
 
     /// Inviter-only proximity check. When the local cat drifts close
@@ -349,14 +314,15 @@ impl LocationScene {
     fn maybe_proximity_sniff(
         &mut self,
         ctx: &mut GameContext,
-        peer_mac: [u8; 6],
+        peer_addr: PeerAddr,
+        peer_id: [u8; 6],
         role: crate::context::VisitRole,
         dt: f32,
     ) {
         if self.sniff_cooldown > 0.0 {
             self.sniff_cooldown -= dt;
         }
-        if !matches!(role, crate::context::VisitRole::Inviter) {
+        if !matches!(role, crate::context::VisitRole::Inviter) || !self.peer_here(ctx) {
             return;
         }
         let Some(visitor) = self.visitor.as_ref() else {
@@ -379,21 +345,18 @@ impl LocationScene {
         ctx.pending_greeting_target_x = None;
         self.behaviors
             .trigger(NextBehavior::Greeting, ctx, &mut self.character);
-        if let Some(espnow) = ctx.espnow.as_mut() {
-            let frame = espnow_msg::encode_empty(espnow_msg::TAG_VPROX);
-            espnow.send_to(peer_mac, &frame);
-        }
+        social_link::send_to(ctx, peer_addr, &social_msg::encode_empty(social_msg::TAG_VPROX));
         self.sniff_cooldown = SNIFF_COOLDOWN;
-        self.show_visitor_bubble(ctx, peer_mac);
+        self.show_visitor_bubble(ctx, peer_id);
     }
 
     /// Pop a heart (familiar friend) or question mark (stranger) above
     /// the visitor, based on accumulated playtime with this peer.
-    fn show_visitor_bubble(&mut self, ctx: &GameContext, peer_mac: [u8; 6]) {
+    fn show_visitor_bubble(&mut self, ctx: &GameContext, peer_id: [u8; 6]) {
         if self.visitor.is_none() {
             return;
         }
-        let icon = if ctx.friendship_level(&peer_mac) >= FAMILIAR_THRESHOLD {
+        let icon = if ctx.friendship_level(&peer_id) >= FAMILIAR_THRESHOLD {
             BubbleIcon::Heart
         } else {
             BubbleIcon::Question
@@ -416,8 +379,8 @@ impl LocationScene {
     }
 
     fn handle_peer_vgreet(&mut self, ctx: &mut GameContext) {
-        if let Some(mac) = ctx.visit.as_ref().map(|v| v.peer_mac) {
-            self.show_visitor_bubble(ctx, mac);
+        if let Some(id) = ctx.visit.as_ref().map(|v| v.peer_id) {
+            self.show_visitor_bubble(ctx, id);
         }
         // Invitee receives the inviter's greeting kickoff. Walk
         // toward the inviter's spawn position.
@@ -437,8 +400,8 @@ impl LocationScene {
         if self.behaviors.current_id() == BehaviorId::Greeting {
             return;
         }
-        if let Some(mac) = ctx.visit.as_ref().map(|v| v.peer_mac) {
-            self.show_visitor_bubble(ctx, mac);
+        if let Some(id) = ctx.visit.as_ref().map(|v| v.peer_id) {
+            self.show_visitor_bubble(ctx, id);
         }
         // Sniff in place.
         ctx.pending_greeting_target_x = None;

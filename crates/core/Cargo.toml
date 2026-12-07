@@ -17,14 +17,21 @@ repository = "https://github.com/moonbench/catode32"
 # `rgb_led` cfg; without it, colour tools (the flashlight, the RGB LED
 # debug scene) don't exist.
 #
-# `wifi`: a Wi-Fi radio, which also carries ESP-NOW. Without it the
-# Wi-Fi scanner, Social/playdates, passive pet-to-pet listening, the
-# Wireless debug screens and hourly network scans don't exist. The hourly
-# save still runs. Saves keep their Wi-Fi fields either way.
+# `wifi`: a Wi-Fi radio. Without it the Wi-Fi scanner, the Wi-Fi debug
+# screen and the hourly network scans (home detection) don't exist. Saves
+# keep their Wi-Fi fields either way.
 wifi = []
+
+# `ble`: a Bluetooth LE radio. Without it the Remote tool, Social/playdates,
+# passive pet-to-pet listening and the social debug screen don't exist.
+# Every chip has one; the desktop simulator doesn't. Pure BLE logic (HID
+# report bytes, the bond record format, the social air format) is compiled
+# either way so its host tests run. Saves keep their friends either way.
+ble = []
 
 c6 = [
     "wifi",
+    "ble",
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -38,6 +45,7 @@ c6 = [
     "dep:embassy-time",
     "dep:embassy-sync",
     "dep:trouble-host",
+    "dep:bt-hci",
     "dep:static_cell",
     "dep:esp-radio-rtos-driver",
     "esp-hal/esp32c6",
@@ -47,11 +55,11 @@ c6 = [
     "esp-hal-smartled/esp32c6",
     "esp-radio/esp32c6",
     "esp-radio/wifi",
-    "esp-radio/esp-now",
     "esp-rtos/esp32c6",
 ]
 c3 = [
     "wifi",
+    "ble",
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -65,6 +73,7 @@ c3 = [
     "dep:embassy-time",
     "dep:embassy-sync",
     "dep:trouble-host",
+    "dep:bt-hci",
     "dep:static_cell",
     "dep:esp-radio-rtos-driver",
     "esp-hal/esp32c3",
@@ -74,11 +83,12 @@ c3 = [
     "esp-hal-smartled/esp32c3",
     "esp-radio/esp32c3",
     "esp-radio/wifi",
-    "esp-radio/esp-now",
     "esp-rtos/esp32c3",
 ]
-# ESP32-H2: Bluetooth LE and 802.15.4, but no Wi-Fi (so no ESP-NOW).
+# ESP32-H2: Bluetooth LE and 802.15.4, but no Wi-Fi (it learns home from
+# Bluetooth devices instead).
 h2 = [
+    "ble",
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -92,6 +102,7 @@ h2 = [
     "dep:embassy-time",
     "dep:embassy-sync",
     "dep:trouble-host",
+    "dep:bt-hci",
     "dep:static_cell",
     "dep:esp-radio-rtos-driver",
     "esp-hal/esp32h2",
@@ -104,7 +115,7 @@ h2 = [
 ]
 # Host-side build: skips esp-* deps, swaps platform modules for std-backed shims.
 # The simulator models the C6's LED (drawn beside the screen) but has no
-# Wi-Fi.
+# Wi-Fi or Bluetooth.
 desktop = []
 
 # Language selection — exactly one should be active. Defaults to English.
@@ -130,9 +141,14 @@ embassy-futures = { version = "0.1", optional = true }
 embassy-executor = { version = "0.10", default-features = false, optional = true }
 embassy-time = { version = "0.5.1", default-features = false, optional = true }
 embassy-sync = { version = "0.8", default-features = false, optional = true }
-# `central` is unused but needed: with `security` on, 0.7 only defines the
-# GAP attribute count when `central` is enabled too.
-trouble-host = { version = "=0.7.0", default-features = false, features = ["peripheral", "central", "gatt", "derive", "security", "default-packet-pool"], optional = true }
+# `central` + `scan` drive pet-to-pet social (passive scanning). `central`
+# was needed anyway: with `security` on, 0.7 only defines the GAP
+# attribute count when `central` is enabled too.
+trouble-host = { version = "=0.7.0", default-features = false, features = ["peripheral", "central", "scan", "gatt", "derive", "security", "default-packet-pool"], optional = true }
+# Direct access to the HCI types trouble-host's prelude doesn't re-export
+# (scan parameters, advertising report kinds). Same version trouble-host
+# uses, so Cargo unifies them.
+bt-hci = { version = "0.9", default-features = false, optional = true }
 static_cell = { version = "2.1", optional = true }
 # The scheduler interface esp-radio uses; we use it to give the BLE host
 # its own thread.

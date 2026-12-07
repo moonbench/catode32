@@ -11,12 +11,18 @@
 //! [`take_new_bond`] for the game thread to store (see [`bonds`]); the BLE
 //! task never touches flash.
 //!
-//! Desktop has no radio: [`status`] is always [`Status::Unavailable`].
+//! The radio parts only exist with the `ble` feature; the desktop build
+//! has no Bluetooth, so the Remote tool is compiled out there. The pure
+//! parts (key reports, the bond record format, addresses) are always
+//! compiled so they can be tested on the host.
 
 pub mod bonds;
 pub mod keys;
+pub mod social_wire;
 
-use heapless::{String, Vec};
+use heapless::String;
+#[cfg(feature = "ble")]
+use heapless::Vec;
 
 use crate::pet_seed::{absorb, next_expanded};
 pub use bonds::{BondRecord, MAX_BONDS};
@@ -26,10 +32,9 @@ pub use keys::{Key, Mode};
 /// scan response itself would fit 29).
 pub const NAME_MAX: usize = 22;
 
+#[cfg(feature = "ble")]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
-    /// No Bluetooth on this build (the desktop simulator).
-    Unavailable,
     Off,
     /// Bringing the controller up.
     Starting,
@@ -40,16 +45,23 @@ pub enum Status {
     Connected { secure: bool },
     /// The controller or host failed to start.
     Failed,
+    /// Running pet-to-pet social (scanning, advertising when there's
+    /// something to say).
+    Social,
+    /// Listing the devices around for home detection.
+    Surveying,
 }
 
+#[cfg(feature = "ble")]
 impl Status {
     /// The radio is in use, from start until fully stopped.
     pub fn is_active(self) -> bool {
-        !matches!(self, Status::Off | Status::Unavailable)
+        !matches!(self, Status::Off)
     }
 }
 
 /// What a session needs to start.
+#[cfg(feature = "ble")]
 pub struct StartConfig {
     pub name: String<NAME_MAX>,
     /// Our static random address; see [`static_address`].
@@ -83,35 +95,20 @@ pub fn device_name(pet_name: &str) -> String<NAME_MAX> {
     name
 }
 
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "ble")]
 mod gatt;
-#[cfg(not(feature = "desktop"))]
+#[cfg(feature = "ble")]
 mod host;
-#[cfg(not(feature = "desktop"))]
-pub use host::{send, spawn, start, status, stop, take_new_bond};
-
-#[cfg(feature = "desktop")]
-mod desktop {
-    use super::{BondRecord, Key, StartConfig, Status};
-
-    pub fn status() -> Status {
-        Status::Unavailable
-    }
-    pub fn start(_config: StartConfig) {}
-    pub fn stop() {}
-    pub fn send(_key: Key) -> bool {
-        false
-    }
-    pub fn take_new_bond() -> Option<BondRecord> {
-        None
-    }
-}
-
-#[cfg(feature = "desktop")]
-pub use desktop::{send, start, status, stop, take_new_bond};
+#[cfg(feature = "ble")]
+pub mod social;
+#[cfg(feature = "ble")]
+pub mod survey;
+#[cfg(feature = "ble")]
+pub use host::{send, spawn, start, start_social, start_survey, status, stop, take_new_bond};
 
 /// Stop the session and wait (up to `timeout_ms`) for the radio to be
 /// released, so WiFi can be used straight after. Feeds the watchdog.
+#[cfg(feature = "ble")]
 pub fn stop_and_wait(timeout_ms: u64) -> bool {
     use crate::platform::{time, watchdog};
     stop();

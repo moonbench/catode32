@@ -1,5 +1,6 @@
-//! The BLE host task: TrouBLE on esp-radio's controller, serving HID over
-//! GATT (keyboard + consumer control), Battery and Device Information.
+//! The BLE host task: TrouBLE on esp-radio's controller. A session is
+//! either the Remote (HID over GATT: keyboard + consumer control, Battery
+//! and Device Information) or pet-to-pet social (see [`super::social`]).
 
 use alloc::boxed::Box;
 use core::ffi::c_void;
@@ -17,6 +18,8 @@ use trouble_host::prelude::*;
 
 use super::gatt::Server;
 use super::keys::{consumer_report, keyboard_report, CONSUMER_RELEASE, KEYBOARD_RELEASE};
+use super::social::{self, SocialConfig};
+use super::survey;
 use super::{BondRecord, Key, StartConfig, Status, MAX_BONDS, NAME_MAX};
 
 const CONNECTIONS: usize = 1;
@@ -36,7 +39,15 @@ const HOST_STACK: usize = 16 * 1024;
 
 // --- Shared with the game loop -----------------------------------------
 
-static START: Signal<CriticalSectionRawMutex, StartConfig> = Signal::new();
+/// What a session runs.
+enum Session {
+    Remote(StartConfig),
+    Social(SocialConfig),
+    /// One short scan of the devices around; the address is ours.
+    Survey([u8; 6]),
+}
+
+static START: Signal<CriticalSectionRawMutex, Session> = Signal::new();
 static STOP: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static KEYS: Channel<CriticalSectionRawMutex, Key, 4> = Channel::new();
 static NEW_BOND: Signal<CriticalSectionRawMutex, BondRecord> = Signal::new();
@@ -44,12 +55,14 @@ static STATUS: AtomicU8 = AtomicU8::new(0);
 
 fn set_status(s: Status) {
     let v = match s {
-        Status::Off | Status::Unavailable => 0,
+        Status::Off => 0,
         Status::Starting => 1,
         Status::Advertising => 2,
         Status::Connected { secure: false } => 3,
         Status::Connected { secure: true } => 4,
         Status::Failed => 5,
+        Status::Social => 6,
+        Status::Surveying => 7,
     };
     STATUS.store(v, Ordering::Release);
 }
@@ -61,18 +74,37 @@ pub fn status() -> Status {
         3 => Status::Connected { secure: false },
         4 => Status::Connected { secure: true },
         5 => Status::Failed,
+        6 => Status::Social,
+        7 => Status::Surveying,
         _ => Status::Off,
     }
 }
 
-/// Bring the radio up and advertise. Ignored while a session is running.
+/// Bring the radio up for the Remote and advertise. Ignored while a
+/// session is running.
 pub fn start(config: StartConfig) {
+    begin(Session::Remote(config));
+}
+
+/// Bring the radio up for pet-to-pet social. Ignored while a session is
+/// running.
+pub fn start_social(config: SocialConfig) {
+    begin(Session::Social(config));
+}
+
+/// List the devices around (see [`super::survey`]); the radio powers down
+/// by itself afterwards. Ignored while a session is running.
+pub fn start_survey(address: [u8; 6]) {
+    begin(Session::Survey(address));
+}
+
+fn begin(session: Session) {
     if status() != Status::Off {
         return;
     }
     STOP.reset();
     set_status(Status::Starting);
-    START.signal(config);
+    START.signal(session);
 }
 
 /// End the session and power the radio down. See `stop_and_wait`.
@@ -127,7 +159,44 @@ async fn ble_task(mut bt: BT<'static>) {
     let mut server: Option<&'static Server<'static>> = None;
     let mut server_failed = false;
     loop {
-        let config = START.wait().await;
+        let config = match START.wait().await {
+            Session::Remote(config) => config,
+            Session::Social(config) => {
+                social::reset();
+                match BleConnector::new(bt.reborrow(), Default::default()) {
+                    Ok(connector) => {
+                        let controller: ExternalController<_, HCI_SLOTS> = ExternalController::new(connector);
+                        set_status(Status::Social);
+                        println!("[BLE] social started");
+                        social::session(controller, &config, &STOP).await;
+                    }
+                    Err(e) => {
+                        println!("[BLE] controller init failed: {:?}", e);
+                        set_status(Status::Failed);
+                        STOP.wait().await;
+                    }
+                }
+                // As below: dropping the controller powered the radio down.
+                crate::platform::analog::release_adc_from_radio();
+                social::reset();
+                set_status(Status::Off);
+                println!("[BLE] social stopped");
+                continue;
+            }
+            Session::Survey(address) => {
+                match BleConnector::new(bt.reborrow(), Default::default()) {
+                    Ok(connector) => {
+                        let controller: ExternalController<_, HCI_SLOTS> = ExternalController::new(connector);
+                        set_status(Status::Surveying);
+                        survey::session(controller, address, &STOP).await;
+                    }
+                    Err(e) => println!("[BLE] controller init failed: {:?}", e),
+                }
+                crate::platform::analog::release_adc_from_radio();
+                set_status(Status::Off);
+                continue;
+            }
+        };
         if server.is_none() && !server_failed {
             server = build_server(&config);
             server_failed = server.is_none();

@@ -20,8 +20,8 @@
 //! elapsed time as `SLEEP_STEP_MS` sub-steps. The sim isn't dt-invariant
 //! (behavior phases drop leftover time, walkers overshoot their targets),
 //! so one big step would not be equivalent. Batching only saves the fixed
-//! per-wake cost of leaving and re-entering light sleep. If the radio is up
-//! (scan, ESP-NOW) it falls back to the scheduler idle loop and steps as
+//! per-wake cost of leaving and re-entering light sleep. If a radio is up
+//! (a scan, the Remote) it falls back to the scheduler idle loop and steps as
 //! soon as each step is due, since light sleep would stall the radio.
 //!
 //! TODO(deep_sleep): implement a "deep" mode for basic auto-sleep (the
@@ -115,6 +115,14 @@ pub const SLEEP_SIM_INTERVAL: Duration = Duration::from_secs(15);
 /// than stalling the wake on a huge backlog.
 const MAX_CATCH_UP_STEPS: u32 = 120;
 
+/// Bluetooth is running (the Remote tool). Always false without `ble`.
+fn bluetooth_up() -> bool {
+    #[cfg(feature = "ble")]
+    return crate::ble::status().is_active();
+    #[cfg(not(feature = "ble"))]
+    false
+}
+
 pub struct SleepManager {
     sleeping: bool,
     dimmed: bool,
@@ -188,6 +196,10 @@ impl SleepManager {
         println!("[Sleep] Entering basic sleep");
         self.sleeping = true;
         renderer.power_off();
+        // Pet-to-pet listening powers down for the duration, so a pet left
+        // Outside doesn't keep the radio up (and the chip awake) all night.
+        #[cfg(feature = "ble")]
+        crate::social_link::suspend_for_sleep(ctx);
 
         // Wait until all buttons have been released for a stable period
         // before arming the wake check. Without this, the A-press that
@@ -206,7 +218,7 @@ impl SleepManager {
 
             // Light sleep stalls the radio, so only when neither WiFi nor
             // Bluetooth is up.
-            if ctx.radio_users == 0 && !crate::ble::status().is_active() {
+            if ctx.radio_users == 0 && !bluetooth_up() {
                 if sim_time.elapsed() >= SLEEP_SIM_INTERVAL {
                     catch_up(ctx, buttons, scene_manager, time_system, &mut sim_time);
                 }
@@ -230,6 +242,8 @@ impl SleepManager {
         catch_up(ctx, buttons, scene_manager, time_system, &mut sim_time);
 
         println!("[Sleep] Waking from basic sleep");
+        #[cfg(feature = "ble")]
+        crate::social_link::resume_after_sleep(ctx);
         self.sleeping = false;
         self.last_activity = Instant::now();
         // Undim before the panel comes back so the first frame is bright.

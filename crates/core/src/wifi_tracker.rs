@@ -8,7 +8,8 @@
 //!
 //! Each scan increments the count for any visible AP and decays the count
 //! for every other tracked entry. Entries decayed below 0 are pruned; recent
-//! entries past a threshold are promoted into the familiar set.
+//! entries past a threshold are promoted into the familiar set (see
+//! [`crate::places`], shared with Bluetooth home detection).
 //!
 //! `in_familiar_location` is set true on the context whenever a familiar
 //! AP is visible in the latest scan. That's the "is the cat at home?"
@@ -24,10 +25,9 @@
 //!
 //! Power: the radio is fully off at rest. `scan_now` calls
 //! [`crate::radio::acquire`] to bring it up (which does a full
-//! `WifiController::new`), runs the scan, and calls `release` to
-//! drop the controller and park the peripheral again. If ESP-NOW has
-//! an active session the refcount keeps the radio up through the scan
-//! and the release only decrements.
+//! `WifiController::new`, pausing any pet-to-pet Bluetooth first), runs
+//! the scan, and calls `release` to drop the controller and park the
+//! peripheral again.
 
 use crate::platform::time::Duration;
 #[cfg(feature = "wifi")]
@@ -36,7 +36,7 @@ use heapless::Vec;
 #[cfg(feature = "wifi")]
 use crate::context::{GameContext, WIFI_SSID_MAX};
 #[cfg(feature = "wifi")]
-use crate::context::{WifiEntry, WIFI_FAMILIAR_MAX, WIFI_RECENT_MAX};
+use crate::context::WIFI_FAMILIAR_MAX;
 
 #[cfg(feature = "wifi")]
 use crate::radio;
@@ -59,13 +59,6 @@ const SCAN_MAX_APS: usize = 20;
 const SCAN_DWELL_MIN_MS: u64 = 120;
 #[cfg(feature = "wifi")]
 const SCAN_DWELL_MAX_MS: u64 = 150;
-
-/// Count subtracted from every unseen entry each scan.
-#[cfg(feature = "wifi")]
-const DECAY_PER_SCAN: f32 = 0.25;
-/// Min count before a recent entry can be promoted.
-#[cfg(feature = "wifi")]
-const PROMOTE_MIN: f32 = 5.0;
 
 #[cfg(feature = "wifi")]
 /// Snapshot of the latest scan, surfaced to the debug scene so it can show
@@ -394,101 +387,21 @@ async fn perform_scan(
     Ok(out)
 }
 
-/// Decay-and-promote algorithm. Public so the debug scene's "Scan" button
-/// (or a unit test, eventually) can drive it with a synthesized AP list.
+/// Fold a scan into the familiar / recent lists and the "at home?" flag
+/// (see [`crate::places`]).
 #[cfg(feature = "wifi")]
 fn process(ctx: &mut GameContext, aps: &[ScanAp]) {
-    // Decay unseen entries, then prune the ones that hit zero.
-    for entry in ctx.wifi_familiar.iter_mut() {
-        if !aps.iter().any(|ap| ap.bssid == entry.bssid) {
-            entry.count -= DECAY_PER_SCAN;
-        }
-    }
-    for entry in ctx.wifi_recent.iter_mut() {
-        if !aps.iter().any(|ap| ap.bssid == entry.bssid) {
-            entry.count -= DECAY_PER_SCAN;
-        }
-    }
-    ctx.wifi_familiar.retain(|e| e.count > 0.0);
-    ctx.wifi_recent.retain(|e| e.count > 0.0);
-
-    // Increment seen entries; route genuinely new ones into the recent list,
-    // evicting the lowest-count entry only when its score is below the
-    // newcomer's.
-    for ap in aps.iter() {
-        if let Some(e) = ctx
-            .wifi_familiar
-            .iter_mut()
-            .find(|e| e.bssid == ap.bssid)
-        {
-            e.count += 1.0;
-            continue;
-        }
-        if let Some(e) = ctx.wifi_recent.iter_mut().find(|e| e.bssid == ap.bssid) {
-            e.count += 1.0;
-            continue;
-        }
-        let new_entry = WifiEntry {
-            bssid: ap.bssid,
-            ssid: ap.ssid.clone(),
-            count: 1.0,
-        };
-        if ctx.wifi_recent.len() < WIFI_RECENT_MAX {
-            let _ = ctx.wifi_recent.push(new_entry);
-        } else if let Some(victim_idx) = lowest_idx(&ctx.wifi_recent) {
-            if ctx.wifi_recent[victim_idx].count < new_entry.count {
-                ctx.wifi_recent[victim_idx] = new_entry;
-            }
-        }
-    }
-
-    // Promote: recent entries that have hit the threshold. Swap the weakest
-    // familiar entry out when full, demoting it into recent only if recent
-    // has room (otherwise it falls out of tracking entirely).
-    let mut i = 0;
-    while i < ctx.wifi_recent.len() {
-        if ctx.wifi_recent[i].count < PROMOTE_MIN {
-            i += 1;
-            continue;
-        }
-        let candidate = ctx.wifi_recent.remove(i);
-        if ctx.wifi_familiar.len() < WIFI_FAMILIAR_MAX {
-            let _ = ctx.wifi_familiar.push(candidate);
-        } else if let Some(weakest_idx) = lowest_idx(&ctx.wifi_familiar) {
-            if candidate.count > ctx.wifi_familiar[weakest_idx].count {
-                let demoted =
-                    core::mem::replace(&mut ctx.wifi_familiar[weakest_idx], candidate);
-                if ctx.wifi_recent.len() < WIFI_RECENT_MAX {
-                    let _ = ctx.wifi_recent.push(demoted);
-                }
-                // If recent is also full, the demoted entry is dropped.
-            } else {
-                // Candidate is weaker than the weakest familiar, put it
-                // back where it came from.
-                let _ = ctx.wifi_recent.insert(i, candidate);
-                i += 1;
-            }
-        }
-    }
-
-    // Update "at home?" flag.
-    ctx.in_familiar_location = ctx
-        .wifi_familiar
-        .iter()
-        .any(|e| aps.iter().any(|ap| ap.bssid == e.bssid));
+    ctx.in_familiar_location = crate::places::learn(&mut ctx.wifi_familiar, &mut ctx.wifi_recent, aps);
 }
 
 #[cfg(feature = "wifi")]
-fn lowest_idx<const N: usize>(v: &Vec<WifiEntry, N>) -> Option<usize> {
-    let mut best: Option<(usize, f32)> = None;
-    for (i, e) in v.iter().enumerate() {
-        match best {
-            None => best = Some((i, e.count)),
-            Some((_, c)) if e.count < c => best = Some((i, e.count)),
-            _ => {}
-        }
+impl crate::places::Sighting for ScanAp {
+    fn id(&self) -> [u8; 6] {
+        self.bssid
     }
-    best.map(|(i, _)| i)
+    fn label(&self) -> &str {
+        self.ssid.as_str()
+    }
 }
 
 /// Format a BSSID as `aa:bb:cc:dd:ee:ff`. Used by the save layer and the

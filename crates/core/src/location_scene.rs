@@ -2,10 +2,12 @@ use embedded_graphics::prelude::Point;
 use crate::t;
 
 use crate::{
-    assets::character::PoseId,
     behavior::{BehaviorId, BehaviorManager, EatingSource, NextBehavior, SuspendedBehavior},
     context::GameContext,
-    entities::{character::Character, visitor_cat::VisitorCat},
+    entities::{
+        character::Character,
+        visitor_cat::{MotionSender, VisitorCat},
+    },
     environment::{Environment, Layer},
     gardening_ui::{
         PlacementKind, PlacementMode, PlacementResult, PlantBursts, PlantSelectionMode,
@@ -29,19 +31,15 @@ use crate::{
     },
 };
 
-#[cfg(feature = "wifi")]
-use crate::espnow_msg;
+#[cfg(feature = "ble")]
+use crate::social_msg;
 
-#[cfg(feature = "wifi")]
+#[cfg(feature = "ble")]
 mod playdate;
 
 const PAN_SPEED: i32 = 4;
 const DISPLAY_WIDTH: i32 = 128;
 const FOLLOW_MARGIN: i32 = 32;
-
-/// How often we re-broadcast the local cat's state during a visit
-/// even when nothing changed.
-const VST_HEARTBEAT: f32 = 3.0;
 
 /// Shared "entry" anchor used when placing the two pets at the start
 /// of a visit. Both devices use the same constant so the absolute x
@@ -72,7 +70,7 @@ struct VisitorBubble {
 struct HeardFlash {
     icon: BubbleIcon,
     corner: Corner,
-    #[cfg(feature = "wifi")]
+    #[cfg(feature = "ble")]
     remaining: f32,
     /// Time since the flash began, used to drive the y-bob animation.
     elapsed: f32,
@@ -186,8 +184,8 @@ pub struct LocationScene {
     popup_active: bool,
     /// Bubble shown in a screen corner when another nearby device
     /// broadcasts a `vocalize` (`voc `) frame. `None` when no sound is
-    /// currently being "heard". Only updated while ESP-NOW is acquired
-    /// for this scene.
+    /// currently being "heard". Only updated while this scene listens for
+    /// other pets.
     heard_flash: Option<HeardFlash>,
     /// The other pet, while a playdate is active. Created on `enter`
     /// when `ctx.visit.is_some()`; destroyed on `exit`. Position and
@@ -198,21 +196,14 @@ pub struct LocationScene {
     /// Countdown to the local cat answering the visitor's vocalization.
     /// 0.0 means no reply is pending.
     voc_reply_timer: f32,
-    /// Last broadcast `vst ` state, used to throttle outbound traffic
-    /// to only when something material changed.
-    last_vst_x: i32,
-    last_vst_pose: PoseId,
-    last_vst_vx: f32,
-    vst_heartbeat: f32,
-    /// X position of the local cat at the start of this frame's
-    /// behavior update. `update` uses it to compute the local cat's
-    /// instantaneous velocity for outbound `vst ` frames.
-    prev_x_for_vx: i32,
+    /// Decides when the visitor's device needs a fresh `vst ` about our
+    /// cat.
+    vst: MotionSender,
     /// Seconds since the last *anything* arrived from the peer
     /// during a visit. Past [`VISIT_SILENCE_TIMEOUT`] we declare the
     /// playdate dead and tear it down without notifying.
     visit_silence_timer: f32,
-    /// Last broadcast behavior id. `tick_espnow` compares against
+    /// Last broadcast behavior id. `tick_social` compares against
     /// `behaviors.current_id()` and sends `vbeh` on change. Sentinel
     /// `None` means "no broadcast yet this visit".
     last_vbeh: Option<BehaviorId>,
@@ -220,7 +211,7 @@ pub struct LocationScene {
     /// inviter waits this much before firing another one.
     sniff_cooldown: f32,
     /// Inviter-only: seconds since the last `venv` broadcast.
-    #[cfg(feature = "wifi")]
+    #[cfg(feature = "ble")]
     venv_timer: f32,
     /// The cat's `pos.y` standing on the floor.
     floor_y: i32,
@@ -252,15 +243,11 @@ impl LocationScene {
             visitor: None,
             visitor_bubble: None,
             voc_reply_timer: 0.0,
-            last_vst_x: i32::MIN,
-            last_vst_pose: PoseId::SittingSideNeutral,
-            last_vst_vx: 0.0,
-            vst_heartbeat: 0.0,
-            prev_x_for_vx: 0,
+            vst: MotionSender::new(0),
             visit_silence_timer: 0.0,
             last_vbeh: None,
             sniff_cooldown: 0.0,
-            #[cfg(feature = "wifi")]
+            #[cfg(feature = "ble")]
             venv_timer: 0.0,
             floor_y: character_pos.y,
             visit_anchor_x: VISIT_ANCHOR_X,
@@ -378,29 +365,17 @@ impl LocationScene {
             self.visitor = None;
             self.visitor_bubble = None;
         }
-        // Reset the vst broadcast throttles so the very first frame
-        // after enter is guaranteed to broadcast our pose+position
-        // (sentinel `i32::MIN` triggers `pos_changed`).
-        self.last_vst_x = i32::MIN;
-        self.last_vst_pose = self.character.pose_id;
-        self.last_vst_vx = 0.0;
-        self.vst_heartbeat = VST_HEARTBEAT; // force first-frame broadcast
-        self.prev_x_for_vx = self.character.pos.x;
+        // The very first frame after enter broadcasts our pose and
+        // position.
+        self.vst = MotionSender::new(self.character.pos.x);
         self.visit_silence_timer = 0.0;
         self.last_vbeh = None;
         self.sniff_cooldown = 0.0;
 
-        // Broadcast our current scene to the peer so they can follow.
-        // Only valid for `LocationScene`-backed scenes; non-encodable
-        // scene ids (minigames etc.) just skip the broadcast.
-        #[cfg(feature = "wifi")]
-        if let Some(visit) = ctx.visit.as_ref() {
-            let peer_mac = visit.peer_mac;
-            if let Some(frame) = espnow_msg::encode_vloc(scene_id) {
-                if let Some(espnow) = ctx.espnow.as_mut() {
-                    espnow.send_to(peer_mac, &frame);
-                }
-            }
+        // Our first `vst ` (sent next frame) tells the peer which room
+        // we're in, so it can follow us here or we it.
+        if let Some(visit) = ctx.visit.as_mut() {
+            visit.room.entered(scene_id);
         }
 
         // Greeting ritual on the very first scene entry of a visit
@@ -417,20 +392,18 @@ impl LocationScene {
                         self.visit_anchor_x + GREETING_APPROACH_GAP
                     }
                 };
-                #[cfg(feature = "wifi")]
-                let (peer_mac, role) = (visit.peer_mac, visit.role);
+                #[cfg(feature = "ble")]
+                let (peer_addr, role) = (visit.peer_addr, visit.role);
                 ctx.pending_greeting_target_x = Some(target_x);
                 self.behaviors.trigger(
                     NextBehavior::Greeting,
                     ctx,
                     &mut self.character,
                 );
-                #[cfg(feature = "wifi")]
+                #[cfg(feature = "ble")]
                 if matches!(role, crate::context::VisitRole::Inviter) {
-                    if let Some(espnow) = ctx.espnow.as_mut() {
-                        let frame = espnow_msg::encode_empty(espnow_msg::TAG_VGREET);
-                        espnow.send_to(peer_mac, &frame);
-                    }
+                    let frame = social_msg::encode_empty(social_msg::TAG_VGREET);
+                    crate::social_link::send_to(ctx, peer_addr, &frame);
                 }
                 if let Some(visit) = ctx.visit.as_mut() {
                     visit.greeted = true;
@@ -506,7 +479,7 @@ impl LocationScene {
         self.behaviors.resume_from(&mut slot.behavior, ctx);
         self.character.set_pose(self.behaviors.current_pose());
         self.character.eye_override = self.behaviors.current_eye_frame_override();
-        self.prev_x_for_vx = self.character.pos.x;
+        self.vst.rebase(self.character.pos.x);
         self.sync_perch(ctx);
     }
 
@@ -618,11 +591,11 @@ impl LocationScene {
         self.sky.update(ctx, dt);
         // Advance plants once per in-game hour (catches up if many hours elapsed).
         tick_plants(ctx);
-        // ESP-NOW: drain any inbound vocalizations from nearby devices
-        // and emit our own pending broadcast. No-op when the scene has
-        // not acquired the radio (see outside/treehouse `enter`).
-        #[cfg(feature = "wifi")]
-        self.tick_espnow(ctx, dt);
+        // Pet-to-pet: drain any inbound frames from nearby pets and emit
+        // our own pending broadcast. No-op when no scene is listening
+        // (see outside/treehouse `enter`).
+        #[cfg(feature = "ble")]
+        self.tick_social(ctx, dt);
         self.maybe_scan_sniff(ctx);
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
@@ -1102,13 +1075,19 @@ impl LocationScene {
         }
     }
 
+    /// The visiting pet is in this room (it may be elsewhere until one of
+    /// them follows the other).
+    fn peer_here(&self, ctx: &GameContext) -> bool {
+        ctx.visit.as_ref().is_some_and(|v| v.room.peer_room() == Some(self.scene_id))
+    }
+
     pub fn draw_character(&self, renderer: &mut Renderer, ctx: &GameContext) {
         let camera_offset = self.environment.camera_offset(Layer::Foreground);
         self.character.draw(renderer, camera_offset);
         // Visitor pet sits behind the local cat's overlays but on top
         // of the base sprite. Same z-order as having two siblings on
         // the same layer.
-        if let Some(visitor) = self.visitor.as_ref() {
+        if let Some(visitor) = self.visitor.as_ref().filter(|_| self.peer_here(ctx)) {
             visitor.draw(renderer, camera_offset);
             if let Some(b) = self.visitor_bubble {
                 let progress = if b.max > 0.0 { 1.0 - b.remaining / b.max } else { 0.0 };

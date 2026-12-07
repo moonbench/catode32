@@ -93,12 +93,9 @@ impl VocalizingBehavior {
                 return (rand::rand_range_f32(rng, 12.0, 22.0) / urgency).max(0.0) as u32;
             }
         }
-        // Outdoor chatty: ESP-NOW radio active (typically outdoor scenes).
-        #[cfg(feature = "wifi")]
-        if ctx
-            .espnow
-            .as_ref()
-            .is_some_and(|e| e.is_active())
+        // Outdoor chatty: listening for other pets (typically outdoor scenes).
+        #[cfg(feature = "ble")]
+        if crate::social_link::is_active(ctx)
             && ctx.recent_index(BehaviorId::Vocalizing).is_none()
         {
             return rand::rand_range_f32(rng, 5.0, 15.0).max(0.0) as u32;
@@ -159,10 +156,10 @@ impl Behavior for VocalizingBehavior {
                 self.phase_timer = 0.0;
                 self.pose_id = PoseId::YellingForwardLiftAndYell;
                 // Signal LocationScene to broadcast this vocalization
-                // over ESP-NOW if the radio is acquired for this scene.
+                // to nearby pets if this scene is listening for them.
                 // The icon hint reuses the same `pending_popup_icon`
                 // value that drives the on-screen bubble.
-                #[cfg(feature = "wifi")]
+                #[cfg(feature = "ble")]
                 {
                     ctx.pending_vocalize_broadcast = ctx.pending_popup_icon;
                 }

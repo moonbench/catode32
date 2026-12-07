@@ -93,6 +93,8 @@ mod world {
     pub const WIFI_RECENT: u8 = 9;
     pub const SCAN_STARTED: u8 = 10;
     pub const WEATHER_STATION: u8 = 11;
+    pub const BLE_FAMILIAR: u8 = 12;
+    pub const BLE_RECENT: u8 = 13;
 }
 
 /// "None" for optional enum ids.
@@ -589,6 +591,8 @@ fn encode_world(ctx: &GameContext, w: &mut Writer) {
     });
     w.field(world::WIFI_FAMILIAR, |w| encode_wifi(&ctx.wifi_familiar, w));
     w.field(world::WIFI_RECENT, |w| encode_wifi(&ctx.wifi_recent, w));
+    w.field(world::BLE_FAMILIAR, |w| encode_wifi(&ctx.ble_familiar, w));
+    w.field(world::BLE_RECENT, |w| encode_wifi(&ctx.ble_recent, w));
     w.field(world::SCAN_STARTED, |w| w.u8(ctx.scan_started as u8));
     w.field(world::WEATHER_STATION, |w| {
         let st = &ctx.weather_station;
@@ -929,6 +933,8 @@ pub fn decode_world(body: &[u8], ctx: &mut GameContext) {
         }
         world::WIFI_FAMILIAR => decode_wifi(r, &mut ctx.wifi_familiar),
         world::WIFI_RECENT => decode_wifi(r, &mut ctx.wifi_recent),
+        world::BLE_FAMILIAR => decode_wifi(r, &mut ctx.ble_familiar),
+        world::BLE_RECENT => decode_wifi(r, &mut ctx.ble_recent),
         world::SCAN_STARTED => {
             if let Some(v) = r.u8() {
                 ctx.scan_started = v != 0;

@@ -10,6 +10,7 @@ repository = "https://github.com/moonbench/catode32"
 default = ["c6", "lang-en"]
 c6 = [
     "wifi",
+    "ble",
     "catode32-core/c6",
     "esp-hal/esp32c6",
     "esp-backtrace/esp32c6",
@@ -19,6 +20,7 @@ c6 = [
 ]
 c3 = [
     "wifi",
+    "ble",
     "catode32-core/c3",
     "esp-hal/esp32c3",
     "esp-backtrace/esp32c3",
@@ -28,7 +30,9 @@ c3 = [
 ]
 # Mirrors core's capability of the same name, so `main.rs` can cfg on it.
 wifi = ["catode32-core/wifi"]
+ble = ["catode32-core/ble"]
 h2 = [
+    "ble",
     "catode32-core/h2",
     "esp-hal/esp32h2",
     "esp-backtrace/esp32h2",

@@ -139,7 +139,7 @@ mod firmware {
     }
 
     /// Hand the SAR ADC's power control back from the radio. Call once the
-    /// radio (Wi-Fi, ESP-NOW or BLE) is fully shut down.
+    /// radio (Wi-Fi or BLE) is fully shut down.
     ///
     /// On the C6 and H2 the radio's PHY library sets `saradc2_pwdet_drv`
     /// while it runs. That bit makes the SAR's power follow the PHY's

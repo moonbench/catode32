@@ -1,22 +1,20 @@
-//! Wire format for ESP-NOW messages between Rust devices.
+//! App frames pets send each other (over Bluetooth LE; see
+//! [`crate::ble::social_wire`] for how a frame goes on the air).
 //!
 //! Every message is a 4-byte ASCII tag followed by a small binary body.
 //! The tag identifies the message kind; the body shape is per-tag and
-//! documented next to each encode/decode helper.
+//! documented next to each encode/decode helper. The largest frame must
+//! fit [`FRAME_MAX`] (23 bytes).
 //!
 //! Tags are padded to 4 bytes with spaces (so they sort and grep cleanly
 //! in the debug log). Unknown tags are dropped silently by the
 //! receiver.
-//!
-//! Currently encoded:
-//! - `b"voc "` is vocalize: u8 icon index (see [`BubbleIcon::to_wire`]).
-//!
-//! Phase 4/5 will add `b"hi  "`, `b"vreq"`, `b"vok "`, `b"vno "`,
-//! `b"vst "`, `b"venv"`, `b"vbeh"`, `b"vss "`, `b"vse "`, `b"vbye"`.
 
 #![allow(dead_code)]
 
 use heapless::String;
+#[cfg(not(feature = "desktop"))]
+use micromath::F32Ext;
 
 use crate::{
     assets::character::{PoseId, ALL_POSES},
@@ -27,27 +25,38 @@ use crate::{
     ui::bubble::BubbleIcon,
 };
 
+pub use crate::ble::social_wire::FRAME_MAX;
+
 pub const TAG_VOCALIZE: [u8; 4] = *b"voc ";
 /// Discovery hello. Body: u8 name_len, then name_len UTF-8 bytes
-/// (truncated to [`PET_NAME_MAX`]).
+/// (truncated to [`PET_NAME_MAX`]), then the 6-byte [`PetId`].
 pub const TAG_HELLO: [u8; 4] = *b"hi  ";
-/// Visit request. Same body shape as hello (sender's pet name).
+/// Visit request. Same body shape as hello (sender's name and id).
 pub const TAG_VREQ: [u8; 4] = *b"vreq";
-/// Visit accepted. Same body shape (acceptor's pet name).
+/// Visit accepted. Same body shape (acceptor's name and id).
 pub const TAG_VOK: [u8; 4] = *b"vok ";
 /// Visit declined. Empty body.
 pub const TAG_VNO: [u8; 4] = *b"vno ";
 /// End visit. Empty body. Either side may send when leaving the visit.
 pub const TAG_VBYE: [u8; 4] = *b"vbye";
+/// An invitee that said yes, waiting for the inviter to connect. Empty
+/// body. Advertised (connectable) until the link comes up; an inviter
+/// that missed the `vok` takes this as the answer.
+pub const TAG_VWAIT: [u8; 4] = *b"vwt ";
 /// Visitor state heartbeat. Body shape:
-///   `[x_lo, x_hi, pose_idx, mirror, vx_q4]`
+///   `[x_lo, x_hi, pose_idx, mirror, vx_q2, room, moves]`
 /// where `x` is a little-endian i16, `pose_idx` is the index into
-/// [`ALL_POSES`], `mirror` is 0/1, and `vx_q4` is an i8 storing
-/// `vx * 4.0` (so range +/-31.75 px/s, plenty for our walking cats).
+/// [`ALL_POSES`], `mirror` is 0/1, and `vx_q2` is an i8 storing
+/// `vx * 2.0` (so range +/-63.5 px/s, enough for a zooming cat).
+/// `room` is the sender's room (see [`scene_id_to_wire`]; 0xFF for
+/// none) and `moves` its room-move count, which keep the two pets in
+/// the same room (see [`crate::room_sync`]).
 pub const TAG_VST: [u8; 4] = *b"vst ";
 
 /// Fixed wire size of a `vst ` body, after the 4-byte tag.
-pub const VST_BODY_LEN: usize = 5;
+pub const VST_BODY_LEN: usize = 7;
+/// `room` byte for "not in a room".
+const NO_ROOM: u8 = 0xFF;
 
 /// Behavior id heartbeat. Body: u8 [`BehaviorId`] discriminant. Sent
 /// from one peer to the other whenever the local cat's behavior
@@ -88,13 +97,6 @@ pub const VSS_BODY_LEN: usize = 8;
 pub const TAG_VSE: [u8; 4] = *b"vse ";
 pub const VSE_BODY_LEN: usize = 5;
 
-/// Scene change during a visit. Sent from the broadcaster when they
-/// switch to a different LocationScene; the peer follows. Body: u8
-/// scene index (see [`scene_id_to_wire`]). Only `LocationScene`-
-/// backed scenes (home rooms and vacations) are encodable; following
-/// a vacation is a free trip for the peer. Going into a minigame
-/// leaves the peer in the prior scene until the user returns.
-pub const TAG_VLOC: [u8; 4] = *b"vloc";
 
 /// Generate paired `pub fn $to(_: $Enum) -> u8` and
 /// `pub fn $from(_: u8) -> $Enum` from a `Variant => byte` table.
@@ -208,32 +210,43 @@ pub fn decode_vocalize(data: &[u8]) -> Option<BubbleIcon> {
 /// Type alias matching the on-context pet-name buffer.
 pub type PetName = String<PET_NAME_MAX>;
 
-/// Buffer big enough to encode any of the named frames (`hi`, `vreq`,
-/// `vok`): 4-byte tag + 1-byte length + up to [`PET_NAME_MAX`] bytes.
-pub const NAMED_FRAME_MAX: usize = 4 + 1 + PET_NAME_MAX;
+/// A pet's lasting identity: its chip's factory MAC. Friendships are kept
+/// under it. It is the address ESP-NOW used to send from, so friends made
+/// before Bluetooth social still match.
+pub type PetId = [u8; 6];
 
-/// Encode `[tag, name_len, name_bytes...]` into a stack buffer. The
-/// returned slice length is `5 + name.len().min(PET_NAME_MAX)`. Same
-/// shape used by hello / vreq / vok.
-pub fn encode_named(tag: [u8; 4], name: &str, buf: &mut [u8; NAMED_FRAME_MAX]) -> usize {
+/// Buffer big enough to encode any of the named frames (`hi`, `vreq`,
+/// `vok`): 4-byte tag + 1-byte length + up to [`PET_NAME_MAX`] bytes +
+/// the 6-byte [`PetId`].
+pub const NAMED_FRAME_MAX: usize = 4 + 1 + PET_NAME_MAX + 6;
+const _: () = assert!(NAMED_FRAME_MAX <= FRAME_MAX);
+
+/// Encode `[tag, name_len, name_bytes..., id]` into a stack buffer. The
+/// returned length is `11 + name.len().min(PET_NAME_MAX)`. Same shape
+/// used by hello / vreq / vok.
+pub fn encode_named(tag: [u8; 4], name: &str, id: &PetId, buf: &mut [u8; NAMED_FRAME_MAX]) -> usize {
     buf[0..4].copy_from_slice(&tag);
-    let bytes = name.as_bytes();
-    let n = bytes.len().min(PET_NAME_MAX);
+    // Cut on a character boundary so the name stays valid UTF-8.
+    let mut n = name.len().min(PET_NAME_MAX);
+    while !name.is_char_boundary(n) {
+        n -= 1;
+    }
     buf[4] = n as u8;
-    buf[5..5 + n].copy_from_slice(&bytes[..n]);
-    5 + n
+    buf[5..5 + n].copy_from_slice(&name.as_bytes()[..n]);
+    buf[5 + n..11 + n].copy_from_slice(id);
+    11 + n
 }
 
-/// Decode `[tag, name_len, name_bytes...]`. Returns the embedded name
-/// if `data` starts with `tag` and the length byte is consistent; else
-/// `None`. Invalid UTF-8 bytes are dropped from the returned name (the
-/// pet-name surface is restricted to ASCII anyway).
-pub fn decode_named(tag: [u8; 4], data: &[u8]) -> Option<PetName> {
+/// Decode `[tag, name_len, name_bytes..., id]`. Returns the embedded name
+/// and id if `data` starts with `tag` and the lengths are consistent;
+/// else `None`. Invalid UTF-8 bytes are dropped from the returned name
+/// (the pet-name surface is restricted to ASCII anyway).
+pub fn decode_named(tag: [u8; 4], data: &[u8]) -> Option<(PetName, PetId)> {
     if data.len() < 5 || data[0..4] != tag {
         return None;
     }
     let n = data[4] as usize;
-    if data.len() < 5 + n || n > PET_NAME_MAX {
+    if n > PET_NAME_MAX || data.len() < 11 + n {
         return None;
     }
     let mut out = PetName::new();
@@ -244,7 +257,9 @@ pub fn decode_named(tag: [u8; 4], data: &[u8]) -> Option<PetName> {
             }
         }
     }
-    Some(out)
+    let mut id = [0u8; 6];
+    id.copy_from_slice(&data[5 + n..11 + n]);
+    Some((out, id))
 }
 
 /// Encode an empty-body frame (vno, vbye). Always 4 bytes.
@@ -276,19 +291,40 @@ pub fn pose_from_wire(b: u8) -> PoseId {
 }
 
 /// Encode a `vst ` frame: tag + i16-LE x + u8 pose index + u8 mirror
-/// + i8 quantized vx.
-pub fn encode_vst(x: i32, pose: PoseId, mirror: bool, vx: f32) -> [u8; 4 + VST_BODY_LEN] {
+/// + i8 quantized vx + u8 room + u8 move count.
+pub fn encode_vst(
+    x: i32,
+    pose: PoseId,
+    mirror: bool,
+    vx: f32,
+    room: Option<SceneId>,
+    moves: u8,
+) -> [u8; 4 + VST_BODY_LEN] {
     let mut buf = [0u8; 4 + VST_BODY_LEN];
     buf[0..4].copy_from_slice(&TAG_VST);
     let x_i16 = x.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
     buf[4..6].copy_from_slice(&x_i16.to_le_bytes());
     buf[6] = pose_to_wire(pose);
     buf[7] = if mirror { 1 } else { 0 };
-    // Quantize vx to i8 with 0.25 px/s precision. Saturating cast
+    // Quantize vx to i8 with 0.5 px/s precision. Saturating cast
     // means very fast cats just clamp to the rails, which is fine.
-    let vx_q4 = (vx * 4.0).clamp(i8::MIN as f32, i8::MAX as f32) as i8;
-    buf[8] = vx_q4 as u8;
+    let vx_q2 = (vx * 2.0).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8;
+    buf[8] = vx_q2 as u8;
+    buf[9] = room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
+    buf[10] = moves;
     buf
+}
+
+/// The same `vst ` frame with the cat standing still: what to keep
+/// sending while the game is in a menu.
+pub fn vst_stopped(frame: &[u8]) -> Option<[u8; 4 + VST_BODY_LEN]> {
+    if frame.len() != 4 + VST_BODY_LEN || frame[0..4] != TAG_VST {
+        return None;
+    }
+    let mut buf = [0u8; 4 + VST_BODY_LEN];
+    buf.copy_from_slice(frame);
+    buf[8] = 0;
+    Some(buf)
 }
 
 /// Decoded `vst ` frame.
@@ -297,6 +333,8 @@ pub struct DecodedVst {
     pub pose: PoseId,
     pub mirror: bool,
     pub vx: f32,
+    pub room: Option<SceneId>,
+    pub moves: u8,
 }
 
 /// Decode a `vst ` frame. Returns `None` on a tag mismatch or short
@@ -308,13 +346,15 @@ pub fn decode_vst(data: &[u8]) -> Option<DecodedVst> {
     let x = i16::from_le_bytes([data[4], data[5]]) as i32;
     let pose = pose_from_wire(data[6]);
     let mirror = data[7] != 0;
-    let vx_q4 = data[8] as i8;
-    let vx = vx_q4 as f32 / 4.0;
+    let vx_q2 = data[8] as i8;
+    let vx = vx_q2 as f32 / 2.0;
     Some(DecodedVst {
         x,
         pose,
         mirror,
         vx,
+        room: scene_id_from_wire(data[9]),
+        moves: data[10],
     })
 }
 
@@ -498,24 +538,6 @@ wire_enum_subset_option! {
     VacationForest   => 7,
     VacationAquarium => 8,
     VacationBeach    => 9,
-}
-
-/// Encode a `vloc` frame. Returns `None` if the scene isn't
-/// representable on the wire.
-pub fn encode_vloc(id: SceneId) -> Option<[u8; 5]> {
-    let idx = scene_id_to_wire(id)?;
-    let mut buf = [0u8; 5];
-    buf[0..4].copy_from_slice(&TAG_VLOC);
-    buf[4] = idx;
-    Some(buf)
-}
-
-/// Decode a `vloc` frame.
-pub fn decode_vloc(data: &[u8]) -> Option<SceneId> {
-    if data.len() < 5 || data[0..4] != TAG_VLOC {
-        return None;
-    }
-    scene_id_from_wire(data[4])
 }
 
 pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {

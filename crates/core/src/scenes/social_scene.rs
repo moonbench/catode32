@@ -20,15 +20,21 @@
 //!            | B on prompt  -> send vno -> back to Browsing
 //! ```
 //!
-//! Wire format: clean-break binary tags defined in [`crate::espnow_msg`]
-//! (`hi  `, `vreq`, `vok `, `vno `). Discovery broadcasts a hello every
-//! 2 s; nearby peers age out after 6 s without a fresh hello; an
-//! outgoing invite times out after 10 s.
+//! Wire format: binary tags defined in [`crate::social_msg`] (`hi  `,
+//! `vreq`, `vok `, `vno `), sent over Bluetooth by [`crate::social_link`].
+//! Discovery broadcasts a hello every 2 s; nearby peers age out after 6 s
+//! without a fresh hello; an outgoing invite is repeated every 2 s and
+//! times out after 10 s, and the prompt it raises after 8 s.
 //!
-//! Radio refcount handoff: on a successful handshake the visit owns the
-//! refcount, so the scene's `exit` does *not* release if `ctx.visit`
-//! got set during the scene. The Phase-5 visit manager owns the final
-//! release.
+//! Any frame can be missed on the air, so the handshake doesn't hinge on
+//! one: the invite repeats, and if the `vok` is lost the inviter still
+//! joins when it hears the invitee waiting for the link (`vwt `). Once
+//! the visit starts, the two pets connect and nothing more is lost (see
+//! [`crate::ble::social`]).
+//!
+//! Session handoff: the scene holds an interactive social session while
+//! open, and a successful handshake starts a second one for the visit, so
+//! the link stays up after this scene exits. `end_visit` stops that one.
 
 use core::fmt::Write as _;
 
@@ -38,9 +44,9 @@ use crate::t;
 
 use crate::{
     context::{GameContext, VisitRole, VisitState, PET_NAME_MAX},
-    espnow_manager,
-    espnow_msg::{
-        self, PetName, NAMED_FRAME_MAX, TAG_HELLO, TAG_VNO, TAG_VOK, TAG_VREQ,
+    social_link::{self, Listen, PeerAddr},
+    social_msg::{
+        self, PetId, PetName, NAMED_FRAME_MAX, TAG_HELLO, TAG_VNO, TAG_VOK, TAG_VREQ, TAG_VST, TAG_VWAIT,
     },
     input::{Button, Buttons},
     render::Renderer,
@@ -51,16 +57,24 @@ use crate::{
 const HELLO_INTERVAL: f32 = 2.0;
 const NEARBY_TIMEOUT: f32 = 6.0;
 const INVITE_TIMEOUT: f32 = 10.0;
+/// While inviting, the invite goes out again this often, in case it was
+/// missed. The invitee ignores repeats while its prompt is up.
+const INVITE_RESEND: f32 = 2.0;
+/// How long the invitee's prompt stays up: a little under the inviter's
+/// wait, so a last-moment yes still arrives while the inviter listens.
+const ANSWER_TIMEOUT: f32 = INVITE_TIMEOUT - 2.0;
+/// After declining, repeats of the same invite still in the air are
+/// ignored for this long.
+const DECLINED_IGNORE: f32 = INVITE_TIMEOUT;
 
 const MAX_NEARBY: usize = 5;
 const LINE_HEIGHT: i32 = 8;
 const LINES_VISIBLE: usize = 5;
 
-type MacAddr = [u8; 6];
-
 #[derive(Clone)]
 struct NearbyEntry {
-    mac: MacAddr,
+    addr: PeerAddr,
+    id: PetId,
     name: PetName,
     /// Seconds since the last `hi  ` from this peer; entries with
     /// `since_hello > NEARBY_TIMEOUT` are pruned each frame.
@@ -70,17 +84,20 @@ struct NearbyEntry {
 enum State {
     Browsing,
     Inviting {
-        peer_mac: MacAddr,
+        peer_addr: PeerAddr,
+        peer_id: PetId,
         peer_name: PetName,
         elapsed: f32,
+        /// Seconds since the invite last went out.
+        since_sent: f32,
     },
     Invited {
-        peer_mac: MacAddr,
+        peer_addr: PeerAddr,
+        peer_id: PetId,
         peer_name: PetName,
-        /// Seconds the confirm has been on screen. Mirrors the
-        /// inviter's `INVITE_TIMEOUT` so the prompt vanishes on its
-        /// own (and sends a `vno`) if the user does not answer in
-        /// time.
+        /// Seconds the confirm has been on screen. Past
+        /// [`ANSWER_TIMEOUT`] the prompt vanishes on its own (and sends a
+        /// `vno`).
         elapsed: f32,
     },
     /// Active playdate. The user navigated back into the Social menu
@@ -94,6 +111,9 @@ pub struct SocialScene {
     nearby: Vec<NearbyEntry, MAX_NEARBY>,
     selected: usize,
     hello_timer: f32,
+    /// A pet whose invite we just turned down, and for how much longer
+    /// its repeats are ignored.
+    declined: Option<(PeerAddr, f32)>,
     /// Shared yes/no dialog used both for incoming `vreq` invites
     /// (Invited state) and the leave-visit prompt (Visiting state).
     confirm: Confirm,
@@ -106,30 +126,38 @@ impl SocialScene {
             nearby: Vec::new(),
             selected: 0,
             hello_timer: 0.0,
+            declined: None,
             confirm: Confirm::new(),
         }
     }
 
     fn broadcast_hello(&mut self, ctx: &mut GameContext) {
-        let Some(espnow) = ctx.espnow.as_mut() else {
-            return;
-        };
+        self.send_named(ctx, None, TAG_HELLO);
+    }
+
+    /// Send a named frame (our name and id) to `to`, or to everyone.
+    fn send_named(&self, ctx: &GameContext, to: Option<PeerAddr>, tag: [u8; 4]) {
         let mut buf = [0u8; NAMED_FRAME_MAX];
-        let n = espnow_msg::encode_named(TAG_HELLO, ctx.pet_name.as_str(), &mut buf);
-        espnow.send_broadcast(&buf[..n]);
+        let n = social_msg::encode_named(tag, ctx.pet_name.as_str(), &social_link::own_pet_id(), &mut buf);
+        match to {
+            Some(addr) => social_link::send_to(ctx, addr, &buf[..n]),
+            None => social_link::send_broadcast(ctx, &buf[..n]),
+        }
     }
 
     /// Add or refresh a peer in the nearby list. Drops on overflow
     /// rather than evicting; a missing peer just won't appear in the
     /// list until an older entry ages out.
-    fn note_hello(&mut self, mac: MacAddr, name: PetName) {
-        if let Some(entry) = self.nearby.iter_mut().find(|e| e.mac == mac) {
+    fn note_hello(&mut self, addr: PeerAddr, id: PetId, name: PetName) {
+        if let Some(entry) = self.nearby.iter_mut().find(|e| e.addr == addr) {
+            entry.id = id;
             entry.name = name;
             entry.since_hello = 0.0;
             return;
         }
         let entry = NearbyEntry {
-            mac,
+            addr,
+            id,
             name,
             since_hello: 0.0,
         };
@@ -149,120 +177,114 @@ impl SocialScene {
     }
 
     fn drain_and_dispatch(&mut self, ctx: &mut GameContext) {
-        let inbox = match ctx.espnow.as_mut() {
-            Some(m) => m.drain(),
-            None => Default::default(),
-        };
+        let inbox = social_link::drain();
         for item in inbox.iter() {
             let src = item.src;
             let data = &item.data[..];
-            if let Some(name) = espnow_msg::decode_named(TAG_HELLO, data) {
-                self.note_hello(src, name);
+            if let Some((name, id)) = social_msg::decode_named(TAG_HELLO, data) {
+                self.note_hello(src, id, name);
                 continue;
             }
-            if let Some(name) = espnow_msg::decode_named(TAG_VREQ, data) {
-                self.handle_vreq(ctx, src, name);
+            if let Some((name, id)) = social_msg::decode_named(TAG_VREQ, data) {
+                self.handle_vreq(src, id, name);
                 continue;
             }
-            if let Some(name) = espnow_msg::decode_named(TAG_VOK, data) {
-                self.handle_vok(ctx, src, name);
+            if let Some((name, id)) = social_msg::decode_named(TAG_VOK, data) {
+                self.handle_vok(ctx, src, id, name);
                 continue;
             }
-            if espnow_msg::matches_tag(TAG_VNO, data) {
+            if social_msg::matches_tag(TAG_VNO, data) {
                 self.handle_vno(src);
+                continue;
+            }
+            if social_msg::matches_tag(TAG_VST, data) || social_msg::matches_tag(TAG_VWAIT, data) {
+                self.handle_visit_traffic(ctx, src);
                 continue;
             }
             // Other tags belong to the visit runtime (Phase 5).
         }
     }
 
-    fn handle_vreq(&mut self, ctx: &mut GameContext, src: MacAddr, name: PetName) {
+    fn handle_vreq(&mut self, src: PeerAddr, id: PetId, name: PetName) {
         // Only honor invites while Browsing. If we're already
         // inviting someone or showing a prompt, the new request is
         // dropped. The other side will see an invite timeout.
         if !matches!(self.state, State::Browsing) {
             return;
         }
-        if let Some(espnow) = ctx.espnow.as_mut() {
-            espnow.add_peer(src);
+        if self.declined.is_some_and(|(addr, _)| addr == src) {
+            return;
         }
         let mut prompt: String<32> = String::new();
         let _ = prompt.push_str(name.as_str());
         let _ = prompt.push_str(t!(" wants to play!"));
         self.confirm.open(prompt.as_str());
         self.state = State::Invited {
-            peer_mac: src,
+            peer_addr: src,
+            peer_id: id,
             peer_name: name,
             elapsed: 0.0,
         };
     }
 
-    fn handle_vok(&mut self, ctx: &mut GameContext, src: MacAddr, name: PetName) {
-        let State::Inviting { peer_mac, .. } = &self.state else {
+    fn handle_vok(&mut self, ctx: &mut GameContext, src: PeerAddr, id: PetId, name: PetName) {
+        let State::Inviting { peer_addr, .. } = &self.state else {
             return;
         };
-        if *peer_mac != src {
+        if *peer_addr != src {
             return;
         }
-        self.start_visit(ctx, src, name, VisitRole::Inviter);
+        self.start_visit(ctx, src, id, name, VisitRole::Inviter);
     }
 
-    fn handle_vno(&mut self, src: MacAddr) {
-        let State::Inviting { peer_mac, .. } = &self.state else {
+    /// The invited pet is waiting for our link or already sending visit
+    /// updates: it said yes, but its `vok` didn't reach us. Join it.
+    fn handle_visit_traffic(&mut self, ctx: &mut GameContext, src: PeerAddr) {
+        let State::Inviting { peer_addr, peer_id, peer_name, .. } = &self.state else {
             return;
         };
-        if *peer_mac != src {
+        if *peer_addr != src {
+            return;
+        }
+        let (id, name) = (*peer_id, peer_name.clone());
+        self.start_visit(ctx, src, id, name, VisitRole::Inviter);
+    }
+
+    fn handle_vno(&mut self, src: PeerAddr) {
+        let State::Inviting { peer_addr, .. } = &self.state else {
+            return;
+        };
+        if *peer_addr != src {
             return;
         }
         self.state = State::Browsing;
     }
 
-    fn send_invite(&mut self, ctx: &mut GameContext, mac: MacAddr) {
-        let Some(espnow) = ctx.espnow.as_mut() else {
-            return;
-        };
-        espnow.add_peer(mac);
-        let mut buf = [0u8; NAMED_FRAME_MAX];
-        let n = espnow_msg::encode_named(TAG_VREQ, ctx.pet_name.as_str(), &mut buf);
-        espnow.send_to(mac, &buf[..n]);
-    }
-
-    fn send_vok(&mut self, ctx: &mut GameContext, mac: MacAddr) {
-        let Some(espnow) = ctx.espnow.as_mut() else {
-            return;
-        };
-        let mut buf = [0u8; NAMED_FRAME_MAX];
-        let n = espnow_msg::encode_named(TAG_VOK, ctx.pet_name.as_str(), &mut buf);
-        espnow.send_to(mac, &buf[..n]);
-    }
-
-    fn send_vno(&mut self, ctx: &mut GameContext, mac: MacAddr) {
-        let Some(espnow) = ctx.espnow.as_mut() else {
-            return;
-        };
-        let frame = espnow_msg::encode_empty(TAG_VNO);
-        espnow.send_to(mac, &frame);
+    fn send_vno(&mut self, ctx: &mut GameContext, addr: PeerAddr) {
+        social_link::send_to(ctx, addr, &social_msg::encode_empty(TAG_VNO));
     }
 
     fn start_visit(
         &mut self,
         ctx: &mut GameContext,
-        peer_mac: MacAddr,
+        peer_addr: PeerAddr,
+        peer_id: PetId,
         peer_name: PetName,
         role: VisitRole,
     ) {
         ctx.visit = Some(VisitState {
-            peer_mac,
+            peer_addr,
+            peer_id,
             peer_name,
             role,
             play_time: 0.0,
             greeted: false,
+            room: Default::default(),
         });
-        // Take a dedicated radio refcount on behalf of the visit so
-        // it survives this scene's `exit` (which always releases the
-        // refcount it took in `enter`). Phase 5b's `end_visit` drops
-        // this one.
-        espnow_manager::start_session(ctx);
+        // The visit holds its own session so the link survives this
+        // scene's `exit` (which stops the one it started in `enter`).
+        // `end_visit` stops this one.
+        social_link::start_session(ctx, Listen::Interactive);
     }
 
     fn draw_browsing(&self, renderer: &mut Renderer) {
@@ -295,7 +317,8 @@ impl Scene for SocialScene {
         self.nearby.clear();
         self.selected = 0;
         self.hello_timer = 0.0;
-        espnow_manager::start_session(ctx);
+        self.declined = None;
+        social_link::start_session(ctx, Listen::Interactive);
         // If we arrived while a visit is already in progress (the
         // user re-opened the menu mid-playdate), jump straight to
         // Visiting and offer to leave.
@@ -308,11 +331,9 @@ impl Scene for SocialScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        // Always release the refcount this scene took in `enter`.
-        // A handshake-success (or pre-existing visit kept open) just
-        // means the *visit* still holds its own separate refcount, so
-        // the radio stays up regardless.
-        espnow_manager::stop_session(ctx);
+        // Always stop the session this scene started in `enter`. A
+        // visit holds its own, so the link stays up for it regardless.
+        social_link::stop_session(ctx, Listen::Interactive);
     }
 
     fn update(
@@ -329,6 +350,13 @@ impl Scene for SocialScene {
             if self.hello_timer >= HELLO_INTERVAL {
                 self.hello_timer -= HELLO_INTERVAL;
                 self.broadcast_hello(ctx);
+            }
+        }
+
+        if let Some((_, left)) = self.declined.as_mut() {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.declined = None;
             }
         }
 
@@ -351,26 +379,33 @@ impl Scene for SocialScene {
                     }
                     if buttons.was_just_pressed(Button::A) {
                         let entry = self.nearby[self.selected].clone();
-                        self.send_invite(ctx, entry.mac);
+                        self.send_named(ctx, Some(entry.addr), TAG_VREQ);
                         self.state = State::Inviting {
-                            peer_mac: entry.mac,
+                            peer_addr: entry.addr,
+                            peer_id: entry.id,
                             peer_name: entry.name,
                             elapsed: 0.0,
+                            since_sent: 0.0,
                         };
                     }
                 }
             }
-            State::Inviting { elapsed, .. } => {
+            State::Inviting { peer_addr, elapsed, since_sent, .. } => {
                 *elapsed += dt;
+                *since_sent += dt;
                 let timed_out = *elapsed >= INVITE_TIMEOUT;
                 if timed_out || buttons.was_just_pressed(Button::B) {
                     self.state = State::Browsing;
+                } else if *since_sent >= INVITE_RESEND {
+                    *since_sent = 0.0;
+                    let addr = *peer_addr;
+                    self.send_named(ctx, Some(addr), TAG_VREQ);
                 }
             }
             State::Visiting => {
                 match self.confirm.handle_input(buttons) {
                     ConfirmResult::Confirmed => {
-                        espnow_manager::end_visit(ctx, true);
+                        social_link::end_visit(ctx, true);
                         return Some(ctx.last_main_scene);
                     }
                     ConfirmResult::Cancelled => {
@@ -380,29 +415,30 @@ impl Scene for SocialScene {
                 }
             }
             State::Invited {
-                peer_mac, elapsed, ..
+                peer_addr, peer_id, elapsed, ..
             } => {
                 *elapsed += dt;
-                let mac = *peer_mac;
-                let timed_out = *elapsed >= INVITE_TIMEOUT;
+                let (addr, id) = (*peer_addr, *peer_id);
+                let timed_out = *elapsed >= ANSWER_TIMEOUT;
                 let input = self.confirm.handle_input(buttons);
                 match (input, timed_out) {
                     (ConfirmResult::Confirmed, _) => {
-                        self.send_vok(ctx, mac);
+                        self.send_named(ctx, Some(addr), TAG_VOK);
                         let name = if let State::Invited { peer_name, .. } = &self.state {
                             peer_name.clone()
                         } else {
                             PetName::new()
                         };
-                        self.start_visit(ctx, mac, name, VisitRole::Invitee);
+                        self.start_visit(ctx, addr, id, name, VisitRole::Invitee);
                     }
                     (ConfirmResult::Cancelled, _) | (ConfirmResult::Pending, true) => {
                         // Either the player declined or the prompt
-                        // aged out alongside the inviter's own 10 s
+                        // aged out just ahead of the inviter's own
                         // timer. Either way, drop back to Browsing
                         // and tell the inviter so they aren't left
                         // staring at "Inviting...".
-                        self.send_vno(ctx, mac);
+                        self.send_vno(ctx, addr);
+                        self.declined = Some((addr, DECLINED_IGNORE));
                         self.confirm.close();
                         self.state = State::Browsing;
                     }

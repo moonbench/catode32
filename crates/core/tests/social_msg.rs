@@ -1,0 +1,121 @@
+//! Pet-to-pet app frames: the visit state (`vst `, including which rooms a
+//! peer can follow into, with stable bytes) and the named frames (`hi`,
+//! `vreq`, `vok`) that carry a pet's name and lasting id.
+
+#![cfg(feature = "desktop")]
+
+use catode32_core::{
+    assets::character::PoseId,
+    context::PET_NAME_MAX,
+    social_msg::{
+        decode_named, decode_vst, encode_named, encode_vst, scene_id_to_wire, vst_stopped, FRAME_MAX,
+        NAMED_FRAME_MAX, TAG_HELLO, TAG_VOK, TAG_VREQ,
+    },
+    scene::SceneId,
+};
+
+const ID: [u8; 6] = [0xAA, 0xBB, 0xCC, 0x00, 0x11, 0x22];
+
+const HOME_ROOMS: [SceneId; 6] = [
+    SceneId::Inside,
+    SceneId::Outside,
+    SceneId::Treehouse,
+    SceneId::Bedroom,
+    SceneId::Kitchen,
+    SceneId::Garage,
+];
+
+const VACATIONS: [SceneId; 4] = [
+    SceneId::VacationPark,
+    SceneId::VacationForest,
+    SceneId::VacationAquarium,
+    SceneId::VacationBeach,
+];
+
+fn room_round_trip(room: Option<SceneId>) -> Option<SceneId> {
+    decode_vst(&encode_vst(10, PoseId::SittingSideNeutral, false, 0.0, room, 7)).unwrap().room
+}
+
+#[test]
+fn home_rooms_and_vacations_round_trip() {
+    for id in HOME_ROOMS.iter().chain(VACATIONS.iter()) {
+        assert_eq!(room_round_trip(Some(*id)), Some(*id));
+    }
+}
+
+#[test]
+fn home_room_bytes_are_stable() {
+    for (byte, id) in HOME_ROOMS.iter().enumerate() {
+        assert_eq!(scene_id_to_wire(*id), Some(byte as u8));
+    }
+}
+
+#[test]
+fn non_location_scenes_are_not_followed() {
+    for id in [SceneId::Store, SceneId::Menu, SceneId::Stats] {
+        assert_eq!(room_round_trip(Some(id)), None);
+    }
+    assert_eq!(room_round_trip(None), None);
+}
+
+#[test]
+fn a_kept_alive_state_stands_still_where_it_was() {
+    let walking = encode_vst(-3, PoseId::WalkingSideNeutral, true, 12.0, Some(SceneId::Kitchen), 4);
+    let d = decode_vst(&vst_stopped(&walking).unwrap()).unwrap();
+    assert_eq!((d.x, d.pose, d.vx, d.room, d.moves), (-3, PoseId::WalkingSideNeutral, 0.0, Some(SceneId::Kitchen), 4));
+}
+
+#[test]
+fn named_frames_carry_name_and_id() {
+    for tag in [TAG_HELLO, TAG_VREQ, TAG_VOK] {
+        let mut buf = [0u8; NAMED_FRAME_MAX];
+        let n = encode_named(tag, "Mochi", &ID, &mut buf);
+        let (name, id) = decode_named(tag, &buf[..n]).expect("decodes");
+        assert_eq!(name.as_str(), "Mochi");
+        assert_eq!(id, ID);
+        assert!(decode_named(TAG_VNO_LIKE, &buf[..n]).is_none(), "tag must match");
+    }
+}
+
+const TAG_VNO_LIKE: [u8; 4] = *b"xxxx";
+
+#[test]
+fn longest_named_frame_fits_one_advertisement() {
+    let name = "ABCDEFGHIJKLMNOP";
+    let mut buf = [0u8; NAMED_FRAME_MAX];
+    let n = encode_named(TAG_HELLO, name, &ID, &mut buf);
+    assert_eq!(n, NAMED_FRAME_MAX);
+    assert!(n <= FRAME_MAX);
+    let (got, id) = decode_named(TAG_HELLO, &buf[..n]).unwrap();
+    assert_eq!(got.as_str(), &name[..PET_NAME_MAX]);
+    assert_eq!(id, ID);
+}
+
+#[test]
+fn names_are_cut_on_a_character_boundary() {
+    // 11 ASCII bytes then a 2-byte character straddling the 12-byte cap.
+    let name = "Abcdefghijké";
+    let mut buf = [0u8; NAMED_FRAME_MAX];
+    let n = encode_named(TAG_HELLO, name, &ID, &mut buf);
+    let (got, id) = decode_named(TAG_HELLO, &buf[..n]).unwrap();
+    assert_eq!(got.as_str(), "Abcdefghijk");
+    assert_eq!(id, ID);
+}
+
+#[test]
+fn named_frames_without_an_id_are_rejected() {
+    // The ESP-NOW-era shape: tag, length, name, no id.
+    let mut old = vec![];
+    old.extend_from_slice(&TAG_HELLO);
+    old.push(5);
+    old.extend_from_slice(b"Mochi");
+    assert!(decode_named(TAG_HELLO, &old).is_none());
+}
+
+#[test]
+fn a_zooming_cat_keeps_its_speed_on_the_wire() {
+    for vx in [0.0, 12.0, -14.5, 50.0, -50.0] {
+        let d = decode_vst(&encode_vst(-3, PoseId::WalkingSideNeutral, true, vx, None, 0)).unwrap();
+        assert_eq!((d.x, d.pose, d.mirror, d.vx), (-3, PoseId::WalkingSideNeutral, true, vx));
+    }
+}

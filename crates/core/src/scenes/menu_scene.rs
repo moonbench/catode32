@@ -79,6 +79,7 @@ const TOOLS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Lucky Numbers"), icon: Some(icons::CLOVER),     submenu: None, action: Some(Go(SceneId::LuckyNumbers)), confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Magic 8 Ball"),  icon: Some(icons::EIGHTBALL),  submenu: None, action: Some(Go(SceneId::EightBall)),    confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Morse Code"),    icon: Some(icons::MORSE),      submenu: None, action: Some(Go(SceneId::Morse)),        confirm: None, confirm_on_vacation: END_VAC },
+    #[cfg(feature = "ble")]
     MenuItem { label: t!("Remote"),        icon: Some(icons::BLUETOOTH),  submenu: None, action: Some(Go(SceneId::Remote)),       confirm: None, confirm_on_vacation: END_VAC },
     #[cfg(feature = "wifi")]
     MenuItem { label: t!("WiFi Scanner"),  icon: Some(icons::WIFI),       submenu: None, action: Some(Go(SceneId::WifiScanner)),  confirm: None, confirm_on_vacation: END_VAC },
@@ -91,10 +92,11 @@ const VACATIONS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Beach"),    icon: Some(icons::SUN),   submenu: None, action: Some(Go(SceneId::VacationBeach)),    confirm: None, confirm_on_vacation: None },
 ];
 
-#[cfg(feature = "wifi")]
+#[cfg(feature = "ble")]
 const WIRELESS: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Wifi"),    icon: Some(icons::WIFI), submenu: None, action: Some(Go(SceneId::DebugWifi)),            confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("ESP-NOW"), icon: Some(icons::WIFI), submenu: None, action: Some(Go(SceneId::DebugEspnow)), confirm: None, confirm_on_vacation: None },
+    #[cfg(feature = "wifi")]
+    MenuItem { label: t!("Wifi"),    icon: Some(icons::WIFI),      submenu: None, action: Some(Go(SceneId::DebugWifi)),   confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Social link"), icon: Some(icons::BLUETOOTH), submenu: None, action: Some(Go(SceneId::DebugSocial)), confirm: None, confirm_on_vacation: None },
 ];
 
 const DEBUG: &[MenuItem<MenuAction>] = &[
@@ -109,12 +111,12 @@ const DEBUG: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("RGB LED"),     icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugLed)),       confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Power"),       icon: Some(icons::POWER),  submenu: None,             action: Some(Go(SceneId::DebugPower)),     confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Context"), icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugContext)),   confirm: None, confirm_on_vacation: None },
-    #[cfg(feature = "wifi")]
+    #[cfg(feature = "ble")]
     MenuItem { label: t!("Wireless"),    icon: Some(icons::WIFI),   submenu: Some(WIRELESS),   action: None,                          confirm: None, confirm_on_vacation: None },
 ];
 
 // TODO: Filter items based on config.SHOW_DEBUG_MENUS (hides Debug). We
-// always show everything for now. (Social is compiled out without `wifi`.)
+// always show everything for now. (Social is compiled out without `ble`.)
 const BIG_MENU: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Pet stats"),  icon: Some(icons::STATS),     submenu: None,             action: Some(Go(SceneId::Stats)),          confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Locations"),  icon: Some(icons::HOUSE),     submenu: Some(LOCATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
@@ -124,7 +126,7 @@ const BIG_MENU: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Pet info"),   icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::PetInfo)),        confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Forecast"),   icon: Some(icons::SUN),       submenu: None,             action: Some(Go(SceneId::Forecast)),       confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Tools"),      icon: Some(icons::TOOLS),     submenu: Some(TOOLS),      action: None,                          confirm: None, confirm_on_vacation: None },
-    #[cfg(feature = "wifi")]
+    #[cfg(feature = "ble")]
     MenuItem { label: t!("Social"),     icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::Social)),         confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Credits"),    icon: Some(icons::CREDITS),   submenu: None,             action: Some(Go(SceneId::Credits)),        confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Debug"),      icon: Some(icons::WRENCH),    submenu: Some(DEBUG),      action: None,                          confirm: None, confirm_on_vacation: None },

@@ -25,6 +25,8 @@ macro_rules! println {
 
 #[cfg(all(feature = "wifi", feature = "desktop"))]
 compile_error!("The desktop build has no Wi-Fi radio; don't enable `wifi` with `desktop`.");
+#[cfg(all(feature = "ble", feature = "desktop"))]
+compile_error!("The desktop build has no Bluetooth radio; don't enable `ble` with `desktop`.");
 
 pub mod platform;
 
@@ -40,6 +42,8 @@ pub mod behavior;
 pub mod behaviors;
 pub mod ble;
 pub mod board;
+#[cfg(all(feature = "ble", not(feature = "wifi")))]
+pub mod ble_tracker;
 pub mod calc;
 pub mod care_memory;
 pub mod character;
@@ -48,9 +52,7 @@ pub mod clock;
 pub mod context;
 pub mod entities;
 pub mod environment;
-#[cfg(feature = "wifi")]
-pub mod espnow_manager;
-pub mod espnow_msg;
+
 pub mod game;
 pub mod gardening_ui;
 pub mod input;
@@ -60,9 +62,11 @@ pub mod needs;
 pub mod pet_names;
 pub mod pet_seed;
 pub mod plant_renderer;
+pub mod places;
 pub mod plant_system;
 #[cfg(feature = "wifi")]
 pub mod radio;
+pub mod room_sync;
 pub mod rand;
 pub mod reward;
 pub mod ring;
@@ -72,6 +76,9 @@ pub mod save_v1;
 pub mod scene;
 pub mod scenes;
 pub mod sky;
+#[cfg(feature = "ble")]
+pub mod social_link;
+pub mod social_msg;
 #[cfg(feature = "desktop")]
 pub mod sim_hooks;
 pub mod sleep_manager;
