@@ -1,3 +1,4 @@
+pub mod accessories;
 pub mod character;
 pub mod effects;
 pub mod furniture;

@@ -120,6 +120,7 @@ impl VisitorCat {
             screen_pos,
             self.mirror_h,
             None,
+            None,
         );
     }
 }

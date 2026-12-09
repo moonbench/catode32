@@ -1,5 +1,6 @@
 use embedded_graphics::prelude::Point;
 
+use crate::assets::accessories::{AccessoryAnchor, AccessoryId};
 use crate::render::{Renderer, Sprite, SpriteOpts};
 
 pub struct CharBody {
@@ -14,6 +15,74 @@ pub struct CharBody {
     pub extra_frames: u8,
 }
 
+/// Which drawing of an accessory suits a head. A head whose shape needs
+/// its own drawing gets its own case here rather than a per-head override.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AccessoryView {
+    Side,
+    Front,
+    /// Head lying on its side (sick flop): drawings turned a quarter.
+    SideFlop,
+    /// Facing away.
+    Back,
+    /// Three-quarter back (sitting_back.side).
+    BackSide,
+    /// Wider face-on heads (squat, sleeping): the band's ends curl down.
+    FrontFlipped,
+    /// Head resting on the floor (sleeping): seen along the side of the neck.
+    Lay,
+    /// Side head with a long jaw (AIRPLANE2): a thinner drawing.
+    SideThin,
+    /// Angry side heads (AIRPLANE, and AIRPLANE2 for neck items): side
+    /// drawings, some set higher or lower than on the other side heads.
+    SideAngry,
+    /// Leaning forward: the neck runs up the back of the head.
+    Lean,
+    /// Licking poses (set per pose): the neck bends down to the paw.
+    Licking,
+    /// Walking and running poses (set per pose): side drawings, some set lower.
+    Walking,
+    /// Laying angry and annoyed (set per pose): the angry head's drawings,
+    /// some set lower.
+    LayingAngry,
+    /// Sitting upright (set per pose, capes only): the back rises behind the
+    /// head.
+    Sitting,
+    /// Wowed (set per pose): the head rests on the paws, so the cape is
+    /// drawn in two pieces and the tie lies flat between the paws.
+    Wowed,
+    /// Laying sulking (set per pose): the long-jawed head with its chin
+    /// near the floor, leaving no room to hang a tie.
+    Sulking,
+    /// Witch costume head (neck items): the bow sits on the cloak's collar.
+    Witch,
+}
+
+/// Where an accessory lands for a pose; see [`accessory_layout`].
+#[derive(Clone, Copy)]
+pub struct AccessoryPlacement {
+    pub part: &'static CharPart,
+    /// Top-left of the sprite.
+    pub pos: (i16, i16),
+    /// The mount point on the head.
+    pub attach: (i16, i16),
+    /// Draw before the head rather than on top of everything.
+    pub behind_head: bool,
+    /// A charm hanging from it (collar tag or bell) and its top-left.
+    pub charm: Option<(&'static CharPart, (i16, i16))>,
+    /// The drawing's second piece, if it has one, and its top-left.
+    pub piece: Option<(&'static CharPart, (i16, i16))>,
+}
+
+/// Where an accessory attaches on a head sprite (in head-sprite pixels,
+/// unmirrored) and which drawing of it to use there.
+#[derive(Clone, Copy, Debug)]
+pub struct Mount {
+    pub x: i16,
+    pub y: i16,
+    pub view: AccessoryView,
+}
+
 pub struct CharHead {
     pub sprite: Sprite,
     pub anchor_x: i16,
@@ -22,6 +91,16 @@ pub struct CharHead {
     pub eye_y: i16,
     pub speed: f32,
     pub extra_frames: u8,
+    /// Under the chin, for bowties. `None` hides neck accessories on this
+    /// head (e.g. facing away).
+    pub neck_mount: Option<Mount>,
+    /// On an ear, for hairbows. `None` hides ear accessories (e.g. hat).
+    pub ear_mount: Option<Mount>,
+    /// Where the front end of a headband's main row meets the head's
+    /// front outline. `None` hides headbands (e.g. hat, or no drawing yet).
+    pub headband_mount: Option<Mount>,
+    /// Top-left of a collar drawing, around where the head meets the body.
+    pub collar_mount: Option<Mount>,
 }
 
 pub struct CharPart {
@@ -40,6 +119,42 @@ pub struct Pose {
     pub head_first: bool,
     pub tail_last: bool,
     pub head_offset: Option<(i16, i16)>,
+    /// How neck accessories sit in this pose, relative to the head's
+    /// `neck_mount`.
+    pub neck: NeckFit,
+    /// The same for collars, relative to the head's `collar_mount`.
+    pub collar: NeckFit,
+    /// The same for capes, also from `collar_mount`. A cape drapes over the
+    /// body, so upright poses pick the sitting drawing here.
+    pub cape: NeckFit,
+}
+
+/// A pose's adjustment to a head's neck or collar mount. Where the neck
+/// is depends on how head and body meet, which only the pose knows.
+#[derive(Clone, Copy, Debug)]
+pub enum NeckFit {
+    /// Use the head's mount as-is.
+    Head,
+    /// Nudge the mount by (x, y) pixels, x toward the body (facing left).
+    Shift(i16, i16),
+    /// Don't draw neck accessories (e.g. chin on the floor).
+    Hidden,
+    /// Use this drawing instead of the mount's, nudged by (x, y) from the
+    /// mount. For a body that holds the neck unlike any head's default
+    /// (e.g. leaning forward).
+    Drawing(AccessoryView, i16, i16),
+}
+
+impl NeckFit {
+    /// The mount to use and the nudge from it; `None` when hidden.
+    fn apply(self, mount: Mount) -> Option<(Mount, (i16, i16))> {
+        match self {
+            NeckFit::Head => Some((mount, (0, 0))),
+            NeckFit::Shift(x, y) => Some((mount, (x, y))),
+            NeckFit::Hidden => None,
+            NeckFit::Drawing(view, x, y) => Some((Mount { view, ..mount }, (x, y))),
+        }
+    }
 }
 
 pub struct PoseAnim {
@@ -199,6 +314,58 @@ pub fn pose_layout(pose: &Pose, pos: Point, mirror_h: bool) -> PoseLayout {
     }
 }
 
+/// Where `accessory` lands for `pose`, given that pose's `layout`.
+/// `None` when the head has no mount for the accessory's anchor, the pose
+/// hides it, or the accessory has no drawing for that head's view.
+pub fn accessory_layout(
+    pose: &Pose,
+    layout: &PoseLayout,
+    accessory: AccessoryId,
+    mirror_h: bool,
+) -> Option<AccessoryPlacement> {
+    let head = pose.head;
+    let acc = accessory.data();
+    let (mount, (shift_x, shift_y)) = match acc.anchor {
+        AccessoryAnchor::Neck => pose.neck.apply(head.neck_mount?)?,
+        AccessoryAnchor::Ear => (head.ear_mount?, (0, 0)),
+        AccessoryAnchor::Headband => (head.headband_mount?, (0, 0)),
+        AccessoryAnchor::Collar => pose.collar.apply(head.collar_mount?)?,
+        AccessoryAnchor::Cape => pose.cape.apply(head.collar_mount?)?,
+    };
+    let variant = acc.variant(mount.view)?;
+    let part = variant.part;
+    let shift_x = if mirror_h { -shift_x } else { shift_x };
+    let attach_x = layout.head.0 + mirror_x(mount.x, head.sprite.width, mirror_h) + shift_x;
+    let attach_y = layout.head.1 + mount.y + shift_y;
+    let anchor_x = mirror_x(part.anchor_x, part.sprite.width, mirror_h);
+    let pos = (attach_x - anchor_x, attach_y - part.anchor_y);
+    // Charms hang under the chin like a bowtie, so a pose that hides neck
+    // accessories (chin on the floor) hides them too.
+    // Top-left of `p` placed at (x, y) from the drawing's top-left.
+    let at = |p: &'static CharPart, x: i16, y: i16| {
+        let x = if mirror_h {
+            pos.0 + part.sprite.width as i16 - x - p.sprite.width as i16
+        } else {
+            pos.0 + x
+        };
+        (p, (x, pos.1 + y))
+    };
+    let charm = match (acc.charm, variant.charm_at, pose.neck) {
+        (_, _, NeckFit::Hidden) => None,
+        (Some(c), Some((cx, cy)), _) => Some(at(c, cx, cy)),
+        _ => None,
+    };
+    let piece = variant.piece.map(|(p, x, y)| at(p, x, y));
+    Some(AccessoryPlacement {
+        part,
+        pos,
+        attach: (attach_x, attach_y),
+        behind_head: variant.behind_head,
+        charm,
+        piece,
+    })
+}
+
 /// Rows from the top of a head sprite down to the top of the skull. The ears
 /// occupy roughly this many rows above it on the head sprites.
 const HEAD_EAR_HEIGHT: i16 = 6;
@@ -217,6 +384,7 @@ pub fn draw_pose(
     pos: Point,
     mirror_h: bool,
     eye_override: Option<usize>,
+    accessory: Option<AccessoryId>,
 ) {
     let layout = pose_layout(pose, pos, mirror_h);
     let body_frame = frame_index(anim.body, pose.body.sprite.frames.len(), pose.body.extra_frames);
@@ -245,7 +413,18 @@ pub fn draw_pose(
             opts(tail_frame),
         );
     }
+    let acc = accessory.and_then(|a| accessory_layout(pose, &layout, a, mirror_h));
+    let draw_acc = |renderer: &mut Renderer, behind: bool| {
+        if let Some(a) = acc.filter(|a| a.behind_head == behind) {
+            renderer.draw_sprite(&a.part.sprite, Point::new(a.pos.0 as i32, a.pos.1 as i32), opts(0));
+            for (p, (x, y)) in [a.charm, a.piece].into_iter().flatten() {
+                renderer.draw_sprite(&p.sprite, Point::new(x as i32, y as i32), opts(0));
+            }
+        }
+    };
+
     if pose.head_first {
+        draw_acc(renderer, true);
         renderer.draw_sprite(
             &pose.head.sprite,
             Point::new(layout.head.0 as i32, layout.head.1 as i32),
@@ -262,6 +441,7 @@ pub fn draw_pose(
             Point::new(layout.body.0 as i32, layout.body.1 as i32),
             opts(body_frame),
         );
+        draw_acc(renderer, true);
         renderer.draw_sprite(
             &pose.head.sprite,
             Point::new(layout.head.0 as i32, layout.head.1 as i32),
@@ -275,6 +455,7 @@ pub fn draw_pose(
             opts(efr),
         );
     }
+    draw_acc(renderer, false);
     if pose.tail_last {
         renderer.draw_sprite(
             &pose.tail.sprite,

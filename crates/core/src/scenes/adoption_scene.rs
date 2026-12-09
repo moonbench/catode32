@@ -426,10 +426,10 @@ impl AdoptionScene {
         let pos = Point::new(self.moment_x as i32, 55);
         match self.moment_phase {
             MomentPhase::Walking => {
-                draw_pose(renderer, self.moment_pose.data(), &self.moment_anim, pos, true, None);
+                draw_pose(renderer, self.moment_pose.data(), &self.moment_anim, pos, true, None, None);
             }
             MomentPhase::Sitting => {
-                draw_pose(renderer, self.moment_pose.data(), &self.moment_anim, pos, false, None);
+                draw_pose(renderer, self.moment_pose.data(), &self.moment_anim, pos, false, None, None);
                 bubble::draw_above_char(
                     renderer,
                     BubbleIcon::Exclaim,

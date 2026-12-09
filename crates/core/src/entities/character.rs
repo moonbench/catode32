@@ -90,6 +90,7 @@ impl Character {
             screen_pos,
             self.mirror_h,
             self.eye_override,
+            None,
         );
     }
 

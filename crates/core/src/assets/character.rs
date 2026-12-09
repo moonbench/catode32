@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
 use crate::{
-    character::{CharBody, CharHead, CharPart, Pose},
+    character::{AccessoryView, CharBody, CharHead, CharPart, Mount, NeckFit, Pose},
     render::Sprite,
 };
 
@@ -110,7 +110,7 @@ const BODY_SIDE_BEGGING_FRAMES: &[&[u8]] = &[
 ];
 
 const BODY_SIDE_BEGGING_FILL_FRAMES: &[&[u8]] = &[
-    b"\x00\x03\xf0\x00\x00\xff\xf8\x00\x00\xff\xfc\x00\x3c\xff\xfe\x00\x7f\xff\xff\x00\xff\xff\xff\x80\xff\xff\xff\x80\x67\xff\xff\xc0\x03\xff\xff\xc0\x01\xff\xff\xe0\x00\xff\xff\xe0\x00\x7f\xff\xe0\x00\x7f\xff\xe0\x00\xff\xff\xe0\x00\xff\xff\xe0\x00\xff\xff\xe0\x03\xff\xff\xc0\x07\xff\xff\xc0\x03\xe7\xff\x80",
+    b"\x00\x00\x10\x00\x00\xff\xf8\x00\x00\xff\xfc\x00\x3c\xff\xfe\x00\x7f\xff\xff\x00\xff\xff\xff\x80\xff\xff\xff\x80\x67\xff\xff\xc0\x03\xff\xff\xc0\x01\xff\xff\xe0\x00\xff\xff\xe0\x00\x7f\xff\xe0\x00\x7f\xff\xe0\x00\xff\xff\xe0\x00\xff\xff\xe0\x00\xff\xff\xe0\x03\xff\xff\xc0\x07\xff\xff\xc0\x03\xe7\xff\x80",
 ];
 
 pub static BODY_SIDE_BEGGING: CharBody = CharBody {
@@ -862,6 +862,10 @@ pub static HEAD_BACKSIDE_NEUTRAL: CharHead = CharHead {
     eye_y: 0,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: None,
+    ear_mount: Some(Mount { x: 8, y: 8, view: AccessoryView::Back }),
+    headband_mount: Some(Mount { x: 5, y: 11, view: AccessoryView::BackSide }),
+    collar_mount: Some(Mount { x: 10, y: 21, view: AccessoryView::BackSide }),
 };
 
 const HEAD_BACK_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -885,6 +889,10 @@ pub static HEAD_BACK_NEUTRAL: CharHead = CharHead {
     eye_y: 0,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: None,
+    ear_mount: Some(Mount { x: 2, y: 8, view: AccessoryView::Back }),
+    headband_mount: Some(Mount { x: 1, y: 11, view: AccessoryView::Back }),
+    collar_mount: Some(Mount { x: 9, y: 24, view: AccessoryView::Back }),
 };
 
 const HEAD_FRONT_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -908,6 +916,10 @@ pub static HEAD_FRONT_NEUTRAL: CharHead = CharHead {
     eye_y: 17,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 12, y: 26, view: AccessoryView::Front }),
+    ear_mount: Some(Mount { x: 23, y: 9, view: AccessoryView::Front }),
+    headband_mount: Some(Mount { x: 1, y: 11, view: AccessoryView::Front }),
+    collar_mount: Some(Mount { x: 9, y: 24, view: AccessoryView::Front }),
 };
 
 const HEAD_FRONT_SHOCKED_FRAMES: &[&[u8]] = &[
@@ -931,6 +943,10 @@ pub static HEAD_FRONT_SHOCKED: CharHead = CharHead {
     eye_y: 17,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 13, y: 27, view: AccessoryView::Front }),
+    ear_mount: Some(Mount { x: 24, y: 9, view: AccessoryView::Front }),
+    headband_mount: Some(Mount { x: 2, y: 12, view: AccessoryView::Front }),
+    collar_mount: Some(Mount { x: 10, y: 25, view: AccessoryView::Front }),
 };
 
 const HEAD_FRONT_SQUAT_FRAMES: &[&[u8]] = &[
@@ -954,6 +970,10 @@ pub static HEAD_FRONT_SQUAT: CharHead = CharHead {
     eye_y: 13,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 15, y: 23, view: AccessoryView::Front }),
+    ear_mount: Some(Mount { x: 28, y: 7, view: AccessoryView::Front }),
+    headband_mount: Some(Mount { x: 4, y: 8, view: AccessoryView::FrontFlipped }),
+    collar_mount: Some(Mount { x: 11, y: 21, view: AccessoryView::FrontFlipped }),
 };
 
 const HEAD_LAYING_SIDE_FLOP_FRAMES: &[&[u8]] = &[
@@ -972,11 +992,15 @@ pub static HEAD_LAYING_SIDE_FLOP: CharHead = CharHead {
         fill_frames: Some(HEAD_LAYING_SIDE_FLOP_FILL_FRAMES),
     },
     anchor_x: 23,
-    anchor_y: 14,
+    anchor_y: 15,
     eye_x: 0,
     eye_y: 0,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 23, y: 12, view: AccessoryView::SideFlop }),
+    ear_mount: Some(Mount { x: 7, y: 3, view: AccessoryView::SideFlop }),
+    headband_mount: Some(Mount { x: 7, y: 11, view: AccessoryView::SideFlop }),
+    collar_mount: Some(Mount { x: 23, y: 7, view: AccessoryView::SideFlop }),
 };
 
 const HEAD_SIDE_AIRPLANE_FRAMES: &[&[u8]] = &[
@@ -1000,6 +1024,10 @@ pub static HEAD_SIDE_AIRPLANE: CharHead = CharHead {
     eye_y: 13,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 17, y: 21, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 26, y: 8, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 4, y: 9, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 18, y: 13, view: AccessoryView::SideAngry }),
 };
 
 const HEAD_SIDE_AIRPLANE2_FRAMES: &[&[u8]] = &[
@@ -1023,6 +1051,10 @@ pub static HEAD_SIDE_AIRPLANE2: CharHead = CharHead {
     eye_y: 13,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 17, y: 21, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 26, y: 8, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 4, y: 9, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 19, y: 13, view: AccessoryView::SideThin }),
 };
 
 const HEAD_SIDE_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -1046,6 +1078,10 @@ pub static HEAD_SIDE_NEUTRAL: CharHead = CharHead {
     eye_y: 15,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 10, y: 24, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 19, y: 8, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 3, y: 10, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 11, y: 19, view: AccessoryView::Side }),
 };
 
 const HEAD_SIDE_SNIFF_FRAMES: &[&[u8]] = &[
@@ -1074,6 +1110,10 @@ pub static HEAD_SIDE_SNIFF: CharHead = CharHead {
     eye_y: 15,
     speed: 5.0,
     extra_frames: 2,
+    neck_mount: Some(Mount { x: 10, y: 24, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 19, y: 8, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 3, y: 10, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 11, y: 19, view: AccessoryView::Side }),
 };
 
 const HEAD_SIDE_NEUTRAL2_FRAMES: &[&[u8]] = &[
@@ -1097,6 +1137,10 @@ pub static HEAD_SIDE_NEUTRAL2: CharHead = CharHead {
     eye_y: 16,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 12, y: 24, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 27, y: 10, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 5, y: 10, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 15, y: 19, view: AccessoryView::Side }),
 };
 
 const HEAD_SIDE_NOM_FRAMES: &[&[u8]] = &[
@@ -1122,6 +1166,10 @@ pub static HEAD_SIDE_NOM: CharHead = CharHead {
     eye_y: 16,
     speed: 4.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 12, y: 24, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 27, y: 10, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 5, y: 10, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 15, y: 19, view: AccessoryView::Side }),
 };
 
 const HEAD_SIDE_SLEEP1_FRAMES: &[&[u8]] = &[
@@ -1145,6 +1193,10 @@ pub static HEAD_SIDE_SLEEP1: CharHead = CharHead {
     eye_y: 15,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 12, y: 21, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 30, y: 7, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 7, y: 10, view: AccessoryView::FrontFlipped }),
+    collar_mount: Some(Mount { x: 30, y: 8, view: AccessoryView::Lay }),
 };
 
 const HEAD_SIDE_SLEEP2_FRAMES: &[&[u8]] = &[
@@ -1168,6 +1220,10 @@ pub static HEAD_SIDE_SLEEP2: CharHead = CharHead {
     eye_y: 16,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 14, y: 24, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 28, y: 8, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 3, y: 11, view: AccessoryView::FrontFlipped }),
+    collar_mount: Some(Mount { x: 26, y: 14, view: AccessoryView::Lay }),
 };
 
 const HEAD_SIDE_SLEEP3_FRAMES: &[&[u8]] = &[
@@ -1191,6 +1247,10 @@ pub static HEAD_SIDE_SLEEP3: CharHead = CharHead {
     eye_y: 14,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 13, y: 22, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 26, y: 7, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 2, y: 9, view: AccessoryView::FrontFlipped }),
+    collar_mount: Some(Mount { x: 25, y: 10, view: AccessoryView::Lay }),
 };
 
 const HEAD_SIDE_WITCH_FRAMES: &[&[u8]] = &[
@@ -1214,6 +1274,10 @@ pub static HEAD_SIDE_WITCH: CharHead = CharHead {
     eye_y: 22,
     speed: 1.0,
     extra_frames: 0,
+    neck_mount: Some(Mount { x: 14, y: 29, view: AccessoryView::Witch }),
+    ear_mount: None,
+    headband_mount: None,
+    collar_mount: Some(Mount { x: 15, y: 24, view: AccessoryView::Side }),
 };
 
 const TAIL_ANNOYED_FRAMES: &[&[u8]] = &[
@@ -1505,6 +1569,9 @@ pub static POSE_SITTING_SIDE_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SIDE_ANGRY: Pose = Pose {
@@ -1515,6 +1582,9 @@ pub static POSE_SITTING_SIDE_ANGRY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
 };
 
 pub static POSE_SITTING_SIDE_HAPPY: Pose = Pose {
@@ -1525,6 +1595,9 @@ pub static POSE_SITTING_SIDE_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SIDE_ALOOF: Pose = Pose {
@@ -1535,6 +1608,9 @@ pub static POSE_SITTING_SIDE_ALOOF: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SIDE_ANNOYED: Pose = Pose {
@@ -1545,6 +1621,9 @@ pub static POSE_SITTING_SIDE_ANNOYED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
 };
 
 pub static POSE_SITTING_SIDE_SNIFFING: Pose = Pose {
@@ -1555,6 +1634,9 @@ pub static POSE_SITTING_SIDE_SNIFFING: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SIDE_LOOKING_DOWN: Pose = Pose {
@@ -1565,6 +1647,9 @@ pub static POSE_SITTING_SIDE_LOOKING_DOWN: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_FORWARD_NEUTRAL: Pose = Pose {
@@ -1575,6 +1660,9 @@ pub static POSE_SITTING_FORWARD_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_FORWARD_SLEEPY: Pose = Pose {
@@ -1585,6 +1673,9 @@ pub static POSE_SITTING_FORWARD_SLEEPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_FORWARD_SHOCKED: Pose = Pose {
@@ -1595,6 +1686,9 @@ pub static POSE_SITTING_FORWARD_SHOCKED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_FORWARD_HAPPY: Pose = Pose {
@@ -1605,6 +1699,9 @@ pub static POSE_SITTING_FORWARD_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_FORWARD_ALOOF: Pose = Pose {
@@ -1615,6 +1712,9 @@ pub static POSE_SITTING_FORWARD_ALOOF: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_FORWARD_CONTENT: Pose = Pose {
@@ -1625,6 +1725,9 @@ pub static POSE_SITTING_FORWARD_CONTENT: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_SILLY_SIDE_NEUTRAL: Pose = Pose {
@@ -1635,6 +1738,9 @@ pub static POSE_SITTING_SILLY_SIDE_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SILLY_SIDE_ALOOF: Pose = Pose {
@@ -1645,6 +1751,9 @@ pub static POSE_SITTING_SILLY_SIDE_ALOOF: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SILLY_SIDE_HAPPY: Pose = Pose {
@@ -1655,6 +1764,9 @@ pub static POSE_SITTING_SILLY_SIDE_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
 };
 
 pub static POSE_SITTING_SILLY_SIDE_ANGRY: Pose = Pose {
@@ -1665,6 +1777,9 @@ pub static POSE_SITTING_SILLY_SIDE_ANGRY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(0, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
 };
 
 pub static POSE_SITTING_SILLY_SIDE_ANNOYED: Pose = Pose {
@@ -1675,6 +1790,9 @@ pub static POSE_SITTING_SILLY_SIDE_ANNOYED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(0, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
 };
 
 pub static POSE_SITTING_LICKING_SIDE_LICKING_LEG: Pose = Pose {
@@ -1685,6 +1803,9 @@ pub static POSE_SITTING_LICKING_SIDE_LICKING_LEG: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(3, 0),
+    collar: NeckFit::Drawing(AccessoryView::Licking, 0, -1),
+    cape: NeckFit::Drawing(AccessoryView::Licking, 0, -1),
 };
 
 pub static POSE_SITTING_LICKING_SIDE_LICKING_PAW: Pose = Pose {
@@ -1695,6 +1816,9 @@ pub static POSE_SITTING_LICKING_SIDE_LICKING_PAW: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(4, 0),
+    collar: NeckFit::Drawing(AccessoryView::Licking, -2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Licking, -2, 0),
 };
 
 pub static POSE_BEGGING_SIDE_ARM_UP: Pose = Pose {
@@ -1705,6 +1829,9 @@ pub static POSE_BEGGING_SIDE_ARM_UP: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_BEGGING_SIDE_ARM_UP2: Pose = Pose {
@@ -1715,6 +1842,9 @@ pub static POSE_BEGGING_SIDE_ARM_UP2: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_BEGGING_SIDE_DEMANDING: Pose = Pose {
@@ -1725,6 +1855,9 @@ pub static POSE_BEGGING_SIDE_DEMANDING: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_PAWING_SIDE_ANGRY: Pose = Pose {
@@ -1735,6 +1868,9 @@ pub static POSE_PAWING_SIDE_ANGRY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_PAWING_SIDE_NEUTRAL: Pose = Pose {
@@ -1745,6 +1881,9 @@ pub static POSE_PAWING_SIDE_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_PAWING_SIDE_HAPPY: Pose = Pose {
@@ -1755,6 +1894,9 @@ pub static POSE_PAWING_SIDE_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_PAWING_SIDE_HAPPY2: Pose = Pose {
@@ -1765,6 +1907,9 @@ pub static POSE_PAWING_SIDE_HAPPY2: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
 };
 
 pub static POSE_LAYING_SIDE_NEUTRAL: Pose = Pose {
@@ -1775,6 +1920,9 @@ pub static POSE_LAYING_SIDE_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
 };
 
 pub static POSE_LAYING_SIDE_NEUTRAL2: Pose = Pose {
@@ -1785,6 +1933,9 @@ pub static POSE_LAYING_SIDE_NEUTRAL2: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Shift(-2, 0),
 };
 
 pub static POSE_LAYING_SIDE_ANNOYED: Pose = Pose {
@@ -1795,6 +1946,9 @@ pub static POSE_LAYING_SIDE_ANNOYED: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::LayingAngry, -2, 0),
+    cape: NeckFit::Drawing(AccessoryView::LayingAngry, -2, 0),
 };
 
 pub static POSE_LAYING_SIDE_HAPPY: Pose = Pose {
@@ -1805,6 +1959,9 @@ pub static POSE_LAYING_SIDE_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
 };
 
 pub static POSE_LAYING_SIDE_ALOOF: Pose = Pose {
@@ -1815,6 +1972,9 @@ pub static POSE_LAYING_SIDE_ALOOF: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
 };
 
 pub static POSE_LAYING_SIDE_ANGRY: Pose = Pose {
@@ -1825,6 +1985,9 @@ pub static POSE_LAYING_SIDE_ANGRY: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::LayingAngry, -2, 0),
+    cape: NeckFit::Drawing(AccessoryView::LayingAngry, -2, 0),
 };
 
 pub static POSE_LAYING_SIDE_BORED: Pose = Pose {
@@ -1835,6 +1998,9 @@ pub static POSE_LAYING_SIDE_BORED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_LAYING_SIDE_CONTENT: Pose = Pose {
@@ -1845,6 +2011,9 @@ pub static POSE_LAYING_SIDE_CONTENT: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_LAYING_SIDE_BLISS: Pose = Pose {
@@ -1855,6 +2024,9 @@ pub static POSE_LAYING_SIDE_BLISS: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_LAYING_SIDE_SULKING: Pose = Pose {
@@ -1865,6 +2037,9 @@ pub static POSE_LAYING_SIDE_SULKING: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((-9, 8)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Drawing(AccessoryView::Sulking, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Lay, 5, -1),
 };
 
 pub static POSE_LAYING_SIDE_SULKING2: Pose = Pose {
@@ -1875,6 +2050,9 @@ pub static POSE_LAYING_SIDE_SULKING2: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((-10, 8)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Drawing(AccessoryView::Sulking, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Lay, 5, -1),
 };
 
 pub static POSE_LAYING_SIDE_SICK: Pose = Pose {
@@ -1885,6 +2063,9 @@ pub static POSE_LAYING_SIDE_SICK: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SLEEPING_SIDE_SPLOOT: Pose = Pose {
@@ -1895,6 +2076,9 @@ pub static POSE_SLEEPING_SIDE_SPLOOT: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SLEEPING_SIDE_MODEST: Pose = Pose {
@@ -1905,6 +2089,9 @@ pub static POSE_SLEEPING_SIDE_MODEST: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Shift(0, -3),
 };
 
 pub static POSE_SLEEPING_SIDE_CROSSED: Pose = Pose {
@@ -1915,6 +2102,9 @@ pub static POSE_SLEEPING_SIDE_CROSSED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_NEUTRAL: Pose = Pose {
@@ -1925,6 +2115,9 @@ pub static POSE_STANDING_SIDE_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_ANNOYED: Pose = Pose {
@@ -1935,6 +2128,9 @@ pub static POSE_STANDING_SIDE_ANNOYED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_SNIFFING: Pose = Pose {
@@ -1945,6 +2141,9 @@ pub static POSE_STANDING_SIDE_SNIFFING: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_HAPPY: Pose = Pose {
@@ -1955,6 +2154,9 @@ pub static POSE_STANDING_SIDE_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_ALOOF: Pose = Pose {
@@ -1965,6 +2167,9 @@ pub static POSE_STANDING_SIDE_ALOOF: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_ANGRY: Pose = Pose {
@@ -1975,6 +2180,9 @@ pub static POSE_STANDING_SIDE_ANGRY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN: Pose = Pose {
@@ -1985,6 +2193,9 @@ pub static POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_STANDING_SIDE_CRAZY: Pose = Pose {
@@ -1995,6 +2206,9 @@ pub static POSE_STANDING_SIDE_CRAZY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_LEANING_FORWARD_SIDE_NEUTRAL: Pose = Pose {
@@ -2005,6 +2219,9 @@ pub static POSE_LEANING_FORWARD_SIDE_NEUTRAL: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
 };
 
 pub static POSE_LEANING_FORWARD_SIDE_SNIFFING: Pose = Pose {
@@ -2015,6 +2232,9 @@ pub static POSE_LEANING_FORWARD_SIDE_SNIFFING: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
 };
 
 pub static POSE_LEANING_FORWARD_SIDE_STRETCH: Pose = Pose {
@@ -2025,6 +2245,9 @@ pub static POSE_LEANING_FORWARD_SIDE_STRETCH: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
 };
 
 pub static POSE_LEANING_FORWARD_SIDE_EATING: Pose = Pose {
@@ -2035,6 +2258,9 @@ pub static POSE_LEANING_FORWARD_SIDE_EATING: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 6, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 6, -6),
 };
 
 /// The eating lean with the self-groom tongue: lapping water or milk.
@@ -2046,6 +2272,9 @@ pub static POSE_LEANING_FORWARD_SIDE_LAPPING: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 6, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 6, -6),
 };
 
 pub static POSE_LEANING_FORWARD_SIDE_POUNCE: Pose = Pose {
@@ -2056,6 +2285,9 @@ pub static POSE_LEANING_FORWARD_SIDE_POUNCE: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Shift(5, -2),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 4, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 4, -6),
 };
 
 pub static POSE_LEANING_FORWARD_SIDE_CRAZY: Pose = Pose {
@@ -2066,6 +2298,9 @@ pub static POSE_LEANING_FORWARD_SIDE_CRAZY: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Shift(5, -2),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 4, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 4, -6),
 };
 
 pub static POSE_KNEADING_SIDE_NEUTRAL: Pose = Pose {
@@ -2076,6 +2311,9 @@ pub static POSE_KNEADING_SIDE_NEUTRAL: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
 };
 
 pub static POSE_KNEADING_SIDE_HAPPY: Pose = Pose {
@@ -2086,6 +2324,9 @@ pub static POSE_KNEADING_SIDE_HAPPY: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
 };
 
 pub static POSE_KNEADING_SIDE_ANGRY: Pose = Pose {
@@ -2096,6 +2337,9 @@ pub static POSE_KNEADING_SIDE_ANGRY: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Lean, 4, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 4, -6),
 };
 
 pub static POSE_WALKING_SIDE_NEUTRAL: Pose = Pose {
@@ -2106,6 +2350,9 @@ pub static POSE_WALKING_SIDE_NEUTRAL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Walking, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Walking, 0, 0),
 };
 
 pub static POSE_WALKING_SIDE_DETERMINED: Pose = Pose {
@@ -2116,6 +2363,9 @@ pub static POSE_WALKING_SIDE_DETERMINED: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Shift(3, 0),
+    collar: NeckFit::Drawing(AccessoryView::Walking, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Walking, 0, 0),
 };
 
 pub static POSE_RUNNING_SIDE_NEUTRAL: Pose = Pose {
@@ -2126,6 +2376,9 @@ pub static POSE_RUNNING_SIDE_NEUTRAL: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Walking, -1, 0),
+    cape: NeckFit::Drawing(AccessoryView::Walking, -1, 0),
 };
 
 pub static POSE_RUNNING_SIDE_ANGRY: Pose = Pose {
@@ -2136,6 +2389,9 @@ pub static POSE_RUNNING_SIDE_ANGRY: Pose = Pose {
     head_first: true,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Walking, -1, 0),
+    cape: NeckFit::Drawing(AccessoryView::Walking, -1, 0),
 };
 
 pub static POSE_RUNNING_SIDE_CRAZY: Pose = Pose {
@@ -2146,6 +2402,9 @@ pub static POSE_RUNNING_SIDE_CRAZY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Walking, -1, 0),
+    cape: NeckFit::Drawing(AccessoryView::Walking, -1, 0),
 };
 
 pub static POSE_YELLING_FORWARD_LIFT_AND_YELL: Pose = Pose {
@@ -2156,6 +2415,9 @@ pub static POSE_YELLING_FORWARD_LIFT_AND_YELL: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_PLAYFUL_FORWARD_WOWED: Pose = Pose {
@@ -2166,6 +2428,9 @@ pub static POSE_PLAYFUL_FORWARD_WOWED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Drawing(AccessoryView::Wowed, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Wowed, 0, 0),
 };
 
 pub static POSE_COSTUME_SITTING_SIDE_WITCH: Pose = Pose {
@@ -2176,6 +2441,9 @@ pub static POSE_COSTUME_SITTING_SIDE_WITCH: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Hidden,
 };
 
 pub static POSE_COSTUME_SITTING_SIDE_WITCH_ANNOYED: Pose = Pose {
@@ -2186,6 +2454,9 @@ pub static POSE_COSTUME_SITTING_SIDE_WITCH_ANNOYED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Hidden,
 };
 
 pub static POSE_COSTUME_SITTING_SIDE_WITCH_HAPPY: Pose = Pose {
@@ -2196,6 +2467,9 @@ pub static POSE_COSTUME_SITTING_SIDE_WITCH_HAPPY: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Hidden,
 };
 
 pub static POSE_SITTING_BACK_BACK_NEUTRAL: Pose = Pose {
@@ -2206,6 +2480,9 @@ pub static POSE_SITTING_BACK_BACK_NEUTRAL: Pose = Pose {
     head_first: true,
     tail_last: true,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 pub static POSE_SITTING_BACK_SIDE_NEUTRAL: Pose = Pose {
@@ -2216,6 +2493,9 @@ pub static POSE_SITTING_BACK_SIDE_NEUTRAL: Pose = Pose {
     head_first: true,
     tail_last: true,
     head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
