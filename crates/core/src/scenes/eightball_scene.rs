@@ -285,7 +285,7 @@ impl Scene for EightBallScene {
         None
     }
 
-    fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
         if self.menu_active {
             self.options_menu.draw(r);
             return;
@@ -295,16 +295,16 @@ impl Scene for EightBallScene {
             State::Answer { close_up: false, .. } => {
                 self.draw_ball(r);
                 self.draw_prompt(r);
-                self.character.draw(r, 0);
+                self.character.draw(r, 0, ctx.accessory_worn);
             }
             State::Idle => {
                 self.draw_ball(r);
                 self.draw_prompt(r);
-                self.character.draw(r, 0);
+                self.character.draw(r, 0, ctx.accessory_worn);
             }
             State::Shaking { .. } => {
                 self.draw_ball(r);
-                self.character.draw(r, 0);
+                self.character.draw(r, 0, ctx.accessory_worn);
             }
         }
     }

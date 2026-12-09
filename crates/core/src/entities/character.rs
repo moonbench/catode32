@@ -2,7 +2,7 @@ use embedded_graphics::prelude::Point;
 use crate::platform::time::Instant;
 
 use crate::{
-    assets::{character::PoseId, effects::SWEAT},
+    assets::{accessories::AccessoryId, character::PoseId, effects::SWEAT},
     character::{draw_pose, pose_layout, PoseAnim},
     context::GameContext,
     render::{Renderer, SpriteOpts},
@@ -81,7 +81,8 @@ impl Character {
         self.sweat_timer += dt;
     }
 
-    pub fn draw(&self, renderer: &mut Renderer, camera_x: i32) {
+    /// Draw the cat wearing `accessory` (normally `ctx.accessory_worn`).
+    pub fn draw(&self, renderer: &mut Renderer, camera_x: i32, accessory: Option<AccessoryId>) {
         let screen_pos = Point::new(self.pos.x - camera_x, self.pos.y + self.draw_y_offset);
         draw_pose(
             renderer,
@@ -90,7 +91,7 @@ impl Character {
             screen_pos,
             self.mirror_h,
             self.eye_override,
-            None,
+            accessory,
         );
     }
 

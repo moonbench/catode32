@@ -3,9 +3,10 @@
 //! (run against the v0 encoder) to produce `fixtures/v0_maxed.json`.
 
 use catode32_core::{
+    assets::accessories::ALL_ACCESSORIES,
     assets::plants::{PlantStage, PotKind},
     context::{
-        FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, ToyEntry, ToyVariant,
+        AccessoryEntry, FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, ToyEntry, ToyVariant,
         WifiEntry, BLE_FAMILIAR_MAX, BLE_RECENT_MAX, FOOD_ITEM_COUNT, FRIENDS_MAX, MAX_PLANTS, WIFI_FAMILIAR_MAX,
         WIFI_RECENT_MAX,
     },
@@ -131,6 +132,14 @@ pub fn maxed_context() -> GameContext {
     {
         assert!(ctx.toys.push(ToyEntry { variant: v, durability: 10 + i as u8 * 9 }).is_ok());
     }
+    ctx.accessories.clear();
+    for (i, &id) in ALL_ACCESSORIES.iter().enumerate() {
+        let condition = 1 + i as u16 * 17;
+        assert!(ctx.accessories.push(AccessoryEntry { id, condition }).is_ok());
+    }
+    ctx.accessory_worn = Some(ALL_ACCESSORIES[3]);
+    ctx.accessory_wear_day = Some(77);
+    ctx.accessory_rests_today = 13;
     ctx.pots = [1, 2, 3, 4];
     ctx.seeds = [5, 6, 7, 8];
     ctx.tools = [true, false];

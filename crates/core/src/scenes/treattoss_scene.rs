@@ -2192,7 +2192,7 @@ impl Scene for TreatTossScene {
         None
     }
 
-    fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, dt_ms: u64) {
         let _ = dt_ms;
         if self.menu_active {
             self.options_menu.draw(renderer);
@@ -2232,7 +2232,7 @@ impl Scene for TreatTossScene {
             self.draw_treat_at(r, self.treat.x, self.treat.y);
         }
 
-        self.character.draw(r, self.cam_x.round() as i32);
+        self.character.draw(r, self.cam_x.round() as i32, ctx.accessory_worn);
         let pet_screen = Point::new(self.pet_x.round() as i32 - self.cam_x.round() as i32, self.pet_y.round() as i32);
         self.character.draw_bursts(r, pet_screen);
 

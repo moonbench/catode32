@@ -1,5 +1,5 @@
 //! Pet interaction menu opened with Menu2 on any location scene. Tree:
-//! Affection / Feed / Play / Train / Gardening. Items, counts and inventory
+//! Affection / Feed / Play / Train / Gardening / Wardrobe. Items, counts and inventory
 //! are recomputed every time the player navigates a page so labels like
 //! "Tuna (3)" and "Small pot (2)" stay accurate and out-of-stock entries
 //! disappear.
@@ -12,6 +12,7 @@ use crate::t;
 
 use crate::{
     assets::{
+        accessories::{AccessoryId, ALL_ACCESSORIES},
         icons,
         plants::{PlantStage, PotKind},
     },
@@ -32,7 +33,10 @@ use crate::{
 };
 
 const LABEL_LEN: usize = 20;
-const MAX_PAGE_ITEMS: usize = 16;
+/// Room for the longest page: Wardrobe's every accessory, plus Take off
+/// and Store.
+const MAX_PAGE_ITEMS: usize = 18;
+const _: () = assert!(crate::assets::accessories::ACCESSORY_COUNT + 2 <= MAX_PAGE_ITEMS);
 const MAX_DEPTH: usize = 4;
 const TRACK_HEIGHT: u32 = 64;
 const MIN_THUMB_HEIGHT: u32 = 4;
@@ -57,6 +61,7 @@ enum Page {
     GardeningRepot,
     GardeningMove,
     GardeningInspect,
+    Wardrobe,
 }
 
 #[derive(Clone, Copy)]
@@ -93,6 +98,8 @@ pub enum LocationAction {
     /// Open the vet (for medicine).
     GoToVet,
     Gardening(GardeningAction),
+    /// Put an accessory on the cat, or take it off with `None`.
+    Wear(Option<AccessoryId>),
     /// Vacation scenes inject this as the top menu item; selecting it (with
     /// the "Ready to go home?" confirm) returns the player to the inside scene.
     GoHome,
@@ -430,6 +437,34 @@ fn build_page(
             if has_surfaces {
                 push_item(items, t!("Gardening"), Some(icons::TREES), None, Some(Page::Gardening), None);
             }
+            if !is_vacation {
+                push_item(items, t!("Wardrobe"), Some(icons::CAT), None, Some(Page::Wardrobe), None);
+            }
+        }
+        Page::Wardrobe => {
+            if ctx.accessory_worn.is_some() {
+                push_item(items, t!("Take off"), None, Some(LocationAction::Wear(None)), None, None);
+            }
+            // In store order, so the list doesn't reshuffle as things are bought.
+            for &id in ALL_ACCESSORIES {
+                let Some(entry) = ctx.find_accessory(id) else { continue };
+                if entry.condition == 0 {
+                    // Offer the repair instead.
+                    push_item(
+                        items,
+                        id.name(),
+                        Some(icons::WRENCH),
+                        Some(LocationAction::GoToStore(StoreSection::Wardrobe)),
+                        None,
+                        Some(t!("Too damaged to wear. Repair it?")),
+                    );
+                } else if ctx.accessory_worn == Some(id) {
+                    push_item(items, id.name(), Some(icons::CAT), None, None, None);
+                } else {
+                    push_item(items, id.name(), None, Some(LocationAction::Wear(Some(id))), None, None);
+                }
+            }
+            push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Wardrobe)), None, None);
         }
         Page::Affection => {
             push_item(items, t!("Pets"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::Pets)), None, None);

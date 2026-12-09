@@ -812,7 +812,7 @@ impl Scene for PurrimeterScene {
         None
     }
 
-    fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         if self.menu_active {
             self.options_menu.draw(renderer);
             return;
@@ -820,7 +820,7 @@ impl Scene for PurrimeterScene {
         self.draw_board(renderer);
         self.draw_score(renderer);
         self.draw_state_message(renderer);
-        self.character.draw(renderer, 0);
+        self.character.draw(renderer, 0, ctx.accessory_worn);
     }
 }
 

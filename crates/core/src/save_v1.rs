@@ -40,10 +40,11 @@
 use heapless::{String, Vec};
 
 use crate::{
+    assets::accessories::AccessoryId,
     assets::plants::{PlantStage, PotKind},
     context::{
-        FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, PotSize, SeedKind, ToolKind,
-        ToyEntry, ToyVariant, WifiEntry, PET_NAME_MAX,
+        AccessoryEntry, FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, PotSize,
+        SeedKind, ToolKind, ToyEntry, ToyVariant, WifiEntry, PET_NAME_MAX,
     },
     pet_seed::{PetGender, StarSign},
     plant_system::{Plant, PlantLayer},
@@ -79,6 +80,9 @@ mod pet {
     pub const FRIENDS: u8 = 17;
     pub const LAST_CHECKUP: u8 = 18;
     pub const VACCINE_UNTIL: u8 = 19;
+    pub const ACCESSORIES: u8 = 20;
+    pub const ACCESSORY_WORN: u8 = 21;
+    pub const ACCESSORY_WEAR_DAY: u8 = 22;
 }
 
 mod world {
@@ -521,6 +525,24 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
             });
         }
     });
+    // Accessory ids are `AccessoryId::id` (frozen there).
+    w.field(pet::ACCESSORIES, |w| {
+        w.u8(ctx.accessories.len() as u8);
+        for a in ctx.accessories.iter() {
+            w.record(|w| {
+                w.u8(a.id.id());
+                w.u16(a.condition);
+            });
+        }
+    });
+    w.field(pet::ACCESSORY_WORN, |w| w.u8(ctx.accessory_worn.map(|a| a.id()).unwrap_or(NONE)));
+    // The day's rest count, and the day it's for. Absent means no rest yet.
+    if let Some(day) = ctx.accessory_wear_day {
+        w.field(pet::ACCESSORY_WEAR_DAY, |w| {
+            w.u32(day);
+            w.u8(ctx.accessory_rests_today);
+        });
+    }
     w.field(pet::POTS, |w| POTS_ORDER.iter().for_each(|&p| w.u8(ctx.pots[p as usize])));
     w.field(pet::SEEDS, |w| SEEDS_ORDER.iter().for_each(|&s| w.u8(ctx.seeds[s as usize])));
     w.field(pet::TOOLS, |w| {
@@ -792,6 +814,30 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
                 }
             });
         }
+        pet::ACCESSORIES => {
+            ctx.accessories.clear();
+            r.records(|mut rec| {
+                let (Some(v), Some(condition)) = (rec.u8(), rec.u16()) else {
+                    return;
+                };
+                if let Some(id) = AccessoryId::from_id(v) {
+                    if ctx.accessories.iter().all(|a| a.id != id) {
+                        let _ = ctx.accessories.push(AccessoryEntry { id, condition });
+                    }
+                }
+            });
+        }
+        pet::ACCESSORY_WORN => {
+            if let Some(v) = r.u8() {
+                ctx.accessory_worn = AccessoryId::from_id(v);
+            }
+        }
+        pet::ACCESSORY_WEAR_DAY => {
+            if let Some(v) = r.u32() {
+                ctx.accessory_wear_day = Some(v);
+                ctx.accessory_rests_today = r.u8().unwrap_or(0);
+            }
+        }
         pet::POTS => {
             for (&p, &count) in POTS_ORDER.iter().zip(r.b) {
                 ctx.pots[p as usize] = count;
@@ -853,6 +899,13 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
         }
         _ => {}
     });
+    // Only an owned accessory in wearable condition can be worn (fields may
+    // arrive in any order, so check once at the end).
+    if let Some(worn) = ctx.accessory_worn {
+        if !ctx.find_accessory(worn).is_some_and(|a| a.condition > 0) {
+            ctx.accessory_worn = None;
+        }
+    }
 }
 
 /// Apply a WORLD section body to `ctx`. Fields absent from the body keep

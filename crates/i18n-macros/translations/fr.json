@@ -910,5 +910,16 @@
   "Visor": "Visière",
   "Tie": "Cravate",
   "Fancy bowtie": "Papillon chic",
-  "Fancy hairbow": "Noeud chic"
+  "Fancy hairbow": "Noeud chic",
+  "Fancy": "Chic",
+  "Plain": "Simple",
+  "Tag": "Médaille",
+  "Bell": "Grelot",
+  "Neck": "Cou",
+  "Head": "Tête",
+  "Collars": "Colliers",
+  "Wardrobe": "Dressing",
+  "Take off": "Enlever",
+  "Too damaged to wear. Repair it?": "Trop abîmé pour être porté. Le réparer ?",
+  "Repair {item}: {cost}c": "Réparer {item} : {cost}c"
 }

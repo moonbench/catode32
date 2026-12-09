@@ -18,7 +18,7 @@ use embedded_graphics::prelude::Point;
 use micromath::F32Ext;
 
 use crate::{
-    assets::character::PoseId,
+    assets::{accessories::AccessoryId, character::PoseId},
     character::{draw_pose, PoseAnim},
     render::Renderer,
 };
@@ -58,6 +58,8 @@ pub struct VisitorCat {
     /// Reset to zero when a packet declares the visitor stopped.
     pub vx: f32,
     pub anim: PoseAnim,
+    /// What the visiting cat is wearing, from the peer's `vst ` frames.
+    pub accessory: Option<AccessoryId>,
 }
 
 impl VisitorCat {
@@ -78,6 +80,7 @@ impl VisitorCat {
             pose_id,
             vx: 0.0,
             anim,
+            accessory: None,
         }
     }
 
@@ -120,7 +123,7 @@ impl VisitorCat {
             screen_pos,
             self.mirror_h,
             None,
-            None,
+            self.accessory,
         );
     }
 }

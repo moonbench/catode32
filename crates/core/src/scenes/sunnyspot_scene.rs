@@ -571,7 +571,7 @@ impl Scene for SunnySpotScene {
         None
     }
 
-    fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         if self.menu_active {
             self.options_menu.draw(renderer);
             return;
@@ -579,7 +579,7 @@ impl Scene for SunnySpotScene {
 
         self.draw_board(renderer);
         self.draw_panel(renderer);
-        self.character.draw(renderer, 0);
+        self.character.draw(renderer, 0, ctx.accessory_worn);
         // Rim after the cat so it sits inside the bed.
         draw_cat_bed_rim(renderer, CAT_BED_X);
 

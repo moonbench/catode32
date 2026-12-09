@@ -89,6 +89,9 @@ pub enum AccessoryId {
     Tie,
 }
 
+/// How many accessories exist (one inventory slot each).
+pub const ACCESSORY_COUNT: usize = 15;
+
 pub const ALL_ACCESSORIES: &[AccessoryId] = &[
     AccessoryId::Bowtie,
     AccessoryId::Hairbow,
@@ -106,6 +109,7 @@ pub const ALL_ACCESSORIES: &[AccessoryId] = &[
     AccessoryId::Visor,
     AccessoryId::Tie,
 ];
+const _: () = assert!(ALL_ACCESSORIES.len() == ACCESSORY_COUNT);
 
 impl AccessoryId {
     pub fn name(self) -> &'static str {
@@ -126,6 +130,80 @@ impl AccessoryId {
             AccessoryId::Visor => t!("Visor"),
             AccessoryId::Tie => t!("Tie"),
         }
+    }
+
+    /// Stable id for saves and the playdate wire. FROZEN: never renumber or
+    /// reuse one; a new accessory takes the next free number.
+    pub const fn id(self) -> u8 {
+        match self {
+            AccessoryId::Bowtie => 0,
+            AccessoryId::Hairbow => 1,
+            AccessoryId::Clover => 2,
+            AccessoryId::Flower => 3,
+            AccessoryId::Headband => 4,
+            AccessoryId::Collar => 5,
+            AccessoryId::CollarTag => 6,
+            AccessoryId::CollarBell => 7,
+            AccessoryId::Bandana => 8,
+            AccessoryId::Scarf => 9,
+            AccessoryId::Cape => 10,
+            AccessoryId::Visor => 11,
+            AccessoryId::Tie => 12,
+            AccessoryId::FancyBowtie => 13,
+            AccessoryId::FancyHairbow => 14,
+        }
+    }
+
+    /// Inverse of [`Self::id`]; `None` for an unknown id (from newer firmware).
+    pub fn from_id(id: u8) -> Option<Self> {
+        ALL_ACCESSORIES.iter().copied().find(|a| a.id() == id)
+    }
+
+    /// Store price in coins. A repair costs half, rounded up (see
+    /// [`Self::repair_price`]).
+    pub const fn price(self) -> u8 {
+        match self {
+            AccessoryId::Bowtie => 30,
+            AccessoryId::Hairbow => 30,
+            AccessoryId::FancyBowtie => 45,
+            AccessoryId::FancyHairbow => 45,
+            AccessoryId::Clover => 25,
+            AccessoryId::Flower => 25,
+            AccessoryId::Headband => 35,
+            AccessoryId::Collar => 30,
+            AccessoryId::CollarTag => 40,
+            AccessoryId::CollarBell => 45,
+            AccessoryId::Bandana => 35,
+            AccessoryId::Scarf => 45,
+            AccessoryId::Cape => 60,
+            AccessoryId::Visor => 50,
+            AccessoryId::Tie => 50,
+        }
+    }
+
+    /// How many times longer than an everyday accessory this one lasts when
+    /// worn the same way: flowers are delicate, fabric and leather sturdy.
+    pub const fn sturdiness(self) -> f32 {
+        match self {
+            AccessoryId::Flower | AccessoryId::Clover => 0.8,
+            AccessoryId::Bowtie
+            | AccessoryId::FancyBowtie
+            | AccessoryId::Hairbow
+            | AccessoryId::FancyHairbow
+            | AccessoryId::Headband
+            | AccessoryId::Visor
+            | AccessoryId::Tie => 1.0,
+            AccessoryId::Collar
+            | AccessoryId::CollarTag
+            | AccessoryId::CollarBell
+            | AccessoryId::Bandana
+            | AccessoryId::Scarf
+            | AccessoryId::Cape => 1.8,
+        }
+    }
+
+    pub const fn repair_price(self) -> u8 {
+        self.price().div_ceil(2)
     }
 
     pub fn data(self) -> &'static Accessory {

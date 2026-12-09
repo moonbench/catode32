@@ -284,6 +284,11 @@ fn migrates_largest_possible_v0_save() {
     want.ble_recent.clear();
     want.last_checkup_day = None;
     want.vaccine_until_day = 0;
+    // ...and accessories.
+    want.accessories.clear();
+    want.accessory_worn = None;
+    want.accessory_wear_day = None;
+    want.accessory_rests_today = 0;
     assert_same_cat(&want, &cat, PLANT_TOL);
 }
 
@@ -484,4 +489,67 @@ fn damaged_pet_falls_back_to_older_snapshot() {
     let mut back = fresh();
     assert_eq!(save::load(&mut back), LoadOutcome::Loaded);
     assert_eq!(back.coins, 10, "pet restored from the last good snapshot");
+}
+
+/// Pet-section tags for accessories.
+const PET_ACCESSORIES: u8 = 20;
+const PET_ACCESSORY_WORN: u8 = 21;
+const PET_ACCESSORY_WEAR_DAY: u8 = 22;
+
+#[test]
+fn save_without_accessories_loads_with_none() {
+    // Every save from before accessories: the cat loads, owning and wearing
+    // nothing.
+    let ctx = maxed_context();
+    let payload = encode(&ctx);
+    let pet = save_v1::section(&payload, SECTION_PET).unwrap();
+    let mut old_pet = without_field(pet, PET_ACCESSORIES);
+    old_pet = without_field(&old_pet, PET_ACCESSORY_WORN);
+    old_pet = without_field(&old_pet, PET_ACCESSORY_WEAR_DAY);
+    assert!(old_pet.len() < pet.len(), "the accessory fields were present to remove");
+
+    let mut back = fresh();
+    save_v1::decode_pet(&old_pet, &mut back);
+    save_v1::decode_world(save_v1::section(&payload, SECTION_WORLD).unwrap(), &mut back);
+    let mut want = ctx;
+    want.accessories.clear();
+    want.accessory_worn = None;
+    want.accessory_wear_day = None;
+    want.accessory_rests_today = 0;
+    assert_same_cat(&want, &back, PLANT_TOL);
+}
+
+#[test]
+fn unknown_accessory_ids_are_skipped() {
+    // A save from newer firmware with an accessory this one doesn't know:
+    // the known ones load, and wearing the unknown one loads as wearing
+    // nothing.
+    let mut rec_known = vec![3u8, 5]; // record len, id 5 (collar)...
+    rec_known.extend_from_slice(&100u16.to_le_bytes());
+    let mut rec_new = vec![3u8, 200];
+    rec_new.extend_from_slice(&50u16.to_le_bytes());
+    let mut list = vec![2u8];
+    list.extend_from_slice(&rec_known);
+    list.extend_from_slice(&rec_new);
+    let mut body = field(PET_ACCESSORIES, &list);
+    body.extend(field(PET_ACCESSORY_WORN, &[200]));
+
+    let mut ctx = fresh();
+    save_v1::decode_pet(&body, &mut ctx);
+    assert_eq!(ctx.accessories.len(), 1);
+    assert_eq!(ctx.accessories[0].condition, 100);
+    assert_eq!(ctx.accessory_worn, None);
+}
+
+#[test]
+fn a_damaged_accessory_loads_taken_off() {
+    let mut ctx = fresh();
+    let id = catode32_core::assets::accessories::AccessoryId::Scarf;
+    assert!(ctx.add_accessory(id));
+    assert!(ctx.wear_accessory(Some(id)));
+    ctx.accessories[0].condition = 0;
+    let mut back = fresh();
+    decode(&encode(&ctx), &mut back);
+    assert!(back.accessory_is_damaged(id));
+    assert_eq!(back.accessory_worn, None);
 }

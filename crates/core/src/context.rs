@@ -14,6 +14,7 @@ use crate::{
     scene::SceneId,
     time_system::{Season, Weather},
 };
+use crate::assets::accessories::{AccessoryId, ACCESSORY_COUNT};
 
 pub const PET_NAME_MAX: usize = 12;
 
@@ -385,6 +386,62 @@ pub struct ToyEntry {
     pub durability: u8,
 }
 
+/// An owned accessory and how much wear it has left. At 0 it's too damaged
+/// to wear until repaired at the store.
+#[derive(Clone, Copy)]
+pub struct AccessoryEntry {
+    pub id: AccessoryId,
+    pub condition: u16,
+}
+
+/// Condition of a new or repaired accessory: how many wear ticks it takes
+/// before it's too damaged to wear.
+pub const ACCESSORY_MAX_CONDITION: u16 = 240;
+
+/// Roughly how many game days an everyday accessory (sturdiness 1) lasts,
+/// worn constantly by a cat that rests in rooms of one kind. Flowers last
+/// half as long, collars and fabric half as long again (see
+/// `AccessoryId::sturdiness`).
+const ACCESSORY_DAYS_ROUGH: f32 = 365.0;
+const ACCESSORY_DAYS_NORMAL: f32 = 730.0;
+const ACCESSORY_DAYS_CALM: f32 = 1095.0;
+
+/// Each full rest in a game day counts this much less than the one before,
+/// so the first few matter and a cat that sleeps all day (a neglected one
+/// rests 50-100 times) wears its accessory only a little faster: the whole
+/// day can't add up to more than 1 / (1 - falloff) = 5 first rests.
+const REST_FALLOFF: f32 = 0.8;
+/// Full naps and sleeps on a typical cared-for day (from the balance sim).
+/// The day lengths above assume this many.
+const TYPICAL_RESTS_PER_DAY: u32 = 10;
+
+/// Chance that the `rest`-th full rest of the day (0 for the first) wears
+/// `id` by one tick, resting in `room`.
+pub fn accessory_wear_chance(id: AccessoryId, room: SceneId, rest: u8) -> f32 {
+    let days = match room {
+        SceneId::Outside
+        | SceneId::Garage
+        | SceneId::VacationPark
+        | SceneId::VacationForest
+        | SceneId::VacationBeach => ACCESSORY_DAYS_ROUGH,
+        SceneId::Bedroom => ACCESSORY_DAYS_CALM,
+        _ => ACCESSORY_DAYS_NORMAL,
+    } * id.sturdiness();
+    // Total weight of a typical day's rests: 1 + f + f^2 + ...
+    let mut typical_day = 0.0;
+    let mut w = 1.0;
+    for _ in 0..TYPICAL_RESTS_PER_DAY {
+        typical_day += w;
+        w *= REST_FALLOFF;
+    }
+    let mut weight = 1.0;
+    for _ in 0..rest.min(100) {
+        weight *= REST_FALLOFF;
+    }
+    let ticks_per_day = ACCESSORY_MAX_CONDITION as f32 / days;
+    (ticks_per_day / typical_day * weight).min(1.0)
+}
+
 #[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
@@ -611,6 +668,16 @@ pub struct GameContext {
     // durability since each variant has at most one entry in the player's bag.
     pub food_stock: [u8; FOOD_ITEM_COUNT],
     pub toys: Vec<ToyEntry, TOY_VARIANT_COUNT>,
+    /// Owned accessories, at most one of each.
+    pub accessories: Vec<AccessoryEntry, ACCESSORY_COUNT>,
+    /// What the cat is wearing. Always an owned accessory in good enough
+    /// condition to wear.
+    pub accessory_worn: Option<AccessoryId>,
+    /// Game day `accessory_rests_today` counts for.
+    pub accessory_wear_day: Option<u32>,
+    /// Full rests so far that day; later ones wear accessories less (see
+    /// [`GameContext::wear_accessory_after_rest`]).
+    pub accessory_rests_today: u8,
     pub pots: [u8; POT_SIZE_COUNT],
     pub seeds: [u8; SEED_KIND_COUNT],
     pub tools: [bool; TOOL_COUNT],
@@ -892,6 +959,10 @@ impl GameContext {
                 s
             },
             toys: Vec::new(),
+            accessories: Vec::new(),
+            accessory_worn: None,
+            accessory_wear_day: None,
+            accessory_rests_today: 0,
             pots: [0u8; POT_SIZE_COUNT],
             seeds: [0u8; SEED_KIND_COUNT],
             tools: [false; TOOL_COUNT],
@@ -1434,6 +1505,78 @@ impl GameContext {
                 durability: variant.max_durability(),
             })
             .is_ok()
+    }
+
+    pub fn find_accessory(&self, id: AccessoryId) -> Option<&AccessoryEntry> {
+        self.accessories.iter().find(|a| a.id == id)
+    }
+
+    /// True when `id` is owned but too damaged to wear.
+    pub fn accessory_is_damaged(&self, id: AccessoryId) -> bool {
+        self.find_accessory(id).is_some_and(|a| a.condition == 0)
+    }
+
+    /// Add a new accessory in full condition. False if it's already owned.
+    pub fn add_accessory(&mut self, id: AccessoryId) -> bool {
+        if self.find_accessory(id).is_some() {
+            return false;
+        }
+        self.accessories
+            .push(AccessoryEntry { id, condition: ACCESSORY_MAX_CONDITION })
+            .is_ok()
+    }
+
+    /// Restore an owned accessory to full condition. False if not owned.
+    pub fn repair_accessory(&mut self, id: AccessoryId) -> bool {
+        match self.accessories.iter_mut().find(|a| a.id == id) {
+            Some(a) => {
+                a.condition = ACCESSORY_MAX_CONDITION;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Put `id` on the cat, or take it off with `None`. False (and nothing
+    /// changes) if it isn't owned or is too damaged to wear.
+    pub fn wear_accessory(&mut self, id: Option<AccessoryId>) -> bool {
+        if let Some(id) = id {
+            if !self.find_accessory(id).is_some_and(|a| a.condition > 0) {
+                return false;
+            }
+        }
+        self.accessory_worn = id;
+        true
+    }
+
+    /// Call when the cat finishes a full nap or sleep: roll for wear on what
+    /// it's wearing. The odds depend on the room it rested in (outside wears
+    /// things out faster than the bedroom), on the accessory's sturdiness,
+    /// and on how many full rests it has had already that game day, each
+    /// counting less than the last (see [`accessory_wear_chance`]). An
+    /// accessory worn down to nothing comes off.
+    pub fn wear_accessory_after_rest(&mut self) {
+        if self.accessory_wear_day != Some(self.day_number) {
+            self.accessory_wear_day = Some(self.day_number);
+            self.accessory_rests_today = 0;
+        }
+        let rest = self.accessory_rests_today;
+        self.accessory_rests_today = rest.saturating_add(1);
+        let Some(worn) = self.accessory_worn else {
+            return;
+        };
+        let chance = accessory_wear_chance(worn, self.last_main_scene, rest);
+        if !crate::rand::rand_bool(&mut self.rng, chance) {
+            return;
+        }
+        let Some(a) = self.accessories.iter_mut().find(|a| a.id == worn) else {
+            self.accessory_worn = None;
+            return;
+        };
+        a.condition = a.condition.saturating_sub(1);
+        if a.condition == 0 {
+            self.accessory_worn = None;
+        }
     }
 
     pub fn refresh_toy(&mut self, variant: ToyVariant) -> bool {

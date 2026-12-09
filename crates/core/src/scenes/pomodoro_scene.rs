@@ -346,7 +346,7 @@ impl Scene for PomodoroScene {
         self.advance(ctx);
     }
 
-    fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
         if self.menu_active {
             self.options_menu.draw(r);
             return;
@@ -380,6 +380,6 @@ impl Scene for PomodoroScene {
                 self.draw_centered(r, t!("A: start"), 53);
             }
         }
-        self.character.draw(r, 0);
+        self.character.draw(r, 0, ctx.accessory_worn);
     }
 }

@@ -5,7 +5,7 @@
 #![cfg(feature = "desktop")]
 
 use catode32_core::{
-    assets::character::PoseId,
+    assets::{accessories::{AccessoryId, ALL_ACCESSORIES}, character::PoseId},
     context::PET_NAME_MAX,
     social_msg::{
         decode_named, decode_vst, encode_named, encode_vst, scene_id_to_wire, vst_stopped, FRAME_MAX,
@@ -33,7 +33,7 @@ const VACATIONS: [SceneId; 4] = [
 ];
 
 fn room_round_trip(room: Option<SceneId>) -> Option<SceneId> {
-    decode_vst(&encode_vst(10, PoseId::SittingSideNeutral, false, 0.0, room, 7)).unwrap().room
+    decode_vst(&encode_vst(10, PoseId::SittingSideNeutral, false, 0.0, room, 7, None)).unwrap().room
 }
 
 #[test]
@@ -60,9 +60,18 @@ fn non_location_scenes_are_not_followed() {
 
 #[test]
 fn a_kept_alive_state_stands_still_where_it_was() {
-    let walking = encode_vst(-3, PoseId::WalkingSideNeutral, true, 12.0, Some(SceneId::Kitchen), 4);
+    let walking = encode_vst(
+        -3,
+        PoseId::WalkingSideNeutral,
+        true,
+        12.0,
+        Some(SceneId::Kitchen),
+        4,
+        Some(AccessoryId::Scarf),
+    );
     let d = decode_vst(&vst_stopped(&walking).unwrap()).unwrap();
     assert_eq!((d.x, d.pose, d.vx, d.room, d.moves), (-3, PoseId::WalkingSideNeutral, 0.0, Some(SceneId::Kitchen), 4));
+    assert_eq!(d.accessory, Some(AccessoryId::Scarf));
 }
 
 #[test]
@@ -115,7 +124,34 @@ fn named_frames_without_an_id_are_rejected() {
 #[test]
 fn a_zooming_cat_keeps_its_speed_on_the_wire() {
     for vx in [0.0, 12.0, -14.5, 50.0, -50.0] {
-        let d = decode_vst(&encode_vst(-3, PoseId::WalkingSideNeutral, true, vx, None, 0)).unwrap();
+        let d = decode_vst(&encode_vst(-3, PoseId::WalkingSideNeutral, true, vx, None, 0, None)).unwrap();
         assert_eq!((d.x, d.pose, d.mirror, d.vx), (-3, PoseId::WalkingSideNeutral, true, vx));
     }
+}
+
+#[test]
+fn vst_carries_what_the_cat_wears() {
+    for worn in ALL_ACCESSORIES.iter().copied().map(Some).chain([None]) {
+        let frame = encode_vst(5, PoseId::SittingSideNeutral, false, 0.0, None, 0, worn);
+        assert_eq!(decode_vst(&frame).unwrap().accessory, worn);
+    }
+}
+
+#[test]
+fn vst_from_firmware_before_accessories_still_decodes() {
+    // Older firmware sends a 7-byte body: read it as wearing nothing.
+    let frame = encode_vst(-3, PoseId::WalkingSideNeutral, true, 12.0, Some(SceneId::Kitchen), 4, Some(AccessoryId::Cape));
+    let old = &frame[..frame.len() - 1];
+    let d = decode_vst(old).expect("short frame decodes");
+    assert_eq!((d.x, d.pose, d.room, d.moves), (-3, PoseId::WalkingSideNeutral, Some(SceneId::Kitchen), 4));
+    assert_eq!(d.accessory, None);
+}
+
+#[test]
+fn vst_with_an_unknown_accessory_shows_none() {
+    // A newer peer's accessory this firmware can't draw.
+    let mut frame = encode_vst(0, PoseId::SittingSideNeutral, false, 0.0, None, 0, None);
+    let last = frame.len() - 1;
+    frame[last] = 200;
+    assert_eq!(decode_vst(&frame).unwrap().accessory, None);
 }

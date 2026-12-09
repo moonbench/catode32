@@ -5,6 +5,7 @@ use heapless::String;
 use crate::t;
 
 use crate::{
+    assets::accessories::AccessoryId,
     assets::store as art,
     context::{FoodItem, GameContext, PotSize, SeedKind, ToolKind, ToyVariant},
     input::{Button, Buttons},
@@ -23,6 +24,11 @@ pub enum StoreAction {
     BuyTool(ToolKind, u8),
     BuyFertilizer(u8),
     BuyTrip(SceneId, u8),
+    /// Buy an accessory, or repair it if it's too damaged to wear (resolved
+    /// when picked, see `resolve_action`). Prices come from
+    /// `AccessoryId::price`.
+    BuyAccessory(AccessoryId),
+    RepairAccessory(AccessoryId),
     /// What this does depends on the station's state; it's resolved when
     /// picked (see `resolve_action`).
     BuyStation(StationDeal),
@@ -83,6 +89,36 @@ const TOYS: &[MenuItem<StoreAction>] = &[
     toy_item(t!("Bubbles"), ToyVariant::Bubbles, 45, "Bubbles: 45c"),
     toy_item(t!("Laser"),   ToyVariant::Laser,   75, "Laser Pointer: 75c"),
     toy_item(t!("Ball"),    ToyVariant::FeatherBall, 45, "Ball: 45c"),
+];
+
+const NECKWEAR: &[MenuItem<StoreAction>] = &[
+    accessory_item(t!("Bowtie"),  AccessoryId::Bowtie),
+    accessory_item(t!("Fancy"),   AccessoryId::FancyBowtie),
+    accessory_item(t!("Tie"),     AccessoryId::Tie),
+    accessory_item(t!("Bandana"), AccessoryId::Bandana),
+    accessory_item(t!("Scarf"),   AccessoryId::Scarf),
+    accessory_item(t!("Cape"),    AccessoryId::Cape),
+];
+
+const HEADWEAR: &[MenuItem<StoreAction>] = &[
+    accessory_item(t!("Hairbow"),  AccessoryId::Hairbow),
+    accessory_item(t!("Fancy"),    AccessoryId::FancyHairbow),
+    accessory_item(t!("Clover"),   AccessoryId::Clover),
+    accessory_item(t!("Flower"),   AccessoryId::Flower),
+    accessory_item(t!("Headband"), AccessoryId::Headband),
+    accessory_item(t!("Visor"),    AccessoryId::Visor),
+];
+
+const COLLARS: &[MenuItem<StoreAction>] = &[
+    accessory_item(t!("Plain"), AccessoryId::Collar),
+    accessory_item(t!("Tag"),   AccessoryId::CollarTag),
+    accessory_item(t!("Bell"),  AccessoryId::CollarBell),
+];
+
+const WARDROBE: &[MenuItem<StoreAction>] = &[
+    MenuItem { label: t!("Neck"),    icon: None, submenu: Some(NECKWEAR), action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Head"),    icon: None, submenu: Some(HEADWEAR), action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Collars"), icon: None, submenu: Some(COLLARS),  action: None, confirm: None, confirm_on_vacation: None },
 ];
 
 const POTS: &[MenuItem<StoreAction>] = &[
@@ -169,6 +205,7 @@ const ROOT: &[MenuItem<StoreAction>] = &[
     MenuItem { label: t!("Food"),    icon: None, submenu: Some(FOOD),    action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Snacks"),  icon: None, submenu: Some(SNACKS),  action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Toys"),    icon: None, submenu: Some(TOYS),    action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Wardrobe"), icon: None, submenu: Some(WARDROBE), action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Garden"),  icon: None, submenu: Some(GARDEN),  action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Trips"),   icon: None, submenu: Some(TRIPS),   action: None, confirm: None, confirm_on_vacation: None },
     MenuItem {
@@ -187,6 +224,7 @@ const ROOT: &[MenuItem<StoreAction>] = &[
 pub enum StoreSection {
     Food,
     Toys,
+    Wardrobe,
     Garden,
     Trips,
     /// Garden > Weather.
@@ -198,6 +236,7 @@ impl StoreSection {
         match self {
             StoreSection::Food => FOOD,
             StoreSection::Toys => TOYS,
+            StoreSection::Wardrobe => WARDROBE,
             StoreSection::Garden => GARDEN,
             StoreSection::Trips => TRIPS,
             StoreSection::Weather => WEATHER,
@@ -277,6 +316,17 @@ const fn toy_item(label: &'static str, variant: ToyVariant, cost: u8, _confirm: 
         icon: None,
         submenu: None,
         action: Some(StoreAction::BuyToy(variant, cost)),
+        confirm: None,
+        confirm_on_vacation: None,
+    }
+}
+
+const fn accessory_item(label: &'static str, id: AccessoryId) -> MenuItem<StoreAction> {
+    MenuItem {
+        label,
+        icon: None,
+        submenu: None,
+        action: Some(StoreAction::BuyAccessory(id)),
         confirm: None,
         confirm_on_vacation: None,
     }
@@ -367,6 +417,13 @@ impl StoreScene {
                     Err(t!("Already owned!"))
                 }
             }
+            StoreAction::BuyAccessory(id) | StoreAction::RepairAccessory(id) => {
+                match ctx.find_accessory(id) {
+                    None => Ok(StoreAction::BuyAccessory(id)),
+                    Some(a) if a.condition == 0 => Ok(StoreAction::RepairAccessory(id)),
+                    Some(_) => Err(t!("Already owned!")),
+                }
+            }
             other => Ok(other),
         }
     }
@@ -451,6 +508,15 @@ impl StoreScene {
                     t!("A trip to the {dest}: {cost}c"),
                     &[("dest", dest_label), ("cost", cost_b.as_str())],
                 );
+            }
+            StoreAction::BuyAccessory(id) | StoreAction::RepairAccessory(id) => {
+                let mut cost_b: heapless::String<8> = heapless::String::new();
+                let (template, cost) = match action {
+                    StoreAction::RepairAccessory(_) => (t!("Repair {item}: {cost}c"), id.repair_price()),
+                    _ => (t!("{item}: {cost}c"), id.price()),
+                };
+                let _ = write!(cost_b, "{}", cost);
+                substitute(&mut buf, template, &[("item", id.name()), ("cost", cost_b.as_str())]);
             }
             StoreAction::BuyStation(deal) => {
                 let mut cost_b: heapless::String<8> = heapless::String::new();
@@ -566,6 +632,24 @@ impl StoreScene {
                 if Self::try_spend(ctx, cost) {
                     self.pending_scene = Some(dest);
                     self.set_popup("Enjoy the trip!");
+                } else {
+                    self.set_popup(t!("Can't afford!"));
+                }
+            }
+
+            StoreAction::BuyAccessory(id) => {
+                if Self::try_spend(ctx, id.price()) {
+                    ctx.add_accessory(id);
+                    self.set_popup_with_item(t!("{item} bought!"), id.name());
+                } else {
+                    self.set_popup(t!("Can't afford!"));
+                }
+            }
+
+            StoreAction::RepairAccessory(id) => {
+                if Self::try_spend(ctx, id.repair_price()) {
+                    ctx.repair_accessory(id);
+                    self.set_popup_with_item(t!("{item} repaired!"), id.name());
                 } else {
                     self.set_popup(t!("Can't afford!"));
                 }
@@ -794,6 +878,7 @@ mod tests {
         for s in [
             StoreSection::Food,
             StoreSection::Toys,
+            StoreSection::Wardrobe,
             StoreSection::Garden,
             StoreSection::Trips,
             StoreSection::Weather,

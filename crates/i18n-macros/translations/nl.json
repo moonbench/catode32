@@ -910,5 +910,16 @@
   "Visor": "Pet",
   "Tie": "Stropdas",
   "Fancy bowtie": "Chic strikje",
-  "Fancy hairbow": "Chique strik"
+  "Fancy hairbow": "Chique strik",
+  "Fancy": "Chic",
+  "Plain": "Gewoon",
+  "Tag": "Penning",
+  "Bell": "Belletje",
+  "Neck": "Nek",
+  "Head": "Hoofd",
+  "Collars": "Halsbanden",
+  "Wardrobe": "Kleding",
+  "Take off": "Uittrekken",
+  "Too damaged to wear. Repair it?": "Te beschadigd om te dragen. Repareren?",
+  "Repair {item}: {cost}c": "{item} repareren: {cost}c"
 }

@@ -910,5 +910,16 @@
   "Visor": "Visor",
   "Tie": "Tie",
   "Fancy bowtie": "Fancy bowtie",
-  "Fancy hairbow": "Fancy hairbow"
+  "Fancy hairbow": "Fancy hairbow",
+  "Fancy": "Fancy",
+  "Plain": "Plain",
+  "Tag": "Tag",
+  "Bell": "Bell",
+  "Neck": "Neck",
+  "Head": "Head",
+  "Collars": "Collars",
+  "Wardrobe": "Wardrobe",
+  "Take off": "Take off",
+  "Too damaged to wear. Repair it?": "Too damaged to wear. Repair it?",
+  "Repair {item}: {cost}c": "Repair {item}: {cost}c"
 }

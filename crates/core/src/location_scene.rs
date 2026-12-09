@@ -199,6 +199,9 @@ pub struct LocationScene {
     /// Decides when the visitor's device needs a fresh `vst ` about our
     /// cat.
     vst: MotionSender,
+    /// What the last `vst ` said our cat wears; a change sends a fresh one.
+    #[cfg(feature = "ble")]
+    vst_accessory: Option<crate::assets::accessories::AccessoryId>,
     /// Seconds since the last *anything* arrived from the peer
     /// during a visit. Past [`VISIT_SILENCE_TIMEOUT`] we declare the
     /// playdate dead and tear it down without notifying.
@@ -244,6 +247,8 @@ impl LocationScene {
             visitor_bubble: None,
             voc_reply_timer: 0.0,
             vst: MotionSender::new(0),
+            #[cfg(feature = "ble")]
+            vst_accessory: None,
             visit_silence_timer: 0.0,
             last_vbeh: None,
             sniff_cooldown: 0.0,
@@ -906,6 +911,11 @@ impl LocationScene {
                 return Some(SceneId::Store);
             }
             LocationAction::GoToVet => return Some(SceneId::Vet),
+            LocationAction::Wear(id) => {
+                if ctx.wear_accessory(id) && id.is_some() {
+                    self.character.play_bursts(&mut ctx.rng, 6);
+                }
+            }
             LocationAction::Gardening(action) => return self.apply_gardening_action(ctx, action),
             LocationAction::GoHome => return Some(SceneId::Inside),
         }
@@ -1089,7 +1099,7 @@ impl LocationScene {
 
     pub fn draw_character(&self, renderer: &mut Renderer, ctx: &GameContext) {
         let camera_offset = self.environment.camera_offset(Layer::Foreground);
-        self.character.draw(renderer, camera_offset);
+        self.character.draw(renderer, camera_offset, ctx.accessory_worn);
         // Visitor pet sits behind the local cat's overlays but on top
         // of the base sprite. Same z-order as having two siblings on
         // the same layer.

@@ -261,6 +261,11 @@ impl LocationScene {
     }
 
     fn broadcast_vst(&mut self, ctx: &mut GameContext, peer_addr: PeerAddr, dt: f32) {
+        if ctx.accessory_worn != self.vst_accessory {
+            // Show the peer the change now, not at the next heartbeat.
+            self.vst_accessory = ctx.accessory_worn;
+            self.vst.resend();
+        }
         let c = &self.character;
         let Some(m) = self.vst.tick(c.pos.x, c.pose_id, c.mirror_h, dt) else {
             return;
@@ -268,7 +273,7 @@ impl LocationScene {
         let Some((room, moves)) = ctx.visit.as_ref().map(|v| v.room.state()) else {
             return;
         };
-        let frame = social_msg::encode_vst(m.x, m.pose, m.mirror, m.vx, room, moves);
+        let frame = social_msg::encode_vst(m.x, m.pose, m.mirror, m.vx, room, moves, ctx.accessory_worn);
         social_link::send_to(ctx, peer_addr, &frame);
     }
 
@@ -296,6 +301,7 @@ impl LocationScene {
         }
         if let Some(visitor) = self.visitor.as_mut() {
             visitor.apply_state(vst.x, vst.pose, vst.mirror, vst.vx);
+            visitor.accessory = vst.accessory;
         }
     }
 

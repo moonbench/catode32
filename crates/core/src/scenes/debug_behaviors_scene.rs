@@ -168,7 +168,7 @@ impl Scene for DebugBehaviorsScene {
         self.draw_list(renderer);
         self.draw_progress(renderer);
 
-        self.character.draw(renderer, 0);
+        self.character.draw(renderer, 0, ctx.accessory_worn);
         let char_screen = Point::new(self.character.pos.x, self.character.pos.y);
         self.behaviors
             .draw_overlay(renderer, ctx, char_screen, self.character.mirror_h);

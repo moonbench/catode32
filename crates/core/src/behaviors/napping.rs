@@ -192,6 +192,10 @@ impl Behavior for NappingBehavior {
         if use_medicine {
             ctx.medicine_pending = false;
         }
+        // A full rest is when worn accessories may wear (once a day).
+        if progress >= 1.0 {
+            ctx.wear_accessory_after_rest();
+        }
         if ctx.sickness > 0.0 {
             let minutes = progress * self.nap_duration / 60.0;
             let recovery = crate::needs::rest_healing(minutes, ctx.fullness, use_medicine);

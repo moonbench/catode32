@@ -910,5 +910,16 @@
   "Visor": "Schirmmütze",
   "Tie": "Krawatte",
   "Fancy bowtie": "Edle Fliege",
-  "Fancy hairbow": "Edle Schleife"
+  "Fancy hairbow": "Edle Schleife",
+  "Fancy": "Edel",
+  "Plain": "Schlicht",
+  "Tag": "Marke",
+  "Bell": "Glocke",
+  "Neck": "Hals",
+  "Head": "Kopf",
+  "Collars": "Halsbänder",
+  "Wardrobe": "Kleidung",
+  "Take off": "Ausziehen",
+  "Too damaged to wear. Repair it?": "Zu beschädigt zum Tragen. Reparieren?",
+  "Repair {item}: {cost}c": "{item} reparieren: {cost}c"
 }

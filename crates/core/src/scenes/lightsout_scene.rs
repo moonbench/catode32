@@ -359,7 +359,7 @@ impl Scene for LightsOutScene {
         None
     }
 
-    fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         if self.menu_active {
             self.options_menu.draw(renderer);
             return;
@@ -367,7 +367,7 @@ impl Scene for LightsOutScene {
 
         self.draw_grid(renderer);
         self.draw_sidebar(renderer);
-        self.character.draw(renderer, 0);
+        self.character.draw(renderer, 0, ctx.accessory_worn);
 
         if self.state == State::Win {
             self.win_popup.draw(renderer, false);

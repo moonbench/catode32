@@ -910,5 +910,16 @@
   "Visor": "Visera",
   "Tie": "Corbata",
   "Fancy bowtie": "Pajarita fina",
-  "Fancy hairbow": "Lazo fino"
+  "Fancy hairbow": "Lazo fino",
+  "Fancy": "Fino",
+  "Plain": "Simple",
+  "Tag": "Placa",
+  "Bell": "Cascabel",
+  "Neck": "Cuello",
+  "Head": "Cabeza",
+  "Collars": "Collares",
+  "Wardrobe": "Armario",
+  "Take off": "Quitar",
+  "Too damaged to wear. Repair it?": "Muy dañado para llevarlo. ¿Repararlo?",
+  "Repair {item}: {cost}c": "Reparar {item}: {cost}c"
 }

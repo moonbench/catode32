@@ -178,6 +178,14 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
         b.toys.iter().map(|t| (t.variant, t.durability)).collect::<Vec<_>>(),
         "toys"
     );
+    assert_eq!(
+        a.accessories.iter().map(|x| (x.id, x.condition)).collect::<Vec<_>>(),
+        b.accessories.iter().map(|x| (x.id, x.condition)).collect::<Vec<_>>(),
+        "accessories"
+    );
+    assert_eq!(a.accessory_worn, b.accessory_worn, "accessory_worn");
+    assert_eq!(a.accessory_wear_day, b.accessory_wear_day, "accessory_wear_day");
+    assert_eq!(a.accessory_rests_today, b.accessory_rests_today, "accessory_rests_today");
     assert_eq!(a.pots, b.pots, "pots");
     assert_eq!(a.seeds, b.seeds, "seeds");
     assert_eq!(a.tools, b.tools, "tools");

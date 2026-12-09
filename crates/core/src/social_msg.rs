@@ -17,6 +17,7 @@ use heapless::String;
 use micromath::F32Ext;
 
 use crate::{
+    assets::accessories::AccessoryId,
     assets::character::{PoseId, ALL_POSES},
     behavior::BehaviorId,
     context::PET_NAME_MAX,
@@ -44,17 +45,24 @@ pub const TAG_VBYE: [u8; 4] = *b"vbye";
 /// that missed the `vok` takes this as the answer.
 pub const TAG_VWAIT: [u8; 4] = *b"vwt ";
 /// Visitor state heartbeat. Body shape:
-///   `[x_lo, x_hi, pose_idx, mirror, vx_q2, room, moves]`
+///   `[x_lo, x_hi, pose_idx, mirror, vx_q2, room, moves, accessory]`
 /// where `x` is a little-endian i16, `pose_idx` is the index into
 /// [`ALL_POSES`], `mirror` is 0/1, and `vx_q2` is an i8 storing
 /// `vx * 2.0` (so range +/-63.5 px/s, enough for a zooming cat).
 /// `room` is the sender's room (see [`scene_id_to_wire`]; 0xFF for
 /// none) and `moves` its room-move count, which keep the two pets in
-/// the same room (see [`crate::room_sync`]).
+/// the same room (see [`crate::room_sync`]). `accessory` is what the
+/// cat is wearing ([`AccessoryId::id`]; 0xFF for nothing). Firmware
+/// before accessories sends the first seven bytes only, read as wearing
+/// nothing; it ignores the eighth.
 pub const TAG_VST: [u8; 4] = *b"vst ";
 
-/// Fixed wire size of a `vst ` body, after the 4-byte tag.
-pub const VST_BODY_LEN: usize = 7;
+/// Wire size of the `vst ` body we send, after the 4-byte tag.
+pub const VST_BODY_LEN: usize = 8;
+/// Shortest `vst ` body accepted (from firmware before accessories).
+const VST_BODY_MIN_LEN: usize = 7;
+/// `accessory` byte for "wearing nothing".
+const NO_ACCESSORY: u8 = 0xFF;
 /// `room` byte for "not in a room".
 const NO_ROOM: u8 = 0xFF;
 
@@ -291,7 +299,7 @@ pub fn pose_from_wire(b: u8) -> PoseId {
 }
 
 /// Encode a `vst ` frame: tag + i16-LE x + u8 pose index + u8 mirror
-/// + i8 quantized vx + u8 room + u8 move count.
+/// + i8 quantized vx + u8 room + u8 move count + u8 accessory.
 pub fn encode_vst(
     x: i32,
     pose: PoseId,
@@ -299,6 +307,7 @@ pub fn encode_vst(
     vx: f32,
     room: Option<SceneId>,
     moves: u8,
+    accessory: Option<AccessoryId>,
 ) -> [u8; 4 + VST_BODY_LEN] {
     let mut buf = [0u8; 4 + VST_BODY_LEN];
     buf[0..4].copy_from_slice(&TAG_VST);
@@ -312,6 +321,7 @@ pub fn encode_vst(
     buf[8] = vx_q2 as u8;
     buf[9] = room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
     buf[10] = moves;
+    buf[11] = accessory.map(AccessoryId::id).unwrap_or(NO_ACCESSORY);
     buf
 }
 
@@ -335,12 +345,15 @@ pub struct DecodedVst {
     pub vx: f32,
     pub room: Option<SceneId>,
     pub moves: u8,
+    /// What the cat is wearing. `None` also for an id this firmware
+    /// doesn't know (a newer accessory).
+    pub accessory: Option<AccessoryId>,
 }
 
 /// Decode a `vst ` frame. Returns `None` on a tag mismatch or short
 /// buffer.
 pub fn decode_vst(data: &[u8]) -> Option<DecodedVst> {
-    if data.len() < 4 + VST_BODY_LEN || data[0..4] != TAG_VST {
+    if data.len() < 4 + VST_BODY_MIN_LEN || data[0..4] != TAG_VST {
         return None;
     }
     let x = i16::from_le_bytes([data[4], data[5]]) as i32;
@@ -355,6 +368,7 @@ pub fn decode_vst(data: &[u8]) -> Option<DecodedVst> {
         vx,
         room: scene_id_from_wire(data[9]),
         moves: data[10],
+        accessory: data.get(11).copied().and_then(AccessoryId::from_id),
     })
 }
 

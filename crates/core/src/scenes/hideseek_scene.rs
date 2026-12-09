@@ -631,7 +631,7 @@ impl HideSeekScene {
         }
     }
 
-    fn draw_hiding(&self, r: &mut Renderer) {
+    fn draw_hiding(&self, r: &mut Renderer, ctx: &GameContext) {
         Self::draw_grid(r, LEFT_X);
         for b in 0..self.home.placed {
             draw_box(r, LEFT_X, self.home.boxes[b], false);
@@ -659,7 +659,7 @@ impl HideSeekScene {
         r.draw_text_small(t!("A: hide"), Point::new(PANEL_X, 10));
         r.draw_text_small(t!("B: turn"), Point::new(PANEL_X, 17));
 
-        self.character.draw(r, 0);
+        self.character.draw(r, 0, ctx.accessory_worn);
     }
 
     fn draw_battle(&self, r: &mut Renderer) {
@@ -888,11 +888,11 @@ impl Scene for HideSeekScene {
         None
     }
 
-    fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         if self.menu_active {
             self.options_menu.draw(renderer);
         } else if self.state == State::Hiding {
-            self.draw_hiding(renderer);
+            self.draw_hiding(renderer, ctx);
         } else {
             self.draw_battle(renderer);
         }
