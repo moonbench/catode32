@@ -190,12 +190,15 @@ pub fn decode_adv(data: &[u8]) -> Option<Decoded<'_>> {
     None
 }
 
-/// Outgoing events (greetings, invites, behavior changes) waiting their
-/// turn. Past this the oldest is dropped.
-pub const EVENT_QUEUE: usize = 6;
-/// Latest-wins frames: presence/hello, visitor position, environment. A
-/// newer one replaces an unsent older one in the same slot.
-pub const STATE_SLOTS: usize = 3;
+/// Outgoing events (greetings, invites, behavior changes, a room's plants
+/// for a guest) waiting their turn. Past this the oldest is dropped. Holds
+/// a whole plant reply (a seed and up to 8 plant frames) with room to
+/// spare.
+pub const EVENT_QUEUE: usize = 16;
+/// Latest-wins frames: presence/hello, visitor position, environment,
+/// playdate version. A newer one replaces an unsent older one in the same
+/// slot.
+pub const STATE_SLOTS: usize = 4;
 
 /// What [`Outbox::take_next`] handed out.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

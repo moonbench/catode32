@@ -443,6 +443,8 @@
   "Refill: {cost}c": "Bijvullen: {cost}m",
   "{item} x{n}!": "{item} x{n}!",
   " wants to play!": " wil spelen!",
+  " needs an update to play.": " heeft een update nodig om te spelen.",
+  "Update to play with ": "Update om te spelen met ",
   "Your pet is hungry!\nYou should feed them a meal or a snack.": "Je huisdier heeft honger!\nGeef een maaltijd of een snack.",
   "Your pet is hungry but has no food!\nVisit the store to buy them something.\nPlay minigames to earn more coins.": "Je huisdier heeft honger maar heeft geen eten!\nBezoek de winkel om iets te kopen.\nSpeel minigames om munten te verdienen.",
   "Your pet is bored.\nYou should play with them.": "Je huisdier verveelt zich.\nSpeel met ze.",

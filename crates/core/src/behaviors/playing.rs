@@ -226,7 +226,7 @@ const REJECTION_POSES: &[PoseId] = &[
 
 // -- Eye tracking --------------------------------------------------------
 
-fn compute_eye_frame(offset_x: f32, mirror: bool) -> usize {
+pub(crate) fn compute_eye_frame(offset_x: f32, mirror: bool) -> usize {
     let mut t = (offset_x / BALL_ROLL_RANGE).clamp(-1.0, 1.0);
     if mirror {
         t = -t;

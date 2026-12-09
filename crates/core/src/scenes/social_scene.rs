@@ -46,12 +46,16 @@ use crate::{
     context::{GameContext, VisitRole, VisitState, PET_NAME_MAX},
     social_link::{self, Listen, PeerAddr},
     social_msg::{
-        self, PetId, PetName, NAMED_FRAME_MAX, TAG_HELLO, TAG_VNO, TAG_VOK, TAG_VREQ, TAG_VST, TAG_VWAIT,
+        self, compat, Compat, PeerVersion, PetId, PetName, NAMED_FRAME_MAX, TAG_HELLO, TAG_VNO, TAG_VOK, TAG_VREQ,
+        TAG_VST, TAG_VWAIT,
     },
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::confirm::{Confirm, ConfirmResult},
+    ui::{
+        confirm::{Confirm, ConfirmResult},
+        popup::Popup,
+    },
 };
 
 const HELLO_INTERVAL: f32 = 2.0;
@@ -67,6 +71,13 @@ const ANSWER_TIMEOUT: f32 = INVITE_TIMEOUT - 2.0;
 /// ignored for this long.
 const DECLINED_IGNORE: f32 = INVITE_TIMEOUT;
 
+/// A pet that has sent this many hellos without ever a `ver ` is taken to
+/// be from before versions were sent (v0.23.0). Its first `ver ` may
+/// simply not have arrived yet, so not after the first one.
+const UNVERSIONED_HELLOS: u8 = 3;
+/// How long a "needs an update" message stays up unless dismissed.
+const NOTICE_SECS: f32 = 4.0;
+
 const MAX_NEARBY: usize = 5;
 const LINE_HEIGHT: i32 = 8;
 const LINES_VISIBLE: usize = 5;
@@ -79,6 +90,47 @@ struct NearbyEntry {
     /// Seconds since the last `hi  ` from this peer; entries with
     /// `since_hello > NEARBY_TIMEOUT` are pruned each frame.
     since_hello: f32,
+    /// Its playdate version, once a `ver ` has arrived.
+    version: Option<PeerVersion>,
+    /// Hellos heard while `version` is unknown.
+    unversioned_hellos: u8,
+}
+
+impl NearbyEntry {
+    /// Whether we can play together, once we know. A pet whose version
+    /// hasn't arrived yet counts as able to.
+    fn compat(&self) -> Compat {
+        let theirs = match self.version {
+            Some(v) => v,
+            None if self.unversioned_hellos >= UNVERSIONED_HELLOS => PeerVersion::LEGACY,
+            None => return Compat::Ok,
+        };
+        compat(&PeerVersion::OURS, &theirs)
+    }
+
+    /// What to tell the player when we can't play together.
+    fn notice(&self) -> Option<String<64>> {
+        let mut text = String::new();
+        match self.compat() {
+            Compat::Ok => return None,
+            Compat::PeerTooOld => {
+                let _ = write!(text, "{}{}", self.name.as_str(), t!(" needs an update to play."));
+            }
+            Compat::WeAreTooOld => {
+                let [major, minor, patch] = self.version.map_or([0; 3], |v| v.firmware);
+                let _ = write!(
+                    text,
+                    "{}{} (v{}.{}.{})",
+                    t!("Update to play with "),
+                    self.name.as_str(),
+                    major,
+                    minor,
+                    patch
+                );
+            }
+        }
+        Some(text)
+    }
 }
 
 enum State {
@@ -117,6 +169,10 @@ pub struct SocialScene {
     /// Shared yes/no dialog used both for incoming `vreq` invites
     /// (Invited state) and the leave-visit prompt (Visiting state).
     confirm: Confirm,
+    /// A "needs an update" message over the list, and how much longer
+    /// it stays.
+    notice: Option<f32>,
+    popup: Popup,
 }
 
 impl SocialScene {
@@ -128,11 +184,22 @@ impl SocialScene {
             hello_timer: 0.0,
             declined: None,
             confirm: Confirm::new(),
+            notice: None,
+            popup: Popup::new(10, 14, 108, 36),
         }
     }
 
     fn broadcast_hello(&mut self, ctx: &mut GameContext) {
         self.send_named(ctx, None, TAG_HELLO);
+        // Which playdates we can join goes alongside; pets that don't
+        // know the frame ignore it.
+        social_link::send_broadcast(ctx, &social_msg::encode_ver(&PeerVersion::OURS));
+    }
+
+    fn show_notice(&mut self, text: &str) {
+        self.popup.set_text(text, true, true);
+        self.popup.fit_height(24, 32);
+        self.notice = Some(NOTICE_SECS);
     }
 
     /// Send a named frame (our name and id) to `to`, or to everyone.
@@ -153,6 +220,9 @@ impl SocialScene {
             entry.id = id;
             entry.name = name;
             entry.since_hello = 0.0;
+            if entry.version.is_none() {
+                entry.unversioned_hellos = entry.unversioned_hellos.saturating_add(1);
+            }
             return;
         }
         let entry = NearbyEntry {
@@ -160,6 +230,8 @@ impl SocialScene {
             id,
             name,
             since_hello: 0.0,
+            version: None,
+            unversioned_hellos: 1,
         };
         let _ = self.nearby.push(entry);
     }
@@ -185,8 +257,14 @@ impl SocialScene {
                 self.note_hello(src, id, name);
                 continue;
             }
+            if let Some(version) = social_msg::decode_ver(data) {
+                if let Some(entry) = self.nearby.iter_mut().find(|e| e.addr == src) {
+                    entry.version = Some(version);
+                }
+                continue;
+            }
             if let Some((name, id)) = social_msg::decode_named(TAG_VREQ, data) {
-                self.handle_vreq(src, id, name);
+                self.handle_vreq(ctx, src, id, name);
                 continue;
             }
             if let Some((name, id)) = social_msg::decode_named(TAG_VOK, data) {
@@ -205,7 +283,7 @@ impl SocialScene {
         }
     }
 
-    fn handle_vreq(&mut self, src: PeerAddr, id: PetId, name: PetName) {
+    fn handle_vreq(&mut self, ctx: &mut GameContext, src: PeerAddr, id: PetId, name: PetName) {
         // Only honor invites while Browsing. If we're already
         // inviting someone or showing a prompt, the new request is
         // dropped. The other side will see an invite timeout.
@@ -213,6 +291,14 @@ impl SocialScene {
             return;
         }
         if self.declined.is_some_and(|(addr, _)| addr == src) {
+            return;
+        }
+        // A pet we can't play with: say why, and answer no (which even
+        // pets from before versions understand) so it isn't left waiting.
+        if let Some(text) = self.nearby.iter().find(|e| e.addr == src).and_then(NearbyEntry::notice) {
+            self.send_vno(ctx, src);
+            self.declined = Some((src, DECLINED_IGNORE));
+            self.show_notice(text.as_str());
             return;
         }
         let mut prompt: String<32> = String::new();
@@ -280,7 +366,12 @@ impl SocialScene {
             play_time: 0.0,
             greeted: false,
             room: Default::default(),
+            guest: None,
         });
+        // The invitee is the guest at the inviter's place.
+        if role == VisitRole::Invitee {
+            crate::visit_world::begin_guest(ctx);
+        }
         // The visit holds its own session so the link survives this
         // scene's `exit` (which stops the one it started in `enter`).
         // `end_visit` stops this one.
@@ -296,7 +387,10 @@ impl SocialScene {
             for (i, entry) in self.nearby.iter().take(LINES_VISIBLE).enumerate() {
                 let mut row: String<24> = String::new();
                 let arrow = if i == self.selected { '>' } else { ' ' };
-                let _ = write!(&mut row, "{}{}", arrow, entry.name.as_str());
+                // "!" marks a pet we can't play with until one of us
+                // updates; inviting it says which.
+                let mark = if entry.compat() == Compat::Ok { "" } else { " !" };
+                let _ = write!(&mut row, "{}{}{}", arrow, entry.name.as_str(), mark);
                 renderer.draw_text(row.as_str(), Point::new(0, 14 + i as i32 * LINE_HEIGHT));
             }
         }
@@ -363,6 +457,18 @@ impl Scene for SocialScene {
         self.drain_and_dispatch(ctx);
         self.prune_nearby(dt);
 
+        // A "needs an update" message: A or B (or time) clears it.
+        if let Some(left) = self.notice.as_mut() {
+            *left -= dt;
+            let dismissed = buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::B);
+            if *left <= 0.0 || dismissed {
+                self.notice = None;
+            }
+            if dismissed || self.notice.is_some() {
+                return None;
+            }
+        }
+
         match &mut self.state {
             State::Browsing => {
                 if buttons.was_just_pressed(Button::B) {
@@ -379,6 +485,10 @@ impl Scene for SocialScene {
                     }
                     if buttons.was_just_pressed(Button::A) {
                         let entry = self.nearby[self.selected].clone();
+                        if let Some(text) = entry.notice() {
+                            self.show_notice(text.as_str());
+                            return None;
+                        }
                         self.send_named(ctx, Some(entry.addr), TAG_VREQ);
                         self.state = State::Inviting {
                             peer_addr: entry.addr,
@@ -405,8 +515,9 @@ impl Scene for SocialScene {
             State::Visiting => {
                 match self.confirm.handle_input(buttons) {
                     ConfirmResult::Confirmed => {
+                        // Ending the visit stages the walk home.
                         social_link::end_visit(ctx, true);
-                        return Some(ctx.last_main_scene);
+                        return Some(ctx.pending_scene.take().unwrap_or(ctx.last_main_scene));
                     }
                     ConfirmResult::Cancelled => {
                         return Some(ctx.last_main_scene);
@@ -451,14 +562,22 @@ impl Scene for SocialScene {
         // during dispatch or input handling above. Return the scene
         // swap here so it actually fires.
         if ctx.visit.is_some() && !matches!(self.state, State::Visiting) {
-            return Some(SceneId::Inside);
+            // Walk over to the host's house first, then into its
+            // living room.
+            ctx.trip = Some(crate::scenes::travel_scene::Trip { home: false, then: SceneId::Inside });
+            return Some(SceneId::Travel);
         }
         None
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         match &self.state {
-            State::Browsing => self.draw_browsing(renderer),
+            State::Browsing => {
+                self.draw_browsing(renderer);
+                if self.notice.is_some() {
+                    self.popup.draw(renderer, false);
+                }
+            }
             State::Inviting {
                 peer_name, elapsed, ..
             } => self.draw_inviting(renderer, peer_name.as_str(), *elapsed),

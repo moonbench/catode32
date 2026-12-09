@@ -147,3 +147,9 @@ pub const WEATHER_OVERCAST_NIGHT: &[u8] = b"\x1e\x00\x21\x80\x40\x70\x80\x08\x80
 
 // 13x13 meteor shower indicator used by the forecast scene on clear-sky night slots.
 pub const METEOR_SHOWER: &[u8] = b"\xc0\x00\x38\x00\x07\x00\x80\x90\x60\x38\x18\x10\x06\x00\x81\x80\x40\x40\x20\x10\x04\x38\x0e\x10\x04\x00";
+
+// Playdate travel scene: little trees, from the TREES icon.
+/// 7x9.
+pub const LITTLE_TREE_BIG: &[u8] = b"\x38\x7c\xbe\x5e\xae\x5c\x10\x10\x10";
+/// 5x7.
+pub const LITTLE_TREE_SMALL: &[u8] = b"\x20\x70\x78\xb8\x50\x20\x20";

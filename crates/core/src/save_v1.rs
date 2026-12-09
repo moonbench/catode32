@@ -116,10 +116,10 @@ const FERT_SCALE: f32 = 1.0;
 
 macro_rules! save_ids {
     ($to:ident, $from:ident, $Enum:ident; $($Variant:ident => $id:literal),+ $(,)?) => {
-        fn $to(e: $Enum) -> u8 {
+        pub(crate) fn $to(e: $Enum) -> u8 {
             match e { $($Enum::$Variant => $id,)+ }
         }
-        fn $from(v: u8) -> Option<$Enum> {
+        pub(crate) fn $from(v: u8) -> Option<$Enum> {
             match v { $($id => Some($Enum::$Variant),)+ _ => None }
         }
     };

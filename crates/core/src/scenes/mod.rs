@@ -64,6 +64,8 @@ pub mod sleepingdogs_scene;
 pub mod snake_scene;
 #[cfg(feature = "ble")]
 pub mod social_scene;
+#[cfg(feature = "ble")]
+pub mod travel_scene;
 pub mod stats_scene;
 pub mod store_scene;
 pub mod sudokat_scene;
@@ -138,6 +140,8 @@ use sleepingdogs_scene::SleepingDogsScene;
 use snake_scene::SnakeScene;
 #[cfg(feature = "ble")]
 use social_scene::SocialScene;
+#[cfg(feature = "ble")]
+use travel_scene::TravelScene;
 use stats_scene::StatsScene;
 use store_scene::StoreScene;
 use vet_scene::VetScene;
@@ -203,6 +207,8 @@ crate::dispatch_enum! {
         DebugSocial(DebugSocialScene)             = DebugSocialScene::new(),
         #[cfg(feature = "ble")]
         Social(SocialScene)                       = SocialScene::new(),
+        #[cfg(feature = "ble")]
+        Travel(TravelScene)                       = TravelScene::new(),
         Zoomies(ZoomiesScene)                     = ZoomiesScene::new(),
         Breakout(BreakoutScene)                   = BreakoutScene::new(),
         Snake(SnakeScene)                         = SnakeScene::new(),

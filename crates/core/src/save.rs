@@ -126,7 +126,8 @@ pub fn save(ctx: &mut GameContext) -> bool {
         return false;
     };
     let scan = storage::scan(&mut flash);
-    if write_snapshot(&mut flash, &scan, ctx) {
+    // On a visit as the guest, save our own world, not the host's.
+    if crate::visit_world::with_home(ctx, |ctx| write_snapshot(&mut flash, &scan, ctx)) {
         ctx.last_save_time = Some(Instant::now());
         true
     } else {

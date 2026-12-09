@@ -14,7 +14,8 @@ use crate::{
         rehome_stranded_plants, PlantSurface, SelectionFilter, SelectionResult,
     },
     input::{Button, Buttons},
-    plant_renderer::{draw_plant_at, draw_plants_layer},
+    plant_renderer::{draw_plant_at, draw_plants_layer, draw_shown_plants},
+    visit_world::{is_guest, world_seed},
     plant_system::{
         self, fertilize_plant, get_plant, get_plant_mut, move_plant, place_empty_pot,
         plant_in_ground, plant_seed_into_pot, pluck_plant, repot_plant, scene_plant_health_score,
@@ -50,11 +51,13 @@ const VISIT_ANCHOR_X: i32 = 64;
 /// Distance from the anchor to each pet at the start of a visit.
 /// Inviter is placed at `ANCHOR - GAP`, invitee at `ANCHOR + GAP`;
 /// the visitor (the other device's pet) sits at the mirror position.
-const VISIT_HALF_GAP: i32 = 20;
+/// A little wider than they stand to sniff, so the greeting is a few
+/// steps in, and both stay on screen.
+const VISIT_HALF_GAP: i32 = 32;
 
-/// Walking step offset from the peer's x. The local cat stops a few
-/// pixels short of the visitor when greeting so they don't overlap.
-const GREETING_APPROACH_GAP: i32 = 8;
+/// After entering a room on a playdate, the host waits this long (the
+/// greeting has its moment) before suggesting something to do together.
+const FIRST_TOGETHER_S: f32 = 12.0;
 
 /// Bubble drawn above the visitor cat during a playdate: a heart or
 /// question mark (familiarity) on greetings/sniffs, or the icon of a
@@ -193,6 +196,10 @@ pub struct LocationScene {
     visitor: Option<VisitorCat>,
     /// Familiarity bubble above the visitor, set on greetings/sniffs.
     visitor_bubble: Option<VisitorBubble>,
+    /// A friend's cheers still to show over the visitor after its sniff
+    /// bubble (see `GreetingBehavior`'s).
+    #[cfg(feature = "ble")]
+    visitor_cheers: u32,
     /// Countdown to the local cat answering the visitor's vocalization.
     /// 0.0 means no reply is pending.
     voc_reply_timer: f32,
@@ -213,6 +220,14 @@ pub struct LocationScene {
     /// Seconds since the last inviter-to-invitee proximity sniff; the
     /// inviter waits this much before firing another one.
     sniff_cooldown: f32,
+    /// How long the two pets have been close and calm (see the proximity
+    /// sniff).
+    sniff_near_for: f32,
+    /// What the visiting pet is doing, from its last `vbeh`.
+    peer_behavior: Option<BehaviorId>,
+    /// As the host: seconds until we next suggest doing something
+    /// together (see [`crate::together`]).
+    together_in: f32,
     /// Inviter-only: seconds since the last `venv` broadcast.
     #[cfg(feature = "ble")]
     venv_timer: f32,
@@ -245,6 +260,8 @@ impl LocationScene {
             heard_flash: None,
             visitor: None,
             visitor_bubble: None,
+            #[cfg(feature = "ble")]
+            visitor_cheers: 0,
             voc_reply_timer: 0.0,
             vst: MotionSender::new(0),
             #[cfg(feature = "ble")]
@@ -252,6 +269,9 @@ impl LocationScene {
             visit_silence_timer: 0.0,
             last_vbeh: None,
             sniff_cooldown: 0.0,
+            sniff_near_for: 0.0,
+            peer_behavior: None,
+            together_in: FIRST_TOGETHER_S,
             #[cfg(feature = "ble")]
             venv_timer: 0.0,
             floor_y: character_pos.y,
@@ -314,12 +334,18 @@ impl LocationScene {
         plant_surfaces: &'static [PlantSurface],
     ) {
         ctx.last_main_scene = scene_id;
+        // Already here: a pending trip to this room (home after a visit)
+        // is done.
+        if ctx.pending_scene == Some(scene_id) {
+            ctx.pending_scene = None;
+        }
         self.scene_id = scene_id;
         self.plant_surfaces = plant_surfaces;
-        if !plant_surfaces.is_empty() {
+        // A guest leaves its own plants alone; it's at someone else's place.
+        if !plant_surfaces.is_empty() && !is_guest(ctx) {
             rehome_stranded_plants(ctx, scene_id, plant_surfaces, self.environment.world_width);
         }
-        self.sky.reseed_stars(ctx.pet_seed);
+        self.sky.reseed_stars(world_seed(ctx));
         // Default walkable strip. Scenes that need tighter bounds (e.g.
         // treehouse's tree trunks, bedroom's bed) overwrite these after
         // calling `base.enter`.
@@ -376,12 +402,18 @@ impl LocationScene {
         self.visit_silence_timer = 0.0;
         self.last_vbeh = None;
         self.sniff_cooldown = 0.0;
+        self.sniff_near_for = 0.0;
+        self.peer_behavior = None;
+        self.together_in = FIRST_TOGETHER_S;
+        ctx.together = Default::default();
 
         // Our first `vst ` (sent next frame) tells the peer which room
         // we're in, so it can follow us here or we it.
         if let Some(visit) = ctx.visit.as_mut() {
             visit.room.entered(scene_id);
         }
+        #[cfg(feature = "ble")]
+        self.share_room_on_enter(ctx);
 
         // Greeting ritual on the very first scene entry of a visit
         // (`greeted == false`). Both cats walk toward the anchor; the
@@ -389,17 +421,10 @@ impl LocationScene {
         // the trigger.
         if let Some(visit) = ctx.visit.as_ref() {
             if !visit.greeted {
-                let target_x = match visit.role {
-                    crate::context::VisitRole::Inviter => {
-                        self.visit_anchor_x - GREETING_APPROACH_GAP
-                    }
-                    crate::context::VisitRole::Invitee => {
-                        self.visit_anchor_x + GREETING_APPROACH_GAP
-                    }
-                };
+                let spot = self.visit_greeting_spot(visit.role);
                 #[cfg(feature = "ble")]
                 let (peer_addr, role) = (visit.peer_addr, visit.role);
-                ctx.pending_greeting_target_x = Some(target_x);
+                ctx.pending_greeting = Some(spot);
                 self.behaviors.trigger(
                     NextBehavior::Greeting,
                     ctx,
@@ -509,12 +534,13 @@ impl LocationScene {
         ctx.input.a_just_pressed = false;
         ctx.input.b_just_pressed = false;
 
-        let score = scene_plant_health_score(ctx, self.scene_id).clamp(-100, 100);
-        ctx.scene_plant_health = score as i8;
+        ctx.scene_plant_health = self.plant_health(ctx);
 
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
-        tick_plants(ctx);
+        if !is_guest(ctx) {
+            tick_plants(ctx);
+        }
         self.maybe_scan_sniff(ctx);
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
@@ -594,14 +620,15 @@ impl LocationScene {
         }
 
         // Refresh the aggregate plant-health score behaviors read from ctx.
-        let score = scene_plant_health_score(ctx, self.scene_id).clamp(-100, 100);
-        ctx.scene_plant_health = score as i8;
+        ctx.scene_plant_health = self.plant_health(ctx);
 
         // World ticks regardless of menu state.
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
         // Advance plants once per in-game hour (catches up if many hours elapsed).
-        tick_plants(ctx);
+        if !is_guest(ctx) {
+            tick_plants(ctx);
+        }
         // Pet-to-pet: drain any inbound frames from nearby pets and emit
         // our own pending broadcast. No-op when no scene is listening
         // (see outside/treehouse `enter`).
@@ -673,10 +700,11 @@ impl LocationScene {
         }
 
         if buttons.was_just_pressed(Button::Menu2) {
+            // A guest can't garden: it's the host's garden.
             self.menu.open(
                 ctx,
                 self.scene_id,
-                !self.plant_surfaces.is_empty(),
+                !self.plant_surfaces.is_empty() && !is_guest(ctx),
                 ctx.on_vacation,
             );
             self.menu_active = true;
@@ -1069,6 +1097,11 @@ impl LocationScene {
         if self.plant_surfaces.is_empty() {
             return;
         }
+        // A guest sees the host's plants here, not its own.
+        if let Some(guest) = crate::visit_world::guest(ctx) {
+            draw_shown_plants(renderer, &self.environment, self.scene_id, layer, guest.plants.for_room(self.scene_id));
+            return;
+        }
         let moving = self.placement.moving_plant();
         draw_plants_layer(
             ctx,
@@ -1089,6 +1122,34 @@ impl LocationScene {
                 }
             }
         }
+    }
+
+    /// Where this pet stands to greet the visitor when a visit reaches a
+    /// room: both walk in from their spawn spots to sniff at the anchor.
+    fn visit_greeting_spot(&self, role: crate::context::VisitRole) -> crate::behaviors::greeting::GreetingSpot {
+        let (inviter_x, invitee_x) = (self.visit_anchor_x - VISIT_HALF_GAP, self.visit_anchor_x + VISIT_HALF_GAP);
+        match role {
+            crate::context::VisitRole::Inviter => crate::behaviors::greeting::facing_spot(inviter_x, invitee_x, true),
+            crate::context::VisitRole::Invitee => crate::behaviors::greeting::facing_spot(invitee_x, inviter_x, false),
+        }
+    }
+
+    /// Ready to be seen. A guest's room waits for the host's plants here
+    /// (and its seed), so the room doesn't appear and then fill in.
+    pub fn ready(&self, ctx: &GameContext) -> bool {
+        let Some(guest) = crate::visit_world::guest(ctx) else {
+            return true;
+        };
+        self.plant_surfaces.is_empty() || (guest.plants.has_room(self.scene_id) && guest.host_seed.is_some())
+    }
+
+    /// How the plants here make the pet feel. Neutral for a guest: they
+    /// aren't its plants.
+    fn plant_health(&self, ctx: &GameContext) -> i8 {
+        if is_guest(ctx) {
+            return 0;
+        }
+        scene_plant_health_score(ctx, self.scene_id).clamp(-100, 100) as i8
     }
 
     /// The visiting pet is in this room (it may be elsewhere until one of

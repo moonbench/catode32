@@ -48,8 +48,9 @@ use super::social_wire::{
 };
 
 /// Received frames held until the game reads them; past this the oldest is
-/// dropped.
-pub const INBOX_CAPACITY: usize = 8;
+/// dropped. Holds a whole room of the host's plants (a seed and up to 8
+/// plant frames) arriving while the guest is between rooms.
+pub const INBOX_CAPACITY: usize = 16;
 
 /// Advertising interval while a frame is on the air. Under 100 ms needs a
 /// BT 5 controller, which all our chips have.
@@ -471,7 +472,10 @@ where
                         println!("[BLE] link channel refused: {:?}", e);
                         None
                     }
-                    Either::Second(()) => None,
+                    Either::Second(()) => {
+                        println!("[BLE] no link channel opened; hanging up");
+                        None
+                    }
                 }
             }
         };
@@ -547,7 +551,7 @@ async fn open_channel<'s, C: Controller>(
     None
 }
 
-/// As the invitee: advertise connectable until the inviter connects,
+/// As the invitee: advertise connectable until someone connects,
 /// saying we're waiting for it ([`TAG_VWAIT`]), which an inviter that
 /// missed our `vok` takes as the answer. Queued frames stay queued and
 /// go over the link once it's up.
@@ -571,10 +575,24 @@ where
                 continue;
             }
         };
+        // Who connected isn't checked by address: the controller may
+        // report the inviter's differently from its advertisements. The
+        // inviter only connects to us, and only our firmware opens the
+        // link's channel, which `link` requires within a few seconds;
+        // anyone else is hung up on then.
         match advertiser.accept().await {
-            Ok(conn) if conn.peer_address().addr.raw() == peer => return conn,
-            // Someone else: dropping the connection hangs up.
-            Ok(_) => println!("[BLE] unexpected connection dropped"),
+            Ok(conn) => {
+                let from = conn.peer_address();
+                if from.addr.raw() != peer {
+                    println!(
+                        "[BLE] link from {:02x?} ({:?}), invited {:02x?}",
+                        from.addr.raw(),
+                        from.kind,
+                        peer
+                    );
+                }
+                return conn;
+            }
             Err(e) => println!("[BLE] link advertising stopped: {:?}", e),
         }
     }

@@ -443,6 +443,8 @@
   "Refill: {cost}c": "Rellenar: {cost}c",
   "{item} x{n}!": "¡{item} x{n}!",
   " wants to play!": " ¡quiere jugar!",
+  " needs an update to play.": " necesita actualizarse para jugar.",
+  "Update to play with ": "Actualiza para jugar con ",
   "Your pet is hungry!\nYou should feed them a meal or a snack.": "¡Tu mascota tiene hambre!\nDale una comida o un snack.",
   "Your pet is hungry but has no food!\nVisit the store to buy them something.\nPlay minigames to earn more coins.": "¡Tu mascota tiene hambre y no tiene comida!\nVisita la tienda para comprar algo.\nJuega minijuegos para ganar monedas.",
   "Your pet is bored.\nYou should play with them.": "Tu mascota se aburre.\nJuega con ella.",

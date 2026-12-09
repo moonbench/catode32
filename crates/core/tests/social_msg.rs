@@ -155,3 +155,74 @@ fn vst_with_an_unknown_accessory_shows_none() {
     frame[last] = 200;
     assert_eq!(decode_vst(&frame).unwrap().accessory, None);
 }
+
+// --- Playdate versions -----------------------------------------------------
+
+use catode32_core::social_msg::{
+    compat, decode_ver, encode_venv, encode_ver, Compat, PeerVersion, MIN_PEER_PROTOCOL, PLAYDATE_PROTOCOL,
+};
+
+fn version(protocol: u8, min_protocol: u8) -> PeerVersion {
+    PeerVersion { protocol, min_protocol, firmware: [1, 2, 3] }
+}
+
+#[test]
+fn a_version_frame_round_trips() {
+    let v = version(9, 4);
+    let frame = encode_ver(&v);
+    assert!(frame.len() <= FRAME_MAX);
+    assert_eq!(decode_ver(&frame), Some(v));
+    // Later versions may append to it.
+    let mut longer = frame.to_vec();
+    longer.push(0xAA);
+    assert_eq!(decode_ver(&longer), Some(v));
+}
+
+#[test]
+fn our_version_is_this_firmwares() {
+    let ours = PeerVersion::OURS;
+    assert_eq!((ours.protocol, ours.min_protocol), (PLAYDATE_PROTOCOL, MIN_PEER_PROTOCOL));
+    let [major, minor, patch] = ours.firmware;
+    assert_eq!(format!("{major}.{minor}.{patch}"), env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn each_side_knows_who_needs_the_update() {
+    let ours = version(5, 3);
+    assert_eq!(compat(&ours, &version(5, 5)), Compat::Ok);
+    assert_eq!(compat(&ours, &version(3, 1)), Compat::Ok);
+    assert_eq!(compat(&ours, &version(2, 1)), Compat::PeerTooOld);
+    assert_eq!(compat(&ours, &version(9, 6)), Compat::WeAreTooOld);
+    // An old pet with no rules of its own: it's on us to know.
+    assert_eq!(compat(&ours, &PeerVersion::LEGACY), Compat::PeerTooOld);
+    assert_eq!(compat(&version(1, 0), &PeerVersion::LEGACY), Compat::Ok);
+}
+
+#[test]
+fn the_host_env_frame_still_reads_as_v0_23s() {
+    use catode32_core::{
+        social_msg::{season_from_wire, weather_from_wire},
+        time_system::{Season, Weather},
+        visit_world::HostEnv,
+    };
+    let env = HostEnv {
+        hour: 21,
+        minute: 7,
+        weather: Weather::Snow,
+        season: Season::Winter,
+        moon_phase: 3,
+        temperature: -5,
+        meteor_shower: false,
+        station_owned: true,
+        station_damaged: false,
+        room: Some(SceneId::Kitchen),
+        plants_hash: 9,
+    };
+    // v0.23.0 read hour, minute, weather and season from the first four
+    // body bytes, and ignored the rest.
+    let frame = encode_venv(&env);
+    assert_eq!(&frame[0..4], b"venv");
+    assert_eq!((frame[4], frame[5]), (21, 7));
+    assert_eq!(weather_from_wire(frame[6]), Weather::Snow);
+    assert_eq!(season_from_wire(frame[7]), Season::Winter);
+}

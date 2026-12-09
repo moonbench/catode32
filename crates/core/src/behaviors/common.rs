@@ -163,6 +163,11 @@ fn transitions_for(scene: SceneId) -> &'static [SceneId] {
     }
 }
 
+/// The rooms a pet can walk to from `scene` (none on vacation).
+pub fn neighbor_rooms(scene: SceneId) -> &'static [SceneId] {
+    transitions_for(scene)
+}
+
 /// A room the pet lives in and wanders between on its own.
 pub fn is_home_room(scene: SceneId) -> bool {
     !transitions_for(scene).is_empty()

@@ -443,6 +443,8 @@
   "Refill: {cost}c": "Refill: {cost}c",
   "{item} x{n}!": "{item} x{n}!",
   " wants to play!": " wants to play!",
+  " needs an update to play.": " needs an update to play.",
+  "Update to play with ": "Update to play with ",
   "Your pet is hungry!\nYou should feed them a meal or a snack.": "Your pet is hungry!\nYou should feed them a meal or a snack.",
   "Your pet is hungry but has no food!\nVisit the store to buy them something.\nPlay minigames to earn more coins.": "Your pet is hungry but has no food!\nVisit the store to buy them something.\nPlay minigames to earn more coins.",
   "Your pet is bored.\nYou should play with them.": "Your pet is bored.\nYou should play with them.",

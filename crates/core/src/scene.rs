@@ -39,6 +39,8 @@ pub enum SceneId {
     DebugSocial,
     #[cfg(feature = "ble")]
     Social,
+    #[cfg(feature = "ble")]
+    Travel,
     Zoomies,
     Breakout,
     Snake,
@@ -126,6 +128,8 @@ impl SceneId {
         SceneId::DebugSocial,
         #[cfg(feature = "ble")]
         SceneId::Social,
+        #[cfg(feature = "ble")]
+        SceneId::Travel,
         SceneId::Zoomies,
         SceneId::Breakout,
         SceneId::Snake,
@@ -203,6 +207,8 @@ impl SceneId {
             SceneId::Remote => false,
             #[cfg(feature = "ble")]
             SceneId::Social => false,
+            #[cfg(feature = "ble")]
+            SceneId::Travel => false,
             _ => true,
         }
     }
@@ -491,6 +497,12 @@ impl SceneManager {
     /// reward isn't lost with the RAM.
     pub fn flush_suspended(&mut self, ctx: &mut GameContext) {
         self.suspended.discard(ctx);
+    }
+
+    /// The current scene is ready to be seen (see
+    /// [`crate::location_scene::LocationScene::ready`]).
+    pub fn ready(&mut self, ctx: &GameContext) -> bool {
+        self.location_mut().is_none_or(|room| room.ready(ctx))
     }
 
     /// The current room, when the current scene is one (see `Scene::location_mut`).

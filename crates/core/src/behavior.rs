@@ -57,6 +57,8 @@ pub enum BehaviorId {
     Sniffing,
     Climbing,
     Drinking,
+    /// Something done with the other pet on a playdate.
+    Together,
 }
 
 crate::enum_str_method! {
@@ -94,6 +96,7 @@ crate::enum_str_method! {
     Sniffing      => "sniffing",
     Climbing      => "climbing",
     Drinking      => "drinking",
+    Together      => "together",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -205,6 +208,8 @@ pub enum NextBehavior {
     Climbing(bool),
     /// Walk to the scene's water bowl and lap at it.
     Drinking,
+    /// Our part in something done with the other pet on a playdate.
+    Together(crate::together::Plan),
 }
 
 impl NextBehavior {
@@ -243,6 +248,7 @@ impl NextBehavior {
             NextBehavior::GoTo(_) => BehaviorId::GoTo,
             NextBehavior::Climbing(_) => BehaviorId::Climbing,
             NextBehavior::Drinking => BehaviorId::Drinking,
+            NextBehavior::Together(_) => BehaviorId::Together,
         }
     }
 }
@@ -812,6 +818,10 @@ fn maybe_redirect_to_bed(
         NextBehavior::Napping => GoToThen::Napping,
         _ => return next,
     };
+    // A nap together stays by the other pet.
+    if core::mem::take(&mut ctx.together.nap_here) {
+        return next;
+    }
     let Some(bx) = ctx.cat_bed_x else {
         return next;
     };

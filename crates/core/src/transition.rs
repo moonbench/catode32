@@ -13,6 +13,9 @@ use crate::render::Renderer;
 /// Cap dt so a slow scene load doesn't cause the reveal to skip frames.
 const FPS: f32 = 12.0;
 const MAX_DT: f32 = 1.0 / FPS;
+/// Longest the screen stays black waiting for the new scene to be ready
+/// (see [`TransitionManager::update`]).
+const MAX_HOLD_S: f32 = 3.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -40,6 +43,8 @@ pub struct TransitionManager {
     /// sees a clean black frame and not the near-complete dither.
     ready_for_midpoint: bool,
     midpoint_fired: bool,
+    /// How much longer the reveal may wait for the scene.
+    hold_left: f32,
 }
 
 impl TransitionManager {
@@ -51,6 +56,7 @@ impl TransitionManager {
             phase: Phase::Out,
             ready_for_midpoint: false,
             midpoint_fired: false,
+            hold_left: MAX_HOLD_S,
         }
     }
 
@@ -67,6 +73,7 @@ impl TransitionManager {
         self.progress = 0.0;
         self.ready_for_midpoint = false;
         self.midpoint_fired = false;
+        self.hold_left = MAX_HOLD_S;
         true
     }
 
@@ -78,11 +85,20 @@ impl TransitionManager {
         self.progress = 0.0;
         self.ready_for_midpoint = false;
         self.midpoint_fired = true;
+        self.hold_left = MAX_HOLD_S;
     }
 
-    pub fn update(&mut self, dt: f32) -> TransitionStep {
+    /// Advance the effect. While `hold` (the new scene isn't ready to be
+    /// seen yet: a playdate room still waiting for the host's plants), the
+    /// screen stays black before the reveal starts, for at most
+    /// [`MAX_HOLD_S`].
+    pub fn update(&mut self, dt: f32, hold: bool) -> TransitionStep {
         if !self.active {
             return TransitionStep::Inactive;
+        }
+        if hold && self.phase == Phase::In && self.progress == 0.0 && !self.ready_for_midpoint && self.hold_left > 0.0 {
+            self.hold_left -= dt;
+            return TransitionStep::Active;
         }
 
         if self.ready_for_midpoint {

@@ -221,7 +221,8 @@ impl OutsideScene {
     /// The station head, cups and vane are sprites; the pole and grass are
     /// lines, all placed relative to the foot of the pole.
     fn draw_station(&self, ctx: &GameContext, renderer: &mut Renderer) {
-        let station = &ctx.weather_station;
+        // A guest on a visit sees the host's station.
+        let station = &crate::visit_world::shown_station(ctx);
         if !station.owned {
             return;
         }
@@ -268,7 +269,7 @@ impl OutsideScene {
 
     fn draw_horizon(&self, ctx: &GameContext, renderer: &mut Renderer) {
         let offset = self.base.environment.camera_offset(Layer::Background);
-        let station = ctx.weather_station.owned;
+        let station = crate::visit_world::shown_station(ctx).owned;
         for sx in 0..128 {
             let x = sx + offset;
             if station && (STATION_X - STATION_LEFT - 1..=STATION_X + STATION_RIGHT + 1).contains(&x) {

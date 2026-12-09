@@ -22,8 +22,11 @@ use crate::{
     behavior::BehaviorId,
     context::PET_NAME_MAX,
     scene::SceneId,
+    save_v1,
     time_system::{Season, Weather},
     ui::bubble::BubbleIcon,
+    together::{Activity, Pick},
+    visit_world::{HostEnv, PlantChunk, ShownPlant},
 };
 
 pub use crate::ble::social_wire::FRAME_MAX;
@@ -72,14 +75,49 @@ const NO_ROOM: u8 = 0xFF;
 /// in [`mirror_behavior`].
 pub const TAG_VBEH: [u8; 4] = *b"vbeh";
 
-/// Environment sync (inviter -> invitee, ~1 Hz during a visit). Body:
-/// u8 hour, u8 minute, u8 weather index, u8 season index. Receiver
-/// applies to its own context so both screens show the inviter's
-/// time-of-day / weather. Other env fields (moon phase) can be added
-/// later without breaking forward-compat thanks to the embedded
-/// length check on receive.
+/// The host's place (inviter -> invitee, ~1 Hz during a visit), which
+/// the guest shows instead of its own (see [`crate::visit_world`]). Body:
+/// u8 hour, u8 minute, u8 weather, u8 season, u8 moon phase, i8
+/// temperature, u8 flags (meteor shower, station owned, station
+/// damaged), u8 room (see [`scene_id_to_wire`]; 0xFF for none), u16-LE
+/// plants hash of that room.
 pub const TAG_VENV: [u8; 4] = *b"venv";
-pub const VENV_BODY_LEN: usize = 4;
+pub const VENV_BODY_LEN: usize = 10;
+
+/// Something to do together (host -> guest), or calling it off (either
+/// way). Body: u8 activity (see [`crate::together::Activity`]; 0xFF to
+/// stop), u8 flags (1: the host's pet leads, 2: they're friends, as the
+/// host sees it, so both show the same hearts), u8 seconds, u8 seed.
+pub const TAG_VTG: [u8; 4] = *b"vtg ";
+const VTG_STOP: u8 = 0xFF;
+
+/// How long we've played with the other pet by our count (both ways, as a
+/// visit reaches its first room), so the two agree. Body: u16-LE seconds.
+pub const TAG_VFR: [u8; 4] = *b"vfr ";
+
+/// Which playdates this pet can join (see [`PeerVersion`]). Body: u8
+/// protocol, u8 oldest protocol it plays with, u8 x3 firmware version.
+/// Sent alongside every hello. Pets from before it existed (v0.23.0)
+/// ignore it, as they do any tag they don't know.
+pub const TAG_VER: [u8; 4] = *b"ver ";
+
+/// A guest asking for the host's room (guest -> host) when its copy of
+/// the plants there is out of date. Body: u8 room. The host answers with
+/// a `vsd ` and the room's `vpl ` frames.
+pub const TAG_VWQ: [u8; 4] = *b"vwq ";
+/// The host's pet seed (host -> guest), which lays out its fridge and
+/// stars. Body: u64-LE.
+pub const TAG_VSD: [u8; 4] = *b"vsd ";
+/// Part of a room's plants (host -> guest). Body: u8 room, u16-LE plants
+/// hash, u8 chunk index (high nibble) and count (low nibble), then up to
+/// [`PLANTS_PER_CHUNK`] plants of [`PLANT_LEN`] bytes (see
+/// [`encode_plant`]).
+pub const TAG_VPL: [u8; 4] = *b"vpl ";
+/// Bytes per plant in a `vpl ` frame.
+pub const PLANT_LEN: usize = 5;
+/// Plants in one `vpl ` frame: as many as fit after its 4-byte head.
+pub const PLANTS_PER_CHUNK: usize = (FRAME_MAX - 4 - 4) / PLANT_LEN;
+const VPL_HEAD: usize = 4 + 4;
 
 /// Greeting trigger (inviter -> invitee on first scene entry of a
 /// visit). Empty body; the invitee responds by triggering its own
@@ -427,37 +465,134 @@ wire_enum_option! {
     Sniffing      => 30,
     Climbing      => 31,
     Drinking      => 32,
+    Together      => 33,
 }
 
-/// Encode a `venv` frame. Weather/season pass through as `as u8`;
-/// the receiver maps back through [`weather_from_wire`] /
-/// [`season_from_wire`].
-pub fn encode_venv(hour: u8, minute: u8, weather: u8, season: u8) -> [u8; 4 + VENV_BODY_LEN] {
+/// Encode a `venv` frame.
+pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
     let mut buf = [0u8; 4 + VENV_BODY_LEN];
     buf[0..4].copy_from_slice(&TAG_VENV);
-    buf[4] = hour;
-    buf[5] = minute;
-    buf[6] = weather;
-    buf[7] = season;
+    buf[4] = env.hour;
+    buf[5] = env.minute;
+    buf[6] = weather_to_wire(env.weather);
+    buf[7] = season_to_wire(env.season);
+    buf[8] = env.moon_phase;
+    buf[9] = env.temperature as u8;
+    buf[10] = env.meteor_shower as u8 | (env.station_owned as u8) << 1 | (env.station_damaged as u8) << 2;
+    buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
+    buf[12..14].copy_from_slice(&env.plants_hash.to_le_bytes());
     buf
 }
 
-pub struct DecodedVenv {
-    pub hour: u8,
-    pub minute: u8,
-    pub weather: u8,
-    pub season: u8,
-}
-
-pub fn decode_venv(data: &[u8]) -> Option<DecodedVenv> {
+pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
     if data.len() < 4 + VENV_BODY_LEN || data[0..4] != TAG_VENV {
         return None;
     }
-    Some(DecodedVenv {
+    Some(HostEnv {
         hour: data[4],
         minute: data[5],
-        weather: data[6],
-        season: data[7],
+        weather: weather_from_wire(data[6]),
+        season: season_from_wire(data[7]),
+        moon_phase: data[8],
+        temperature: data[9] as i8,
+        meteor_shower: data[10] & 1 != 0,
+        station_owned: data[10] & 2 != 0,
+        station_damaged: data[10] & 4 != 0,
+        room: scene_id_from_wire(data[11]),
+        plants_hash: u16::from_le_bytes([data[12], data[13]]),
+    })
+}
+
+pub fn encode_vwq(room: SceneId) -> Option<[u8; 5]> {
+    let mut buf = [0u8; 5];
+    buf[0..4].copy_from_slice(&TAG_VWQ);
+    buf[4] = scene_id_to_wire(room)?;
+    Some(buf)
+}
+
+pub fn decode_vwq(data: &[u8]) -> Option<SceneId> {
+    if data.len() < 5 || data[0..4] != TAG_VWQ {
+        return None;
+    }
+    scene_id_from_wire(data[4])
+}
+
+pub fn encode_vsd(seed: u64) -> [u8; 12] {
+    let mut buf = [0u8; 12];
+    buf[0..4].copy_from_slice(&TAG_VSD);
+    buf[4..12].copy_from_slice(&seed.to_le_bytes());
+    buf
+}
+
+pub fn decode_vsd(data: &[u8]) -> Option<u64> {
+    if data.len() < 12 || data[0..4] != TAG_VSD {
+        return None;
+    }
+    let mut seed = [0u8; 8];
+    seed.copy_from_slice(&data[4..12]);
+    Some(u64::from_le_bytes(seed))
+}
+
+/// One plant as a guest draws it: i16-LE x, u8 y, then seed (3 bits,
+/// 7 for none), layer (2 bits) and pot (3 bits), then stage (5 bits) and
+/// mirror. Kinds use the save format's frozen ids.
+pub fn encode_plant(p: &ShownPlant) -> [u8; PLANT_LEN] {
+    let seed = p.seed.map(save_v1::seed_id).unwrap_or(7) & 0x07;
+    let layer = save_v1::layer_id(p.layer) & 0x03;
+    let pot = save_v1::pot_id(p.pot) & 0x07;
+    let stage = save_v1::stage_id(p.stage) & 0x1F;
+    let [x_lo, x_hi] = p.x.to_le_bytes();
+    [x_lo, x_hi, p.y, seed | layer << 3 | pot << 5, stage | (p.mirror as u8) << 5]
+}
+
+pub fn decode_plant(b: &[u8]) -> Option<ShownPlant> {
+    if b.len() < PLANT_LEN {
+        return None;
+    }
+    let seed = match b[3] & 0x07 {
+        7 => None,
+        id => Some(save_v1::seed_from_id(id)?),
+    };
+    Some(ShownPlant {
+        seed,
+        stage: save_v1::stage_from_id(b[4] & 0x1F)?,
+        layer: save_v1::layer_from_id((b[3] >> 3) & 0x03)?,
+        pot: save_v1::pot_from_id(b[3] >> 5)?,
+        mirror: b[4] & 0x20 != 0,
+        x: i16::from_le_bytes([b[0], b[1]]),
+        y: b[2],
+    })
+}
+
+/// Encode one `vpl ` frame.
+pub fn encode_vpl(chunk: &PlantChunk) -> Option<heapless::Vec<u8, FRAME_MAX>> {
+    let mut buf = heapless::Vec::new();
+    buf.extend_from_slice(&TAG_VPL).ok()?;
+    buf.push(scene_id_to_wire(chunk.room)?).ok()?;
+    buf.extend_from_slice(&chunk.hash.to_le_bytes()).ok()?;
+    buf.push((chunk.index & 0x0F) << 4 | (chunk.count & 0x0F)).ok()?;
+    for plant in chunk.plants.iter() {
+        buf.extend_from_slice(&encode_plant(plant)).ok()?;
+    }
+    Some(buf)
+}
+
+/// Decode a `vpl ` frame. `None` if anything in it is unknown, so a
+/// half-understood room is never drawn.
+pub fn decode_vpl(data: &[u8]) -> Option<PlantChunk> {
+    if data.len() < VPL_HEAD || data[0..4] != TAG_VPL {
+        return None;
+    }
+    let mut plants = heapless::Vec::new();
+    for record in data[VPL_HEAD..].chunks_exact(PLANT_LEN) {
+        plants.push(decode_plant(record)?).ok()?;
+    }
+    Some(PlantChunk {
+        room: scene_id_from_wire(data[4])?,
+        hash: u16::from_le_bytes([data[5], data[6]]),
+        index: data[7] >> 4,
+        count: data[7] & 0x0F,
+        plants,
     })
 }
 
@@ -564,4 +699,148 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
         y: i16::from_le_bytes([data[6], data[7]]),
         speed: (data[8] as i8) as f32 / 4.0,
     })
+}
+
+// --- Playdate versions ---------------------------------------------------
+
+/// The playdate protocol this firmware speaks. It goes up only when
+/// playdates change in a way older pets would get wrong, not with every
+/// release:
+///
+/// 1. v0.23.0: playdates over Bluetooth. Sends no `ver `.
+/// 2. The guest shows the host's place (`venv` grew; `vwq `, `vsd `,
+///    `vpl `), the pets do things together (`vtg `), and say which
+///    playdates they can join (`ver `). Still plays with 1: its `venv`
+///    starts as 1's did, and 1 ignores the frames it doesn't know.
+pub const PLAYDATE_PROTOCOL: u8 = 2;
+/// The oldest protocol we can still play with. Raise it, noting why
+/// above, when a change leaves older pets unable to play with this one;
+/// they're then told they need an update.
+pub const MIN_PEER_PROTOCOL: u8 = 1;
+
+/// A pet's playdate version, from its `ver ` frames.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PeerVersion {
+    pub protocol: u8,
+    /// The oldest protocol it plays with.
+    pub min_protocol: u8,
+    /// Its firmware version (major, minor, patch), to show in messages.
+    pub firmware: [u8; 3],
+}
+
+impl PeerVersion {
+    /// This firmware.
+    pub const OURS: Self = Self {
+        protocol: PLAYDATE_PROTOCOL,
+        min_protocol: MIN_PEER_PROTOCOL,
+        firmware: [
+            parse_u8(env!("CARGO_PKG_VERSION_MAJOR")),
+            parse_u8(env!("CARGO_PKG_VERSION_MINOR")),
+            parse_u8(env!("CARGO_PKG_VERSION_PATCH")),
+        ],
+    };
+    /// A pet that sends hellos but never a `ver `: v0.23.0, which tries
+    /// to play with anyone.
+    pub const LEGACY: Self = Self { protocol: 1, min_protocol: 0, firmware: [0, 23, 0] };
+}
+
+const fn parse_u8(s: &str) -> u8 {
+    let b = s.as_bytes();
+    let mut i = 0;
+    let mut n: u8 = 0;
+    while i < b.len() {
+        n = n * 10 + (b[i] - b'0');
+        i += 1;
+    }
+    n
+}
+
+/// Whether two pets can play together.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Compat {
+    Ok,
+    /// They need an update to play with us.
+    PeerTooOld,
+    /// We need an update to play with them.
+    WeAreTooOld,
+}
+
+pub fn compat(ours: &PeerVersion, theirs: &PeerVersion) -> Compat {
+    if theirs.protocol < ours.min_protocol {
+        Compat::PeerTooOld
+    } else if ours.protocol < theirs.min_protocol {
+        Compat::WeAreTooOld
+    } else {
+        Compat::Ok
+    }
+}
+
+pub fn encode_ver(v: &PeerVersion) -> [u8; 9] {
+    let [major, minor, patch] = v.firmware;
+    let mut buf = [0u8; 9];
+    buf[0..4].copy_from_slice(&TAG_VER);
+    buf[4..9].copy_from_slice(&[v.protocol, v.min_protocol, major, minor, patch]);
+    buf
+}
+
+/// Decode a `ver ` frame. Later versions may add to the body.
+pub fn decode_ver(data: &[u8]) -> Option<PeerVersion> {
+    if data.len() < 9 || data[0..4] != TAG_VER {
+        return None;
+    }
+    Some(PeerVersion { protocol: data[4], min_protocol: data[5], firmware: [data[6], data[7], data[8]] })
+}
+
+// --- Doing things together -------------------------------------------------
+
+/// A `vtg ` frame: something to do together, or calling it off.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TogetherMsg {
+    Start(Pick),
+    Stop,
+}
+
+pub fn encode_vtg(msg: &TogetherMsg) -> [u8; 8] {
+    let mut buf = [0u8; 8];
+    buf[0..4].copy_from_slice(&TAG_VTG);
+    match msg {
+        TogetherMsg::Start(p) => {
+            let flags = p.host_leads as u8 | (p.friendly as u8) << 1;
+            buf[4..8].copy_from_slice(&[p.activity.to_wire(), flags, p.secs, p.seed]);
+        }
+        TogetherMsg::Stop => buf[4] = VTG_STOP,
+    }
+    buf
+}
+
+/// Decode a `vtg ` frame. An activity this firmware doesn't know (a later
+/// one's) is `None`, as is anything that isn't one.
+pub fn decode_vtg(data: &[u8]) -> Option<TogetherMsg> {
+    if data.len() < 8 || data[0..4] != TAG_VTG {
+        return None;
+    }
+    if data[4] == VTG_STOP {
+        return Some(TogetherMsg::Stop);
+    }
+    Some(TogetherMsg::Start(Pick {
+        activity: Activity::from_wire(data[4])?,
+        host_leads: data[5] & 1 != 0,
+        friendly: data[5] & 2 != 0,
+        secs: data[6],
+        seed: data[7],
+    }))
+}
+
+pub fn encode_vfr(secs: f32) -> [u8; 6] {
+    let mut buf = [0u8; 6];
+    buf[0..4].copy_from_slice(&TAG_VFR);
+    buf[4..6].copy_from_slice(&(secs.clamp(0.0, u16::MAX as f32) as u16).to_le_bytes());
+    buf
+}
+
+pub fn decode_vfr(data: &[u8]) -> Option<f32> {
+    if data.len() < 6 || data[0..4] != TAG_VFR {
+        return None;
+    }
+    Some(u16::from_le_bytes([data[4], data[5]]) as f32)
 }

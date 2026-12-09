@@ -118,7 +118,7 @@ impl KitchenScene {
 
 impl Scene for KitchenScene {
     fn enter(&mut self, ctx: &mut GameContext) {
-        self.fridge = FridgeLayout::from_seed(ctx.pet_seed);
+        self.fridge = FridgeLayout::from_seed(crate::visit_world::world_seed(ctx));
         self.base.enter(ctx, SceneId::Kitchen, PLANT_SURFACES);
         ctx.water_bowl = Some((Layer::Midground, WATER_BOWL_X + FOOD_BOWL.width as i32 / 2));
     }

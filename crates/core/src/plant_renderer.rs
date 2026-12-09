@@ -35,6 +35,22 @@ pub fn draw_plants_layer(
     }
 }
 
+/// Draw the host's plants for one layer, as a guest on a visit sees them
+/// (see [`crate::visit_world`]).
+pub fn draw_shown_plants(
+    renderer: &mut Renderer,
+    env: &Environment,
+    scene: SceneId,
+    layer: PlantLayer,
+    plants: &[crate::visit_world::ShownPlant],
+) {
+    let offset = env.camera_offset(layer.to_env());
+    for shown in plants.iter().filter(|p| p.layer == layer) {
+        let plant = shown.to_plant(scene);
+        draw_plant_at(renderer, &plant, plant.x - offset, plant.y_snap);
+    }
+}
+
 /// Draw one plant (pot and plant sprite) with its pot's left edge at
 /// `screen_x` and its base resting on `y_snap`.
 pub fn draw_plant_at(renderer: &mut Renderer, plant: &Plant, screen_x: i32, y_snap: i32) {

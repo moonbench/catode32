@@ -29,6 +29,7 @@ pub mod sniffing;
 pub mod startled;
 pub mod stretching;
 pub mod sulking;
+pub mod together;
 pub mod training;
 pub mod vocalizing;
 pub mod zoomies;
@@ -70,6 +71,7 @@ pub use sleeping::SleepingBehavior;
 pub use startled::StartledBehavior;
 pub use stretching::StretchingBehavior;
 pub use sulking::SulkingBehavior;
+pub use together::TogetherBehavior;
 pub use training::TrainingBehavior;
 pub use vocalizing::VocalizingBehavior;
 pub use zoomies::ZoomiesBehavior;
@@ -116,6 +118,7 @@ crate::dispatch_enum! {
         Greeting(GreetingBehavior)                      = GreetingBehavior::new(),
         Climbing(ClimbingBehavior)(up)                  = ClimbingBehavior::new(up),
         Drinking(DrinkingBehavior)                      = DrinkingBehavior::new(),
+        Together(TogetherBehavior)(plan)                = TogetherBehavior::new(plan),
     }
 }
 

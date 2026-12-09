@@ -95,6 +95,10 @@ pub const DIM_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Inactivity before sleeping.
 pub const SLEEP_TIMEOUT: Duration = Duration::from_secs(300);
+/// Inactivity before sleeping during a playdate. Going to sleep ends the
+/// visit, so it's longer, long enough for the pets to nap together, but
+/// two devices left lying about still sleep in the end.
+pub const VISIT_SLEEP_TIMEOUT: Duration = Duration::from_secs(900);
 
 /// Button poll interval while waiting for a stable release.
 const STABLE_POLL: Duration = Duration::from_millis(10);
@@ -165,9 +169,10 @@ impl SleepManager {
     /// internal `while !buttons.any_pressed()` loop that doesn't yield
     /// back to the desktop binary's SDL event pump, so the simulator
     /// would freeze instead of sleeping.
-    pub fn should_sleep(&self) -> bool {
+    pub fn should_sleep(&self, visiting: bool) -> bool {
         #[cfg(feature = "desktop")]
         {
+            let _ = visiting;
             return false;
         }
         #[cfg(not(feature = "desktop"))]
@@ -175,7 +180,8 @@ impl SleepManager {
             if self.sleeping {
                 return false;
             }
-            self.last_activity.elapsed() >= SLEEP_TIMEOUT
+            let timeout = if visiting { VISIT_SLEEP_TIMEOUT } else { SLEEP_TIMEOUT };
+            self.last_activity.elapsed() >= timeout
         }
     }
 

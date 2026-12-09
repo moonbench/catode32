@@ -29,7 +29,7 @@ use crate::{
     },
     context::{GameContext, VisitRole},
     platform::{rng::device_id, time, watchdog},
-    social_msg::{encode_empty, vst_stopped, PetId, TAG_HELLO, TAG_VBYE, TAG_VENV, TAG_VST, VST_BODY_LEN},
+    social_msg::{encode_empty, vst_stopped, PetId, TAG_HELLO, TAG_VBYE, TAG_VENV, TAG_VER, TAG_VST, VST_BODY_LEN},
 };
 
 pub use crate::ble::social_wire::BleAddr as PeerAddr;
@@ -295,6 +295,7 @@ fn post(ctx: &GameContext, dest: u16, data: &[u8]) {
             ctx.social.vst_sent_at.set(time::now_ms());
         }
         Some(tag) if tag == TAG_VENV => social::post_state(2, frame),
+        Some(tag) if tag == TAG_VER => social::post_state(3, frame),
         _ => social::post_event(frame),
     }
 }
@@ -314,10 +315,17 @@ pub fn drain() -> Vec<InboxItem, INBOX_CAPACITY> {
 
 /// End the current visit, if any, optionally telling the peer.
 pub fn end_visit(ctx: &mut GameContext, notify_peer: bool) {
-    let Some(visit) = ctx.visit.take() else {
+    let Some(mut visit) = ctx.visit.take() else {
         return;
     };
     ctx.social.last_vst.set(None);
+    // As the guest: our own world comes back. Either way the guest
+    // walks home, and then each pet is in its own room again.
+    if let Some(guest) = visit.guest.take() {
+        crate::visit_world::finish_guest(ctx, guest);
+    }
+    ctx.trip = Some(crate::scenes::travel_scene::Trip { home: true, then: ctx.last_main_scene });
+    ctx.pending_scene = Some(crate::scene::SceneId::Travel);
     // Remember how long we played together so the pets grow familiar.
     ctx.record_visit_end(&visit);
     if notify_peer {

@@ -286,7 +286,7 @@ impl Game {
         if !self.transition.is_active()
             && !self.sleep_pending
             && !self.context.keep_awake
-            && self.sleep_manager.should_sleep()
+            && self.sleep_manager.should_sleep(self.context.visit.is_some())
         {
             self.sleep_pending = true;
             self.transition.start();
@@ -366,7 +366,10 @@ impl Game {
         // transitions, minigames) sees the scaled dt. Mirrors the
         // MicroPython main loop; do not re-scale inside subsystems.
         let dt = dt * self.context.time_speed;
-        self.time_system.advance(&mut self.context, dt);
+        // On a visit as the guest, this advances our own world, not the
+        // host's one on screen.
+        let time_system = &mut self.time_system;
+        crate::visit_world::advance_home(&mut self.context, |ctx| time_system.advance(ctx, dt));
         let requested = self
             .scene_manager
             .update(&mut self.context, &mut self.buttons, dt);
@@ -380,7 +383,9 @@ impl Game {
             }
         }
 
-        match self.transition.update(dt) {
+        // The reveal waits for the new scene to be ready to be seen.
+        let hold = !self.scene_manager.ready(&mut self.context);
+        match self.transition.update(dt, hold) {
             TransitionStep::Midpoint => {
                 // Scene swap at midpoint also doubles as the cover for a
                 // wifi scan. The screen is fully black, the scan takes

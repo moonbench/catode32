@@ -150,6 +150,9 @@ pub struct VisitState {
     pub greeted: bool,
     /// Which room each pet is in, so they stay together.
     pub room: crate::room_sync::RoomSync,
+    /// As the invitee: we're at the host's place, and our own world waits
+    /// here (see [`crate::visit_world`]).
+    pub guest: Option<crate::visit_world::GuestWorld>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -788,11 +791,11 @@ pub struct GameContext {
     /// can hear the vocalization.
     #[cfg(feature = "ble")]
     pub pending_vocalize_broadcast: Option<&'static str>,
-    /// Target x for the next Greeting trigger. Set by `LocationScene`
+    /// Where the next Greeting stands and faces. Set by `LocationScene`
     /// when entering a scene during an active visit or when a
     /// `vgrt` / `vprx` packet arrives; read-and-cleared by
     /// `GreetingBehavior::enter`. `None` means "sniff in place".
-    pub pending_greeting_target_x: Option<i32>,
+    pub pending_greeting: Option<crate::behaviors::greeting::GreetingSpot>,
     /// Set by `Game` after every wifi scan. `LocationScene` starts a sniff
     /// right away if the cat is doing something calm; otherwise the behavior
     /// manager picks it up at the next behavior boundary. Runtime only.
@@ -867,6 +870,12 @@ pub struct GameContext {
     /// Managed by [`crate::social_link`].
     #[cfg(feature = "ble")]
     pub social: crate::social_link::SocialSessions,
+    /// What the room and a `Together` behavior share during a playdate.
+    pub together: crate::together::Shared,
+    /// The walk between houses to show next, around a visit (see
+    /// [`crate::scenes::travel_scene`]).
+    #[cfg(feature = "ble")]
+    pub trip: Option<crate::scenes::travel_scene::Trip>,
 
     /// Active playdate, if any. Holds one social session for as long as
     /// it is `Some`: the social scene starts it on handshake success and
@@ -1028,7 +1037,7 @@ impl GameContext {
             pending_popup_icon: None,
             #[cfg(feature = "ble")]
             pending_vocalize_broadcast: None,
-            pending_greeting_target_x: None,
+            pending_greeting: None,
             pending_scan_sniff: false,
             pending_power: None,
 
@@ -1056,6 +1065,9 @@ impl GameContext {
             radio_users: 0,
             #[cfg(feature = "ble")]
             social: crate::social_link::SocialSessions::default(),
+            together: Default::default(),
+            #[cfg(feature = "ble")]
+            trip: None,
             visit: None,
 
             on_vacation: false,
@@ -1444,6 +1456,25 @@ impl GameContext {
             total_secs: secs,
             visits: 1,
         });
+    }
+
+    /// The other pet says how long we've played together by its count. Each
+    /// device keeps its own, and a visit that ended badly can leave them
+    /// apart, so both keep the larger: the two then agree on how well the
+    /// pets know each other.
+    pub fn agree_friendship(&mut self, mac: [u8; 6], name: &str, their_secs: f32) {
+        if let Some(f) = self.friends.iter_mut().find(|f| f.mac == mac) {
+            f.total_secs = f.total_secs.max(their_secs);
+            return;
+        }
+        if their_secs > 0.0 {
+            self.update_friend(mac, name, their_secs);
+        }
+    }
+
+    /// Seconds we've played with `mac` in all, by our count.
+    pub fn friendship_secs(&self, mac: &[u8; 6]) -> f32 {
+        self.friends.iter().find(|f| &f.mac == mac).map_or(0.0, |f| f.total_secs)
     }
 
     /// Fold a finished visit's playtime into `friends`. Very short

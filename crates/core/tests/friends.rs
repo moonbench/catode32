@@ -74,6 +74,7 @@ fn visit(mac: [u8; 6], name: &str, secs: f32) -> VisitState {
         play_time: secs,
         greeted: true,
         room: Default::default(),
+        guest: None,
     }
 }
 
