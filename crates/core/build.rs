@@ -14,6 +14,7 @@
 //! | `CATODE32_LED_KIND` | `ws2812` (RGB), `pwm-low` (one colour, lit when the pin is low), `pwm-high`, or `none` |
 //! | `CATODE32_I2C_KHZ` | Display bus speed, default 400 |
 //! | `CATODE32_PIN_BATTERY` | Battery voltage divider tap, or `none` (the default) |
+//! | `CATODE32_DEBUG` | `1` to include the Debug menu (off by default; desktop too) |
 //!
 //! Buttons connect their pin to ground; the firmware turns on the internal
 //! pull-ups. Set overrides in the shell (`CATODE32_PIN_UP=13 cargo run
@@ -36,6 +37,10 @@
 //! Writes `$OUT_DIR/board_config.rs`, included by `src/board.rs`, and sets
 //! the cfgs `rgb_led` (colour LED tools exist), one of `led_ws2812`,
 //! `led_pwm` or `led_none`, and `battery_adc` when a battery pin is set.
+//!
+//! `CATODE32_DEBUG=1` sets the `debug_menu` cfg: the Debug menu and its
+//! screens (time, season, stats, coins...) exist. Without it they are
+//! compiled out, so players can't skip the game.
 
 use std::{env, fmt::Write as _, fs, path::Path, process};
 
@@ -198,7 +203,10 @@ const H2: Chip = Chip {
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc)");
+    println!(
+        "cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc, debug_menu)"
+    );
+    debug_menu();
 
     let feature = |name: &str| env::var_os(format!("CARGO_FEATURE_{name}")).is_some();
     if feature("DESKTOP") {
@@ -378,6 +386,25 @@ fn main() {
     }
 
     fs::write(out, generate(chip, &board, &wake, &overridden)).unwrap();
+}
+
+/// `CATODE32_DEBUG`: whether the Debug menu is built in. Runs for every
+/// build, desktop included. A value that isn't clearly on or off is an
+/// error, so a typo can't quietly change what ships.
+fn debug_menu() {
+    println!("cargo::rerun-if-env-changed=CATODE32_DEBUG");
+    let Ok(v) = env::var("CATODE32_DEBUG") else { return };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => {
+            println!("cargo::rustc-cfg=debug_menu");
+            println!("cargo::warning=debug menu enabled (CATODE32_DEBUG={v})");
+        }
+        "" | "0" | "false" | "no" | "off" => {}
+        _ => {
+            eprintln!("\nCATODE32_DEBUG={v:?}: use 1 to include the Debug menu, or 0 / unset\n");
+            process::exit(1);
+        }
+    }
 }
 
 fn generate(chip: &Chip, b: &Board, wake: &[usize], overridden: &[String]) -> String {

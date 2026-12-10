@@ -8,18 +8,25 @@ pub mod calculator_scene;
 pub mod converter_scene;
 pub mod cattree_scene;
 pub mod credits_scene;
+#[cfg(debug_menu)]
 pub mod debug_behaviors_scene;
+#[cfg(debug_menu)]
 pub mod debug_context_scene;
+#[cfg(debug_menu)]
 pub mod debug_env_scene;
-#[cfg(feature = "ble")]
+#[cfg(all(debug_menu, feature = "ble"))]
 pub mod debug_social_scene;
-#[cfg(rgb_led)]
+#[cfg(all(debug_menu, rgb_led))]
 pub mod debug_led_scene;
+#[cfg(debug_menu)]
 pub mod debug_plants_scene;
+#[cfg(debug_menu)]
 pub mod debug_power_scene;
+#[cfg(debug_menu)]
 pub mod debug_stats_scene;
+#[cfg(debug_menu)]
 pub mod debug_time_scene;
-#[cfg(feature = "wifi")]
+#[cfg(all(debug_menu, feature = "wifi"))]
 pub mod debug_wifi_scene;
 pub mod dice_scene;
 pub mod eightball_scene;
@@ -53,6 +60,7 @@ pub mod pet_info_scene;
 pub mod pipes_scene;
 pub mod platformer_scene;
 pub mod pomodoro_scene;
+#[cfg(debug_menu)]
 pub mod pose_scene;
 pub mod purrimeter_scene;
 #[cfg(feature = "ble")]
@@ -95,18 +103,25 @@ use boxedin_scene::BoxedInScene;
 use breakout_scene::BreakoutScene;
 use cattree_scene::CatTreeScene;
 use credits_scene::CreditsScene;
+#[cfg(debug_menu)]
 use debug_behaviors_scene::DebugBehaviorsScene;
+#[cfg(debug_menu)]
 use debug_context_scene::DebugContextScene;
+#[cfg(debug_menu)]
 use debug_env_scene::DebugEnvScene;
-#[cfg(feature = "ble")]
+#[cfg(all(debug_menu, feature = "ble"))]
 use debug_social_scene::DebugSocialScene;
-#[cfg(rgb_led)]
+#[cfg(all(debug_menu, rgb_led))]
 use debug_led_scene::DebugLedScene;
+#[cfg(debug_menu)]
 use debug_plants_scene::DebugPlantsScene;
+#[cfg(debug_menu)]
 use debug_power_scene::DebugPowerScene;
+#[cfg(debug_menu)]
 use debug_stats_scene::DebugStatsScene;
+#[cfg(debug_menu)]
 use debug_time_scene::DebugTimeScene;
-#[cfg(feature = "wifi")]
+#[cfg(all(debug_menu, feature = "wifi"))]
 use debug_wifi_scene::DebugWifiScene;
 use forecast_scene::ForecastScene;
 use garage_scene::GarageScene;
@@ -133,6 +148,7 @@ use scratch_scene::ScratchScene;
 use pet_info_scene::PetInfoScene;
 use pipes_scene::PipesScene;
 use platformer_scene::PlatformerScene;
+#[cfg(debug_menu)]
 use pose_scene::PoseScene;
 use purrimeter_scene::PurrimeterScene;
 use reversi_scene::ReversiScene;
@@ -185,6 +201,7 @@ crate::dispatch_enum! {
         Garage(GarageScene)                       = GarageScene::new(),
         SaveRecovery(SaveRecoveryScene)           = SaveRecoveryScene::new(),
         Menu(MenuScene)                           = MenuScene::new(),
+        #[cfg(debug_menu)]
         PoseViewer(PoseScene)                     = PoseScene::new(),
         Stats(StatsScene)                         = StatsScene::new(),
         Forecast(ForecastScene)                   = ForecastScene::new(),
@@ -192,18 +209,25 @@ crate::dispatch_enum! {
         Adoption(AdoptionScene)                   = AdoptionScene::new(),
         PetInfo(PetInfoScene)                     = PetInfoScene::new(),
         Credits(CreditsScene)                     = CreditsScene::new(),
+        #[cfg(debug_menu)]
         DebugBehaviors(DebugBehaviorsScene)       = DebugBehaviorsScene::new(),
+        #[cfg(debug_menu)]
         DebugContext(DebugContextScene)           = DebugContextScene::new(),
+        #[cfg(debug_menu)]
         DebugEnv(DebugEnvScene)                   = DebugEnvScene::new(),
-        #[cfg(rgb_led)]
+        #[cfg(all(debug_menu, rgb_led))]
         DebugLed(DebugLedScene)                   = DebugLedScene::new(),
+        #[cfg(debug_menu)]
         DebugPlants(DebugPlantsScene)             = DebugPlantsScene::new(),
+        #[cfg(debug_menu)]
         DebugPower(DebugPowerScene)               = DebugPowerScene::new(),
+        #[cfg(debug_menu)]
         DebugStats(DebugStatsScene)               = DebugStatsScene::new(),
+        #[cfg(debug_menu)]
         DebugTime(DebugTimeScene)                 = DebugTimeScene::new(),
-        #[cfg(feature = "wifi")]
+        #[cfg(all(debug_menu, feature = "wifi"))]
         DebugWifi(DebugWifiScene)                 = DebugWifiScene::new(),
-        #[cfg(feature = "ble")]
+        #[cfg(all(debug_menu, feature = "ble"))]
         DebugSocial(DebugSocialScene)             = DebugSocialScene::new(),
         #[cfg(feature = "ble")]
         Social(SocialScene)                       = SocialScene::new(),

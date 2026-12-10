@@ -306,6 +306,12 @@ fn finish_load(ctx: &mut GameContext) {
     ctx.starving_secs = 0.0;
     ctx.recompute_health();
     ctx.last_save_time = Some(Instant::now());
+    // Time speed can only be changed from the Debug menu. A cat sped up on
+    // a debug build would otherwise stay sped up with no way back.
+    #[cfg(not(debug_menu))]
+    {
+        ctx.time_speed = 1.0;
+    }
 }
 
 /// Write the just-loaded v0 cat as a v1 snapshot. The v0 record is the

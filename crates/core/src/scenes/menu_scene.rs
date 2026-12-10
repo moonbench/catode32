@@ -85,6 +85,7 @@ const TOOLS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("WiFi Scanner"),  icon: Some(icons::WIFI),       submenu: None, action: Some(Go(SceneId::WifiScanner)),  confirm: None, confirm_on_vacation: END_VAC },
 ];
 
+#[cfg(debug_menu)]
 const VACATIONS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Park"),     icon: Some(icons::TREES), submenu: None, action: Some(Go(SceneId::VacationPark)),     confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Forest"),   icon: Some(icons::TREES), submenu: None, action: Some(Go(SceneId::VacationForest)),   confirm: None, confirm_on_vacation: None },
@@ -92,13 +93,14 @@ const VACATIONS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Beach"),    icon: Some(icons::SUN),   submenu: None, action: Some(Go(SceneId::VacationBeach)),    confirm: None, confirm_on_vacation: None },
 ];
 
-#[cfg(feature = "ble")]
+#[cfg(all(debug_menu, feature = "ble"))]
 const WIRELESS: &[MenuItem<MenuAction>] = &[
     #[cfg(feature = "wifi")]
     MenuItem { label: t!("Wifi"),    icon: Some(icons::WIFI),      submenu: None, action: Some(Go(SceneId::DebugWifi)),   confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Social link"), icon: Some(icons::BLUETOOTH), submenu: None, action: Some(Go(SceneId::DebugSocial)), confirm: None, confirm_on_vacation: None },
 ];
 
+#[cfg(debug_menu)]
 const DEBUG: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Environment"), icon: Some(icons::SUN),    submenu: None,             action: Some(Go(SceneId::DebugEnv)),       confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Poses"),       icon: Some(icons::CAT),    submenu: None,             action: Some(Go(SceneId::PoseViewer)),     confirm: None, confirm_on_vacation: None },
@@ -115,8 +117,8 @@ const DEBUG: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Wireless"),    icon: Some(icons::WIFI),   submenu: Some(WIRELESS),   action: None,                          confirm: None, confirm_on_vacation: None },
 ];
 
-// TODO: Filter items based on config.SHOW_DEBUG_MENUS (hides Debug). We
-// always show everything for now. (Social is compiled out without `ble`.)
+// Debug only exists in builds made with `CATODE32_DEBUG=1` (see
+// `build.rs`). Social is compiled out without `ble`.
 const BIG_MENU: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Pet stats"),  icon: Some(icons::STATS),     submenu: None,             action: Some(Go(SceneId::Stats)),          confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Locations"),  icon: Some(icons::HOUSE),     submenu: Some(LOCATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
@@ -129,6 +131,7 @@ const BIG_MENU: &[MenuItem<MenuAction>] = &[
     #[cfg(feature = "ble")]
     MenuItem { label: t!("Social"),     icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::Social)),         confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Credits"),    icon: Some(icons::CREDITS),   submenu: None,             action: Some(Go(SceneId::Credits)),        confirm: None, confirm_on_vacation: None },
+    #[cfg(debug_menu)]
     MenuItem { label: t!("Debug"),      icon: Some(icons::WRENCH),    submenu: Some(DEBUG),      action: None,                          confirm: None, confirm_on_vacation: None },
 ];
 

@@ -37,7 +37,9 @@ fn menu1_opens_the_menu_everywhere_except_guarded_scenes() {
         SceneId::Vet,
         SceneId::Forecast,
         SceneId::Credits,
+        #[cfg(debug_menu)]
         SceneId::PoseViewer,
+        #[cfg(debug_menu)]
         SceneId::DebugBehaviors,
         SceneId::Inside,
         SceneId::Snake,

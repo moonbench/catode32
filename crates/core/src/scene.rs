@@ -17,6 +17,7 @@ pub enum SceneId {
     Kitchen,
     Treehouse,
     Menu,
+    #[cfg(debug_menu)]
     PoseViewer,
     Stats,
     Forecast,
@@ -24,18 +25,25 @@ pub enum SceneId {
     Adoption,
     PetInfo,
     Credits,
+    #[cfg(debug_menu)]
     DebugBehaviors,
+    #[cfg(debug_menu)]
     DebugEnv,
+    #[cfg(debug_menu)]
     DebugStats,
+    #[cfg(debug_menu)]
     DebugTime,
-    #[cfg(rgb_led)]
+    #[cfg(all(debug_menu, rgb_led))]
     DebugLed,
+    #[cfg(debug_menu)]
     DebugPlants,
+    #[cfg(debug_menu)]
     DebugPower,
+    #[cfg(debug_menu)]
     DebugContext,
-    #[cfg(feature = "wifi")]
+    #[cfg(all(debug_menu, feature = "wifi"))]
     DebugWifi,
-    #[cfg(feature = "ble")]
+    #[cfg(all(debug_menu, feature = "ble"))]
     DebugSocial,
     #[cfg(feature = "ble")]
     Social,
@@ -106,6 +114,7 @@ impl SceneId {
         SceneId::Kitchen,
         SceneId::Treehouse,
         SceneId::Menu,
+        #[cfg(debug_menu)]
         SceneId::PoseViewer,
         SceneId::Stats,
         SceneId::Forecast,
@@ -113,18 +122,25 @@ impl SceneId {
         SceneId::Adoption,
         SceneId::PetInfo,
         SceneId::Credits,
+        #[cfg(debug_menu)]
         SceneId::DebugBehaviors,
+        #[cfg(debug_menu)]
         SceneId::DebugEnv,
+        #[cfg(debug_menu)]
         SceneId::DebugStats,
+        #[cfg(debug_menu)]
         SceneId::DebugTime,
-        #[cfg(rgb_led)]
+        #[cfg(all(debug_menu, rgb_led))]
         SceneId::DebugLed,
+        #[cfg(debug_menu)]
         SceneId::DebugPlants,
+        #[cfg(debug_menu)]
         SceneId::DebugPower,
+        #[cfg(debug_menu)]
         SceneId::DebugContext,
-        #[cfg(feature = "wifi")]
+        #[cfg(all(debug_menu, feature = "wifi"))]
         SceneId::DebugWifi,
-        #[cfg(feature = "ble")]
+        #[cfg(all(debug_menu, feature = "ble"))]
         SceneId::DebugSocial,
         #[cfg(feature = "ble")]
         SceneId::Social,
