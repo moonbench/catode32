@@ -8,7 +8,7 @@ use catode32_core::{
     assets::{accessories::{AccessoryId, ALL_ACCESSORIES}, character::PoseId},
     context::PET_NAME_MAX,
     social_msg::{
-        decode_named, decode_vst, encode_named, encode_vst, scene_id_to_wire, vst_stopped, FRAME_MAX,
+        decode_named, decode_vst, encode_named, encode_vst, pet_id, scene_id_to_wire, vst_stopped, FRAME_MAX,
         NAMED_FRAME_MAX, TAG_HELLO, TAG_VOK, TAG_VREQ,
     },
     scene::SceneId,
@@ -109,6 +109,13 @@ fn names_are_cut_on_a_character_boundary() {
     let (got, id) = decode_named(TAG_HELLO, &buf[..n]).unwrap();
     assert_eq!(got.as_str(), "Abcdefghijk");
     assert_eq!(id, ID);
+}
+
+#[test]
+fn a_pet_id_comes_from_the_genome() {
+    let seed = 0x8877_6655_4433_2211u64;
+    assert_eq!(pet_id(seed), [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]);
+    assert_ne!(pet_id(seed), pet_id(seed ^ 1), "a new genome is a new pet");
 }
 
 #[test]

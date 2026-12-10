@@ -1,7 +1,7 @@
 //! Playdate familiarity: playtime with a peer accumulates in
-//! `ctx.friends`, drives `friendship_level`, and survives save/load. Legacy
-//! saves in the MicroPython-compatible `"friends": {mac: {n, t, c}}` shape
-//! still load (and migrate).
+//! `ctx.friends`, drives `friendship_level`, and survives save/load.
+//! Friends are known by genome; saves that kept them by chip MAC still
+//! load, without those friends.
 //!
 //! The save tests flip the process CWD to a temp dir so the repo's real
 //! save files aren't touched.
@@ -17,10 +17,11 @@ use catode32_core::{
     context::{GameContext, VisitRole, VisitState, FRIENDS_MAX, FRIEND_FULL_SECS},
     led::Led,
     save::{self, LoadOutcome},
+    social_msg::PetId,
 };
 
-const A: [u8; 6] = [0xaa, 0xbb, 0xcc, 0x00, 0x11, 0x22];
-const B: [u8; 6] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
+const A: PetId = [0xaa, 0xbb, 0xcc, 0x00, 0x11, 0x22];
+const B: PetId = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06];
 
 fn lock() -> MutexGuard<'static, ()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -61,14 +62,14 @@ impl Drop for CwdGuard {
     }
 }
 
-/// A visit from the pet whose id is `mac`. Its air address deliberately
+/// A visit from the pet whose id is `id`. Its air address deliberately
 /// differs: friendships must follow the id.
-fn visit(mac: [u8; 6], name: &str, secs: f32) -> VisitState {
+fn visit(id: PetId, name: &str, secs: f32) -> VisitState {
     let mut peer_name = heapless::String::new();
     let _ = peer_name.push_str(name);
     VisitState {
-        peer_addr: air_addr(mac),
-        peer_id: mac,
+        peer_addr: air_addr(id),
+        peer_id: id,
         peer_name,
         role: VisitRole::Inviter,
         play_time: secs,
@@ -95,8 +96,8 @@ fn playtime_accumulates_into_familiarity() {
 }
 
 /// A made-up Bluetooth address for a pet, unlike its id.
-fn air_addr(mac: [u8; 6]) -> [u8; 6] {
-    let mut a = mac;
+fn air_addr(id: PetId) -> [u8; 6] {
+    let mut a = id;
     a.reverse();
     a[0] ^= 0x5A;
     a[5] |= 0xC0;
@@ -126,8 +127,7 @@ fn very_short_visits_are_ignored() {
 fn full_list_evicts_least_played() {
     let mut ctx = GameContext::new(Led::new());
     for i in 0..FRIENDS_MAX {
-        let mac = [0, 0, 0, 0, 0, i as u8];
-        ctx.update_friend(mac, "Cat", 100.0 + i as f32);
+        ctx.update_friend([0, 0, 0, 0, 0, i as u8], "Cat", 100.0 + i as f32);
     }
     assert_eq!(ctx.friends.len(), FRIENDS_MAX);
 
@@ -135,14 +135,14 @@ fn full_list_evicts_least_played() {
     // (peer 0, 100 s) has spent longer with us.
     ctx.update_friend(A, "Brief", 50.0);
     assert_eq!(ctx.friends.len(), FRIENDS_MAX);
-    assert!(!ctx.friends.iter().any(|f| f.mac == A));
+    assert!(!ctx.friends.iter().any(|f| f.id == A));
     assert!(ctx.friendship_level(&[0, 0, 0, 0, 0, 0]) > 0.0);
 
     // A newcomer who stayed longer than the bottom friend replaces them.
     ctx.update_friend(B, "Stayed", 150.0);
     assert_eq!(ctx.friends.len(), FRIENDS_MAX);
     assert_eq!(ctx.friendship_level(&[0, 0, 0, 0, 0, 0]), 0.0);
-    assert!(ctx.friends.iter().any(|f| f.mac == B));
+    assert!(ctx.friends.iter().any(|f| f.id == B));
 
     // Existing friends still accumulate when the list is full.
     ctx.update_friend([0, 0, 0, 0, 0, 1], "Cat", 1000.0);
@@ -161,23 +161,23 @@ fn friends_round_trip_through_save() {
     assert_eq!(save::load(&mut loaded), LoadOutcome::Loaded);
     assert_eq!(loaded.friends.len(), 2);
     assert!((loaded.friendship_level(&A) - 0.5).abs() < 1e-4);
-    let b = loaded.friends.iter().find(|f| f.mac == B).unwrap();
+    let b = loaded.friends.iter().find(|f| f.id == B).unwrap();
     assert_eq!(b.name.as_str(), "Biscuit");
     assert_eq!(b.visits, 1);
 }
 
 #[test]
-fn loads_micropython_friends_format() {
+fn micropython_saves_load_without_their_mac_keyed_friends() {
     let _g = CwdGuard::enter();
     fs::write(
         "catode32-save.json",
-        r#"{"friends":{"aa:bb:cc:00:11:22":{"n":"Mochi","t":912.5,"c":3},"bogus":{"n":"x","t":1.0,"c":1}}}"#,
+        r#"{"pet_name":"Mochi","coins":42,"friends":{"aa:bb:cc:00:11:22":{"n":"Biscuit","t":912.5,"c":3}}}"#,
     )
     .expect("write save");
 
     let mut ctx = GameContext::new(Led::new());
     assert_eq!(save::load(&mut ctx), LoadOutcome::Loaded);
-    assert_eq!(ctx.friends.len(), 1);
-    assert_eq!(ctx.friendship_level(&A), 1.0);
-    assert_eq!(ctx.friends[0].visits, 3);
+    assert_eq!(ctx.pet_name.as_str(), "Mochi");
+    assert_eq!(ctx.coins, 42);
+    assert!(ctx.friends.is_empty());
 }

@@ -169,6 +169,25 @@ fn missing_fields_keep_safe_defaults() {
 }
 
 #[test]
+fn friends_kept_by_chip_mac_are_dropped_but_the_cat_loads() {
+    // Before genome ids, friends were saved under tag 17 with a 6-byte MAC.
+    let mut rec = vec![0xAA, 0xBB, 0xCC, 0x00, 0x11, 0x22];
+    rec.extend_from_slice(&912.5f32.to_le_bytes());
+    rec.extend_from_slice(&3u16.to_le_bytes());
+    rec.push(6);
+    rec.extend_from_slice(b"Mochi!");
+    let mut list = vec![1u8, rec.len() as u8];
+    list.extend_from_slice(&rec);
+    let mut body = field(1, &0x55u64.to_le_bytes());
+    body.extend(field(17, &list));
+
+    let mut ctx = fresh();
+    save_v1::decode_pet(&body, &mut ctx);
+    assert_eq!(ctx.pet_seed, 0x55);
+    assert!(ctx.friends.is_empty());
+}
+
+#[test]
 fn plant_records_tolerate_extra_and_missing_trailing_fields() {
     let ctx = maxed_context();
     let mut one = fresh();
@@ -284,7 +303,9 @@ fn migrates_largest_possible_v0_save() {
     want.ble_recent.clear();
     want.last_checkup_day = None;
     want.vaccine_until_day = 0;
-    // ...and accessories.
+    // ...and accessories, and its friends were keyed by chip MAC, which
+    // isn't kept.
+    want.friends.clear();
     want.accessories.clear();
     want.accessory_worn = None;
     want.accessory_wear_day = None;

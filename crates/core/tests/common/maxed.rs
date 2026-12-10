@@ -156,7 +156,7 @@ pub fn maxed_context() -> GameContext {
         name.push_str(["Abby", "Bo", "Cleo", "Dot", "Echo", "Fig", "Gus", "Hal", "Ivy", "Jinx"][i]).unwrap();
         let pushed = ctx.friends
             .push(FriendEntry {
-                mac: [0x10 + i as u8, 0x22, 0x33, 0x44, 0x55, 0x66],
+                id: [0x10 + i as u8, 0x22, 0x33, 0x44, 0x55, 0x66],
                 name,
                 total_secs: 12.5 * i as f32 + 0.1,
                 visits: (i * 7) as u16,

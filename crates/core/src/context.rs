@@ -12,6 +12,7 @@ use crate::{
     pet_seed::{PetGender, StarSign},
     plant_system::{Plant, PlantLayer},
     scene::SceneId,
+    social_msg::PetId,
     time_system::{Season, Weather},
 };
 use crate::assets::accessories::{AccessoryId, ACCESSORY_COUNT};
@@ -41,11 +42,10 @@ pub const FRIEND_FULL_SECS: f32 = 900.0;
 /// Visits shorter than this (seconds) aren't recorded as friendship.
 const FRIEND_MIN_VISIT_SECS: f32 = 5.0;
 
-/// A remembered playdate peer. Persisted as
-/// `"friends": {"aa:bb:cc:dd:ee:ff": {"n": name, "t": secs, "c": visits}}`.
+/// A remembered playdate peer, known by its genome ([`PetId`]).
 #[derive(Clone, Debug)]
 pub struct FriendEntry {
-    pub mac: [u8; 6],
+    pub id: PetId,
     pub name: heapless::String<PET_NAME_MAX>,
     pub total_secs: f32,
     pub visits: u16,
@@ -138,7 +138,7 @@ pub struct VisitState {
     /// The peer's air address, which frames are sent to and come from.
     pub peer_addr: [u8; 6],
     /// The peer's lasting identity, which the friendship is kept under.
-    pub peer_id: [u8; 6],
+    pub peer_id: PetId,
     pub peer_name: heapless::String<PET_NAME_MAX>,
     pub role: VisitRole,
     /// Seconds the visit has been running in a location scene. Bumped
@@ -1407,10 +1407,10 @@ impl GameContext {
 
     /// Familiarity with a playdate peer, 0.0 (stranger) to 1.0. Reaches
     /// 1.0 after `FRIEND_FULL_SECS` of total playtime across visits.
-    pub fn friendship_level(&self, mac: &[u8; 6]) -> f32 {
+    pub fn friendship_level(&self, id: &PetId) -> f32 {
         self.friends
             .iter()
-            .find(|f| &f.mac == mac)
+            .find(|f| &f.id == id)
             .map(|f| (f.total_secs / FRIEND_FULL_SECS).clamp(0.0, 1.0))
             .unwrap_or(0.0)
     }
@@ -1419,14 +1419,14 @@ impl GameContext {
     /// needed. When the list is full, a newcomer only takes the slot of
     /// the least-played friend if it has already spent longer with us
     /// than that friend has; otherwise the newcomer isn't remembered.
-    pub fn update_friend(&mut self, mac: [u8; 6], name: &str, secs: f32) {
+    pub fn update_friend(&mut self, id: PetId, name: &str, secs: f32) {
         let mut new_name: heapless::String<PET_NAME_MAX> = heapless::String::new();
         for c in name.chars() {
             if new_name.push(c).is_err() {
                 break;
             }
         }
-        if let Some(f) = self.friends.iter_mut().find(|f| f.mac == mac) {
+        if let Some(f) = self.friends.iter_mut().find(|f| f.id == id) {
             f.name = new_name;
             f.total_secs += secs;
             f.visits = f.visits.saturating_add(1);
@@ -1451,7 +1451,7 @@ impl GameContext {
             }
         }
         let _ = self.friends.push(FriendEntry {
-            mac,
+            id,
             name: new_name,
             total_secs: secs,
             visits: 1,
@@ -1462,19 +1462,19 @@ impl GameContext {
     /// device keeps its own, and a visit that ended badly can leave them
     /// apart, so both keep the larger: the two then agree on how well the
     /// pets know each other.
-    pub fn agree_friendship(&mut self, mac: [u8; 6], name: &str, their_secs: f32) {
-        if let Some(f) = self.friends.iter_mut().find(|f| f.mac == mac) {
+    pub fn agree_friendship(&mut self, id: PetId, name: &str, their_secs: f32) {
+        if let Some(f) = self.friends.iter_mut().find(|f| f.id == id) {
             f.total_secs = f.total_secs.max(their_secs);
             return;
         }
         if their_secs > 0.0 {
-            self.update_friend(mac, name, their_secs);
+            self.update_friend(id, name, their_secs);
         }
     }
 
-    /// Seconds we've played with `mac` in all, by our count.
-    pub fn friendship_secs(&self, mac: &[u8; 6]) -> f32 {
-        self.friends.iter().find(|f| &f.mac == mac).map_or(0.0, |f| f.total_secs)
+    /// Seconds we've played with `id` in all, by our count.
+    pub fn friendship_secs(&self, id: &PetId) -> f32 {
+        self.friends.iter().find(|f| &f.id == id).map_or(0.0, |f| f.total_secs)
     }
 
     /// Fold a finished visit's playtime into `friends`. Very short

@@ -25,8 +25,8 @@ use crate::platform::time::{Duration, Instant};
 use crate::{
     assets::plants::{PlantStage, PotKind},
     context::{
-        FavWeather, FoodItem, FriendEntry, GameContext, PotSize, SeedKind, ToolKind, ToyEntry,
-        ToyVariant, WifiEntry, FOOD_ITEM_COUNT, FRIENDS_MAX, WIFI_SSID_MAX,
+        FavWeather, FoodItem, GameContext, PotSize, SeedKind, ToolKind, ToyEntry,
+        ToyVariant, WifiEntry, FOOD_ITEM_COUNT, WIFI_SSID_MAX,
     },
     pet_seed::{PetGender, StarSign},
     plant_system::{Plant, PlantLayer},
@@ -638,54 +638,6 @@ struct WifiEntryData<'a> {
     count: f32,
 }
 
-#[derive(Default, Deserialize)]
-struct FriendData<'a> {
-    #[serde(default, rename = "n")]
-    name: &'a str,
-    #[serde(default, rename = "t")]
-    total_secs: f32,
-    #[serde(default, rename = "c")]
-    visits: u16,
-}
-
-/// Playdate friends, keyed by peer MAC:
-/// `{"aa:bb:cc:dd:ee:ff": {"n": .., "t": .., "c": ..}}`, matching the
-/// MicroPython save format. Entries with unparseable keys, or past
-/// `FRIENDS_MAX`, are dropped on load.
-#[derive(Default)]
-struct FriendsMap<'a>(AVec<([u8; 6], FriendData<'a>)>);
-
-impl<'de: 'a, 'a> Deserialize<'de> for FriendsMap<'a> {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V<'a>(core::marker::PhantomData<&'a ()>);
-        impl<'de: 'a, 'a> serde::de::Visitor<'de> for V<'a> {
-            type Value = FriendsMap<'a>;
-            fn expecting(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-                f.write_str("a map of MAC -> friend")
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(
-                self,
-                mut access: A,
-            ) -> Result<FriendsMap<'a>, A::Error> {
-                let mut out = FriendsMap::default();
-                while let Some(key) = access.next_key::<&'de str>()? {
-                    match wifi_tracker::parse_bssid(key) {
-                        Some(mac) if out.0.len() < FRIENDS_MAX => {
-                            let data = access.next_value::<FriendData<'a>>()?;
-                            out.0.push((mac, data));
-                        }
-                        _ => {
-                            access.next_value::<serde::de::IgnoredAny>()?;
-                        }
-                    }
-                }
-                Ok(out)
-            }
-        }
-        d.deserialize_map(V(core::marker::PhantomData))
-    }
-}
-
 #[derive(Deserialize)]
 struct SaveData<'a> {
     #[serde(default, borrow)] env: EnvData<'a>,
@@ -717,7 +669,6 @@ struct SaveData<'a> {
     /// True when this save was written immediately before a wifi scan.
     #[serde(default)] scan_started: bool,
     #[serde(default, borrow)] pet_name: Option<&'a str>,
-    #[serde(default, borrow)] friends: FriendsMap<'a>,
     #[serde(default, borrow)] recent_meals: AVec<&'a str>,
     #[serde(default)] milestones: MilestonesData,
 
@@ -930,21 +881,8 @@ fn apply(data: &SaveData, ctx: &mut GameContext) {
     // (e.g. saves from before wifi was wired up).
     apply_wifi_list(&data.wifi_familiar, &mut ctx.wifi_familiar);
     apply_wifi_list(&data.wifi_recent, &mut ctx.wifi_recent);
+    // v0 friends were keyed by chip MAC, not genome; they aren't kept.
     ctx.friends.clear();
-    for (mac, d) in data.friends.0.iter() {
-        let mut name = String::new();
-        for c in d.name.chars() {
-            if name.push(c).is_err() {
-                break;
-            }
-        }
-        let _ = ctx.friends.push(FriendEntry {
-            mac: *mac,
-            name,
-            total_secs: d.total_secs,
-            visits: d.visits,
-        });
-    }
     ctx.scan_started = data.scan_started;
 }
 

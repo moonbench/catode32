@@ -256,10 +256,20 @@ pub fn decode_vocalize(data: &[u8]) -> Option<BubbleIcon> {
 /// Type alias matching the on-context pet-name buffer.
 pub type PetName = String<PET_NAME_MAX>;
 
-/// A pet's lasting identity: its chip's factory MAC. Friendships are kept
-/// under it. It is the address ESP-NOW used to send from, so friends made
-/// before Bluetooth social still match.
+/// A pet's lasting identity: 48 bits of its genome (see [`pet_id`]).
+/// Friendships are kept under it. It belongs to the cat, not the board:
+/// it follows the save to new hardware, and a new adoption is a new pet
+/// to everyone. Six bytes because the longest named frame must still fit
+/// one advertisement ([`FRAME_MAX`]).
 pub type PetId = [u8; 6];
+
+/// The [`PetId`] of the pet with genome `pet_seed`: its low 48 bits. Seeds
+/// are well mixed, so pets sharing one is vanishingly unlikely.
+pub fn pet_id(pet_seed: u64) -> PetId {
+    let mut id = PetId::default();
+    id.copy_from_slice(&pet_seed.to_le_bytes()[..6]);
+    id
+}
 
 /// Buffer big enough to encode any of the named frames (`hi`, `vreq`,
 /// `vok`): 4-byte tag + 1-byte length + up to [`PET_NAME_MAX`] bytes +

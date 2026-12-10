@@ -77,12 +77,16 @@ mod pet {
     pub const FERTILIZER: u8 = 14;
     pub const MEDICINE: u8 = 15;
     pub const MEDICINE_PENDING: u8 = 16;
-    pub const FRIENDS: u8 = 17;
+    /// Retired: friends keyed by chip MAC. Skipped on load.
+    #[allow(dead_code)]
+    pub const FRIENDS_BY_MAC: u8 = 17;
     pub const LAST_CHECKUP: u8 = 18;
     pub const VACCINE_UNTIL: u8 = 19;
     pub const ACCESSORIES: u8 = 20;
     pub const ACCESSORY_WORN: u8 = 21;
     pub const ACCESSORY_WEAR_DAY: u8 = 22;
+    /// Friends keyed by genome-derived [`crate::social_msg::PetId`].
+    pub const FRIENDS: u8 = 23;
 }
 
 mod world {
@@ -563,7 +567,7 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
         w.u8(ctx.friends.len() as u8);
         for f in ctx.friends.iter() {
             w.record(|w| {
-                w.bytes(&f.mac);
+                w.bytes(&f.id);
                 w.f32(f.total_secs);
                 w.u16(f.visits);
                 w.short_str(&f.name);
@@ -882,13 +886,13 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
         pet::FRIENDS => {
             ctx.friends.clear();
             r.records(|mut rec| {
-                let (Some(mac), Some(total_secs), Some(visits), Some(name)) =
+                let (Some(id), Some(total_secs), Some(visits), Some(name)) =
                     (rec.array::<6>(), rec.f32(), rec.u16(), rec.short_str())
                 else {
                     return;
                 };
                 let mut entry = FriendEntry {
-                    mac,
+                    id,
                     name: String::new(),
                     total_secs,
                     visits,

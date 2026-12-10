@@ -11,8 +11,9 @@
 //! advertises each one for a short while, or during a visit sends it over
 //! a link to the peer that the radio acknowledges and resends (see
 //! [`crate::ble::social`]). Frames are addressed by the peer's air address
-//! ([`PeerAddr`]); friendships are kept by
-//! [`PetId`](crate::social_msg::PetId), which the named frames carry.
+//! ([`PeerAddr`]), which comes from the chip; friendships are kept by
+//! [`PetId`](crate::social_msg::PetId), which comes from the cat's genome
+//! and which the named frames carry.
 //!
 //! Only boards with the `ble` capability have this module.
 
@@ -91,11 +92,9 @@ const RETRY_MS: u64 = 5_000;
 /// Longest sleep entry waits for the radio to wind down.
 const SUSPEND_WAIT_MS: u64 = 1_500;
 
-/// This pet's identity on the air: the chip's factory MAC.
-pub fn own_pet_id() -> PetId {
-    let mut id = [0u8; 6];
-    id.copy_from_slice(esp_hal::efuse::base_mac_address().as_bytes());
-    id
+/// This pet's lasting identity: its genome.
+pub fn own_pet_id(ctx: &GameContext) -> PetId {
+    crate::social_msg::pet_id(ctx.pet_seed)
 }
 
 /// This pet's air address (the same static address the Remote uses).

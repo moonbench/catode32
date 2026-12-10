@@ -205,7 +205,7 @@ impl SocialScene {
     /// Send a named frame (our name and id) to `to`, or to everyone.
     fn send_named(&self, ctx: &GameContext, to: Option<PeerAddr>, tag: [u8; 4]) {
         let mut buf = [0u8; NAMED_FRAME_MAX];
-        let n = social_msg::encode_named(tag, ctx.pet_name.as_str(), &social_link::own_pet_id(), &mut buf);
+        let n = social_msg::encode_named(tag, ctx.pet_name.as_str(), &social_link::own_pet_id(ctx), &mut buf);
         match to {
             Some(addr) => social_link::send_to(ctx, addr, &buf[..n]),
             None => social_link::send_broadcast(ctx, &buf[..n]),
