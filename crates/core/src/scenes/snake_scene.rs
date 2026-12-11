@@ -31,7 +31,6 @@ const MAX_DIRT: usize = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
-    Ready,
     Playing,
     Win,
     Lose,
@@ -68,7 +67,7 @@ impl SnakeScene {
         Self {
             options_menu: Menu::new(OPTIONS_ITEMS),
             menu_active: false,
-            state: State::Ready,
+            state: State::Playing,
             snake: Vec::new(),
             occupied: [0; TOTAL_CELLS],
             direction: (1, 0),
@@ -155,7 +154,7 @@ impl SnakeScene {
         self.food = None;
         self.place_food(rng);
         self.score = 0;
-        self.state = State::Ready;
+        self.state = State::Playing;
     }
 
     fn place_food(&mut self, rng: &mut u32) {
@@ -307,17 +306,10 @@ impl Scene for SnakeScene {
             self.next_dir = (1, 0);
         }
 
-        if buttons.was_just_pressed(Button::A) {
-            match self.state {
-                State::Ready => self.state = State::Playing,
-                State::Win | State::Lose => {
-                    let mut rng = ctx.rng;
-                    self.init_game(&mut rng);
-                    ctx.rng = rng;
-                    self.state = State::Playing;
-                }
-                State::Playing => {}
-            }
+        if buttons.was_just_pressed(Button::A) && self.state != State::Playing {
+            let mut rng = ctx.rng;
+            self.init_game(&mut rng);
+            ctx.rng = rng;
         }
 
         if self.state != State::Playing {
@@ -347,11 +339,6 @@ impl Scene for SnakeScene {
             return;
         }
         match self.state {
-            State::Ready => {
-                renderer.draw_text(t!("SNAKE"), Point::new(44, 12));
-                renderer.draw_text(t!("A: START"), Point::new(32, 28));
-                return;
-            }
             State::Win => {
                 renderer.draw_text(t!("YOU WIN!"), Point::new(32, 16));
                 let mut s: String<16> = String::new();

@@ -65,7 +65,6 @@ const PLUS: [(i32, i32); 9] = [
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
-    Ready,
     Playing,
     Lose,
     Win,
@@ -144,7 +143,7 @@ impl HerdingScene {
         Self {
             options_menu: Menu::new(OPTIONS_ITEMS),
             menu_active: false,
-            state: State::Ready,
+            state: State::Playing,
             level: 1,
             grid: [OPEN; CELLS],
             pixels: [0; CELLS / 8],
@@ -240,6 +239,7 @@ impl HerdingScene {
         }
         self.enemy_progress = 0.0;
         self.end_timer = 0.0;
+        self.state = State::Playing;
     }
 
     fn enemy_speed(&self) -> f32 {
@@ -594,14 +594,10 @@ impl HerdingScene {
                 self.menu_active = false;
                 let mut rng = ctx.rng;
                 match action {
-                    HerdingAction::Retry => {
-                        self.start_level(&mut rng);
-                        self.state = State::Ready;
-                    }
+                    HerdingAction::Retry => self.start_level(&mut rng),
                     HerdingAction::NewGame => {
                         self.level = 1;
                         self.start_level(&mut rng);
-                        self.state = State::Ready;
                     }
                     HerdingAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
@@ -625,7 +621,6 @@ impl Scene for HerdingScene {
         let mut rng = ctx.rng;
         self.start_level(&mut rng);
         ctx.rng = rng;
-        self.state = State::Ready;
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
@@ -651,12 +646,6 @@ impl Scene for HerdingScene {
         let a = buttons.was_just_pressed(Button::A);
 
         match self.state {
-            State::Ready => {
-                if a {
-                    self.state = State::Playing;
-                }
-                return None;
-            }
             State::Lose | State::Win => {
                 if self.end_timer > 0.0 {
                     self.end_timer = (self.end_timer - dt).max(0.0);
@@ -667,7 +656,6 @@ impl Scene for HerdingScene {
                     let mut rng = ctx.rng;
                     self.start_level(&mut rng);
                     ctx.rng = rng;
-                    self.state = State::Playing;
                 }
                 return None;
             }
@@ -698,11 +686,6 @@ impl Scene for HerdingScene {
         }
         let frozen = self.end_timer > 0.0;
         match self.state {
-            State::Ready => {
-                draw_centered(renderer, t!("HERDING"), 16);
-                draw_centered(renderer, t!("A: START"), 34);
-                return;
-            }
             State::Lose if !frozen => {
                 draw_centered(renderer, t!("A: RETRY"), 27);
                 return;
@@ -762,7 +745,6 @@ mod tests {
         for &(x, y) in enemies {
             let _ = s.enemies.push(Enemy { x, y, dx: 1, dy: 1 });
         }
-        s.state = State::Playing;
         s
     }
 
