@@ -1,6 +1,7 @@
 pub mod affection;
 pub mod attention;
 pub mod being_groomed;
+pub mod bewitched;
 pub mod chattering;
 pub mod climbing;
 pub mod common;
@@ -44,6 +45,7 @@ use crate::{
 pub use affection::AffectionBehavior;
 pub use attention::AttentionBehavior;
 pub use being_groomed::BeingGroomedBehavior;
+pub use bewitched::BewitchedBehavior;
 pub use chattering::ChatteringBehavior;
 pub use climbing::ClimbingBehavior;
 pub use drinking::DrinkingBehavior;
@@ -119,6 +121,7 @@ crate::dispatch_enum! {
         Climbing(ClimbingBehavior)(up)                  = ClimbingBehavior::new(up),
         Drinking(DrinkingBehavior)                      = DrinkingBehavior::new(),
         Together(TogetherBehavior)(plan)                = TogetherBehavior::new(plan),
+        Bewitched(BewitchedBehavior)                    = BewitchedBehavior::new(),
     }
 }
 

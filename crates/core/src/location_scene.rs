@@ -173,6 +173,9 @@ pub struct LocationScene {
     placement: PlacementMode,
     selection: PlantSelectionMode,
     plant_bursts: PlantBursts,
+    /// Seconds into the poof played when a witch-costume cat is
+    /// interrupted (see `behaviors::bewitched`), if one is playing.
+    poof_timer: Option<f32>,
     scene_id: SceneId,
     plant_surfaces: &'static [PlantSurface],
     /// True while the player is chaining tend actions (Water/Fertilize). The
@@ -250,6 +253,7 @@ impl LocationScene {
             placement: PlacementMode::new(),
             selection: PlantSelectionMode::new(),
             plant_bursts: PlantBursts::new(),
+            poof_timer: None,
             scene_id: SceneId::Inside,
             plant_surfaces: &[],
             in_tend_mode: false,
@@ -334,6 +338,9 @@ impl LocationScene {
         plant_surfaces: &'static [PlantSurface],
     ) {
         ctx.last_main_scene = scene_id;
+        // A costume cut short somewhere else (a set-aside behavior given
+        // up) doesn't poof here.
+        ctx.pending_poof = false;
         // Already here: a pending trip to this room (home after a visit)
         // is done.
         if ctx.pending_scene == Some(scene_id) {
@@ -517,6 +524,21 @@ impl LocationScene {
     /// the interrupted behavior's partial reward reads the scene it ran in.
     pub fn exit(&mut self, ctx: &mut GameContext) {
         self.behaviors.leave(ctx);
+        // Leaving mid-costume: no poof waiting for the next room.
+        ctx.pending_poof = false;
+        self.poof_timer = None;
+    }
+
+    /// Start the poof a cut-short witch costume asked for, and run it.
+    fn tick_poof(&mut self, ctx: &mut GameContext, dt: f32) {
+        if core::mem::take(&mut ctx.pending_poof) {
+            self.poof_timer = Some(0.0);
+        } else if let Some(t) = self.poof_timer.as_mut() {
+            *t += dt;
+            if *t >= crate::behaviors::bewitched::POOF_CLOUD_SECS {
+                self.poof_timer = None;
+            }
+        }
     }
 
     /// World-tick used by callers (e.g. the big-menu overlay) that want the
@@ -550,6 +572,7 @@ impl LocationScene {
         self.character.animate(dt);
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
+        self.tick_poof(ctx, dt);
         if self.placement.active() {
             self.placement.update(dt);
         }
@@ -643,6 +666,7 @@ impl LocationScene {
         self.character.animate(dt);
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
+        self.tick_poof(ctx, dt);
         if self.placement.active() {
             self.placement.update(dt);
         }
@@ -1184,6 +1208,9 @@ impl LocationScene {
         );
         self.behaviors
             .draw_overlay(renderer, ctx, screen, self.character.mirror_h);
+        if let Some(t) = self.poof_timer {
+            crate::behaviors::bewitched::draw_poof_cloud(renderer, screen, self.character.mirror_h, t);
+        }
         self.character.draw_sick_overlay(renderer, camera_offset, ctx);
         self.character.draw_bursts(renderer, screen);
         self.plant_bursts.draw(ctx, renderer, &self.environment);

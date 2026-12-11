@@ -746,6 +746,12 @@ pub struct GameContext {
     pub pending_wake_greeting: bool,
     /// Behaviors left until a post-meal groom (runtime only, not saved).
     pub post_meal_groom_in: Option<u8>,
+    /// A witch-costume cat was interrupted: the room plays a poof over the
+    /// cat as it turns back (runtime only, not saved).
+    pub pending_poof: bool,
+    /// `game_minute` when the cat last poofed into the witch costume, for
+    /// spacing them out (runtime only, not saved).
+    pub last_witch_minute: Option<u32>,
 
     // Scene-supplied bounds and props (set by scenes during enter()).
     pub scene_x_min: i32,
@@ -1035,6 +1041,8 @@ impl GameContext {
             current_behavior_name: None,
             pending_wake_greeting: false,
             post_meal_groom_in: None,
+            pending_poof: false,
+            last_witch_minute: None,
 
             scene_x_min: 10,
             scene_x_max: 118,

@@ -59,6 +59,8 @@ pub enum BehaviorId {
     Drinking,
     /// Something done with the other pet on a playdate.
     Together,
+    /// The witch-moon easter egg: poof into the witch costume and back.
+    Bewitched,
 }
 
 crate::enum_str_method! {
@@ -97,6 +99,7 @@ crate::enum_str_method! {
     Climbing      => "climbing",
     Drinking      => "drinking",
     Together      => "together",
+    Bewitched     => "bewitched",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -210,6 +213,8 @@ pub enum NextBehavior {
     Drinking,
     /// Our part in something done with the other pet on a playdate.
     Together(crate::together::Plan),
+    /// Poof into the witch costume for a while (see `behaviors::bewitched`).
+    Bewitched,
 }
 
 impl NextBehavior {
@@ -249,6 +254,7 @@ impl NextBehavior {
             NextBehavior::Climbing(_) => BehaviorId::Climbing,
             NextBehavior::Drinking => BehaviorId::Drinking,
             NextBehavior::Together(_) => BehaviorId::Together,
+            NextBehavior::Bewitched => BehaviorId::Bewitched,
         }
     }
 }
