@@ -6,7 +6,10 @@ use crate::{
         nature::COBWEB,
     },
     context::GameContext,
-    entities::dust::DustBeam,
+    entities::{
+        dust::DustBeam,
+        spider::{self, Spider},
+    },
     environment::Layer,
     gardening_ui::PlantSurface,
     input::Buttons,
@@ -60,10 +63,13 @@ const BOX_XS: [i32; 2] = [122, 156];
 /// Cobweb in the top-right corner of the back wall, which only pans into
 /// view at the far right of the room.
 const COBWEB_WORLD_X: i32 = 180;
+/// Where a spider's strand hangs, just left of the cobweb.
+const SPIDER_WORLD_X: i32 = COBWEB_WORLD_X - 3;
 
 pub struct GarageScene {
     base: LocationScene,
     dust: DustBeam,
+    spider: Option<Spider>,
 }
 
 impl GarageScene {
@@ -71,6 +77,7 @@ impl GarageScene {
         Self {
             base: LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y)),
             dust: Self::new_dust(0),
+            spider: None,
         }
     }
 
@@ -81,6 +88,9 @@ impl GarageScene {
     fn tick_dust(&mut self, ctx: &GameContext, dt: f32) {
         self.dust.set_light(sky_light_now(ctx));
         self.dust.update(dt);
+        if let Some(spider) = &mut self.spider {
+            spider.update(dt);
+        }
     }
 
     fn draw_window(&self, renderer: &mut Renderer) {
@@ -166,6 +176,9 @@ impl GarageScene {
             Point::new(COBWEB_WORLD_X - mg, 0),
             SpriteOpts::default(),
         );
+        if let Some(spider) = &self.spider {
+            spider.draw(renderer, mg);
+        }
     }
 }
 
@@ -179,6 +192,7 @@ impl Scene for GarageScene {
         self.dust = Self::new_dust(ctx.rng ^ 0x6A5_D057);
         self.dust.set_light(sky_light_now(ctx));
         self.dust.fill();
+        self.spider = spider::maybe_spawn(ctx, SPIDER_WORLD_X);
     }
 
     fn update(

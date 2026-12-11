@@ -6,6 +6,7 @@ use crate::{
         nature::COBWEB,
     },
     context::GameContext,
+    entities::spider::{self, Spider},
     environment::Layer,
     gardening_ui::PlantSurface,
     input::Buttons,
@@ -25,15 +26,19 @@ const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 const CAT_BED_WORLD_X: i32 = 130;
 const COBWEB_WORLD_X: i32 = 156;
+/// Where a spider's strand hangs, just left of the cobweb.
+const SPIDER_WORLD_X: i32 = COBWEB_WORLD_X - 3;
 
 pub struct TreehouseScene {
     base: LocationScene,
+    spider: Option<Spider>,
 }
 
 impl TreehouseScene {
     pub fn new() -> Self {
         Self {
             base: LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y)),
+            spider: None,
         }
     }
 
@@ -80,8 +85,16 @@ impl TreehouseScene {
             Point::new(COBWEB_WORLD_X - mg_offset, 0),
             SpriteOpts::default(),
         );
+        if let Some(spider) = &self.spider {
+            spider.draw(renderer, mg_offset);
+        }
     }
 
+    fn tick_spider(&mut self, dt: f32) {
+        if let Some(spider) = &mut self.spider {
+            spider.update(dt);
+        }
+    }
 }
 
 // Foreground world-x of the cat bed interior; sleep/nap behaviors read this
@@ -96,6 +109,7 @@ impl Scene for TreehouseScene {
         ctx.scene_x_max = 236;
         ctx.cat_bed_x = Some(CAT_BED_X);
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
+        self.spider = spider::maybe_spawn(ctx, SPIDER_WORLD_X);
         // Listen for other pets nearby.
         #[cfg(feature = "ble")]
         crate::social_link::start_session(ctx, crate::social_link::Listen::Passive);
@@ -118,11 +132,13 @@ impl Scene for TreehouseScene {
         if let Some(id) = self.base.update(ctx, buttons, dt) {
             return Some(id);
         }
+        self.tick_spider(dt);
         None
     }
 
     fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
         self.base.tick_background(ctx, dt);
+        self.tick_spider(dt);
     }
 
     fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {

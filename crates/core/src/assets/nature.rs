@@ -144,6 +144,17 @@ pub static COBWEB: Sprite = Sprite {
     fill_frames: None,
 };
 
+const SPIDER_TINY_FRAMES: &[&[u8]] = &[
+    b"\xa0\x40\xa0",
+];
+
+pub static SPIDER_TINY: Sprite = Sprite {
+    width: 3,
+    height: 3,
+    frames: SPIDER_TINY_FRAMES,
+    fill_frames: None,
+};
+
 const BUTTERFLY1_FRAMES: &[&[u8]] = &[
     b"\x41\x00\xe3\x80\xf7\x80\x7f\x00\x3e\x00\x77\x00\x63\x00",
     b"\x22\x00\x77\x00\x77\x00\x3e\x00\x1c\x00\x36\x00\x22\x00",
