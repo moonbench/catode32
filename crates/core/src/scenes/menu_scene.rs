@@ -10,12 +10,14 @@ use crate::{
     ui::menu::{Menu, MenuItem, MenuResult},
 };
 
-/// What a big-menu row does: switch scene, or open the store (optionally on
-/// a given section).
+/// What a big-menu row does: switch scene, open the store (optionally on
+/// a given section), or hibernate.
 #[derive(Clone, Copy)]
 enum MenuAction {
     Go(SceneId),
     Store(Option<StoreSection>),
+    #[cfg(deep_wake)]
+    Hibernate,
 }
 use MenuAction::Go;
 
@@ -117,8 +119,16 @@ const DEBUG: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Wireless"),    icon: Some(icons::WIFI),   submenu: Some(WIRELESS),   action: None,                          confirm: None, confirm_on_vacation: None },
 ];
 
+// Only on boards where a button can wake the chip from deep sleep (see
+// `deep_wake` in `build.rs`); never on desktop.
+#[cfg(deep_wake)]
+const POWER: &[MenuItem<MenuAction>] = &[
+    MenuItem { label: t!("Hibernate"), icon: Some(icons::POWER), submenu: None, action: Some(MenuAction::Hibernate), confirm: Some(t!("Hibernate? Time stops for your cat.")), confirm_on_vacation: Some(t!("Hibernate? This ends the vacation.")) },
+];
+
 // Debug only exists in builds made with `CATODE32_DEBUG=1` (see
-// `build.rs`). Social is compiled out without `ble`.
+// `build.rs`). Social is compiled out without `ble`. Power only with
+// `deep_wake`.
 const BIG_MENU: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Pet stats"),  icon: Some(icons::STATS),     submenu: None,             action: Some(Go(SceneId::Stats)),          confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Locations"),  icon: Some(icons::HOUSE),     submenu: Some(LOCATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
@@ -131,6 +141,8 @@ const BIG_MENU: &[MenuItem<MenuAction>] = &[
     #[cfg(feature = "ble")]
     MenuItem { label: t!("Social"),     icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::Social)),         confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Credits"),    icon: Some(icons::CREDITS),   submenu: None,             action: Some(Go(SceneId::Credits)),        confirm: None, confirm_on_vacation: None },
+    #[cfg(deep_wake)]
+    MenuItem { label: t!("Power"),      icon: Some(icons::POWER),     submenu: Some(POWER),      action: None,                          confirm: None, confirm_on_vacation: None },
     #[cfg(debug_menu)]
     MenuItem { label: t!("Debug"),      icon: Some(icons::WRENCH),    submenu: Some(DEBUG),      action: None,                          confirm: None, confirm_on_vacation: None },
 ];
@@ -175,6 +187,14 @@ impl Scene for MenuScene {
             MenuResult::Action(MenuAction::Store(section)) => {
                 ctx.store_section = section;
                 Some(SceneId::Store)
+            }
+            #[cfg(deep_wake)]
+            MenuResult::Action(MenuAction::Hibernate) => {
+                // Close the menu without a scene swap; `Game` picks the
+                // request up after this frame and fades out first.
+                ctx.pending_power = Some(crate::context::PowerAction::Hibernate);
+                self.dismissed = true;
+                None
             }
         }
     }

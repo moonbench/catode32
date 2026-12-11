@@ -127,12 +127,31 @@ pub fn save(ctx: &mut GameContext) -> bool {
     };
     let scan = storage::scan(&mut flash);
     // On a visit as the guest, save our own world, not the host's.
-    if crate::visit_world::with_home(ctx, |ctx| write_snapshot(&mut flash, &scan, ctx)) {
+    let written = crate::visit_world::with_home(ctx, |ctx| {
+        let ok = write_snapshot(&mut flash, &scan, ctx);
+        if ok {
+            ctx.last_save_game_minute = Some(ctx.game_minute());
+        }
+        ok
+    });
+    if written {
         ctx.last_save_time = Some(Instant::now());
         true
     } else {
         false
     }
+}
+
+/// True when the newest save (or the load) is less than one in-game day
+/// old. Hibernation skips its save then: the few stat changes since are
+/// not worth the flash write.
+pub fn saved_within_game_day(ctx: &GameContext) -> bool {
+    within_game_day(ctx.last_save_game_minute, ctx.game_minute())
+}
+
+fn within_game_day(saved: Option<u32>, now: u32) -> bool {
+    // A clock behind the save (the Debug time tools) is treated as unknown.
+    matches!(saved, Some(s) if s <= now && now - s < crate::context::MINUTES_PER_GAME_DAY)
 }
 
 /// If `SAVE_INTERVAL` has elapsed since the last save, save now.
@@ -306,6 +325,7 @@ fn finish_load(ctx: &mut GameContext) {
     ctx.starving_secs = 0.0;
     ctx.recompute_health();
     ctx.last_save_time = Some(Instant::now());
+    ctx.last_save_game_minute = Some(ctx.game_minute());
     // Time speed can only be changed from the Debug menu. A cat sped up on
     // a debug build would otherwise stay sped up with no way back.
     #[cfg(not(debug_menu))]
@@ -955,6 +975,16 @@ mod tests {
     /// few copies of it on the stack, which overflowed the ESP32-C3's stack
     /// during boot. Keep the v0 parse struct small (sizes here are for the
     /// 64-bit host; the 32-bit firmware's are smaller still).
+    #[test]
+    fn hibernate_skips_save_only_within_a_game_day() {
+        let day = crate::context::MINUTES_PER_GAME_DAY;
+        assert!(!within_game_day(None, 500), "never saved");
+        assert!(within_game_day(Some(500), 500));
+        assert!(within_game_day(Some(500), 500 + day - 1));
+        assert!(!within_game_day(Some(500), 500 + day), "a full day later");
+        assert!(!within_game_day(Some(500), 499), "clock behind the save");
+    }
+
     #[test]
     fn v0_parse_struct_stays_small() {
         let size = core::mem::size_of::<SaveData>();

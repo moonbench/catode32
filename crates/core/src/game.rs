@@ -1,4 +1,6 @@
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
+#[cfg(deep_wake)]
+use crate::t;
 
 #[cfg(feature = "wifi")]
 use crate::platform::radio::WIFI;
@@ -47,6 +49,10 @@ pub struct Game {
     /// is one-way (device resets on wake), so there is no `in_only` reveal
     /// to play afterwards.
     deep_sleep_pending: bool,
+    /// True while a transition-out is playing before hibernation. Like deep
+    /// sleep it is one-way, unless the save before it fails, in which case
+    /// the game fades back in. Never set on boards without `deep_wake`.
+    hibernate_pending: bool,
     /// True on the first frame after a sleep-wake transition was started, so
     /// the frame-timer can be reset and we don't apply a huge dt spike.
     just_woke: bool,
@@ -193,6 +199,7 @@ impl Game {
             addr_of_mut!((*p).pending_scene).write(None);
             addr_of_mut!((*p).sleep_pending).write(false);
             addr_of_mut!((*p).deep_sleep_pending).write(false);
+            addr_of_mut!((*p).hibernate_pending).write(false);
             addr_of_mut!((*p).just_woke).write(false);
             addr_of_mut!((*p).last_dt_ms).write(0);
             addr_of_mut!((*p).next_hourly_save).write(next_hourly_save);
@@ -218,6 +225,7 @@ impl Game {
             pending_scene: _,
             sleep_pending: _,
             deep_sleep_pending: _,
+            hibernate_pending: _,
             just_woke: _,
             last_dt_ms: _,
             next_hourly_save: _,
@@ -425,6 +433,16 @@ impl Game {
                     // is needed (and would never play, device resets on wake).
                     self.enter_deep_sleep();
                 }
+                #[cfg(deep_wake)]
+                if self.hibernate_pending {
+                    self.hibernate_pending = false;
+                    // Only returns if the save failed or the player
+                    // cancelled. Fade back in from black, as after a light
+                    // sleep.
+                    self.enter_hibernate();
+                    self.transition.start_in_only();
+                    self.just_woke = true;
+                }
             }
             TransitionStep::Active | TransitionStep::Inactive => {}
         }
@@ -535,7 +553,72 @@ impl Game {
                     self.enter_deep_sleep();
                 }
             }
+            #[cfg(deep_wake)]
+            PowerAction::Hibernate => {
+                // Fade out first; the save and sleep run at the midpoint.
+                // Unlike the debug deep sleep there's no immediate cut, as
+                // the save has to happen: if something else is fading,
+                // ask again next frame.
+                if self.transition.is_active()
+                    || self.sleep_pending
+                    || self.deep_sleep_pending
+                    || self.hibernate_pending
+                {
+                    self.context.pending_power = Some(action);
+                } else {
+                    self.hibernate_pending = true;
+                    self.transition.start();
+                }
+            }
         }
+    }
+
+    /// Save, then go into deep sleep for good: the player's "power off".
+    /// No game time passes while hibernating (nothing runs and there is no
+    /// wall clock), and any wake button boots the device into the saved
+    /// game. Ends a playdate first. Skips the save when the last one is
+    /// under a game day old. Returns if the save failed (after telling the
+    /// player) or the player pressed B during the countdown.
+    #[cfg(deep_wake)]
+    fn enter_hibernate(&mut self) {
+        println!("[Power] Hibernating");
+        self.context.led.off();
+        #[cfg(feature = "ble")]
+        crate::social_link::suspend_for_sleep(&mut self.context);
+        self.scene_manager.flush_suspended(&mut self.context);
+        // A save under a game day old is kept as is: the changes since are
+        // small, and repeated hibernating shouldn't wear the flash.
+        if save::saved_within_game_day(&self.context) {
+            println!("[Power] Saved within the last game day; not saving again");
+        } else if !save::save(&mut self.context) {
+            println!("[Power] Save failed, not hibernating");
+            crate::hibernate::message(&mut self.renderer, t!("Couldn't save. Not hibernating."));
+            self.cancel_hibernate();
+            return;
+        }
+        let go = crate::hibernate::countdown(
+            &mut self.renderer,
+            &mut self.buttons,
+            self.context.accessory_worn,
+            self.context.rng,
+        );
+        if !go {
+            println!("[Power] Hibernate cancelled");
+            self.cancel_hibernate();
+            return;
+        }
+        // The next boot is a plain one, into Inside.
+        persist::intent_clear();
+        self.enter_deep_sleep();
+    }
+
+    /// Back to the game after hibernation was called off.
+    #[cfg(deep_wake)]
+    fn cancel_hibernate(&mut self) {
+        #[cfg(feature = "ble")]
+        crate::social_link::resume_after_sleep(&mut self.context);
+        // Don't let the cancelling press act in the game too.
+        self.buttons.consume_all();
     }
 
     /// One-way deep sleep. The device resets on wake. Only buttons on the

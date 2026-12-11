@@ -923,5 +923,13 @@
   "Wardrobe": "Kleding",
   "Take off": "Uittrekken",
   "Too damaged to wear. Repair it?": "Te beschadigd om te dragen. Repareren?",
-  "Repair {item}: {cost}c": "{item} repareren: {cost}c"
+  "Repair {item}: {cost}c": "{item} repareren: {cost}c",
+  "Hibernate": "Winterslaap",
+  "Hibernate? Time stops for your cat.": "Winterslaap? De tijd staat stil voor je kat.",
+  "Hibernate? This ends the vacation.": "Winterslaap? Dit beëindigt de vakantie.",
+  "Hibernating in {n}": "Winterslaap over {n}",
+  "Press A to wake": "Druk op A om te wekken",
+  "Press the D-pad to wake": "Richtingstoets om te wekken",
+  "Press {button} to wake": "Druk op {button} om te wekken",
+  "Couldn't save. Not hibernating.": "Opslaan mislukt. Geen winterslaap."
 }

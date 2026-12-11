@@ -923,5 +923,13 @@
   "Wardrobe": "Kleidung",
   "Take off": "Ausziehen",
   "Too damaged to wear. Repair it?": "Zu beschädigt zum Tragen. Reparieren?",
-  "Repair {item}: {cost}c": "{item} reparieren: {cost}c"
+  "Repair {item}: {cost}c": "{item} reparieren: {cost}c",
+  "Hibernate": "Ruhezustand",
+  "Hibernate? Time stops for your cat.": "Ruhezustand? Für deine Katze bleibt die Zeit stehen.",
+  "Hibernate? This ends the vacation.": "Ruhezustand? Das beendet den Urlaub.",
+  "Hibernating in {n}": "Ruhezustand in {n}",
+  "Press A to wake": "A drücken zum Aufwecken",
+  "Press the D-pad to wake": "Steuerkreuz zum Aufwecken",
+  "Press {button} to wake": "{button} drücken zum Aufwecken",
+  "Couldn't save. Not hibernating.": "Speichern fehlgeschlagen. Kein Ruhezustand."
 }

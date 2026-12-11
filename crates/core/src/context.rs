@@ -155,11 +155,19 @@ pub struct VisitState {
     pub guest: Option<crate::visit_world::GuestWorld>,
 }
 
+/// Minutes in one in-game day.
+pub const MINUTES_PER_GAME_DAY: u32 = 24 * 60;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PowerAction {
     Reboot,
     LightSleep,
+    /// Debug: one-way deep sleep without saving first.
     DeepSleep,
+    /// Save, then one-way deep sleep with no timer wake. No game time
+    /// passes until a wake button boots the device again.
+    #[cfg(deep_wake)]
+    Hibernate,
 }
 
 #[allow(dead_code)]
@@ -931,9 +939,20 @@ pub struct GameContext {
     /// Instant of the most recent successful save. `None` until the first
     /// save (or load, which also stamps this). Drives `save::save_if_needed`.
     pub last_save_time: Option<Instant>,
+    /// Our own world's in-game time ([`Self::game_minute`]) at the most
+    /// recent successful save or load. `None` until then. Lets hibernation
+    /// skip a save when the last one is recent.
+    pub last_save_game_minute: Option<u32>,
 }
 
 impl GameContext {
+    /// In-game time as minutes since day 0, 00:00.
+    pub fn game_minute(&self) -> u32 {
+        self.day_number
+            .saturating_mul(MINUTES_PER_GAME_DAY)
+            .saturating_add(self.time_hours as u32 * 60 + self.time_minutes as u32)
+    }
+
     // Never inlined, so `Game::init_in` can hand its own `context` field to
     // this call as the return slot instead of building the (8 KB) context
     // on the stack and copying it over.
@@ -1103,6 +1122,7 @@ impl GameContext {
             milestone_store: false,
 
             last_save_time: None,
+            last_save_game_minute: None,
         }
     }
 

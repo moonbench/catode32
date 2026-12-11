@@ -923,5 +923,13 @@
   "Wardrobe": "Wardrobe",
   "Take off": "Take off",
   "Too damaged to wear. Repair it?": "Too damaged to wear. Repair it?",
-  "Repair {item}: {cost}c": "Repair {item}: {cost}c"
+  "Repair {item}: {cost}c": "Repair {item}: {cost}c",
+  "Hibernate": "Hibernate",
+  "Hibernate? Time stops for your cat.": "Hibernate? Time stops for your cat.",
+  "Hibernate? This ends the vacation.": "Hibernate? This ends the vacation.",
+  "Hibernating in {n}": "Hibernating in {n}",
+  "Press A to wake": "Press A to wake",
+  "Press the D-pad to wake": "Press the D-pad to wake",
+  "Press {button} to wake": "Press {button} to wake",
+  "Couldn't save. Not hibernating.": "Couldn't save. Not hibernating."
 }

@@ -55,6 +55,8 @@ pub mod environment;
 
 pub mod game;
 pub mod gardening_ui;
+#[cfg(deep_wake)]
+pub mod hibernate;
 pub mod input;
 pub mod led;
 pub mod location_scene;

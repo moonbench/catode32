@@ -36,7 +36,9 @@
 //!
 //! Writes `$OUT_DIR/board_config.rs`, included by `src/board.rs`, and sets
 //! the cfgs `rgb_led` (colour LED tools exist), one of `led_ws2812`,
-//! `led_pwm` or `led_none`, and `battery_adc` when a battery pin is set.
+//! `led_pwm` or `led_none`, `battery_adc` when a battery pin is set, and
+//! `deep_wake` when at least one button can wake the chip from deep sleep
+//! (the Hibernate option exists). Desktop builds get only `rgb_led`.
 //!
 //! `CATODE32_DEBUG=1` sets the `debug_menu` cfg: the Debug menu and its
 //! screens (time, season, stats, coins...) exist. Without it they are
@@ -204,7 +206,7 @@ const H2: Chip = Chip {
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!(
-        "cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc, debug_menu)"
+        "cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc, debug_menu, deep_wake)"
     );
     debug_menu();
 
@@ -354,7 +356,7 @@ fn main() {
         let pins: Vec<String> = chip.wake.iter().map(|n| n.to_string()).collect();
         warnings.push(format!(
             "no button can wake the {} from deep sleep (only GPIO {} can); \
-             it will only wake with the reset button",
+             it will only wake with the reset button, and Hibernate is left out",
             chip.name,
             pins.join(", ")
         ));
@@ -383,6 +385,9 @@ fn main() {
     }
     if board.battery.is_some() {
         println!("cargo::rustc-cfg=battery_adc");
+    }
+    if !wake.is_empty() {
+        println!("cargo::rustc-cfg=deep_wake");
     }
 
     fs::write(out, generate(chip, &board, &wake, &overridden)).unwrap();
