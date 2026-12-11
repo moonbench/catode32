@@ -93,7 +93,6 @@ const SLIME_HIT_FLASH: f32 = 0.15;
 const SLIME_ANIM_SPF: f32 = 0.5;
 const SLIME_BURST_SPF: f32 = 1.0 / 12.0;
 const SLIME_PATROL_RADIUS: i32 = 84;
-const SLIME_INSET: i32 = SLIME_HALF_W + BLOCK_W_I + 4;
 
 // Poof death animation (matches assets::effects::POOF speed=8)
 const POOF_SPF: f32 = 1.0 / 8.0;
@@ -197,9 +196,10 @@ struct Slime {
     burst_timer: f32,
     hit_timer: f32,
     dir_timer: f32,
+    /// Patrol limits around the spawn point. Walls and ledges usually turn
+    /// the slime around first; the patrol may cross chunk boundaries.
     patrol_min: f32,
     patrol_max: f32,
-    chunk_col: u16,
     ground_row: u16,
     wall_row0: u16,
     wall_row1: u16,
@@ -209,14 +209,9 @@ impl Slime {
     fn new(x: u16, feet_y: u16) -> Self {
         let ix = x as i32;
         let ify = feet_y as i32;
-        let chunk_col = (ix / CHUNK_W_I) as u16;
         let ground_row = (ify / CHUNK_H_I) as u16;
         let wall_row0 = ((ify - SLIME_H - BLOCK_H_I + 1).max(0) / CHUNK_H_I) as u16;
         let wall_row1 = (((ify - 1).max(0)) / CHUNK_H_I) as u16;
-        let cx_min = (chunk_col as i32 * CHUNK_W_I + SLIME_INSET) as f32;
-        let cx_max = ((chunk_col as i32 + 1) * CHUNK_W_I - SLIME_INSET) as f32;
-        let patrol_min = ((ix - SLIME_PATROL_RADIUS) as f32).max(cx_min);
-        let patrol_max = ((ix + SLIME_PATROL_RADIUS) as f32).min(cx_max);
         Self {
             x: x as f32,
             feet_y: feet_y as f32,
@@ -230,14 +225,23 @@ impl Slime {
             burst_timer: 0.0,
             hit_timer: 0.0,
             dir_timer: 1.0,
-            patrol_min,
-            patrol_max,
-            chunk_col,
+            patrol_min: (ix - SLIME_PATROL_RADIUS) as f32,
+            patrol_max: (ix + SLIME_PATROL_RADIUS) as f32,
             ground_row,
             wall_row0,
             wall_row1,
         }
     }
+
+    /// Chunk column the slime is currently in.
+    fn chunk_col(&self) -> i32 {
+        self.x as i32 / CHUNK_W_I
+    }
+}
+
+/// Chunk columns covering world x range `lo..=hi`.
+fn chunk_cols(lo: i32, hi: i32) -> core::ops::RangeInclusive<u16> {
+    (lo.max(0) / CHUNK_W_I) as u16..=(hi.max(0) / CHUNK_W_I) as u16
 }
 
 // ── Scene ────────────────────────────────────────────────────────────────────
@@ -792,7 +796,7 @@ impl PlatformerScene {
             if !slime.alive || slime.dying {
                 continue;
             }
-            let scc = slime.chunk_col as i32;
+            let scc = slime.chunk_col();
             if scc < cat_col - 1 || scc > cat_col + 1 {
                 continue;
             }
@@ -829,7 +833,7 @@ impl PlatformerScene {
             if !slime.alive || slime.dying {
                 continue;
             }
-            let scc = slime.chunk_col as i32;
+            let scc = slime.chunk_col();
             if scc < cat_col - 1 || scc > cat_col + 1 {
                 continue;
             }
@@ -896,14 +900,17 @@ impl PlatformerScene {
     // ── Slime update ─────────────────────────────────────────────────────────
 
     fn update_slimes(&mut self, dt: f32, rng: &mut u32) {
-        let cam_col0 = (self.camera_x as i32 / CHUNK_W_I) as u16;
-        let cam_col1 = ((self.camera_x as i32 + 127) / CHUNK_W_I) as u16;
+        // Same window as drawing (one chunk either side of the view), so any
+        // slime that can show on screen is also moving.
+        let cam_col0 = self.camera_x as i32 / CHUNK_W_I;
+        let cam_col1 = (self.camera_x as i32 + 127) / CHUNK_W_I;
         // Iterate by index; avoid borrowing the whole vec while mutating.
         for i in 0..self.slimes.len() {
             if !self.slimes[i].alive {
                 continue;
             }
-            if self.slimes[i].chunk_col < cam_col0 || self.slimes[i].chunk_col > cam_col1 {
+            let col = self.slimes[i].chunk_col();
+            if col < cam_col0 - 1 || col > cam_col1 + 1 {
                 continue;
             }
             self.update_slime_at(i, dt, rng);
@@ -937,11 +944,13 @@ impl PlatformerScene {
         let ilook = look_x as i32;
         let fy = s.feet_y as i32;
         let mut has_ground = false;
-        for b in self.level.blocks_in_chunk(s.chunk_col, s.ground_row) {
-            let bx = b.x as i32;
-            if (b.y as i32) == fy && ilook - 1 < bx + BLOCK_W_I && ilook + 1 > bx {
-                has_ground = true;
-                break;
+        'ground: for col in chunk_cols(ilook - BLOCK_W_I, ilook) {
+            for b in self.level.blocks_in_chunk(col, s.ground_row) {
+                let bx = b.x as i32;
+                if (b.y as i32) == fy && ilook - 1 < bx + BLOCK_W_I && ilook + 1 > bx {
+                    has_ground = true;
+                    break 'ground;
+                }
             }
         }
         if !has_ground {
@@ -964,28 +973,25 @@ impl PlatformerScene {
         let nr = next_x as i32 + SLIME_HALF_W;
         let st = fy - SLIME_H;
         let sb = fy;
-        let mut wall_hit = false;
-        for row in s.wall_row0..=s.wall_row1 {
-            for b in self.level.blocks_in_chunk(s.chunk_col, row) {
-                let bx = b.x as i32;
-                let by = b.y as i32;
-                if st >= by + BLOCK_H_I || sb <= by {
-                    continue;
+        'wall: for col in chunk_cols(nl, nr) {
+            for row in s.wall_row0..=s.wall_row1 {
+                for b in self.level.blocks_in_chunk(col, row) {
+                    let bx = b.x as i32;
+                    let by = b.y as i32;
+                    if st >= by + BLOCK_H_I || sb <= by {
+                        continue;
+                    }
+                    if nl >= bx + BLOCK_W_I || nr <= bx {
+                        continue;
+                    }
+                    next_x = if self.slimes[i].vx > 0.0 {
+                        (bx - SLIME_HALF_W) as f32
+                    } else {
+                        (bx + BLOCK_W_I + SLIME_HALF_W) as f32
+                    };
+                    self.slimes[i].vx = -self.slimes[i].vx;
+                    break 'wall;
                 }
-                if nl >= bx + BLOCK_W_I || nr <= bx {
-                    continue;
-                }
-                next_x = if self.slimes[i].vx > 0.0 {
-                    (bx - SLIME_HALF_W) as f32
-                } else {
-                    (bx + BLOCK_W_I + SLIME_HALF_W) as f32
-                };
-                self.slimes[i].vx = -self.slimes[i].vx;
-                wall_hit = true;
-                break;
-            }
-            if wall_hit {
-                break;
             }
         }
 
@@ -1784,9 +1790,11 @@ impl Scene for PlatformerScene {
             }
         }
 
-        // Grass decorations
-        for col in col0..=col1 {
-            for row in row0..=row1 {
+        // Grass decorations. Grass is chunked by its bottom-centre anchor, but
+        // the sprite extends up and to both sides, so a tuft anchored in the
+        // chunk below or beside the view can still be on screen.
+        for col in col0.saturating_sub(1)..=col1 + 1 {
+            for row in row0..=row1 + 1 {
                 for g in self.level.grass_in_chunk(col, row) {
                     let v = (g.variant as usize).min(GRASS_SPRITES.len() - 1);
                     let sprite = GRASS_SPRITES[v];
@@ -1794,6 +1802,9 @@ impl Scene for PlatformerScene {
                     let sh = sprite.height as i32;
                     let sx = g.cx as i32 - sw / 2 - cam_x;
                     let sy = g.surface_y as i32 - sh - cam_y;
+                    if !(-sw < sx && sx < 128 && -sh < sy && sy < 64) {
+                        continue;
+                    }
                     renderer.draw_sprite(
                         sprite,
                         Point::new(sx, sy),
@@ -1913,9 +1924,7 @@ impl Scene for PlatformerScene {
             if !slime.alive {
                 continue;
             }
-            if (slime.chunk_col as i32) < col0 as i32 - 1
-                || (slime.chunk_col as i32) > col1 as i32 + 1
-            {
+            if slime.chunk_col() < col0 as i32 - 1 || slime.chunk_col() > col1 as i32 + 1 {
                 continue;
             }
             if slime.dying {
@@ -2082,4 +2091,60 @@ pub fn rewards(levels: u32, slimes: u32, coins: i32) -> Reward {
         (StatId::Playfulness, 3.0 * lp),
         (StatId::Courage, 2.0 * sp),
     ], coins)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::platformer_levels::parse_level_into;
+
+    fn scene_with(text: &str) -> PlatformerScene {
+        let mut scene = PlatformerScene::new();
+        let mut rng = 1;
+        parse_level_into(&mut scene.level, text, &mut rng);
+        scene.init_level_state();
+        scene
+    }
+
+    /// Walk slime 0 right (no random turns) and return the furthest x reached.
+    fn walk_right(scene: &mut PlatformerScene) -> f32 {
+        let mut rng = 1;
+        scene.slimes[0].vx = SLIME_SPEED;
+        scene.slimes[0].dir_timer = f32::INFINITY;
+        let mut max_x = scene.slimes[0].x;
+        for _ in 0..400 {
+            scene.update_slime_at(0, 0.05, &mut rng);
+            max_x = max_x.max(scene.slimes[0].x);
+        }
+        max_x
+    }
+
+    #[test]
+    fn slime_patrols_across_chunk_boundary_to_a_wall() {
+        // Spawn near the right edge of chunk 0; wall at col 20 (x=160) in chunk 1.
+        let mut scene = scene_with(
+            "........................................\n\
+             ..............S.....1...................\n\
+             1111111111111111111111111111111111111111",
+        );
+        let max_x = walk_right(&mut scene);
+        // Reached the wall (body flush against it, never inside) and turned.
+        assert_eq!(max_x as i32 + SLIME_HALF_W, 160, "stopped at {max_x}");
+        assert!(scene.slimes[0].x < max_x);
+    }
+
+    #[test]
+    fn slime_turns_at_ledge_in_next_chunk() {
+        // Floor ends after col 19 (x=160), inside chunk 1.
+        let mut scene = scene_with(
+            "........................................\n\
+             ..............S.........................\n\
+             11111111111111111111....................",
+        );
+        let max_x = walk_right(&mut scene);
+        assert!(max_x - SLIME_HALF_W as f32 > CHUNK_W as f32, "stopped at {max_x}");
+        // Turned while the floor was still under its look-ahead point.
+        assert!(max_x < 152.0, "walked off at {max_x}");
+        assert!(scene.slimes[0].x < max_x);
+    }
 }
