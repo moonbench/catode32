@@ -1,4 +1,7 @@
 use embedded_graphics::prelude::Point;
+use crate::assets::holiday::{
+    FLOWER_DAISY, FLOWER_SMALL, FLOWER_TULIP, PUMPKIN_LARGE_LOOK, PUMPKIN_SMALL_LOOK, PUMPKIN_TALL_LOOK, PUMPKIN_TINY_LOOK,
+};
 use crate::assets::nature::{ANEMOMETER, WEATHER_STATION, WEATHER_STATION_BROKEN, WIND_VANE};
 use crate::platform::time::Instant;
 use heapless::Vec;
@@ -8,9 +11,12 @@ use crate::{
     entities::{
         flyer::{FlyerEntity, FlyerKind},
         jumper::{JumperEntity, JumperKind},
+        leaves::Leaves,
     },
     environment::Layer,
     gardening_ui::PlantSurface,
+    holiday_decor::{Anim, Blocker, DecorSpec, HolidayDecorSet, Look, Near, RoomDecor},
+    holidays::{self, Holiday},
     input::Buttons,
     location_scene::LocationScene,
     plant_system::PlantLayer,
@@ -122,6 +128,40 @@ const STATION_RISE: i32 = 10;
 /// How far the station reaches either side of `STATION_X`.
 const STATION_LEFT: i32 = 10;
 const STATION_RIGHT: i32 = 8;
+/// Jack-o'-lanterns for the witch moon: three to six about the yard, tiny
+/// ones out back.
+const PUMPKINS: &[&Look] = &[&PUMPKIN_LARGE_LOOK, &PUMPKIN_TALL_LOOK];
+const LITTLE_PUMPKIN: &[&Look] = &[&PUMPKIN_SMALL_LOOK];
+const TINY_PUMPKIN: &[&Look] = &[&PUMPKIN_TINY_LOOK];
+/// `PLANT_SURFACES` indices, for the decorations' floors.
+const FG: u8 = 0;
+const MG: u8 = 1;
+const BG: u8 = 2;
+static HOLIDAY_DECOR: RoomDecor = RoomDecor {
+    tag: 1,
+    world_width: WORLD_WIDTH,
+    floors: PLANT_SURFACES,
+    blockers: &[Blocker {
+        layer: PlantLayer::Background,
+        y_snap: PLANT_SURFACES[BG as usize].y_snap,
+        x0: STATION_X - STATION_LEFT,
+        x1: STATION_X + STATION_RIGHT + 1,
+    }],
+    sets: &[HolidayDecorSet {
+        holiday: Holiday::WitchMoon,
+        specs: &[
+            DecorSpec { looks: TINY_PUMPKIN, floors: &[BG], x: 50, jitter: 35, next_to: None, chance: 100, anim: Anim::Still },
+            DecorSpec { looks: TINY_PUMPKIN, floors: &[BG], x: 125, jitter: 25, next_to: None, chance: 50, anim: Anim::Still },
+            DecorSpec { looks: PUMPKINS, floors: &[FG, MG], x: 36, jitter: 24, next_to: None, chance: 100, anim: Anim::LitAtNight },
+            DecorSpec { looks: PUMPKINS, floors: &[MG, FG], x: 120, jitter: 40, next_to: None, chance: 100, anim: Anim::LitAtNight },
+            DecorSpec { looks: PUMPKINS, floors: &[FG, MG], x: 250, jitter: 45, next_to: None, chance: 60, anim: Anim::LitAtNight },
+            DecorSpec { looks: PUMPKINS, floors: &[MG, FG], x: 225, jitter: 35, next_to: None, chance: 50, anim: Anim::LitAtNight },
+            // A little one keeping the front pumpkin company.
+            DecorSpec { looks: LITTLE_PUMPKIN, floors: &[], x: 0, jitter: 2, next_to: Some(Near::Beside(2, 26)), chance: 40, anim: Anim::LitAtNight },
+        ],
+    }],
+};
+
 /// How quickly the cups' speed follows the weather, per second.
 const SPIN_EASE: f32 = 0.5;
 const MAX_CRITTERS: usize = 12;
@@ -183,6 +223,69 @@ const CRITTER_SPECS: &[CritterSpec] = &[
     },
 ];
 
+/// The spring bloom: which grass tufts flower this year and when. Each
+/// chosen tuft buds, opens on a day of its own early in the bloom, and
+/// closes again on one near its end.
+#[derive(Clone, Copy)]
+struct Bloom {
+    seed: u64,
+    /// Day of the bloom (0 is its first).
+    day: u32,
+}
+
+/// Percent of tufts that flower.
+const BLOOM_SHARE: u64 = 40;
+/// Days a flower spends in bud before it opens and after it closes.
+const BUD_DAYS: u32 = 2;
+/// Tufts open over the bloom's first this-many days, and close over its
+/// last this-many.
+const OPEN_SPREAD_DAYS: u64 = 8;
+const CLOSE_SPREAD_DAYS: u64 = 6;
+
+impl Bloom {
+    fn now(ctx: &GameContext) -> Option<Bloom> {
+        if !ctx.holidays().has(Holiday::SpringBloom) {
+            return None;
+        }
+        let len = holidays::SPRING_BLOOM_DAYS.end - holidays::SPRING_BLOOM_DAYS.start;
+        // Forced on, or the host's (whose day we don't know): in full bloom.
+        let own = crate::visit_world::guest(ctx).is_none()
+            && ctx.holiday_override == holidays::HolidayOverride::Auto;
+        let day = own
+            .then(|| holidays::day_in(holidays::SPRING_BLOOM_DAYS, ctx.day_number, ctx.season_offset))
+            .flatten()
+            .unwrap_or(len / 2);
+        let seed = holidays::year_seed(crate::visit_world::world_seed(ctx), ctx.holiday_year(), Holiday::SpringBloom as u32);
+        Some(Bloom { seed, day })
+    }
+
+    /// The flower tuft `i` on `layer` shows today, and its frame (bud or
+    /// open), if it's flowering.
+    fn flower(self, layer: Layer, i: usize) -> Option<(&'static crate::render::Sprite, usize)> {
+        let mut state = self.seed ^ ((layer as u64) << 16 | i as u64);
+        let mut roll = || crate::pet_seed::next_expanded(&mut state);
+        if roll() % 100 >= BLOOM_SHARE {
+            return None;
+        }
+        let len = holidays::SPRING_BLOOM_DAYS.end - holidays::SPRING_BLOOM_DAYS.start;
+        let open = BUD_DAYS + (roll() % OPEN_SPREAD_DAYS) as u32;
+        let close = len - BUD_DAYS - (roll() % CLOSE_SPREAD_DAYS) as u32;
+        let flower: &'static crate::render::Sprite = match layer {
+            Layer::Background => &FLOWER_SMALL,
+            _ if roll() % 2 == 0 => &FLOWER_DAISY,
+            _ => &FLOWER_TULIP,
+        };
+        let d = self.day;
+        if d + BUD_DAYS < open || d >= close + BUD_DAYS {
+            None
+        } else if d < open || d >= close {
+            Some((flower, 0))
+        } else {
+            Some((flower, 1))
+        }
+    }
+}
+
 pub struct OutsideScene {
     base: LocationScene,
     critters: Vec<Critter, MAX_CRITTERS>,
@@ -194,6 +297,8 @@ pub struct OutsideScene {
     /// Anemometer speed in frames per second, easing toward the weather's.
     spin_speed: f32,
     vane: crate::weather_station::WindVane,
+    /// Fall leaves blowing about on windy days.
+    leaves: Leaves,
 }
 
 impl OutsideScene {
@@ -207,6 +312,7 @@ impl OutsideScene {
             spin_phase: 0.0,
             spin_speed: 0.0,
             vane: Default::default(),
+            leaves: Leaves::new(),
         }
     }
 
@@ -287,18 +393,40 @@ impl OutsideScene {
             .find(|s| matches!(s.kind, CritterKind::Jumper(k) if k == kind))
     }
 
-    fn draw_grass(&self, renderer: &mut Renderer, layer: Layer) {
+    fn update_leaves(&mut self, ctx: &GameContext, dt: f32) {
+        let blowing = ctx.holidays().has(Holiday::FallLeaves) && ctx.weather == Weather::Windy;
+        let env = &self.base.environment;
+        let offsets = [
+            env.camera_offset(Layer::Background),
+            env.camera_offset(Layer::Midground),
+            env.camera_offset(Layer::Foreground),
+        ];
+        let ground = [GRASS[0].ground_y, GRASS[1].ground_y, GRASS[2].ground_y];
+        self.leaves.update(dt, blowing, offsets, ground, &mut self.rng);
+    }
+
+    fn draw_grass(&self, ctx: &GameContext, renderer: &mut Renderer, layer: Layer) {
         let grass = &GRASS[layer as usize];
         let offset = self.base.environment.camera_offset(layer);
-        for &(world_x, tuft) in grass.tufts {
+        let bloom = Bloom::now(ctx);
+        for (i, &(world_x, tuft)) in grass.tufts.iter().enumerate() {
             let sx = world_x - offset;
             if sx < -5 || sx > 128 + 5 {
+                continue;
+            }
+            if let Some((flower, frame)) = bloom.and_then(|b| b.flower(layer, i)) {
+                let pos = Point::new(
+                    sx - flower.width as i32 / 2,
+                    grass.ground_y - flower.height as i32 + 1,
+                );
+                renderer.draw_sprite(flower, pos, SpriteOpts { frame, ..Default::default() });
                 continue;
             }
             for &(dx, dy) in tuft {
                 renderer.draw_pixel(Point::new(sx + dx, grass.ground_y + dy), true);
             }
         }
+        self.leaves.draw(renderer, layer as u8, offset);
     }
 
     fn spawn_critters(&mut self, ctx: &GameContext) {
@@ -420,10 +548,12 @@ fn make_critter(kind: CritterKind, world_width: i32, rng: &mut u32) -> Critter {
 impl Scene for OutsideScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.base.enter(ctx, SceneId::Outside, PLANT_SURFACES);
+        self.base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
         // Seed the scene's RNG from the system clock so each entry rolls a fresh world.
         self.rng = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
         self.respawn_timers.clear();
         self.spawn_critters(ctx);
+        self.leaves.clear();
         self.last_weather = Some(ctx.weather);
         // Already turning at the current weather's speed on arrival.
         self.spin_speed = crate::weather_station::spin_fps(ctx.weather);
@@ -454,12 +584,14 @@ impl Scene for OutsideScene {
         }
         self.update_critters(ctx, dt);
         self.update_station(ctx, dt);
+        self.update_leaves(ctx, dt);
         None
     }
 
     fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
         self.base.tick_background(ctx, dt);
         self.update_critters(ctx, dt);
+        self.update_leaves(ctx, dt);
     }
 
     fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
@@ -479,15 +611,18 @@ impl Scene for OutsideScene {
         self.draw_horizon(ctx, renderer);
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.draw_station(ctx, renderer);
-        self.draw_grass(renderer, Layer::Background);
+        self.draw_grass(ctx, renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        self.base.draw_decor(ctx, renderer, PlantLayer::Background);
         self.base.environment.draw_layer(renderer, Layer::Midground);
-        self.draw_grass(renderer, Layer::Midground);
+        self.draw_grass(ctx, renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
+        self.base.draw_decor(ctx, renderer, PlantLayer::Midground);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
-        self.draw_grass(renderer, Layer::Foreground);
+        self.draw_grass(ctx, renderer, Layer::Foreground);
         self.draw_critters(renderer);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
+        self.base.draw_decor(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);
         self.base.draw_overlay(ctx, renderer);
     }

@@ -44,6 +44,8 @@ fn host_env(room: SceneId) -> HostEnv {
         station_damaged: true,
         room: Some(room),
         plants_hash: 0x1234,
+        holidays: None,
+        year: 0,
     }
 }
 

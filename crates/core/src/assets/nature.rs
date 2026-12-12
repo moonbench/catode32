@@ -625,3 +625,36 @@ pub static WIND_VANE: Sprite = Sprite {
     frames: WIND_VANE_FRAMES,
     fill_frames: None,
 };
+
+// --- Cold -------------------------------------------------------------------
+//
+// Frost for a window's bottom-left corner (mirrored for the right), and
+// icicles hanging from their top row, smallest to largest. See `cold`.
+
+/// 'corner_frost0', 6x3.
+const FROST_CORNER_SMALL_FRAMES: &[&[u8]] = &[b"\x80\x10\xa4"];
+pub static FROST_CORNER_SMALL: Sprite = Sprite { width: 6, height: 3, frames: FROST_CORNER_SMALL_FRAMES, fill_frames: None };
+
+/// 'corner_frost1', 13x6.
+const FROST_CORNER_MEDIUM_FRAMES: &[&[u8]] = &[b"\x80\x00\x00\x00\xa0\x00\x54\x00\xaa\x00\x75\x48"];
+pub static FROST_CORNER_MEDIUM: Sprite = Sprite { width: 13, height: 6, frames: FROST_CORNER_MEDIUM_FRAMES, fill_frames: None };
+
+/// 'corner_frost2', 15x8.
+const FROST_CORNER_LARGE_FRAMES: &[&[u8]] = &[b"\x80\x00\x00\x00\x80\x00\x40\x00\xe8\x00\xd4\x00\xfa\x80\xff\x5a"];
+pub static FROST_CORNER_LARGE: Sprite = Sprite { width: 15, height: 8, frames: FROST_CORNER_LARGE_FRAMES, fill_frames: None };
+
+/// 'icicle2', 2x5.
+const ICICLE_SMALL_FRAMES: &[&[u8]] = &[b"\xc0\xc0\x80\x80\x80"];
+pub static ICICLE_SMALL: Sprite = Sprite { width: 2, height: 5, frames: ICICLE_SMALL_FRAMES, fill_frames: None };
+
+/// 'icicle4', 3x5.
+const ICICLE_STUBBY_FRAMES: &[&[u8]] = &[b"\xe0\xe0\xc0\x40\x40"];
+pub static ICICLE_STUBBY: Sprite = Sprite { width: 3, height: 5, frames: ICICLE_STUBBY_FRAMES, fill_frames: None };
+
+/// 'icicle3', 3x8.
+const ICICLE_MEDIUM_FRAMES: &[&[u8]] = &[b"\xe0\xe0\xe0\xe0\x40\x40\x40\x40"];
+pub static ICICLE_MEDIUM: Sprite = Sprite { width: 3, height: 8, frames: ICICLE_MEDIUM_FRAMES, fill_frames: None };
+
+/// 'icicle1', 5x9.
+const ICICLE_LARGE_FRAMES: &[&[u8]] = &[b"\xf8\xf8\x70\x70\x70\x20\x20\x20\x20"];
+pub static ICICLE_LARGE: Sprite = Sprite { width: 5, height: 9, frames: ICICLE_LARGE_FRAMES, fill_frames: None };

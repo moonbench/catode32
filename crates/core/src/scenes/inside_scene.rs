@@ -1,10 +1,13 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
+    cold::draw_window_cold,
+    entities::window_rain::Glass,
     assets::{
         furniture::{
             draw_bookshelf, draw_couch, draw_floor_lamp, draw_rug, CABINET_H, CABINET_W, COUCH_H, COUCH_SEAT_Y,
         },
+        holiday::{GIFTS, PUMPKIN_TINY_LOOK, WINTER_TREE_LOOK},
         items::BOX_SMALL_1,
     },
     behavior::NextBehavior,
@@ -13,6 +16,8 @@ use crate::{
     context::GameContext,
     environment::Layer,
     gardening_ui::PlantSurface,
+    holiday_decor::{draw_light_strand, draw_light_string, Anim, DecorSpec, HolidayDecorSet, Near, RoomDecor},
+    holidays::Holiday,
     input::Buttons,
     location_scene::{draw_window_cutout, LocationScene},
     plant_system::PlantLayer,
@@ -103,6 +108,70 @@ const PERCHES: &[Perch] = &[Perch {
     top_y: COUCH_Y + COUCH_SEAT_Y + 1,
 }];
 
+/// Floors holiday decorations stand on: the back wall's floor between the
+/// bookshelf and the window, the floors in front, and the window sill. The
+/// same spans plants use, so they keep clear of the furniture, except the
+/// back floor runs further each way: plants there stop short of the
+/// bookshelf and the couch so they show whole wherever the camera is, but
+/// those scroll away faster, and once you pan to the tree there's room
+/// either side of it for its gifts.
+const DECOR_FLOORS: &[PlantSurface] = &[
+    PlantSurface { x_min: 30, x_max: WINDOW_WORLD_X + 30, ..PLANT_SURFACES[3] },
+    PLANT_SURFACES[2],
+    PLANT_SURFACES[0],
+    PLANT_SURFACES[4],
+];
+const BACK_FLOOR: u8 = 0;
+const MID_FLOOR: u8 = 1;
+const FRONT_FLOOR: u8 = 2;
+const SILL: u8 = 3;
+/// A gift by the winter tree (decoration 0), placed `near` it.
+const fn gift(near: Near, chance: u8) -> DecorSpec {
+    DecorSpec { looks: &GIFTS, floors: &[], x: 0, jitter: 2, next_to: Some(near), chance, anim: Anim::Still }
+}
+static HOLIDAY_DECOR: RoomDecor = RoomDecor {
+    tag: 3,
+    world_width: WORLD_WIDTH,
+    floors: DECOR_FLOORS,
+    blockers: &[],
+    sets: &[HolidayDecorSet {
+        holiday: Holiday::WinterFest,
+        specs: &[
+            DecorSpec {
+                looks: &[&WINTER_TREE_LOOK],
+                floors: &[BACK_FLOOR, MID_FLOOR, FRONT_FLOOR],
+                // Its top clear of the window frame.
+                x: 86,
+                jitter: 2,
+                next_to: None,
+                chance: 100,
+                anim: Anim::Cycle { period_ms: 700 },
+            },
+            // Spread out either side of it, at different heights so they
+            // read apart: `dy` lower than its base, or higher (further back)
+            // if negative.
+            gift(Near::Against { of: 0, dx: -42, dy: 1 }, 60),
+            gift(Near::Against { of: 0, dx: -28, dy: -1 }, 100),
+            gift(Near::Against { of: 0, dx: -13, dy: 2 }, 80),
+            gift(Near::Against { of: 0, dx: 12, dy: 1 }, 100),
+            gift(Near::Against { of: 0, dx: 27, dy: -1 }, 80),
+            gift(Near::Against { of: 0, dx: 40, dy: 0 }, 60),
+        ],
+    }, HolidayDecorSet {
+        holiday: Holiday::WitchMoon,
+        // A tiny pumpkin on the window sill, if the plants leave room.
+        specs: &[DecorSpec {
+            looks: &[&PUMPKIN_TINY_LOOK],
+            floors: &[SILL],
+            x: WINDOW_WORLD_X + WINDOW_W / 2,
+            jitter: 22,
+            next_to: None,
+            chance: 100,
+            anim: Anim::Still,
+        }],
+    }],
+};
+
 pub struct InsideScene {
     base: LocationScene,
     clock: ClockWidget,
@@ -118,9 +187,11 @@ impl InsideScene {
         }
     }
 
-    fn draw_window(&self, renderer: &mut Renderer) {
+    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer) {
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         draw_window_cutout(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        draw_window_cold(renderer, ctx.temperature, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        self.base.window_rain.draw(renderer, WINDOW_WORLD_X - bg_offset + 1, WINDOW_Y + 1);
     }
 }
 
@@ -131,6 +202,8 @@ impl Scene for InsideScene {
 
     fn enter(&mut self, ctx: &mut GameContext) {
         self.base.enter(ctx, SceneId::Inside, PLANT_SURFACES);
+        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
+        self.base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
         ctx.perches = PERCHES;
         let box_y = BOOKSHELF_Y - BOX_SMALL_1.height as i32;
         self.base.environment.add_object(
@@ -190,13 +263,27 @@ impl Scene for InsideScene {
             return;
         }
         self.base.draw_sky(renderer, ctx);
-        self.draw_window(renderer);
+        self.draw_window(ctx, renderer);
         // Clock before the back floor's plants, so a tall one stands in
         // front of it.
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         self.clock.draw(renderer, bg_offset);
+        if ctx.holidays().has(Holiday::WinterFest) {
+            // Lights around the window: down both sides of its frame, and
+            // swagged across the top.
+            let left = WINDOW_WORLD_X - 7 - bg_offset;
+            let right = WINDOW_WORLD_X + WINDOW_W + 6 - bg_offset;
+            let mid = (left + right) / 2;
+            let t = self.base.decor_ms();
+            let sill = WINDOW_Y + WINDOW_H + 2;
+            draw_light_strand(renderer, left, 0, sill, t);
+            draw_light_strand(renderer, right, 0, sill, t);
+            draw_light_string(renderer, left, mid, 0, 4, t);
+            draw_light_string(renderer, mid, right, 0, 4, t);
+        }
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        self.base.draw_decor(ctx, renderer, PlantLayer::Background);
         // Midground furniture before the midground layer so the box on the
         // bookshelf draws on top.
         let mg_offset = self.base.environment.camera_offset(Layer::Midground);
@@ -205,11 +292,13 @@ impl Scene for InsideScene {
         draw_floor_lamp(renderer, LAMP_WORLD_X - mg_offset, MIDGROUND_FLOOR - 1);
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
+        self.base.draw_decor(ctx, renderer, PlantLayer::Midground);
         let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
         // Rug before the foreground layer so floor plants and the cat stand on it.
         draw_rug(renderer, RUG_WORLD_X - fg_offset, RUG_FLOOR, RUG_WIDTH, true);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
+        self.base.draw_decor(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);
         self.base.draw_overlay(ctx, renderer);
     }

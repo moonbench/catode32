@@ -82,7 +82,9 @@ pub const TAG_VBEH: [u8; 4] = *b"vbeh";
 /// damaged), u8 room (see [`scene_id_to_wire`]; 0xFF for none), u16-LE
 /// plants hash of that room.
 pub const TAG_VENV: [u8; 4] = *b"venv";
-pub const VENV_BODY_LEN: usize = 10;
+pub const VENV_BODY_LEN: usize = 13;
+/// A `venv` from before holidays travelled: the guest shows none.
+pub const VENV_BODY_LEN_NO_HOLIDAYS: usize = 10;
 
 /// Something to do together (host -> guest), or calling it off (either
 /// way). Body: u8 activity (see [`crate::together::Activity`]; 0xFF to
@@ -492,13 +494,24 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
     buf[10] = env.meteor_shower as u8 | (env.station_owned as u8) << 1 | (env.station_damaged as u8) << 2;
     buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
     buf[12..14].copy_from_slice(&env.plants_hash.to_le_bytes());
+    // Holidays: a flag that they're there (so an all-clear set still
+    // differs from an older host's zero padding), then the set and year.
+    buf[14] = env.holidays.map_or(0, |h| HOLIDAYS_PRESENT | h.0);
+    buf[15..17].copy_from_slice(&env.year.to_le_bytes());
     buf
 }
 
+/// Set in a `venv`'s holiday byte when the host sent its holidays.
+/// [`crate::holidays::Holiday`] uses the low bits.
+const HOLIDAYS_PRESENT: u8 = 0x80;
+
 pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
-    if data.len() < 4 + VENV_BODY_LEN || data[0..4] != TAG_VENV {
+    if data.len() < 4 + VENV_BODY_LEN_NO_HOLIDAYS || data[0..4] != TAG_VENV {
         return None;
     }
+    let holidays = (data.len() >= 4 + VENV_BODY_LEN && data[14] & HOLIDAYS_PRESENT != 0)
+        .then(|| crate::holidays::Holidays(data[14] & !HOLIDAYS_PRESENT));
+    let year = if holidays.is_some() { u16::from_le_bytes([data[15], data[16]]) } else { 0 };
     Some(HostEnv {
         hour: data[4],
         minute: data[5],
@@ -511,6 +524,8 @@ pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
         station_damaged: data[10] & 4 != 0,
         room: scene_id_from_wire(data[11]),
         plants_hash: u16::from_le_bytes([data[12], data[13]]),
+        holidays,
+        year,
     })
 }
 
@@ -723,6 +738,10 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
 ///    `vpl `), the pets do things together (`vtg `), and say which
 ///    playdates they can join (`ver `). Still plays with 1: its `venv`
 ///    starts as 1's did, and 1 ignores the frames it doesn't know.
+///
+/// `venv` later grew again, to carry the host's holidays and year, without
+/// a bump: older pets read only the bytes they know, and a guest shows no
+/// holidays for a host that doesn't send them.
 pub const PLAYDATE_PROTOCOL: u8 = 2;
 /// The oldest protocol we can still play with. Raise it, noting why
 /// above, when a change leaves older pets unable to play with this one;

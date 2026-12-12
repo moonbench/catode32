@@ -224,6 +224,8 @@ fn the_host_env_frame_still_reads_as_v0_23s() {
         station_damaged: false,
         room: Some(SceneId::Kitchen),
         plants_hash: 9,
+        holidays: None,
+        year: 0,
     };
     // v0.23.0 read hour, minute, weather and season from the first four
     // body bytes, and ignored the rest.

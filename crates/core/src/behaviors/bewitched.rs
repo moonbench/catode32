@@ -1,5 +1,5 @@
 //! The witch-moon easter egg. During the last full moon of fall (see
-//! [`crate::time_system::witch_moon`]) a cat idling outside or in the
+//! [`crate::holidays`]) a cat idling outside or in the
 //! treehouse sometimes vanishes in a poof, sits around for a while in its
 //! witch costume, and poofs back. It happens more often at night.
 //!
@@ -18,10 +18,10 @@ use crate::{
     behaviors::idle::{idle_bonus, mood, Mood},
     context::GameContext,
     entities::character::Character,
+    holidays::Holiday,
     rand,
     render::{Renderer, SpriteOpts},
     scene::SceneId,
-    time_system::witch_moon,
 };
 
 /// Chance a finished idle turns into a witch, by day and by night.
@@ -85,7 +85,7 @@ fn is_night(ctx: &GameContext) -> bool {
 
 /// Whether a finished idle should turn into a witch right now.
 pub fn maybe_transform(ctx: &GameContext) -> Option<NextBehavior> {
-    if !witch_moon(ctx.day_number, ctx.season_offset)
+    if !ctx.holidays().has(Holiday::WitchMoon)
         || !matches!(ctx.last_main_scene, SceneId::Outside | SceneId::Treehouse)
         || ctx.visit.is_some()
         || ctx.sickness >= 2.0

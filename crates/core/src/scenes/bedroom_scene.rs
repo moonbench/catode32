@@ -1,6 +1,8 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
+    cold::draw_window_cold,
+    entities::window_rain::Glass,
     assets::furniture::{
         draw_bed, draw_cat_bed_rim, draw_dresser, BASKET, BED_H, BED_MATTRESS_Y, CABINET_H, CABINET_W,
         CAT_BED_RIM_WIDTH,
@@ -87,9 +89,11 @@ impl BedroomScene {
         draw_bed(renderer, BED_WORLD_X - mg_offset, BED_Y, false);
     }
 
-    fn draw_window(&self, renderer: &mut Renderer) {
+    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer) {
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         draw_window_cutout(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        draw_window_cold(renderer, ctx.temperature, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        self.base.window_rain.draw(renderer, WINDOW_WORLD_X - bg_offset + 1, WINDOW_Y + 1);
     }
 }
 
@@ -100,6 +104,7 @@ const CAT_BED_X: i32 = CAT_BED_WORLD_X + 29;
 impl Scene for BedroomScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.base.enter(ctx, SceneId::Bedroom, PLANT_SURFACES);
+        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
         // Walkable strip stops well short of the world_width because the
         // bed occupies the right side of the room.
         ctx.scene_x_min = 10;
@@ -149,7 +154,7 @@ impl Scene for BedroomScene {
             return;
         }
         self.base.draw_sky(renderer, ctx);
-        self.draw_window(renderer);
+        self.draw_window(ctx, renderer);
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         // Dresser and bed before the midground layer so their masks don't

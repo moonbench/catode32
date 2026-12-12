@@ -49,14 +49,18 @@ pub mod care_memory;
 pub mod character;
 pub mod checkup;
 pub mod clock;
+pub mod cold;
 pub mod context;
 pub mod entities;
 pub mod environment;
 
+pub mod fireworks;
 pub mod game;
 pub mod gardening_ui;
 #[cfg(deep_wake)]
 pub mod hibernate;
+pub mod holiday_decor;
+pub mod holidays;
 pub mod input;
 pub mod led;
 pub mod location_scene;

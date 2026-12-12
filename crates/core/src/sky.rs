@@ -656,6 +656,8 @@ pub struct SkyRenderer {
     /// Same as `just_spawned_ss` but for balloon / plane spawns.
     /// Tuple is `(event_idx, going_right, y, speed)`.
     just_spawned_se: Option<(u8, bool, i16, f32)>,
+    /// Holiday fireworks (see `crate::holidays`).
+    fireworks: crate::fireworks::Fireworks,
 }
 
 impl SkyRenderer {
@@ -691,6 +693,7 @@ impl SkyRenderer {
             star_seed: STAR_SEED,
             just_spawned_ss: None,
             just_spawned_se: None,
+            fireworks: crate::fireworks::Fireworks::new(),
         }
     }
 
@@ -902,6 +905,12 @@ impl SkyRenderer {
 
         self.maybe_spawn_shooting_star(ctx);
         self.maybe_spawn_sky_event(ctx);
+        // Fireworks wait out rain, but not snow.
+        let fireworks_on = ctx.holidays().fireworks() && !matches!(ctx.weather, Weather::Rain | Weather::Storm);
+        if fireworks_on || self.fireworks.active() {
+            let sky_offset = (self.camera_x as f32 * SKY_PARALLAX_BG) as i32;
+            self.fireworks.update(dt, fireworks_on, sky_offset, &mut self.rng);
+        }
         self.update_precipitation(dt);
         self.update_lightning(ctx, dt);
 
@@ -1066,6 +1075,7 @@ impl SkyRenderer {
         if let Some(se) = &self.sky_event {
             se.draw(renderer, bg_offset);
         }
+        self.fireworks.draw(renderer, bg_offset);
         // Clouds sit in front of celestial bodies so they pass over the sun/moon.
         self.draw_clouds(renderer, camera_x);
         // The bolt comes down out of the clouds, behind the rain.

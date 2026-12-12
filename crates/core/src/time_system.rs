@@ -22,6 +22,18 @@ pub const MOON_CYCLE_DAYS: u32 = 48;
 /// The `MOON_PHASES` index of the full moon.
 pub const FULL_MOON: u8 = 4;
 
+/// Day of the year (0 is New Year's Day) for an in-game day. A pet's
+/// `season_offset` sets where in the year its day 0 fell.
+pub fn day_of_year(day_number: u32, season_offset: u16) -> u32 {
+    (day_number + season_offset as u32) % 365
+}
+
+/// Which in-game year an in-game day falls in, counting from the pet's
+/// first year (0). It ticks over at New Year.
+pub fn year(day_number: u32, season_offset: u16) -> u32 {
+    (day_number + season_offset as u32) / 365
+}
+
 /// Whether `day_number` falls in the last full moon of fall: the pretend
 /// Halloween when the cat sometimes turns into a witch. That's the full moon
 /// that starts in fall while the next one (48 days later) doesn't, so there
@@ -32,13 +44,22 @@ pub fn witch_moon(day_number: u32, season_offset: u16) -> bool {
         return false;
     }
     let start = day_number - day_number % 6;
-    let d = (start + season_offset as u32) % 365;
+    let d = day_of_year(start, season_offset);
     (FALL_END - MOON_CYCLE_DAYS..FALL_END).contains(&d)
 }
 
-/// Fall covers these days of the year (offset by `season_offset`).
-const FALL_START: u32 = 265;
-const FALL_END: u32 = 356;
+// The seasons follow the calendar months, with day 0 as January 1st:
+// winter is December to February, spring March to May, summer June to
+// August and fall September to November. Each is the first day of the
+// next season (offset by `season_offset`).
+/// First day of spring (March 1st).
+pub const SPRING_START: u32 = 59;
+/// First day of summer (June 1st).
+pub const SUMMER_START: u32 = 151;
+/// First day of fall (September 1st).
+pub const FALL_START: u32 = 243;
+/// First day of winter (December 1st), the day after fall's last.
+pub const FALL_END: u32 = 334;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Season {
@@ -69,10 +90,10 @@ crate::enum_str_method! {
 
 impl Season {
     pub fn for_day(day: u32, offset: u16) -> Self {
-        let d = (day + offset as u32) % 365;
-        if d < 60 {
+        let d = day_of_year(day, offset);
+        if d < SPRING_START {
             Season::Winter
-        } else if d < 152 {
+        } else if d < SUMMER_START {
             Season::Spring
         } else if d < FALL_START {
             Season::Summer

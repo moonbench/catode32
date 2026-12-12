@@ -13,6 +13,8 @@ use crate::{
         PlacementKind, PlacementMode, PlacementResult, PlantBursts, PlantSelectionMode,
         rehome_stranded_plants, PlantSurface, SelectionFilter, SelectionResult,
     },
+    holiday_decor::{place_room, Blocker, Placed, RoomDecor, MAX_BLOCKERS, MAX_PLACED},
+    visit_world::ShownPlant,
     input::{Button, Buttons},
     plant_renderer::{draw_plant_at, draw_plants_layer, draw_shown_plants},
     visit_world::{is_guest, world_seed},
@@ -163,6 +165,9 @@ impl SuspendedPet {
     }
 }
 
+/// Seconds between checks that the holiday decorations still fit.
+const DECOR_CHECK_SECS: f32 = 0.25;
+
 pub struct LocationScene {
     pub environment: Environment,
     pub character: Character,
@@ -176,6 +181,20 @@ pub struct LocationScene {
     /// Seconds into the poof played when a witch-costume cat is
     /// interrupted (see `behaviors::bewitched`), if one is playing.
     poof_timer: Option<f32>,
+    /// What this room puts out for holidays, if anything (set by the
+    /// room's `enter`).
+    decor_room: Option<&'static RoomDecor>,
+    /// The holiday decorations out right now.
+    decor: heapless::Vec<Placed, MAX_PLACED>,
+    /// What `decor` was laid out for: holidays, year, and a hash of the
+    /// plants it keeps clear of. Laid out again when it changes.
+    decor_key: Option<(u8, u32, u32)>,
+    /// Seconds until `decor_key` is next checked.
+    decor_check_in: f32,
+    /// Milliseconds of decoration animation, wrapping.
+    decor_ms: u32,
+    /// Raindrops on the room's window, for rooms with one.
+    pub window_rain: crate::entities::window_rain::WindowRain,
     scene_id: SceneId,
     plant_surfaces: &'static [PlantSurface],
     /// True while the player is chaining tend actions (Water/Fertilize). The
@@ -254,6 +273,12 @@ impl LocationScene {
             selection: PlantSelectionMode::new(),
             plant_bursts: PlantBursts::new(),
             poof_timer: None,
+            decor_room: None,
+            decor: heapless::Vec::new(),
+            decor_key: None,
+            decor_check_in: 0.0,
+            decor_ms: 0,
+            window_rain: crate::entities::window_rain::WindowRain::new(),
             scene_id: SceneId::Inside,
             plant_surfaces: &[],
             in_tend_mode: false,
@@ -529,6 +554,76 @@ impl LocationScene {
         self.poof_timer = None;
     }
 
+    /// Give this room holiday decorations (call from the room's `enter`).
+    pub fn set_holiday_decor(&mut self, ctx: &GameContext, room: &'static RoomDecor) {
+        self.decor_room = Some(room);
+        self.decor_key = None;
+        self.decor_check_in = 0.0;
+        self.tick_decor(ctx, 0.0);
+    }
+
+    /// Lay the holiday decorations out again when the holidays, the year
+    /// or the room's plants change. Checked a few times a second, so a
+    /// plant set down where a pumpkin stood moves it straight away.
+    fn tick_decor(&mut self, ctx: &GameContext, dt: f32) {
+        self.decor_ms = self.decor_ms.wrapping_add((dt * 1000.0) as u32);
+        let Some(room) = self.decor_room else {
+            return;
+        };
+        self.decor_check_in -= dt;
+        if self.decor_check_in > 0.0 {
+            return;
+        }
+        self.decor_check_in = DECOR_CHECK_SECS;
+
+        let holidays = ctx.holidays();
+        let year = ctx.holiday_year();
+        let mut blockers: heapless::Vec<Blocker, MAX_BLOCKERS> = heapless::Vec::new();
+        let mut hash: u32 = 0x811C_9DC5;
+        // Only plants standing on a floor decorations use are in the way
+        // (not, say, one up on a shelf or the window sill).
+        let mut add = |p: &ShownPlant| {
+            let Some(b) = room.plant_blocker(p) else {
+                return;
+            };
+            for v in [b.layer as i32, b.x0, b.x1] {
+                hash = (hash ^ v as u32).wrapping_mul(0x0100_0193);
+            }
+            let _ = blockers.push(b);
+        };
+        match crate::visit_world::guest(ctx) {
+            Some(g) => g.plants.for_room(self.scene_id).iter().for_each(&mut add),
+            None => crate::visit_world::room_plants(ctx, self.scene_id).for_each(|p| add(&p)),
+        }
+        let key = (holidays.0, year, hash);
+        if self.decor_key == Some(key) {
+            return;
+        }
+        self.decor_key = Some(key);
+        let seed = crate::visit_world::world_seed(ctx);
+        place_room(room, holidays, seed, year, &blockers, &mut self.decor);
+    }
+
+    /// Draw the holiday decorations standing on `layer`.
+    pub fn draw_decor(&self, ctx: &GameContext, renderer: &mut Renderer, layer: PlantLayer) {
+        if self.decor.is_empty() {
+            return;
+        }
+        let offset = self.environment.camera_offset(layer.to_env());
+        crate::holiday_decor::draw_layer(renderer, &self.decor, layer, offset, !ctx.is_daytime(), self.decor_ms);
+    }
+
+    /// The holiday decorations out in this room right now.
+    pub fn holiday_decor(&self) -> &[Placed] {
+        &self.decor
+    }
+
+    /// Milliseconds of holiday animation so far, for rooms' own
+    /// decorations (strings of lights).
+    pub fn decor_ms(&self) -> u32 {
+        self.decor_ms
+    }
+
     /// Start the poof a cut-short witch costume asked for, and run it.
     fn tick_poof(&mut self, ctx: &mut GameContext, dt: f32) {
         if core::mem::take(&mut ctx.pending_poof) {
@@ -573,6 +668,10 @@ impl LocationScene {
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
         self.tick_poof(ctx, dt);
+        self.tick_decor(ctx, dt);
+        let storm = ctx.weather == crate::time_system::Weather::Storm;
+        let raining = storm || ctx.weather == crate::time_system::Weather::Rain;
+        self.window_rain.update(dt, raining, storm);
         if self.placement.active() {
             self.placement.update(dt);
         }
@@ -667,6 +766,10 @@ impl LocationScene {
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
         self.tick_poof(ctx, dt);
+        self.tick_decor(ctx, dt);
+        let storm = ctx.weather == crate::time_system::Weather::Storm;
+        let raining = storm || ctx.weather == crate::time_system::Weather::Rain;
+        self.window_rain.update(dt, raining, storm);
         if self.placement.active() {
             self.placement.update(dt);
         }

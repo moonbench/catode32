@@ -314,6 +314,7 @@ pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameConte
     report.pet_seq = pet_seq;
     report.world_seq = world_seq;
     if pet_seq.is_some() {
+        ctx.sync_season();
         ctx.recompute_health();
     }
     report
@@ -321,6 +322,7 @@ pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameConte
 
 fn finish_load(ctx: &mut GameContext) {
     ctx.first_impressions = false;
+    ctx.sync_season();
     crate::care_memory::reset(ctx);
     ctx.starving_secs = 0.0;
     ctx.recompute_health();

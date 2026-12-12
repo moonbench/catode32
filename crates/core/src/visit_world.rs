@@ -83,6 +83,12 @@ pub struct HostEnv {
     pub room: Option<SceneId>,
     /// [`plants_hash`] of that room.
     pub plants_hash: u16,
+    /// The holidays on at the host's place, if its firmware says (older
+    /// ones don't: no decorations then).
+    pub holidays: Option<crate::holidays::Holidays>,
+    /// The host's in-game year, for laying its decorations out the way it
+    /// does (only the low 16 bits travel).
+    pub year: u16,
 }
 
 impl HostEnv {
@@ -100,6 +106,8 @@ impl HostEnv {
             station_damaged: ctx.weather_station.damaged,
             room: Some(room),
             plants_hash: plants_hash(ctx, room),
+            holidays: Some(ctx.holidays()),
+            year: ctx.holiday_year() as u16,
         }
     }
 
@@ -123,6 +131,8 @@ impl HostEnv {
                 damaged: self.station_damaged,
                 installed_day: 0,
             };
+            guest.host_holidays = self.holidays;
+            guest.host_year = self.year as u32;
         }
     }
 }
@@ -288,6 +298,11 @@ pub struct GuestWorld {
     /// The host's weather station, as drawn Outside.
     pub station: WeatherStation,
     pub plants: HostPlants,
+    /// The holidays on at the host's place (`None` until it says, or if
+    /// its firmware doesn't).
+    pub host_holidays: Option<crate::holidays::Holidays>,
+    /// The host's in-game year (low 16 bits).
+    pub host_year: u32,
     /// Seconds until we may ask the host for its room again.
     pub ask_cooldown: f32,
 }
@@ -317,6 +332,8 @@ pub fn begin_guest(ctx: &mut GameContext) {
             host_seed: None,
             station,
             plants: HostPlants::default(),
+            host_holidays: None,
+            host_year: 0,
             ask_cooldown: 0.0,
         });
     }

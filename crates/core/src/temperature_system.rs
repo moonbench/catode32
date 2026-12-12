@@ -58,7 +58,7 @@ pub fn get_temperature(
     weather: Weather,
     pet_seed: u32,
 ) -> f32 {
-    let d = (day_number + season_offset as u32) % 365;
+    let d = crate::time_system::day_of_year(day_number, season_offset);
 
     let seasonal = SEASONAL_MEAN - SEASONAL_AMP * (2.0 * PI * d as f32 / 365.0).cos();
     let diurnal = DIURNAL_AMP * (2.0 * PI * (hour as f32 - 14.0) / 24.0).cos();

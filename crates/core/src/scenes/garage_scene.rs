@@ -1,6 +1,8 @@
 use embedded_graphics::prelude::{Point, Size};
 
 use crate::{
+    cold::draw_window_cold,
+    entities::window_rain::Glass,
     assets::{
         furniture::{draw_trashcan, CARDBOARD_BOX},
         nature::COBWEB,
@@ -93,9 +95,11 @@ impl GarageScene {
         }
     }
 
-    fn draw_window(&self, renderer: &mut Renderer) {
+    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer) {
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         draw_window_cutout_no_sill(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        draw_window_cold(renderer, ctx.temperature, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
+        self.base.window_rain.draw(renderer, WINDOW_WORLD_X - bg_offset + 1, WINDOW_Y + 1);
     }
 
     fn draw_bench(&self, renderer: &mut Renderer) {
@@ -189,6 +193,7 @@ impl Scene for GarageScene {
 
     fn enter(&mut self, ctx: &mut GameContext) {
         self.base.enter(ctx, SceneId::Garage, PLANT_SURFACES);
+        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
         self.dust = Self::new_dust(ctx.rng ^ 0x6A5_D057);
         self.dust.set_light(sky_light_now(ctx));
         self.dust.fill();
@@ -227,7 +232,7 @@ impl Scene for GarageScene {
             return;
         }
         self.base.draw_sky(renderer, ctx);
-        self.draw_window(renderer);
+        self.draw_window(ctx, renderer);
         self.base.environment.draw_layer(renderer, Layer::Background);
         // Bench before the back wall's plants, so the ones on top stand on it.
         self.draw_bench(renderer);

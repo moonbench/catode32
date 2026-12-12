@@ -169,7 +169,8 @@ pub fn maxed_context() -> GameContext {
     ctx.time_minutes = 59;
     ctx.day_number = 1234;
     ctx.season_offset = 200;
-    ctx.season = Season::Fall;
+    // What the calendar says for that day (a load works it out again).
+    ctx.season = Season::for_day(ctx.day_number, ctx.season_offset);
     ctx.moon_phase = 5;
     ctx.weather = Weather::Storm;
     ctx.temperature = -3.75;

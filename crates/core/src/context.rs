@@ -752,6 +752,9 @@ pub struct GameContext {
     /// `game_minute` when the cat last poofed into the witch costume, for
     /// spacing them out (runtime only, not saved).
     pub last_witch_minute: Option<u32>,
+    /// The debug Environment screen's holiday setting (runtime only, not
+    /// saved).
+    pub holiday_override: crate::holidays::HolidayOverride,
 
     // Scene-supplied bounds and props (set by scenes during enter()).
     pub scene_x_min: i32,
@@ -1019,8 +1022,8 @@ impl GameContext {
             time_hours: 12,
             time_minutes: 0,
             day_number: 0,
-            // All pets start in late spring.
-            season_offset: 120,
+            // All pets start a week into spring (day 0 is March 8th).
+            season_offset: 66,
             season: Season::Spring,
             moon_phase: 2,
             weather: Weather::Clear,
@@ -1043,6 +1046,7 @@ impl GameContext {
             post_meal_groom_in: None,
             pending_poof: false,
             last_witch_minute: None,
+            holiday_override: crate::holidays::HolidayOverride::Auto,
 
             scene_x_min: 10,
             scene_x_max: 118,
@@ -1143,6 +1147,33 @@ impl GameContext {
     pub fn water_bowl_fg_x(&self) -> Option<i32> {
         self.water_bowl
             .map(|(layer, x)| crate::environment::foreground_x(x, layer, self.scene_camera_x))
+    }
+
+    /// The holidays on where we are right now: the host's on a playdate
+    /// (none if its firmware doesn't say), else ours from the calendar.
+    /// The debug override wins either way.
+    pub fn holidays(&self) -> crate::holidays::Holidays {
+        let here = match crate::visit_world::guest(self) {
+            Some(g) => g.host_holidays.unwrap_or_default(),
+            None => crate::holidays::at(self.day_number, self.season_offset, self.time_hours),
+        };
+        self.holiday_override.apply(here)
+    }
+
+    /// The in-game year where we are right now (the host's on a playdate),
+    /// for laying out what changes every year.
+    pub fn holiday_year(&self) -> u32 {
+        match crate::visit_world::guest(self) {
+            Some(g) => g.host_year,
+            None => crate::time_system::year(self.day_number, self.season_offset),
+        }
+    }
+
+    /// Work the season out from the day count again, as the clock does at
+    /// midnight. Run after a load so a save from before the seasons moved
+    /// to the calendar months shows the right one straight away.
+    pub fn sync_season(&mut self) {
+        self.season = crate::time_system::Season::for_day(self.day_number, self.season_offset);
     }
 
     /// Daylight predicate. True when the in-game hour is between 6 (sunrise)

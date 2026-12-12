@@ -2,6 +2,7 @@ use crate::t;
 
 use crate::{
     context::GameContext,
+    holidays::{Holiday, HolidayOverride},
     input::Buttons,
     render::Renderer,
     scene::{Scene, SceneId},
@@ -23,6 +24,30 @@ const MOON_IDX: usize = 4;
 const WEATHER_IDX: usize = 5;
 const TEMP_IDX: usize = 6;
 const STATION_IDX: usize = 7;
+const HOLIDAY_IDX: usize = 8;
+
+/// The Holiday row: the calendar's, none, or one forced on.
+const HOLIDAYS: &[&str] = &[
+    "Auto", "None", "Witch moon", "Leaves", "Bloom", "Winter fest", "New Year", "Midsummer",
+];
+
+fn holiday_to_index(o: HolidayOverride) -> usize {
+    match o {
+        HolidayOverride::Auto => 0,
+        HolidayOverride::Off => 1,
+        HolidayOverride::Force(h) => 2 + h as usize,
+    }
+}
+
+fn holiday_from_index(i: usize) -> HolidayOverride {
+    match i {
+        0 => HolidayOverride::Auto,
+        1 => HolidayOverride::Off,
+        _ => Holiday::ALL
+            .get(i - 2)
+            .map_or(HolidayOverride::Auto, |&h| HolidayOverride::Force(h)),
+    }
+}
 
 const STATION_STATES: &[&str] = &[t!("None"), t!("OK"), t!("Damaged")];
 
@@ -98,6 +123,7 @@ impl DebugEnvScene {
             SettingItem::choice(t!("Weather"), weather_to_index(ctx.weather), WEATHERS),
             SettingItem::int(t!("Temp"), ctx.temperature as i32, -20, 50, 1),
             SettingItem::choice(t!("Station"), station_to_index(ctx), STATION_STATES),
+            SettingItem::choice("Holiday", holiday_to_index(ctx.holiday_override), HOLIDAYS),
         ];
         self.settings.open(&items);
     }
@@ -123,6 +149,9 @@ impl DebugEnvScene {
         }
         if let Some(SettingValue::Int { value, .. }) = self.settings.value(TEMP_IDX) {
             ctx.temperature = *value as f32;
+        }
+        if let Some(SettingValue::Choice { index, .. }) = self.settings.value(HOLIDAY_IDX) {
+            ctx.holiday_override = holiday_from_index(*index);
         }
         if let Some(SettingValue::Choice { index, .. }) = self.settings.value(STATION_IDX) {
             // Only touch the station when the row was changed, so its age

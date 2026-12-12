@@ -2,6 +2,7 @@ pub mod accessories;
 pub mod character;
 pub mod effects;
 pub mod furniture;
+pub mod holiday;
 pub mod icons;
 pub mod items;
 pub mod minigame_assets;
