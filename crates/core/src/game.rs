@@ -398,16 +398,24 @@ impl Game {
                 // Scene swap at midpoint also doubles as the cover for a
                 // wifi scan. The screen is fully black, the scan takes
                 // ~1-3 s, and the player just sees a slightly longer fade.
-                // Triggered on any transition that's also swapping a scene
-                // (so menu-only transitions don't pay the cost).
+                // Only swaps that go somewhere new qualify (see
+                // `SceneId::allows_scan_from`); menu-only transitions never
+                // do.
                 if let Some(next) = self.pending_scene.take() {
+                    // Before the swap: a room's `enter` overwrites
+                    // `last_main_scene`.
+                    let scan_ok = next.allows_scan_from(self.context.last_main_scene);
                     // Record the intent in RTC RAM (no flash write) so a
                     // reset during the swap or the scan resumes into `next`.
                     if next.resumable() {
                         persist::intent_set(next.to_u8());
                     }
                     self.scene_manager.swap_to(&mut self.context, next);
-                    self.maybe_hourly_save_and_scan();
+                    // A skipped swap leaves the schedule alone, so the scan
+                    // runs at the first qualifying swap after.
+                    if scan_ok {
+                        self.maybe_hourly_save_and_scan();
+                    }
                     persist::intent_clear();
                 }
                 if self.sleep_pending {
@@ -449,7 +457,8 @@ impl Game {
     }
 
     /// The hourly save, then a wifi scan on boards that have wifi, if due.
-    /// Called only from the transition midpoint so the ~1-3 s blocking
+    /// Called only from the transition midpoint of a swap that goes
+    /// somewhere new (`SceneId::allows_scan_from`), so the ~1-3 s blocking
     /// scan is hidden behind a black screen. `next_hourly_save = None`
     /// means "now" (a boot whose save was not taken right before a scan).
     fn maybe_hourly_save_and_scan(&mut self) {
