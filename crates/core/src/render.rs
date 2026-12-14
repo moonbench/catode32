@@ -9,16 +9,9 @@ use embedded_graphics::{
 
 #[cfg(not(feature = "desktop"))]
 use esp_hal::{i2c::master::I2c, Blocking};
-#[cfg(not(feature = "desktop"))]
-use ssd1306::{
-    mode::BufferedGraphicsMode, prelude::*, rotation::DisplayRotation, size::DisplaySize128x64,
-    I2CDisplayInterface, Ssd1306,
-};
 
 #[cfg(not(feature = "desktop"))]
-type DisplayInterface = ssd1306::prelude::I2CInterface<I2c<'static, Blocking>>;
-#[cfg(not(feature = "desktop"))]
-type Display = Ssd1306<DisplayInterface, DisplaySize128x64, BufferedGraphicsMode<DisplaySize128x64>>;
+type Display = crate::oled::Oled;
 
 #[cfg(feature = "desktop")]
 type Display = desktop_fb::DesktopFramebuffer;
@@ -97,10 +90,7 @@ pub struct Renderer {
 impl Renderer {
     #[cfg(not(feature = "desktop"))]
     pub fn new(i2c: I2c<'static, Blocking>) -> Self {
-        let interface = I2CDisplayInterface::new(i2c);
-        let mut display = Ssd1306::new(interface, DisplaySize128x64, DisplayRotation::Rotate0)
-            .into_buffered_graphics_mode();
-        display.init().unwrap();
+        let display = crate::oled::Oled::new(i2c).unwrap();
         Self {
             display,
             invert_state: false,
@@ -126,56 +116,34 @@ impl Renderer {
     }
 
     /// Cut display panel power. Drawing still updates the off-screen buffer;
-    /// nothing reaches the panel until `power_on()`. Follows the SSD1306
-    /// datasheet power-off order: display off (AEh), then charge pump off
-    /// (8Dh 10h), which drops the panel to its ~10 µA sleep current.
+    /// nothing reaches the panel until `power_on()`. Display off first, then
+    /// the panel supply (SSD1306 charge pump / SH1106 DC-DC) off, which drops
+    /// the panel to its ~10 µA sleep current.
     pub fn power_off(&mut self) {
         self.display.set_display_on(false).ok();
-        self.set_charge_pump(false);
+        self.set_panel_supply(false);
     }
 
-    /// Restore display panel power: charge pump on (8Dh 14h), then display
-    /// on (AFh), per the datasheet.
+    /// Restore display panel power: supply on, then display on.
     pub fn power_on(&mut self) {
-        self.set_charge_pump(true);
+        self.set_panel_supply(true);
         self.display.set_display_on(true).ok();
     }
 
-    /// Send the SSD1306 charge pump command. The `ssd1306` crate has no API
-    /// for this and keeps its interface private, so we take the driver apart
-    /// (`release`), send the raw command, and rebuild it around the same bus.
-    /// Rebuilding only resets the driver's framebuffer, not the panel. Every
-    /// frame starts with `clear()`, which marks the whole buffer dirty, so
-    /// the next frame repaints everything.
     #[cfg(not(feature = "desktop"))]
-    fn set_charge_pump(&mut self, on: bool) {
-        use ssd1306::command::Command;
-
-        // Safety: `self.display` is moved out by `read` and always written
-        // back by `write` before returning. Nothing in between can panic
-        // (`send` returns a `Result`, `new` is infallible), so it is never
-        // dropped twice or observed in a moved-from state. The firmware
-        // panics by resetting, not unwinding, in any case.
-        unsafe {
-            let display = core::ptr::read(&self.display);
-            let mut interface = display.release();
-            Command::ChargePump(on).send(&mut interface).ok();
-            let display = Ssd1306::new(interface, DisplaySize128x64, DisplayRotation::Rotate0)
-                .into_buffered_graphics_mode();
-            core::ptr::write(&mut self.display, display);
-        }
+    fn set_panel_supply(&mut self, on: bool) {
+        self.display.set_power(on).ok();
     }
 
     #[cfg(feature = "desktop")]
-    fn set_charge_pump(&mut self, _on: bool) {}
+    fn set_panel_supply(&mut self, _on: bool) {}
 
     /// Drop the panel to its lowest contrast, or back to normal. OLED
     /// current scales with contrast, so this is the idle power saver short
     /// of turning the panel off. Desktop has no brightness, so it no-ops.
     #[cfg(not(feature = "desktop"))]
     pub fn set_dimmed(&mut self, dimmed: bool) {
-        let level = if dimmed { Brightness::DIMMEST } else { Brightness::NORMAL };
-        self.display.set_brightness(level).ok();
+        self.display.set_brightness(dimmed).ok();
     }
 
     #[cfg(feature = "desktop")]

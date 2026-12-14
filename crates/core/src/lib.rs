@@ -77,6 +77,8 @@ pub mod rand;
 pub mod reward;
 pub mod ring;
 pub mod render;
+#[cfg(not(feature = "desktop"))]
+pub mod oled;
 pub mod save;
 pub mod save_v1;
 pub mod scene;
