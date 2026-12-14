@@ -224,6 +224,7 @@ impl Behavior for IdleBehavior {
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         crate::behaviors::bewitched::maybe_transform(ctx)
             .or_else(|| crate::behaviors::leaf_dive::maybe_dive(ctx))
+            .or_else(|| crate::behaviors::critter_play::maybe_play_with_critter(ctx))
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {

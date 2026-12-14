@@ -63,6 +63,8 @@ pub enum BehaviorId {
     Bewitched,
     /// Charge into the backyard's leaf pile.
     LeafDive,
+    /// Bat at and chase the critters outside.
+    CritterPlay,
 }
 
 crate::enum_str_method! {
@@ -103,6 +105,7 @@ crate::enum_str_method! {
     Together      => "together",
     Bewitched     => "bewitched",
     LeafDive      => "leaf_dive",
+    CritterPlay   => "critter_play",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -220,6 +223,8 @@ pub enum NextBehavior {
     Bewitched,
     /// Dive into the backyard's leaf pile (see `behaviors::leaf_dive`).
     LeafDive,
+    /// Bat at and chase a critter (see `behaviors::critter_play`).
+    CritterPlay,
 }
 
 impl NextBehavior {
@@ -261,6 +266,7 @@ impl NextBehavior {
             NextBehavior::Together(_) => BehaviorId::Together,
             NextBehavior::Bewitched => BehaviorId::Bewitched,
             NextBehavior::LeafDive => BehaviorId::LeafDive,
+            NextBehavior::CritterPlay => BehaviorId::CritterPlay,
         }
     }
 }

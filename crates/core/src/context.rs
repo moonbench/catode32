@@ -312,6 +312,22 @@ pub struct LeafPileSpot {
     pub ready: bool,
 }
 
+/// A foreground critter the cat could play with (see `ctx.critters`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CritterSpot {
+    pub id: u8,
+    pub kind: crate::entities::critters::CritterKind,
+    /// Its middle's foreground world-x, and how high that is above the
+    /// scene's floor.
+    pub x: i32,
+    pub height: i32,
+    /// Hopping or flying off after a swipe.
+    pub fleeing: bool,
+}
+
+/// Room for the foreground critters listed in `ctx.critters`.
+pub const MAX_CRITTER_SPOTS: usize = 8;
+
 #[derive(Clone, Copy, Default)]
 pub struct InputSnapshot {
     pub left: bool,
@@ -775,6 +791,9 @@ pub struct GameContext {
     /// `game_minute` when the cat last dove into a leaf pile, for spacing
     /// them out (runtime only, not saved).
     pub last_leaf_dive_minute: Option<u32>,
+    /// `game_minute` when the cat last played with a critter, for spacing
+    /// it out (runtime only, not saved).
+    pub last_critter_play_minute: Option<u32>,
 
     // Scene-supplied bounds and props (set by scenes during enter()).
     pub scene_x_min: i32,
@@ -789,6 +808,15 @@ pub struct GameContext {
     /// Set by the leaf-dive behavior as the cat hits the pile (the
     /// direction it was going); the room scatters the pile and clears it.
     pub leaf_pile_hit: Option<i8>,
+    /// The scene's foreground critters, listed by it every update (see
+    /// `entities::critters`). Empty where there are none.
+    pub critters: Vec<CritterSpot, MAX_CRITTER_SPOTS>,
+    /// Set by the critter-play behavior when a swipe connects: the
+    /// critter's id and the way away from the cat. The scene makes it
+    /// flee and clears this.
+    pub critter_poke: Option<(u8, i8)>,
+    /// The critter pinned under the cat's paw, which keeps still.
+    pub critter_held: Option<u8>,
     /// The water bowl's center, when the scene has one: the layer it's
     /// drawn in and its x in that layer's world.
     pub water_bowl: Option<(crate::environment::Layer, i32)>,
@@ -1076,6 +1104,7 @@ impl GameContext {
             holiday_override: crate::holidays::HolidayOverride::Auto,
             snow_override: None,
             last_leaf_dive_minute: None,
+            last_critter_play_minute: None,
 
             scene_x_min: 10,
             scene_x_max: 118,
@@ -1083,6 +1112,9 @@ impl GameContext {
             cat_bed_span: None,
             leaf_pile: None,
             leaf_pile_hit: None,
+            critters: Vec::new(),
+            critter_poke: None,
+            critter_held: None,
             water_bowl: None,
             in_cat_bed: false,
             perches: &[],

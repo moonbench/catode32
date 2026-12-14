@@ -6,7 +6,7 @@ use crate::{
     render::{Renderer, Sprite, SpriteOpts},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FlyerKind {
     Butterfly,
     Moth,
@@ -36,8 +36,19 @@ pub struct FlyerEntity {
     bounds_bottom: f32,
     direction_timer: f32,
     direction_interval: f32,
+    /// Seconds left darting away after a swipe; it doesn't wander meanwhile.
+    flee: f32,
+    /// Pinned under a paw: stays perfectly still.
+    pub held: bool,
     rng: u32,
 }
+
+/// Darting away from a swipe: how fast (in the same units as the wandering
+/// velocity), and for how long.
+const FLEE_VX: f32 = 1.4;
+const FLEE_VY: f32 = -1.2;
+const FLEE_MIN_S: f32 = 2.0;
+const FLEE_MAX_S: f32 = 3.0;
 
 impl FlyerEntity {
     pub fn new(kind: FlyerKind, x: f32, y: f32, world_width: i32, parent_rng: &mut u32) -> Self {
@@ -71,15 +82,31 @@ impl FlyerEntity {
             bounds_bottom: 45.0,
             direction_timer: 0.0,
             direction_interval,
+            flee: 0.0,
+            held: false,
             rng: local_rng,
         }
     }
 
     pub fn update(&mut self, dt: f32) {
+        if self.held {
+            return;
+        }
         let frame_count = self.sprite.frames.len() as f32;
         self.anim_counter = (self.anim_counter + dt * self.anim_speed) % frame_count;
 
-        self.direction_timer += dt;
+        if self.flee > 0.0 {
+            self.flee -= dt;
+            if self.flee <= 0.0 {
+                // Calmed down: back to wandering, from a fresh heading.
+                self.flee = 0.0;
+                self.vx = rand_range_f32(&mut self.rng, -0.5, 0.5);
+                self.vy = rand_range_f32(&mut self.rng, -0.5, 0.5);
+                self.direction_timer = 0.0;
+            }
+        } else {
+            self.direction_timer += dt;
+        }
         if self.direction_timer >= self.direction_interval {
             self.direction_timer = 0.0;
             self.pick_new_direction();
@@ -97,11 +124,32 @@ impl FlyerEntity {
         }
         if self.y < self.bounds_top {
             self.y = self.bounds_top;
-            self.vy = self.vy.abs();
+            // Fleeing, it stays up out of reach rather than bouncing back.
+            self.vy = if self.flee > 0.0 { 0.0 } else { self.vy.abs() };
         } else if self.y > self.bounds_bottom {
             self.y = self.bounds_bottom;
             self.vy = -self.vy.abs();
         }
+    }
+
+    /// Batted at: dart up and away, `dir` being the way away from the cat.
+    pub fn startle(&mut self, dir: i8) {
+        self.held = false;
+        self.vx = FLEE_VX * dir as f32;
+        self.vy = FLEE_VY;
+        self.flee = rand_range_f32(&mut self.rng, FLEE_MIN_S, FLEE_MAX_S);
+    }
+
+    pub fn fleeing(&self) -> bool {
+        self.flee > 0.0
+    }
+
+    /// Middle of the sprite, in its layer's world.
+    pub fn center(&self) -> (f32, f32) {
+        (
+            self.x + self.sprite.width as f32 / 2.0,
+            self.y + self.sprite.height as f32 / 2.0,
+        )
     }
 
     fn pick_new_direction(&mut self) {

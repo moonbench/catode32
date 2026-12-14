@@ -1,6 +1,5 @@
 use embedded_graphics::prelude::{Point, Size};
 use crate::platform::time::Instant;
-use heapless::Vec;
 
 use crate::{
     assets::{
@@ -9,15 +8,17 @@ use crate::{
     },
     context::{GameContext, StatId},
     entities::{
-        flyer::{FlyerEntity, FlyerKind},
-        jumper::{JumperEntity, JumperKind},
+        critters::{self, CritterKind, CritterScene, Critters},
+        flyer::FlyerKind,
+        jumper::JumperKind,
     },
     environment::Layer,
     location_scene::LocationScene,
-    rand::{rand_bool, rand_range_f32, rand_range_u32},
+    rand::{rand_bool, rand_range_u32},
     render::{Renderer, Sprite, SpriteOpts},
     scene::SceneId,
     scenes::vacation_base::{VacationConfig, VacationScene, VacationWorld},
+    time_system::{Season, Weather},
 };
 
 const WORLD_WIDTH: i32 = 300;
@@ -111,16 +112,21 @@ const SCATTER_MIDGROUND: &[Scatter] = &[
     Scatter { x: 260, sprite: &GRASS_GROWING, y_bottom: 55 },
 ];
 
-const MAX_CRITTERS: usize = 12;
+/// The midground's ground line, among the bushes and grass there.
+const MG_GROUND_Y: i32 = 56;
 
-enum Critter {
-    Flyer(FlyerEntity),
-    Jumper(JumperEntity),
-}
+/// Where the forest's critters live. Moths and butterflies flit about the
+/// trees; fireflies keep low.
+const CRITTER_SCENE: CritterScene = CritterScene {
+    world_width: WORLD_WIDTH,
+    floors: [MG_GROUND_Y, MG_GROUND_Y, GROUND_Y],
+    flyer_y: (5.0, 40.0),
+    firefly_y: (30.0, 55.0),
+};
 
 #[derive(Default)]
 pub struct ForestWorld {
-    critters: Vec<Critter, MAX_CRITTERS>,
+    critters: Critters,
     rng: u32,
 }
 
@@ -150,69 +156,40 @@ impl ForestWorld {
 
     fn spawn_critters(&mut self, ctx: &GameContext) {
         self.critters.clear();
-        let day = ctx.is_daytime();
-        if day {
-            let n = rand_range_u32(&mut self.rng, 1, 3);
-            for _ in 0..n {
-                self.add_flyer(FlyerKind::Butterfly, 5.0, 40.0);
-            }
+        let flyers: &[FlyerKind] = if ctx.is_daytime() {
+            &[FlyerKind::Butterfly]
         } else {
-            let n = rand_range_u32(&mut self.rng, 1, 3);
+            &[FlyerKind::Moth, FlyerKind::Firefly]
+        };
+        for &kind in flyers {
+            let n = rand_range_u32(&mut self.rng, 2, 5);
             for _ in 0..n {
-                self.add_flyer(FlyerKind::Moth, 5.0, 40.0);
-            }
-            let n = rand_range_u32(&mut self.rng, 1, 3);
-            for _ in 0..n {
-                self.add_flyer(FlyerKind::Firefly, 30.0, 55.0);
+                let layer = if rand_bool(&mut self.rng, 0.5) { Layer::Midground } else { Layer::Foreground };
+                self.add(CritterKind::Flyer(kind), layer);
             }
         }
         let n = rand_range_u32(&mut self.rng, 1, 2);
         for _ in 0..n {
-            self.add_jumper(JumperKind::Grasshopper);
+            let layer = if rand_bool(&mut self.rng, 0.33) { Layer::Midground } else { Layer::Foreground };
+            self.add(CritterKind::Jumper(JumperKind::Grasshopper), layer);
         }
-    }
-
-    fn add_flyer(&mut self, kind: FlyerKind, y_min: f32, y_max: f32) {
-        if self.critters.is_full() {
-            return;
-        }
-        let x = rand_range_f32(&mut self.rng, 20.0, (WORLD_WIDTH - 20) as f32);
-        let y = rand_range_f32(&mut self.rng, y_min, y_max);
-        let _ = self.critters.push(Critter::Flyer(FlyerEntity::new(
-            kind,
-            x,
-            y,
-            WORLD_WIDTH,
-            &mut self.rng,
-        )));
-    }
-
-    fn add_jumper(&mut self, kind: JumperKind) {
-        if self.critters.is_full() {
-            return;
-        }
-        let direction: i8 = if rand_bool(&mut self.rng, 0.5) { 1 } else { -1 };
-        let x = if direction == 1 {
-            -12.0
-        } else {
-            (WORLD_WIDTH + 12) as f32
-        };
-        let _ = self
-            .critters
-            .push(Critter::Jumper(JumperEntity::new(kind, x, direction, &mut self.rng)));
-    }
-
-    fn update_critters(&mut self, dt: f32) {
-        for c in self.critters.iter_mut() {
-            match c {
-                Critter::Flyer(f) => f.update(dt),
-                Critter::Jumper(j) => j.update(dt),
+        let wet = matches!(ctx.weather, Weather::Rain | Weather::Storm);
+        if wet && ctx.season != Season::Winter {
+            let n = rand_range_u32(&mut self.rng, 1, 3);
+            for _ in 0..n {
+                let layer = if rand_bool(&mut self.rng, 0.5) { Layer::Midground } else { Layer::Foreground };
+                self.add(CritterKind::Worm, layer);
             }
         }
-        self.critters.retain(|c| match c {
-            Critter::Jumper(j) => !j.despawned,
-            _ => true,
-        });
+    }
+
+    fn add(&mut self, kind: CritterKind, layer: Layer) {
+        self.critters.spawn(kind, layer, &CRITTER_SCENE, &mut self.rng);
+    }
+
+    fn update_critters(&mut self, ctx: &mut GameContext, dt: f32) {
+        // Grasshoppers that hop off into the trees are gone for good.
+        let _ = self.critters.update(ctx, &CRITTER_SCENE, dt);
     }
 
     fn draw_trees(
@@ -276,14 +253,8 @@ impl ForestWorld {
         }
     }
 
-    fn draw_critters(&self, renderer: &mut Renderer, base: &LocationScene) {
-        let offset = base.environment.camera_offset(Layer::Foreground);
-        for c in &self.critters {
-            match c {
-                Critter::Flyer(f) => f.draw(renderer, offset),
-                Critter::Jumper(j) => j.draw(renderer, offset),
-            }
-        }
+    fn draw_critters(&self, renderer: &mut Renderer, base: &LocationScene, layer: Layer) {
+        self.critters.draw(renderer, layer, base.environment.camera_offset(layer));
     }
 }
 
@@ -306,8 +277,12 @@ impl VacationWorld for ForestWorld {
         self.spawn_critters(ctx);
     }
 
-    fn tick(&mut self, _ctx: &mut GameContext, dt: f32) {
-        self.update_critters(dt);
+    fn exit(&mut self, ctx: &mut GameContext) {
+        critters::clear_ctx(ctx);
+    }
+
+    fn tick(&mut self, ctx: &mut GameContext, dt: f32) {
+        self.update_critters(ctx, dt);
     }
 
     fn draw_world(&self, _ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
@@ -344,8 +319,9 @@ impl VacationWorld for ForestWorld {
             TREE_RIGHT_LINE,
         );
         Self::draw_scatter(renderer, base, Layer::Midground, SCATTER_MIDGROUND);
+        self.draw_critters(renderer, base, Layer::Midground);
         base.environment.draw_layer(renderer, Layer::Foreground);
         Self::draw_scatter(renderer, base, Layer::Foreground, SCATTER_FOREGROUND);
-        self.draw_critters(renderer, base);
+        self.draw_critters(renderer, base, Layer::Foreground);
     }
 }

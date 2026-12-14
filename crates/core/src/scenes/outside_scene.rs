@@ -10,8 +10,9 @@ use heapless::Vec;
 use crate::{
     context::GameContext,
     entities::{
-        flyer::{FlyerEntity, FlyerKind},
-        jumper::{JumperEntity, JumperKind},
+        critters::{self, CritterKind, CritterScene, Critters},
+        flyer::FlyerKind,
+        jumper::JumperKind,
         leaf_pile::LeafPile,
         leaves::Leaves,
         snow::Snow,
@@ -174,17 +175,13 @@ static HOLIDAY_DECOR: RoomDecor = RoomDecor {
 
 /// How quickly the cups' speed follows the weather, per second.
 const SPIN_EASE: f32 = 0.5;
-const MAX_CRITTERS: usize = 12;
 
-enum Critter {
-    Flyer(FlyerEntity),
-    Jumper(JumperEntity),
-}
-
-#[derive(Clone, Copy)]
-enum CritterKind {
-    Flyer(FlyerKind),
-    Jumper(JumperKind),
+/// When in the day a critter is about.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum When {
+    Day,
+    Night,
+    Any,
 }
 
 struct CritterSpec {
@@ -192,7 +189,32 @@ struct CritterSpec {
     seasons: &'static [Season],
     spawn_weight: f32,
     max_spawn: u32,
-    night_only: bool,
+    when: When,
+    /// Only out in the rain.
+    wet_only: bool,
+    /// Chance each one is on the midground rather than the foreground.
+    midground: f32,
+}
+
+impl CritterSpec {
+    fn about(&self, ctx: &GameContext) -> bool {
+        let time_ok = match self.when {
+            When::Day => ctx.is_daytime(),
+            When::Night => !ctx.is_daytime(),
+            When::Any => true,
+        };
+        time_ok
+            && self.seasons.contains(&ctx.season)
+            && (!self.wet_only || matches!(ctx.weather, Weather::Rain | Weather::Storm))
+    }
+
+    fn layer(&self, rng: &mut u32) -> Layer {
+        if rand_bool(rng, self.midground) {
+            Layer::Midground
+        } else {
+            Layer::Foreground
+        }
+    }
 }
 
 const CRITTER_SPECS: &[CritterSpec] = &[
@@ -200,38 +222,66 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         kind: CritterKind::Flyer(FlyerKind::Butterfly),
         seasons: &[Season::Spring, Season::Summer],
         spawn_weight: 0.65,
-        max_spawn: 3,
-        night_only: false,
+        max_spawn: 5,
+        when: When::Day,
+        wet_only: false,
+        midground: 0.5,
     },
     CritterSpec {
         kind: CritterKind::Flyer(FlyerKind::Moth),
         seasons: &[Season::Spring, Season::Summer, Season::Fall],
         spawn_weight: 0.55,
-        max_spawn: 2,
-        night_only: true,
+        max_spawn: 4,
+        when: When::Night,
+        wet_only: false,
+        midground: 0.5,
     },
     CritterSpec {
         kind: CritterKind::Flyer(FlyerKind::Firefly),
         seasons: &[Season::Spring, Season::Summer, Season::Fall],
         spawn_weight: 0.50,
-        max_spawn: 3,
-        night_only: true,
+        max_spawn: 5,
+        when: When::Night,
+        wet_only: false,
+        midground: 0.5,
     },
     CritterSpec {
         kind: CritterKind::Jumper(JumperKind::Frog),
         seasons: &[Season::Spring, Season::Summer],
         spawn_weight: 0.30,
         max_spawn: 1,
-        night_only: false,
+        when: When::Day,
+        wet_only: false,
+        midground: 0.33,
     },
     CritterSpec {
         kind: CritterKind::Jumper(JumperKind::Grasshopper),
         seasons: &[Season::Summer, Season::Fall],
         spawn_weight: 0.25,
         max_spawn: 1,
-        night_only: false,
+        when: When::Day,
+        wet_only: false,
+        midground: 0.33,
+    },
+    CritterSpec {
+        kind: CritterKind::Worm,
+        seasons: &[Season::Spring, Season::Summer, Season::Fall],
+        spawn_weight: 0.8,
+        max_spawn: 3,
+        when: When::Any,
+        wet_only: true,
+        midground: 0.5,
     },
 ];
+
+/// Where the backyard's critters live: flyers up in the air, everything
+/// else on the grass rows.
+const CRITTER_SCENE: CritterScene = CritterScene {
+    world_width: WORLD_WIDTH,
+    floors: [GRASS[0].ground_y, GRASS[1].ground_y, GRASS[2].ground_y],
+    flyer_y: (10.0, 35.0),
+    firefly_y: (10.0, 35.0),
+};
 
 /// The spring bloom: which grass tufts flower this year and when. Each
 /// chosen tuft buds, opens on a day of its own early in the bloom, and
@@ -298,7 +348,7 @@ impl Bloom {
 
 pub struct OutsideScene {
     base: LocationScene,
-    critters: Vec<Critter, MAX_CRITTERS>,
+    critters: Critters,
     respawn_timers: Vec<(f32, &'static CritterSpec), MAX_RESPAWN_TIMERS>,
     rng: u32,
     last_weather: Option<Weather>,
@@ -319,7 +369,7 @@ impl OutsideScene {
     pub fn new() -> Self {
         Self {
             base: LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y)),
-            critters: Vec::new(),
+            critters: Critters::new(),
             respawn_timers: Vec::new(),
             rng: 1,
             last_weather: None,
@@ -492,69 +542,34 @@ impl OutsideScene {
 
     fn spawn_critters(&mut self, ctx: &GameContext) {
         self.critters.clear();
-        let day = ctx.is_daytime();
         for spec in CRITTER_SPECS {
-            if !spec.seasons.contains(&ctx.season) {
-                continue;
-            }
-            // night_only=true requires night, night_only=false requires day.
-            if spec.night_only == day {
-                continue;
-            }
-            if !rand_bool(&mut self.rng, spec.spawn_weight) {
+            if !spec.about(ctx) || !rand_bool(&mut self.rng, spec.spawn_weight) {
                 continue;
             }
             let count = rand_range_u32(&mut self.rng, 1, spec.max_spawn);
             for _ in 0..count {
-                if self.critters.is_full() {
+                let layer = spec.layer(&mut self.rng);
+                if !self.critters.spawn(spec.kind, layer, &CRITTER_SCENE, &mut self.rng) {
                     return;
                 }
-                let critter = make_critter(spec.kind, WORLD_WIDTH, &mut self.rng);
-                let _ = self.critters.push(critter);
             }
         }
     }
 
-    fn update_critters(&mut self, ctx: &GameContext, dt: f32) {
-        for c in self.critters.iter_mut() {
-            match c {
-                Critter::Flyer(f) => f.update(dt),
-                Critter::Jumper(j) => j.update(dt),
-            }
-        }
+    fn update_critters(&mut self, ctx: &mut GameContext, dt: f32) {
+        let gone = self.critters.update(ctx, &CRITTER_SCENE, dt);
 
-        // Roll for a replacement on each despawned jumper before removing it.
-        let day = ctx.is_daytime();
-        let season = ctx.season;
-        for c in self.critters.iter() {
-            if let Critter::Jumper(j) = c {
-                if !j.despawned {
-                    continue;
-                }
-                let Some(spec) = Self::find_jumper_spec(j.kind) else {
-                    continue;
-                };
-                if !spec.seasons.contains(&season) {
-                    continue;
-                }
-                if spec.night_only == day {
-                    continue;
-                }
-                if !rand_bool(&mut self.rng, JUMPER_RESPAWN_CHANCE) {
-                    continue;
-                }
-                let delay = rand_range_f32(
-                    &mut self.rng,
-                    JUMPER_RESPAWN_MIN_S,
-                    JUMPER_RESPAWN_MAX_S,
-                );
-                let _ = self.respawn_timers.push((delay, spec));
+        // Roll for a replacement on each jumper that hopped away.
+        for (kind, _) in gone {
+            let Some(spec) = Self::find_jumper_spec(kind) else {
+                continue;
+            };
+            if !spec.about(ctx) || !rand_bool(&mut self.rng, JUMPER_RESPAWN_CHANCE) {
+                continue;
             }
+            let delay = rand_range_f32(&mut self.rng, JUMPER_RESPAWN_MIN_S, JUMPER_RESPAWN_MAX_S);
+            let _ = self.respawn_timers.push((delay, spec));
         }
-        self.critters.retain(|c| match c {
-            Critter::Jumper(j) => !j.despawned,
-            _ => true,
-        });
 
         // Tick respawn timers and spawn replacements as they fire.
         let mut i = 0;
@@ -562,12 +577,9 @@ impl OutsideScene {
             self.respawn_timers[i].0 -= dt;
             if self.respawn_timers[i].0 <= 0.0 {
                 let (_, spec) = self.respawn_timers.swap_remove(i);
-                if !ctx.is_daytime() == spec.night_only
-                    && spec.seasons.contains(&ctx.season)
-                    && !self.critters.is_full()
-                {
-                    let critter = make_critter(spec.kind, WORLD_WIDTH, &mut self.rng);
-                    let _ = self.critters.push(critter);
+                if spec.about(ctx) {
+                    let layer = spec.layer(&mut self.rng);
+                    self.critters.spawn(spec.kind, layer, &CRITTER_SCENE, &mut self.rng);
                 }
             } else {
                 i += 1;
@@ -575,34 +587,9 @@ impl OutsideScene {
         }
     }
 
-    fn draw_critters(&self, renderer: &mut Renderer) {
-        let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
-        for c in &self.critters {
-            match c {
-                Critter::Flyer(f) => f.draw(renderer, fg_offset),
-                Critter::Jumper(j) => j.draw(renderer, fg_offset),
-            }
-        }
-    }
-}
-
-fn make_critter(kind: CritterKind, world_width: i32, rng: &mut u32) -> Critter {
-    match kind {
-        CritterKind::Flyer(variant) => {
-            let x = rand_range_f32(rng, 20.0, (world_width - 20) as f32);
-            let y = rand_range_f32(rng, 10.0, 35.0);
-            Critter::Flyer(FlyerEntity::new(variant, x, y, world_width, rng))
-        }
-        CritterKind::Jumper(variant) => {
-            // Spawn just off a world edge, facing inward.
-            let direction: i8 = if rand_bool(rng, 0.5) { 1 } else { -1 };
-            let x = if direction == 1 {
-                -12.0
-            } else {
-                (world_width + 12) as f32
-            };
-            Critter::Jumper(JumperEntity::new(variant, x, direction, rng))
-        }
+    fn draw_critters(&self, renderer: &mut Renderer, layer: Layer) {
+        let offset = self.base.environment.camera_offset(layer);
+        self.critters.draw(renderer, layer, offset);
     }
 }
 
@@ -629,6 +616,7 @@ impl Scene for OutsideScene {
         self.base.exit(ctx);
         ctx.leaf_pile = None;
         ctx.leaf_pile_hit = None;
+        critters::clear_ctx(ctx);
         #[cfg(feature = "ble")]
         crate::social_link::stop_session(ctx, crate::social_link::Listen::Passive);
     }
@@ -689,11 +677,12 @@ impl Scene for OutsideScene {
         self.draw_snow(ctx, renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
         self.base.draw_decor(ctx, renderer, PlantLayer::Midground);
+        self.draw_critters(renderer, Layer::Midground);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
         self.draw_grass(ctx, renderer, Layer::Foreground);
         let fg = self.base.environment.camera_offset(Layer::Foreground);
         self.pile.draw(renderer, fg);
-        self.draw_critters(renderer);
+        self.draw_critters(renderer, Layer::Foreground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_decor(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);

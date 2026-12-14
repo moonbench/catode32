@@ -8,7 +8,15 @@ use crate::{
     },
     assets::holiday::LEAF_PILE_SIZES,
     context::{FoodItem, GameContext},
-    entities::{character::Character, leaf_pile::LeafPile, leaves::Leaves},
+    entities::{
+        character::Character,
+        critters::{self, CritterKind, CritterScene, Critters},
+        flyer::FlyerKind,
+        jumper::JumperKind,
+        leaf_pile::LeafPile,
+        leaves::Leaves,
+    },
+    environment::Layer,
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
@@ -25,6 +33,24 @@ const SCENE_X_MAX: i32 = 118;
 /// Left edge of the room for the leaf pile, leaving the cat space to run
 /// up at it from either side.
 const PILE_X: i32 = 40;
+/// Critters for "Critter play", a different one each time it's run,
+/// down near the floor where the cat can get at them.
+const CRITTER_KINDS: &[CritterKind] = &[
+    CritterKind::Jumper(JumperKind::Frog),
+    CritterKind::Jumper(JumperKind::Grasshopper),
+    CritterKind::Worm,
+    CritterKind::Flyer(FlyerKind::Butterfly),
+    CritterKind::Flyer(FlyerKind::Moth),
+    CritterKind::Flyer(FlyerKind::Firefly),
+];
+const CRITTER_SCENE: CritterScene = CritterScene {
+    world_width: 128,
+    floors: [FLOOR_Y - 1; 3],
+    flyer_y: (40.0, 45.0),
+    firefly_y: (40.0, 45.0),
+};
+/// How far from the cat a critter turns up.
+const CRITTER_GAP: i32 = 40;
 
 struct Entry {
     label: &'static str,
@@ -60,6 +86,7 @@ const ENTRIES: &[Entry] = &[
     Entry { label: t!("Mischief"),          next: NextBehavior::Mischief,                                      target: BehaviorId::Mischief },
     Entry { label: t!("Hiding"),            next: NextBehavior::Hiding,                                        target: BehaviorId::Hiding },
     Entry { label: "Bewitched",             next: NextBehavior::Bewitched,                                     target: BehaviorId::Bewitched },
+    Entry { label: "Critter play",          next: NextBehavior::CritterPlay,                                   target: BehaviorId::CritterPlay },
     Entry { label: "Leaf dive",             next: NextBehavior::LeafDive,                                      target: BehaviorId::LeafDive },
     Entry { label: "Train (intel)",         next: NextBehavior::Training(TrainingKind::Intelligence),          target: BehaviorId::Training },
     Entry { label: "Train (behav)",         next: NextBehavior::Training(TrainingKind::Behavior),              target: BehaviorId::Training },
@@ -98,6 +125,9 @@ pub struct DebugBehaviorsScene {
     pile: LeafPile,
     next_pile_size: usize,
     leaves: Leaves,
+    /// Out for "Critter play".
+    critters: Critters,
+    next_critter: usize,
     rng: u32,
 }
 
@@ -111,6 +141,8 @@ impl DebugBehaviorsScene {
             pile: LeafPile::new(),
             next_pile_size: 0,
             leaves: Leaves::new(),
+            critters: Critters::new(),
+            next_critter: 0,
             rng: 1,
         }
     }
@@ -148,9 +180,27 @@ impl DebugBehaviorsScene {
         }
     }
 
+    /// Put the next critter out near the cat for a critter play, or take
+    /// them all away for anything else.
+    fn set_critter(&mut self, ctx: &mut GameContext, out: bool) {
+        self.critters.clear();
+        critters::clear_ctx(ctx);
+        if !out {
+            return;
+        }
+        let kind = CRITTER_KINDS[self.next_critter];
+        self.next_critter = (self.next_critter + 1) % CRITTER_KINDS.len();
+        let cx = self.character.pos.x;
+        let x = if cx > 64 { cx - CRITTER_GAP } else { cx + CRITTER_GAP };
+        self.critters.spawn_at(kind, Layer::Foreground, x as f32, &CRITTER_SCENE, &mut self.rng);
+        // Listed for the cat before it goes looking.
+        let _ = self.critters.update(ctx, &CRITTER_SCENE, 0.0);
+    }
+
     fn trigger_selected(&mut self, ctx: &mut GameContext) {
         let next = ENTRIES[self.selected].next;
         self.set_pile(ctx, matches!(next, NextBehavior::LeafDive));
+        self.set_critter(ctx, matches!(next, NextBehavior::CritterPlay));
         self.behaviors.trigger(next, ctx, &mut self.character);
     }
 }
@@ -162,11 +212,13 @@ impl Scene for DebugBehaviorsScene {
         self.character.reseed_anim();
         self.rng = ctx.rng | 1;
         self.set_pile(ctx, false);
+        self.set_critter(ctx, false);
         self.behaviors.start(ctx, &mut self.character);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.set_pile(ctx, false);
+        self.set_critter(ctx, false);
     }
 
     fn update(
@@ -193,6 +245,7 @@ impl Scene for DebugBehaviorsScene {
         self.character.set_pose(pose);
         self.character.animate(dt);
         self.update_pile(ctx, dt);
+        let _ = self.critters.update(ctx, &CRITTER_SCENE, dt);
 
         // Behaviors may request a scene transition (e.g. go_to). Consume it so
         // the debug scene doesn't end up jumping somewhere unexpected.
@@ -207,6 +260,7 @@ impl Scene for DebugBehaviorsScene {
         self.draw_progress(renderer);
 
         self.pile.draw(renderer, 0);
+        self.critters.draw(renderer, Layer::Foreground, 0);
         self.character.draw(renderer, 0, ctx.accessory_worn);
         self.leaves.draw(renderer, 2, 0);
         let char_screen = Point::new(self.character.pos.x, self.character.pos.y);

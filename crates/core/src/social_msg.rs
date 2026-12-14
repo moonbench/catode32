@@ -480,6 +480,7 @@ wire_enum_option! {
     Together      => 33,
     Bewitched     => 34,
     LeafDive      => 35,
+    CritterPlay   => 36,
 }
 
 /// Encode a `venv` frame.

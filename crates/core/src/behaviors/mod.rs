@@ -5,6 +5,7 @@ pub mod bewitched;
 pub mod chattering;
 pub mod climbing;
 pub mod common;
+pub mod critter_play;
 pub mod drinking;
 pub mod eating;
 pub mod gift_bringing;
@@ -48,6 +49,7 @@ pub use attention::AttentionBehavior;
 pub use being_groomed::BeingGroomedBehavior;
 pub use bewitched::BewitchedBehavior;
 pub use leaf_dive::LeafDiveBehavior;
+pub use critter_play::CritterPlayBehavior;
 pub use chattering::ChatteringBehavior;
 pub use climbing::ClimbingBehavior;
 pub use drinking::DrinkingBehavior;
@@ -125,6 +127,7 @@ crate::dispatch_enum! {
         Together(TogetherBehavior)(plan)                = TogetherBehavior::new(plan),
         Bewitched(BewitchedBehavior)                    = BewitchedBehavior::new(),
         LeafDive(LeafDiveBehavior)                      = LeafDiveBehavior::new(),
+        CritterPlay(CritterPlayBehavior)                = CritterPlayBehavior::new(),
     }
 }
 
