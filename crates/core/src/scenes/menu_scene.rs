@@ -114,6 +114,7 @@ const DEBUG: &[MenuItem<MenuAction>] = &[
     #[cfg(rgb_led)]
     MenuItem { label: t!("RGB LED"),     icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugLed)),       confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Power"),       icon: Some(icons::POWER),  submenu: None,             action: Some(Go(SceneId::DebugPower)),     confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Hardware test"), icon: Some(icons::WRENCH), submenu: None,           action: Some(Go(SceneId::DebugHwTest)),    confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Context"), icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugContext)),   confirm: None, confirm_on_vacation: None },
     #[cfg(feature = "ble")]
     MenuItem { label: t!("Wireless"),    icon: Some(icons::WIFI),   submenu: Some(WIRELESS),   action: None,                          confirm: None, confirm_on_vacation: None },

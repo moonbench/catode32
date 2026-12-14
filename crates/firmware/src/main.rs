@@ -3,7 +3,7 @@
 
 mod panic;
 
-use catode32_core::{board, game::Game, platform::watchdog, render::Renderer, storage};
+use catode32_core::{board, game::Game, hwtest, platform::watchdog, render::Renderer, storage};
 use esp_hal::{clock::CpuClock, main, timer::timg::TimerGroup};
 use esp_println::println;
 use static_cell::StaticCell;
@@ -51,7 +51,9 @@ fn main() -> ! {
     // hang (flash, display, radio scheduler); the game loop feeds it.
     watchdog::start();
     let board = board::init(peripherals);
-    storage::init(board.flash);
+    // A+B+Left+Right held at power-on or reset: the hardware test instead of
+    // the game. A few GPIO reads, so normal boots don't slow down.
+    let hardware_test = hwtest::boot_requested(&board.buttons);
     let renderer = Renderer::new(board.i2c);
 
     println!("catode32 v0.26.0 behavior framework");
@@ -63,6 +65,15 @@ fn main() -> ! {
     // as the "main" task.
     let timg0 = TimerGroup::new(board.timg0);
     esp_rtos::start(timg0.timer0, board.sw_int0);
+
+    // The test never touches storage, the save or the radios, so a cat on
+    // the board is safe. It ends in a reset into a normal boot.
+    if hardware_test {
+        println!("[Boot] Hardware test (A+B+Left+Right held)");
+        hwtest::Standalone::new(renderer, board.buttons, board.led, board.analog).run();
+    }
+
+    storage::init(board.flash);
 
     // The async Bluetooth host gets its own scheduler thread. It idles
     // until the Remote tool starts a session; the blocking game loop below

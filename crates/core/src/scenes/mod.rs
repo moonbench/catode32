@@ -14,6 +14,8 @@ pub mod debug_behaviors_scene;
 pub mod debug_context_scene;
 #[cfg(debug_menu)]
 pub mod debug_env_scene;
+#[cfg(debug_menu)]
+pub mod debug_hwtest_scene;
 #[cfg(all(debug_menu, feature = "ble"))]
 pub mod debug_social_scene;
 #[cfg(all(debug_menu, rgb_led))]
@@ -109,6 +111,8 @@ use debug_behaviors_scene::DebugBehaviorsScene;
 use debug_context_scene::DebugContextScene;
 #[cfg(debug_menu)]
 use debug_env_scene::DebugEnvScene;
+#[cfg(debug_menu)]
+use debug_hwtest_scene::DebugHwTestScene;
 #[cfg(all(debug_menu, feature = "ble"))]
 use debug_social_scene::DebugSocialScene;
 #[cfg(all(debug_menu, rgb_led))]
@@ -215,6 +219,8 @@ crate::dispatch_enum! {
         DebugContext(DebugContextScene)           = DebugContextScene::new(),
         #[cfg(debug_menu)]
         DebugEnv(DebugEnvScene)                   = DebugEnvScene::new(),
+        #[cfg(debug_menu)]
+        DebugHwTest(DebugHwTestScene)             = DebugHwTestScene::new(),
         #[cfg(all(debug_menu, rgb_led))]
         DebugLed(DebugLedScene)                   = DebugLedScene::new(),
         #[cfg(debug_menu)]

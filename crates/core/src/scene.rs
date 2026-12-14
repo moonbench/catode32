@@ -41,6 +41,8 @@ pub enum SceneId {
     DebugPower,
     #[cfg(debug_menu)]
     DebugContext,
+    #[cfg(debug_menu)]
+    DebugHwTest,
     #[cfg(all(debug_menu, feature = "wifi"))]
     DebugWifi,
     #[cfg(all(debug_menu, feature = "ble"))]
@@ -138,6 +140,8 @@ impl SceneId {
         SceneId::DebugPower,
         #[cfg(debug_menu)]
         SceneId::DebugContext,
+        #[cfg(debug_menu)]
+        SceneId::DebugHwTest,
         #[cfg(all(debug_menu, feature = "wifi"))]
         SceneId::DebugWifi,
         #[cfg(all(debug_menu, feature = "ble"))]
@@ -233,9 +237,15 @@ impl SceneId {
     /// global escape hatch, so only scenes the player must not leave
     /// opt out: Adoption hasn't saved a pet yet (leaving would persist a
     /// nameless one), and SaveRecovery locks storage over an unreadable
-    /// save until the player decides what to do with it.
+    /// save until the player decides what to do with it. The hardware
+    /// test has Menu1 under test, and its own way out.
     pub fn allows_global_menu(self) -> bool {
-        !matches!(self, SceneId::Adoption | SceneId::SaveRecovery)
+        match self {
+            SceneId::Adoption | SceneId::SaveRecovery => false,
+            #[cfg(debug_menu)]
+            SceneId::DebugHwTest => false,
+            _ => true,
+        }
     }
 
     /// Whether swapping into this scene from `room` (the room the player

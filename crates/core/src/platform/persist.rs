@@ -184,3 +184,16 @@ pub fn reset_reason() -> (heapless::String<24>, bool) {
     let _ = label.push_str("desktop");
     (label, false)
 }
+
+/// True if this boot is a wake from deep sleep (hibernation), which the
+/// chip goes through as a reset.
+#[cfg(not(feature = "desktop"))]
+pub fn woke_from_deep_sleep() -> bool {
+    use esp_hal::rtc_cntl::SocResetReason;
+    esp_hal::system::reset_reason() == Some(SocResetReason::CoreDeepSleep)
+}
+
+#[cfg(feature = "desktop")]
+pub fn woke_from_deep_sleep() -> bool {
+    false
+}

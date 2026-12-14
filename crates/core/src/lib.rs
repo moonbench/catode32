@@ -61,6 +61,7 @@ pub mod gardening_ui;
 pub mod hibernate;
 pub mod holiday_decor;
 pub mod holidays;
+pub mod hwtest;
 pub mod input;
 pub mod led;
 pub mod location_scene;

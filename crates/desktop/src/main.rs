@@ -16,7 +16,9 @@
 //! ESC or closing the window saves the game, then quits.
 //!
 //! The lit-pixel and background colors can be overridden at launch with
-//! `--fg RRGGBB` / `--bg RRGGBB` (see `USAGE`).
+//! `--fg RRGGBB` / `--bg RRGGBB` (see `USAGE`). `--hwtest` opens the
+//! hardware test instead of the game (on a board: A+B+Left+Right held at
+//! power-on); it never touches the save.
 
 use std::process;
 use std::thread;
@@ -24,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use catode32_core::{
     game::Game,
+    hwtest::Standalone,
     input::{set_desktop_button, ButtonPin, Buttons},
     led::Led,
     platform::{analog::Analog, rng::Rng},
@@ -58,11 +61,13 @@ const DEFAULT_FG: Rgb888 = Rgb888::new(35, 165, 204);
 const DEFAULT_BG: Rgb888 = Rgb888::new(10, 10, 10);
 
 const USAGE: &str = "\
-Usage: catode32-desktop [--fg RRGGBB] [--bg RRGGBB]
+Usage: catode32-desktop [--fg RRGGBB] [--bg RRGGBB] [--hwtest]
 
 Options:
   --fg RRGGBB   Lit pixel color (default 23A5CC)
   --bg RRGGBB   Background color (default 0A0A0A)
+  --hwtest      Open the hardware test instead of the game (no save is
+                loaded or written; hold Q+W for 3 s or press ESC to quit)
   -h, --help    Print this help
 
 Colors are 6-digit hex, with or without a leading '#'.";
@@ -71,6 +76,12 @@ Colors are 6-digit hex, with or without a leading '#'.";
 struct Palette {
     fg: Rgb888,
     bg: Rgb888,
+}
+
+/// What the command line asked for.
+struct Options {
+    palette: Palette,
+    hwtest: bool,
 }
 
 /// Parse `RRGGBB` or `#RRGGBB` (any case) into a color.
@@ -89,17 +100,22 @@ fn usage_error(msg: &str) -> ! {
     process::exit(2);
 }
 
-/// Read `--fg` / `--bg` overrides from the command line.
-fn parse_args() -> Palette {
+/// Read `--fg` / `--bg` overrides and `--hwtest` from the command line.
+fn parse_args() -> Options {
     let mut palette = Palette {
         fg: DEFAULT_FG,
         bg: DEFAULT_BG,
     };
+    let mut hwtest = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "-h" || arg == "--help" {
             println!("{USAGE}");
             process::exit(0);
+        }
+        if arg == "--hwtest" {
+            hwtest = true;
+            continue;
         }
         let (flag, inline_value) = match arg.split_once('=') {
             Some((flag, value)) => (flag.to_string(), Some(value.to_string())),
@@ -116,7 +132,7 @@ fn parse_args() -> Palette {
         *slot = parse_hex(&value)
             .unwrap_or_else(|| usage_error(&format!("invalid color '{value}' for {flag}")));
     }
-    palette
+    Options { palette, hwtest }
 }
 
 /// Map an SDL keycode onto the firmware-side button index.
@@ -135,12 +151,55 @@ fn button_index(key: Keycode) -> Option<usize> {
     }
 }
 
+/// What the window loop drives: the game, or the hardware test.
+trait App {
+    /// One frame. Returns true to quit.
+    fn tick(&mut self) -> bool;
+    fn renderer(&self) -> &Renderer;
+    fn led(&self) -> &Led;
+    /// Apply LED changes queued for now (the game's metronome, Morse...).
+    fn apply_due_led_cues(&mut self) {}
+    /// On ESC or closing the window.
+    fn quit(&mut self) {}
+}
+
+impl App for Game {
+    fn tick(&mut self) -> bool {
+        Game::tick(self);
+        false
+    }
+    fn renderer(&self) -> &Renderer {
+        Game::renderer(self)
+    }
+    fn led(&self) -> &Led {
+        Game::led(self)
+    }
+    fn apply_due_led_cues(&mut self) {
+        Game::apply_due_led_cues(self);
+    }
+    fn quit(&mut self) {
+        // Save before exiting.
+        self.save();
+    }
+}
+
+impl App for Standalone {
+    fn tick(&mut self) -> bool {
+        Standalone::tick(self)
+    }
+    fn renderer(&self) -> &Renderer {
+        Standalone::renderer(self)
+    }
+    fn led(&self) -> &Led {
+        Standalone::led(self)
+    }
+}
+
 fn main() {
     // Before anything else, so `--help` / bad flags exit without touching
     // the save file.
-    let palette = parse_args();
-
-    storage::init();
+    let options = parse_args();
+    let palette = &options.palette;
 
     let renderer = Renderer::new();
     let buttons = Buttons::new([
@@ -153,14 +212,24 @@ fn main() {
         ButtonPin::new(6),
         ButtonPin::new(7),
     ]);
-    let rng = Rng::new();
     let led = Led::new();
 
-    let mut game = Game::new(renderer, buttons, rng, Analog::new(), led);
+    if options.hwtest {
+        // No `storage::init`: the test never reads or writes the save.
+        let mut test = Standalone::new(renderer, buttons, led, Analog::new());
+        run(&mut test, palette, "catode32 hardware test");
+    } else {
+        storage::init();
+        let mut game = Game::new(renderer, buttons, Rng::new(), Analog::new(), led);
+        run(&mut game, palette, "catode32");
+    }
+}
 
+/// The window loop, until ESC, the window closing, or the app quitting.
+fn run(app: &mut impl App, palette: &Palette, title: &str) {
     let mut sim_display = SimulatorDisplay::<Rgb888>::new(Size::new(WIDTH, HEIGHT));
     let output = OutputSettingsBuilder::new().scale(SCALE).build();
-    let mut window = Window::new("catode32", &output);
+    let mut window = Window::new(title, &output);
     // Prime the window so `events()` has a valid SDL window to pump from
     // on the first iteration.
     window.update(&sim_display);
@@ -207,7 +276,7 @@ fn main() {
             }
         }
 
-        game.tick();
+        let done = app.tick();
 
         for idx in 0..8 {
             if pending_release[idx] {
@@ -216,17 +285,20 @@ fn main() {
             }
         }
 
-        let mut led = game.led().rgb();
-        present(game.renderer(), led, &mut sim_display, &palette);
+        let mut led = app.led().rgb();
+        present(app.renderer(), led, &mut sim_display, palette);
         window.update(&sim_display);
+        if done {
+            return;
+        }
 
         // Wait out the frame, redrawing whenever a queued LED change fires.
         let frame_end = frame_start + Duration::from_millis(FRAME_MS);
         loop {
-            game.apply_due_led_cues();
-            if game.led().rgb() != led {
-                led = game.led().rgb();
-                present(game.renderer(), led, &mut sim_display, &palette);
+            app.apply_due_led_cues();
+            if app.led().rgb() != led {
+                led = app.led().rgb();
+                present(app.renderer(), led, &mut sim_display, palette);
                 window.update(&sim_display);
             }
             let now = Instant::now();
@@ -237,8 +309,7 @@ fn main() {
         }
     }
 
-    // ESC or closing the window: save before exiting.
-    game.save();
+    app.quit();
 }
 
 fn blit(renderer: &Renderer, target: &mut SimulatorDisplay<Rgb888>, palette: &Palette) {

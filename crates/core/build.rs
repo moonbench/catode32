@@ -326,9 +326,17 @@ fn main() {
     for (i, (var, _)) in BUTTONS.iter().enumerate() {
         let n = board.buttons[i];
         if chip.strapping.contains(&n) {
+            // A+B+Left+Right held at reset opens the hardware test
+            // (`src/hwtest.rs`), so those four are held at reset on purpose.
+            let combo = if matches!(*var, "A" | "B" | "LEFT" | "RIGHT") {
+                "; it is part of the A+B+Left+Right hardware-test combo, which is held \
+                 during a reset on purpose"
+            } else {
+                ""
+            };
             warnings.push(format!(
                 "{var}: GPIO{n} is a strapping pin; holding the button during a reset may \
-                 change how the chip boots"
+                 change how the chip boots{combo}"
             ));
         }
     }
