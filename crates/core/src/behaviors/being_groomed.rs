@@ -179,7 +179,7 @@ impl Behavior for BeingGroomedBehavior {
         let _ = bonus.push((StatId::Fulfillment, 2.5));
         let _ = bonus.push((StatId::Maturity, 0.25));
         let _ = bonus.push((StatId::Serenity, 1.0));
-        let _ = bonus.push((StatId::Mischievousness, -0.1));
+        let _ = bonus.push((StatId::Manners, 0.1));
         let _ = bonus.push((StatId::Courage, 0.15));
 
         // Location bonus.

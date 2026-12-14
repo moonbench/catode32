@@ -39,7 +39,7 @@ const ENTRIES: &[Entry] = &[
     Entry { label: t!("Serenity"),    field: Field::Stat(StatId::Serenity),        max: 100 },
     Entry { label: t!("Courage"),     field: Field::Stat(StatId::Courage),         max: 100 },
     Entry { label: t!("Loyalty"),     field: Field::Stat(StatId::Loyalty),         max: 100 },
-    Entry { label: t!("Mischief"),    field: Field::Stat(StatId::Mischievousness), max: 100 },
+    Entry { label: t!("Manners"),     field: Field::Stat(StatId::Manners),         max: 100 },
     Entry { label: t!("Sickness"),    field: Field::Sickness,                      max: 10  },
 ];
 
@@ -78,7 +78,7 @@ fn stat_ref(ctx: &GameContext, id: StatId) -> &f32 {
         StatId::Serenity => &ctx.serenity,
         StatId::Courage => &ctx.courage,
         StatId::Loyalty => &ctx.loyalty,
-        StatId::Mischievousness => &ctx.mischievousness,
+        StatId::Manners => &ctx.manners,
         StatId::Curiosity => &ctx.curiosity,
         StatId::Sociability => &ctx.sociability,
     }
@@ -100,7 +100,7 @@ fn stat_ref_mut(ctx: &mut GameContext, id: StatId) -> &mut f32 {
         StatId::Serenity => &mut ctx.serenity,
         StatId::Courage => &mut ctx.courage,
         StatId::Loyalty => &mut ctx.loyalty,
-        StatId::Mischievousness => &mut ctx.mischievousness,
+        StatId::Manners => &mut ctx.manners,
         StatId::Curiosity => &mut ctx.curiosity,
         StatId::Sociability => &mut ctx.sociability,
     }

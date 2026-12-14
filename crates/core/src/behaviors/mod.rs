@@ -320,8 +320,8 @@ fn print_skip_reason(id: BehaviorId, ctx: &GameContext) {
         BehaviorId::Playing => println!("Skipping playing. Playfulness: {:6.4} or no solo toys.", ctx.playfulness),
         BehaviorId::Investigating => println!("Skipping investigating. Curiosity: {:6.4}", ctx.curiosity),
         BehaviorId::Pawing => println!(
-            "Skipping pawing. Energy: {:6.4}, Playfulness: {:6.4}, Mischievousness: {:6.4} or nothing to paw at.",
-            ctx.energy, ctx.playfulness, ctx.mischievousness
+            "Skipping pawing. Energy: {:6.4}, Playfulness: {:6.4}, Manners: {:6.4} or nothing to paw at.",
+            ctx.energy, ctx.playfulness, ctx.manners
         ),
         BehaviorId::Sniffing => println!("Skipping sniffing. Curiosity: {:6.4}", ctx.curiosity),
         BehaviorId::Observing => println!("Skipping observing. Curiosity: {:6.4}", ctx.curiosity),
@@ -339,8 +339,8 @@ fn print_skip_reason(id: BehaviorId, ctx: &GameContext) {
             ctx.fulfillment, ctx.affection, ctx.fullness, ctx.comfort
         ),
         BehaviorId::Mischief => println!(
-            "Skipping mischief. Mischievousness: {:6.4}, Maturity: {:6.4}, Playfulness: {:6.4}, Energy: {:6.4}",
-            ctx.mischievousness, ctx.maturity, ctx.playfulness, ctx.energy
+            "Skipping mischief. Manners: {:6.4}, Maturity: {:6.4}, Playfulness: {:6.4}, Energy: {:6.4}",
+            ctx.manners, ctx.maturity, ctx.playfulness, ctx.energy
         ),
         BehaviorId::Hiding => println!(
             "Skipping hiding. Courage: {:6.4}, Affection: {:6.4}, Energy: {:6.4}",

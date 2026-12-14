@@ -36,7 +36,7 @@ pub const STATS: [StatId; 17] = [
     StatId::Serenity,
     StatId::Courage,
     StatId::Loyalty,
-    StatId::Mischievousness,
+    StatId::Manners,
     StatId::Curiosity,
     StatId::Sociability,
 ];
@@ -61,7 +61,7 @@ pub fn stat_value(ctx: &GameContext, stat: StatId) -> f32 {
         StatId::Serenity => ctx.serenity,
         StatId::Courage => ctx.courage,
         StatId::Loyalty => ctx.loyalty,
-        StatId::Mischievousness => ctx.mischievousness,
+        StatId::Manners => ctx.manners,
         StatId::Curiosity => ctx.curiosity,
         StatId::Sociability => ctx.sociability,
     }
@@ -679,7 +679,7 @@ fn set_stat(ctx: &mut GameContext, stat: StatId, v: f32) {
         StatId::Serenity => &mut ctx.serenity,
         StatId::Courage => &mut ctx.courage,
         StatId::Loyalty => &mut ctx.loyalty,
-        StatId::Mischievousness => &mut ctx.mischievousness,
+        StatId::Manners => &mut ctx.manners,
         StatId::Curiosity => &mut ctx.curiosity,
         StatId::Sociability => &mut ctx.sociability,
     };

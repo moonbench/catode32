@@ -470,7 +470,7 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let _ = b.push((StatId::Energy, 3.0));
                     let _ = b.push((StatId::Affection, 7.0));
                     let _ = b.push((StatId::Playfulness, 2.0));
-                    let _ = b.push((StatId::Mischievousness, 1.0));
+                    let _ = b.push((StatId::Manners, -1.0));
                     b
                 },
             },
@@ -639,7 +639,7 @@ fn food_cfg(source: EatingSource) -> EatCfg {
                     let _ = b.push((StatId::Fullness, 8.0));
                     let _ = b.push((StatId::Affection, 3.0));
                     let _ = b.push((StatId::Comfort, 5.0));
-                    let _ = b.push((StatId::Mischievousness, 1.0));
+                    let _ = b.push((StatId::Manners, -1.0));
                     b
                 },
             },

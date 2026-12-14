@@ -3,7 +3,7 @@
 //!
 //! **Slow stats** (fulfillment, intelligence, maturity, affection, fitness,
 //! serenity) and personality traits (courage, curiosity, loyalty,
-//! sociability, mischievousness) don't jump when the player cares for the cat. Care instead
+//! sociability, manners) don't jump when the player cares for the cat. Care instead
 //! builds up a memory per stat, and each stat drifts toward a target set by
 //! that memory, closing part of the gap every real day.
 //!
@@ -38,8 +38,9 @@
 //!   that already reward it.
 //! - **Playing alone** has its own spam guard: batting a toy around twenty
 //!   times a day counts like a few sessions.
-//! - **Mischievousness** is the other way round: supervision (training,
-//!   play, games, attention, petting) keeps it down; left alone, it climbs.
+//! - **Manners** come from supervision (training, play, games, attention,
+//!   petting); left alone, the cat's manners slip, and its own mischief
+//!   wears them down further.
 //! - **Condition** drags every target down: a starving, sick, lonely, or
 //!   filthy cat's affection, fulfillment, courage... all sink, however
 //!   much it's petted.
@@ -104,8 +105,7 @@ pub struct SlowStat {
     /// Care per real day that holds the stat at its `range` "ideal" point.
     pub ideal_per_day: f32,
     /// Where the stat heads: [owing care, no care, ideal care, `BEST_AT`
-    /// times ideal]. Descending for stats that care keeps down
-    /// (mischievousness: unsupervised it climbs).
+    /// times ideal].
     pub range: [f32; 4],
     /// Share of the gap to the target closed per real day, rising and
     /// falling: slow to lose, quicker to win back.
@@ -153,11 +153,12 @@ pub const SLOW_STATS: [SlowStat; 11] = [
     // Petting, grooming, and games together: daily petting plus grooming
     // every 2 days.
     SlowStat { stat: StatId::Sociability, own: Own::All, own_max: OWN_MAX_SCORE, ideal_per_day: 2.0, range: UP, up_per_day: TRAIT_UP, down_per_day: TRAIT_DOWN },
-    // Supervision keeps it in check: training, play, games, attention, and
-    // petting (`IMPLIED`, plus training's own -mischief). Unsupervised, it
-    // climbs; the cat's own mischief pushes it higher still. Ideal: a
-    // petting a day and play or a game every couple of days.
-    SlowStat { stat: StatId::Mischievousness, own: Own::All, own_max: OWN_MAX_SCORE, ideal_per_day: 2.0, range: [100.0, 80.0, 40.0, 25.0], up_per_day: TRAIT_UP, down_per_day: TRAIT_DOWN },
+    // Supervision builds them: training, play, games, attention, and
+    // petting (`IMPLIED`, plus training's own +manners). Unsupervised, they
+    // slip; the cat's own mischief wears them down further. Ideal: a
+    // petting a day and play or a game every couple of days. Its own range
+    // (not `UP`) and swapped rates: manners slip faster than they recover.
+    SlowStat { stat: StatId::Manners, own: Own::All, own_max: OWN_MAX_SCORE, ideal_per_day: 2.0, range: [0.0, 20.0, 60.0, 75.0], up_per_day: TRAIT_DOWN, down_per_day: TRAIT_UP },
 ];
 const N: usize = SLOW_STATS.len();
 
@@ -169,11 +170,11 @@ pub const IMPLIED: &[(CareKind, StatId, f32)] = &[
     (CareKind::Affection, StatId::Courage, 1.5),
     (CareKind::Play, StatId::Curiosity, 1.0),
     (CareKind::Minigame, StatId::Curiosity, 1.0),
-    (CareKind::Train, StatId::Mischievousness, 2.0),
-    (CareKind::Play, StatId::Mischievousness, 1.0),
-    (CareKind::Minigame, StatId::Mischievousness, 1.0),
-    (CareKind::Attention, StatId::Mischievousness, 1.0),
-    (CareKind::Affection, StatId::Mischievousness, 0.5),
+    (CareKind::Train, StatId::Manners, 2.0),
+    (CareKind::Play, StatId::Manners, 1.0),
+    (CareKind::Minigame, StatId::Manners, 1.0),
+    (CareKind::Attention, StatId::Manners, 1.0),
+    (CareKind::Affection, StatId::Manners, 0.5),
 ];
 
 /// Half-life of the memory (real hours).
@@ -305,10 +306,11 @@ fn slot(stat: StatId) -> Option<usize> {
     SLOW_STATS.iter().position(|s| s.stat == stat)
 }
 
-/// Care keeps this stat down rather than up.
-fn kept_down(i: usize) -> bool {
-    let r = &SLOW_STATS[i].range;
-    r[2] < r[1]
+/// The cat's condition (hungry, sick, lonely, dirty) drags this stat's
+/// target down. Manners are exempt: a cat in a bad way isn't less
+/// well-behaved for it.
+fn condition_drags(i: usize) -> bool {
+    SLOW_STATS[i].stat != StatId::Manners
 }
 
 fn level_slot(stat: StatId) -> Option<usize> {
@@ -475,9 +477,7 @@ pub fn take_care(
     for &(stat, delta) in changes {
         match slot(stat) {
             Some(i) => {
-                // For a stat care keeps down, lowering it is the care.
-                let d = if kept_down(i) { -delta } else { delta };
-                let amount = if d > 0.0 { d * fresh } else { d };
+                let amount = if delta > 0.0 { delta * fresh } else { delta };
                 ctx.care.add(i, amount);
                 if stat == StatId::Affection && amount > 0.0 {
                     if let Some(m) = slot(StatId::Maturity) {
@@ -574,8 +574,6 @@ pub fn take_own(ctx: &mut GameContext, stat: StatId, delta: f32) {
 /// What a change by the cat itself credits to slot `i`, given its
 /// condition (`loss`).
 fn own_share(i: usize, delta: f32, loss: f32) -> f32 {
-    // The cat raising a stat that care keeps down counts against it.
-    let delta = if kept_down(i) { -delta } else { delta };
     match SLOW_STATS[i].own {
         Own::All => delta * PET_WEIGHT,
         Own::GainsOnly if delta > 0.0 => delta * PET_WEIGHT,
@@ -634,7 +632,7 @@ pub fn tick(ctx: &mut GameContext, dt: f32) {
     let mut drift: heapless::Vec<(StatId, f32), { N + L }> = heapless::Vec::new();
     for (i, s) in SLOW_STATS.iter().enumerate() {
         let mut goal = target_on(&s.range, ctx.care.score(i));
-        if !kept_down(i) {
+        if condition_drags(i) {
             goal *= 1.0 - loss;
         }
         let cur = ctx.stat(s.stat);

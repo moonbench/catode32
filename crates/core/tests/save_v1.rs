@@ -140,11 +140,25 @@ fn trailing_bytes_in_fixed_values_are_ignored() {
     for i in 0..20 {
         stats.extend_from_slice(&(10.0f32 + i as f32).to_le_bytes());
     }
-    let body = field(3, &stats);
+    let body = field(24, &stats);
     let mut ctx = fresh();
     save_v1::decode_pet(&body, &mut ctx);
     assert_eq!(ctx.fullness, 10.0);
-    assert_eq!(ctx.mischievousness, 26.0);
+    assert_eq!(ctx.manners, 26.0);
+}
+
+#[test]
+fn stats_saved_with_mischief_load_as_manners() {
+    // Before schema 2, stats were tag 3 with mischievousness in slot 17.
+    let mut stats = Vec::new();
+    for i in 0..17 {
+        stats.extend_from_slice(&(10.0f32 + i as f32).to_le_bytes());
+    }
+    let mut ctx = fresh();
+    save_v1::decode_pet(&field(3, &stats), &mut ctx);
+    assert_eq!(ctx.fullness, 10.0);
+    assert_eq!(ctx.loyalty, 25.0);
+    assert_eq!(ctx.manners, 74.0);
 }
 
 #[test]
@@ -166,6 +180,13 @@ fn missing_fields_keep_safe_defaults() {
     save_v1::decode_pet(&body, &mut ctx);
     assert_eq!((ctx.fullness, ctx.energy), (0.0, 0.0));
     assert_eq!(ctx.comfort, defaults.comfort);
+
+    // An old (tag 3) stats value too short to hold slot 17: nothing to
+    // migrate, so manners stay as they were rather than being inverted.
+    let mut ctx = fresh();
+    ctx.manners = 30.0;
+    save_v1::decode_pet(&field(3, &[0u8; 8]), &mut ctx);
+    assert_eq!(ctx.manners, 30.0);
 }
 
 #[test]
@@ -286,6 +307,8 @@ fn migrates_typical_v0_save() {
     assert_eq!(cat.pet_name.as_str(), "Speedy");
     assert_eq!(cat.plants.len(), 8);
     assert_eq!(cat.coins, 228);
+    // v0 stored mischievousness 41.867424, the inverse of manners.
+    assert_eq!(cat.manners, 100.0 - 41.867424f32);
 }
 
 #[test]

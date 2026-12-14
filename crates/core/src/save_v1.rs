@@ -27,10 +27,13 @@
 //!    Readers stop at the end of the bytes they were given and leave any
 //!    field they didn't get at its `GameContext::new` default; older readers
 //!    ignore trailing bytes they don't know.
-//! 4. Unknown sections and tags are skipped, so older firmware can still
-//!    load a newer save.
+//! 4. Unknown sections and tags are skipped.
 //! 5. Missing fields keep the `GameContext::new` value, so those defaults
 //!    must always be safe (never a starving or dead cat).
+//! 6. Every older save must load on newer firmware. Older firmware loading
+//!    a newer save is not a goal: when a change means older firmware would
+//!    misread a new save, bump `ring::SCHEMA` so firmware from then on
+//!    refuses it (keeping it safe) instead of loading the wrong cat.
 //!
 //! Plant water debt is stored in half hours and fertilizer in whole units,
 //! rounded to nearest. That's off by at most 15 game minutes of water debt
@@ -63,7 +66,9 @@ pub const SECTION_WORLD: u8 = 2;
 mod pet {
     pub const SEED: u8 = 1;
     pub const NAME: u8 = 2;
-    pub const STATS: u8 = 3;
+    /// Retired: stats with slot 17 holding mischievousness (100 - manners).
+    /// Read and migrated, never written.
+    pub const STATS_MISCHIEF: u8 = 3;
     pub const SICKNESS: u8 = 4;
     pub const COINS: u8 = 5;
     pub const IDENTITY: u8 = 6;
@@ -87,6 +92,8 @@ mod pet {
     pub const ACCESSORY_WEAR_DAY: u8 = 22;
     /// Friends keyed by genome-derived [`crate::social_msg::PetId`].
     pub const FRIENDS: u8 = 23;
+    /// Stats, in the `stats()` order (slot 17 is manners).
+    pub const STATS: u8 = 24;
 }
 
 mod world {
@@ -461,7 +468,7 @@ fn stats(ctx: &GameContext) -> [f32; 17] {
     [
         ctx.fullness, ctx.energy, ctx.comfort, ctx.playfulness, ctx.focus, ctx.fulfillment,
         ctx.cleanliness, ctx.curiosity, ctx.sociability, ctx.intelligence, ctx.maturity,
-        ctx.affection, ctx.fitness, ctx.serenity, ctx.courage, ctx.loyalty, ctx.mischievousness,
+        ctx.affection, ctx.fitness, ctx.serenity, ctx.courage, ctx.loyalty, ctx.manners,
     ]
 }
 
@@ -471,7 +478,7 @@ fn stats_mut(ctx: &mut GameContext) -> [&mut f32; 17] {
         &mut ctx.focus, &mut ctx.fulfillment, &mut ctx.cleanliness, &mut ctx.curiosity,
         &mut ctx.sociability, &mut ctx.intelligence, &mut ctx.maturity, &mut ctx.affection,
         &mut ctx.fitness, &mut ctx.serenity, &mut ctx.courage, &mut ctx.loyalty,
-        &mut ctx.mischievousness,
+        &mut ctx.manners,
     ]
 }
 
@@ -746,6 +753,21 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
                     None => break,
                 }
             }
+        }
+        pet::STATS_MISCHIEF => {
+            // Older saves stored mischievousness where manners now go.
+            let before = ctx.manners;
+            let mut got_all = true;
+            for s in stats_mut(ctx) {
+                match r.f32() {
+                    Some(v) => *s = v,
+                    None => {
+                        got_all = false;
+                        break;
+                    }
+                }
+            }
+            ctx.manners = if got_all { 100.0 - ctx.manners } else { before };
         }
         pet::SICKNESS => {
             if let Some(v) = r.f32() {

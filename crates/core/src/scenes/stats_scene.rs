@@ -42,7 +42,7 @@ enum StatKey {
     Sociability,
     Courage,
     Loyalty,
-    Mischievousness,
+    Manners,
     Maturity,
 }
 
@@ -65,7 +65,7 @@ impl StatKey {
             StatKey::Sociability => ctx.sociability,
             StatKey::Courage => ctx.courage,
             StatKey::Loyalty => ctx.loyalty,
-            StatKey::Mischievousness => ctx.mischievousness,
+            StatKey::Manners => ctx.manners,
             StatKey::Maturity => ctx.maturity,
         }
     }
@@ -113,8 +113,8 @@ const STATS: [StatDef; 18] = [
         desc: t!("desc_courage") },
     StatDef { name: t!("Loyalty"), icon: icons::LOYALTY, key: StatKey::Loyalty,
         desc: t!("desc_loyalty") },
-    StatDef { name: t!("Mischievousness"), icon: icons::MISCHIEVOUS, key: StatKey::Mischievousness,
-        desc: t!("desc_mischievousness") },
+    StatDef { name: t!("Manners"), icon: icons::MANNERS, key: StatKey::Manners,
+        desc: t!("desc_manners") },
     StatDef { name: t!("Maturity"), icon: icons::MATURITY, key: StatKey::Maturity,
         desc: t!("desc_maturity") },
 ];

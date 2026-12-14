@@ -215,7 +215,7 @@ impl Scene for InsideScene {
         );
         if ctx.first_impressions {
             ctx.first_impressions = false;
-            let mis = ctx.mischievousness - 50.0;
+            let mis = 50.0 - ctx.manners;
             let cour = ctx.courage - 50.0;
             let cur = ctx.curiosity - 50.0;
             let next = if mis >= 5.0 && mis > cur && mis > cour {

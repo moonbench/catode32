@@ -51,7 +51,7 @@ pub fn paw_pose(ctx: &mut GameContext, playful: bool) -> PoseId {
         } else {
             PoseId::PawingSideNeutral
         }
-    } else if ctx.mischievousness > 60.0 && r < 0.5 {
+    } else if ctx.manners < 40.0 && r < 0.5 {
         PoseId::PawingSideAngry
     } else if r < 0.75 {
         PoseId::PawingSideNeutral
@@ -254,12 +254,12 @@ impl PawingBehavior {
 
     pub fn can_trigger(ctx: &GameContext) -> bool {
         ctx.energy > 25.0
-            && (ctx.playfulness >= 35.0 || ctx.mischievousness >= 40.0)
+            && (ctx.playfulness >= 35.0 || ctx.manners <= 60.0)
             && !targets(ctx, (ctx.scene_x_min + ctx.scene_x_max) / 2).is_empty()
     }
 
     pub fn priority(ctx: &GameContext, rng: &mut u32) -> u32 {
-        let drive = ctx.playfulness.max(ctx.mischievousness);
+        let drive = ctx.playfulness.max(100.0 - ctx.manners);
         let hi = (100.0 - drive).max(15.0);
         rand::rand_range_f32(rng, 15.0, hi).max(0.0) as u32
     }

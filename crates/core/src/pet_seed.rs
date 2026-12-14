@@ -255,7 +255,7 @@ pub fn next_expanded(state: &mut u64) -> u64 {
 }
 
 /// Returns five `(courage, loyalty, mischievousness, curiosity, sociability)`
-/// offsets in roughly `[-TRAIT_MAGNITUDE, +TRAIT_MAGNITUDE]`, mean-centered.
+/// offsets (mischief is applied negated, to manners) in roughly `[-TRAIT_MAGNITUDE, +TRAIT_MAGNITUDE]`, mean-centered.
 pub fn derive_trait_offsets(seed: u64) -> [i32; PERSONALITY_TRAITS] {
     let mut state = ((seed ^ (seed >> 32)) & 0xFFFF_FFFF) as u32;
     if state == 0 {

@@ -308,7 +308,7 @@ fn kiss_bonus() -> Bonus {
     let _ = b.push((StatId::Serenity, 0.25));
     let _ = b.push((StatId::Maturity, 0.2));
     let _ = b.push((StatId::Loyalty, 1.0));
-    let _ = b.push((StatId::Mischievousness, -0.1));
+    let _ = b.push((StatId::Manners, 0.1));
     let _ = b.push((StatId::Courage, 0.3));
     b
 }
@@ -325,7 +325,7 @@ fn pets_bonus() -> Bonus {
     let _ = b.push((StatId::Serenity, 0.25));
     let _ = b.push((StatId::Maturity, 0.2));
     let _ = b.push((StatId::Loyalty, 1.0));
-    let _ = b.push((StatId::Mischievousness, -0.1));
+    let _ = b.push((StatId::Manners, 0.1));
     let _ = b.push((StatId::Courage, 0.3));
     b
 }
@@ -342,7 +342,7 @@ fn scratching_bonus() -> Bonus {
     let _ = b.push((StatId::Serenity, 0.5));
     let _ = b.push((StatId::Maturity, 0.1));
     let _ = b.push((StatId::Loyalty, 1.0));
-    let _ = b.push((StatId::Mischievousness, 0.1));
+    let _ = b.push((StatId::Manners, -0.1));
     let _ = b.push((StatId::Courage, 0.4));
     b
 }

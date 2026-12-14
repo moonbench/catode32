@@ -33,7 +33,7 @@ pub const SLOW: &[StatId] = &[
 pub const TRAIT: &[StatId] = &[
     StatId::Courage,
     StatId::Loyalty,
-    StatId::Mischievousness,
+    StatId::Manners,
     StatId::Curiosity,
     StatId::Sociability,
 ];

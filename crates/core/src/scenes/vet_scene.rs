@@ -406,7 +406,7 @@ pub fn service_reward(kind: ServiceKind, ctx: &GameContext) -> Reward {
             (StatId::Sociability, 5.0),
             (StatId::Intelligence, 8.0),
             (StatId::Fitness, 6.0),
-            (StatId::Mischievousness, -8.0),
+            (StatId::Manners, 8.0),
         ], 0),
     }
 }

@@ -203,7 +203,7 @@ impl Behavior for TrainingBehavior {
                 common::bonus_add(&mut bonus, StatId::Courage, 1.0);
                 common::bonus_add(&mut bonus, StatId::Sociability, 0.5);
                 common::bonus_add(&mut bonus, StatId::Loyalty, 1.0);
-                common::bonus_add(&mut bonus, StatId::Mischievousness, -1.0);
+                common::bonus_add(&mut bonus, StatId::Manners, 1.0);
             }
             TrainingKind::Behavior => {
                 common::bonus_add(&mut bonus, StatId::Energy, -3.5);
@@ -216,7 +216,7 @@ impl Behavior for TrainingBehavior {
                 common::bonus_add(&mut bonus, StatId::Fulfillment, 2.0);
                 common::bonus_add(&mut bonus, StatId::Intelligence, 1.0);
                 common::bonus_add(&mut bonus, StatId::Fitness, 0.5);
-                common::bonus_add(&mut bonus, StatId::Mischievousness, -1.5);
+                common::bonus_add(&mut bonus, StatId::Manners, 1.5);
             }
             TrainingKind::Fitness => {
                 common::bonus_add(&mut bonus, StatId::Energy, -5.0);
@@ -229,7 +229,7 @@ impl Behavior for TrainingBehavior {
                 common::bonus_add(&mut bonus, StatId::Maturity, 0.5);
                 common::bonus_add(&mut bonus, StatId::Intelligence, 0.5);
                 common::bonus_add(&mut bonus, StatId::Sociability, 0.5);
-                common::bonus_add(&mut bonus, StatId::Mischievousness, -0.5);
+                common::bonus_add(&mut bonus, StatId::Manners, 0.5);
             }
             TrainingKind::Sociability => {
                 common::bonus_add(&mut bonus, StatId::Energy, -2.0);
@@ -241,7 +241,7 @@ impl Behavior for TrainingBehavior {
                 common::bonus_add(&mut bonus, StatId::Courage, 1.5);
                 common::bonus_add(&mut bonus, StatId::Intelligence, 1.0);
                 common::bonus_add(&mut bonus, StatId::Maturity, 0.5);
-                common::bonus_add(&mut bonus, StatId::Mischievousness, -0.5);
+                common::bonus_add(&mut bonus, StatId::Manners, 0.5);
             }
         }
         for e in bonus.iter_mut() {

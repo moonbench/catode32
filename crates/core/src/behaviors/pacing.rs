@@ -168,7 +168,7 @@ impl Behavior for PacingBehavior {
             return Some(NextBehavior::Sulking);
         }
         // Act out if immature, devious, playful, and still has energy.
-        if ctx.mischievousness > 30.0
+        if ctx.manners < 70.0
             && ctx.maturity < 40.0
             && ctx.playfulness > 60.0
             && ctx.energy > 50.0
@@ -195,7 +195,7 @@ impl Behavior for PacingBehavior {
         common::bonus_add(&mut bonus, StatId::Comfort, -1.5);
         common::bonus_add(&mut bonus, StatId::Fitness, 0.01);
         common::bonus_add(&mut bonus, StatId::Loyalty, -0.01);
-        common::bonus_add(&mut bonus, StatId::Mischievousness, 0.005);
+        common::bonus_add(&mut bonus, StatId::Manners, -0.005);
 
         let hf = common::hungry_factor(ctx);
         if hf > 0.0 {

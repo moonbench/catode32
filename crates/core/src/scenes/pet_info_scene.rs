@@ -232,7 +232,7 @@ fn current_temperament(ctx: &GameContext) -> Temperament {
     let values = [
         ctx.courage,
         ctx.loyalty,
-        ctx.mischievousness,
+        100.0 - ctx.manners, // mischief
         ctx.curiosity,
         ctx.sociability,
     ];

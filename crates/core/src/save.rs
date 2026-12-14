@@ -14,6 +14,9 @@
 //! * If a save exists but nothing in it can be read, storage is locked: no
 //!   save is written until the player explicitly erases it, so a firmware
 //!   update that can read it can still recover the cat.
+//! * A newest snapshot from newer firmware (`ring::Snap::too_new`) counts as
+//!   unreadable: nothing older is loaded in its place, since saving over
+//!   that rollback would eventually erase the newer cat.
 
 use core::str::FromStr;
 
@@ -81,6 +84,15 @@ pub fn load(ctx: &mut GameContext) -> LoadOutcome {
         return LoadOutcome::NoSave;
     };
     let scan = storage::scan(&mut flash);
+    if let Some(s) = scan.snaps.first().filter(|s| s.too_new()) {
+        println!(
+            "[Save] Save is from newer firmware (schema {} > {}). Locking storage to keep it.",
+            s.schema,
+            ring::SCHEMA
+        );
+        storage::lock();
+        return LoadOutcome::Unreadable;
+    }
     let legacy = storage::legacy_save(&scan);
     let newest_v1 = scan.snaps.first().map(|s| s.seq);
     if newest_v1.is_none() && legacy.is_none() {
@@ -210,7 +222,8 @@ fn load_v1(flash: &mut Partition, scan: &ring::Scan, ctx: &mut GameContext) -> b
 
 /// Decode the PET section from the newest snapshot where it's intact, then
 /// WORLD the same way, into `ctx`. WORLD is only looked for once a PET was
-/// found. Returns the sequence numbers that supplied each section.
+/// found. Returns the sequence numbers that supplied each section. Never
+/// reads a snapshot from newer firmware, nor falls back past one.
 fn load_sections<F: ring::Flash + ?Sized>(
     flash: &mut F,
     scan: &ring::Scan,
@@ -218,7 +231,7 @@ fn load_sections<F: ring::Flash + ?Sized>(
     buf: &mut [u8],
 ) -> (Option<u32>, Option<u32>) {
     let mut pet_seq = None;
-    for s in scan.snaps.iter() {
+    for s in scan.snaps.iter().take_while(|s| !s.too_new()) {
         let pet = ring::read_snapshot(flash, scan, s, buf).and_then(|p| save_v1::section(p, SECTION_PET));
         if let Some(body) = pet {
             save_v1::decode_pet(body, ctx);
@@ -230,7 +243,7 @@ fn load_sections<F: ring::Flash + ?Sized>(
         return (None, None);
     }
     let mut world_seq = None;
-    for s in scan.snaps.iter() {
+    for s in scan.snaps.iter().take_while(|s| !s.too_new()) {
         let world = ring::read_snapshot(flash, scan, s, buf).and_then(|p| save_v1::section(p, SECTION_WORLD));
         if let Some(body) = world {
             save_v1::decode_world(body, ctx);
@@ -250,6 +263,7 @@ fn load_sections<F: ring::Flash + ?Sized>(
 pub struct SnapHealth {
     pub seq: u32,
     pub len: usize,
+    pub schema: u8,
     pub pet_ok: bool,
     pub world_ok: bool,
 }
@@ -266,6 +280,9 @@ pub struct ImageReport {
     /// Sequence number of a v0 (legacy JSON) record in the image. It is
     /// reported, not decoded.
     pub legacy_seq: Option<u32>,
+    /// Schema of the newest snapshot when it's from newer firmware than
+    /// this build. The cat isn't read then: the device would refuse it too.
+    pub newer_schema: Option<u8>,
 }
 
 impl ImageReport {
@@ -298,6 +315,7 @@ pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameConte
     let mut buf = alloc::vec![0u8; ring::MAX_PAYLOAD];
     let mut report = ImageReport {
         legacy_seq: scan.legacy.map(|l| l.seq),
+        newer_schema: scan.snaps.first().filter(|s| s.too_new()).map(|s| s.schema),
         ..ImageReport::default()
     };
     for s in scan.snaps.iter() {
@@ -308,7 +326,7 @@ pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameConte
             ),
             None => (false, false),
         };
-        report.snaps.push(SnapHealth { seq: s.seq, len: s.len, pet_ok, world_ok });
+        report.snaps.push(SnapHealth { seq: s.seq, len: s.len, schema: s.schema, pet_ok, world_ok });
     }
     let (pet_seq, world_seq) = load_sections(flash, &scan, ctx, &mut buf);
     report.pet_seq = pet_seq;
@@ -748,7 +766,8 @@ fn apply(data: &SaveData, ctx: &mut GameContext) {
     ctx.serenity = data.serenity;
     ctx.courage = data.courage;
     ctx.loyalty = data.loyalty;
-    ctx.mischievousness = data.mischievousness;
+    // v0 stored mischievousness, the inverse of manners.
+    ctx.manners = 100.0 - data.mischievousness;
     ctx.zoomies_high_score = data.zoomies_high_score;
     ctx.maze_best_time = data.maze_best_time;
     ctx.snake_high_score = data.snake_high_score;

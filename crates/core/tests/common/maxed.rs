@@ -89,11 +89,14 @@ pub fn maxed_context() -> GameContext {
         &mut ctx.focus, &mut ctx.fulfillment, &mut ctx.cleanliness, &mut ctx.curiosity,
         &mut ctx.sociability, &mut ctx.intelligence, &mut ctx.maturity, &mut ctx.affection,
         &mut ctx.fitness, &mut ctx.serenity, &mut ctx.courage, &mut ctx.loyalty,
-        &mut ctx.mischievousness,
+        &mut ctx.manners,
     ];
     for (i, s) in stats.into_iter().enumerate() {
         *s = 12.345 + i as f32 * 4.917;
     }
+    // The v0 fixture written from this context stored mischievousness
+    // (91.017), the inverse of manners.
+    ctx.manners = 100.0 - ctx.manners;
     ctx.sickness = 7.3125;
     ctx.coins = 98_765;
     ctx.time_speed = 1.0;

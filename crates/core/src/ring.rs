@@ -10,7 +10,8 @@
 //!       4 B magic       "SAV1"
 //!       4 B sequence    (u32 LE, one higher than the newest record)
 //!       2 B length      (u16 LE, payload bytes)
-//!       1 B schema
+//!       1 B schema      (`SCHEMA`; bumped when older firmware would
+//!                        misread a new save, see `save_v1` rule 6)
 //!       1 B flags       (reserved, 0)
 //!       2 B reserved    (0xFFFF)
 //!       2 B header CRC  (CRC-16 over the previous 14 bytes)
@@ -53,7 +54,9 @@ pub const KEEP: usize = 8;
 
 const MAGIC_V1: [u8; 4] = *b"SAV1";
 const MAGIC_V0: [u8; 4] = *b"SAVE";
-pub const SCHEMA: u8 = 1;
+/// Schema of the snapshots this firmware writes, and the newest it reads.
+/// 2: stats slot 17 holds manners (pet tag 24) instead of mischievousness.
+pub const SCHEMA: u8 = 2;
 
 /// A flash partition, addressed from 0. Offsets and lengths passed to
 /// `read` and `write` are always multiples of [`WORD`]. `write` may only
@@ -71,6 +74,16 @@ pub struct Snap {
     pub slot: usize,
     pub seq: u32,
     pub len: usize,
+    /// Header schema byte. Above [`SCHEMA`]: written by newer firmware.
+    pub schema: u8,
+}
+
+impl Snap {
+    /// Written by firmware newer than this one, which may store fields in
+    /// ways this firmware would misread.
+    pub fn too_new(&self) -> bool {
+        self.schema > SCHEMA
+    }
 }
 
 /// A v0 record found by [`scan`].
@@ -196,6 +209,7 @@ fn parse_v1_header(h: &[u8; HEADER_LEN], slot: usize) -> Option<Snap> {
         slot,
         seq: u32::from_le_bytes([h[4], h[5], h[6], h[7]]),
         len,
+        schema: h[10],
     })
 }
 
@@ -433,6 +447,7 @@ pub fn write<F: Flash + ?Sized>(
         slot: base,
         seq,
         len: payload.len(),
+        schema: SCHEMA,
     })
 }
 

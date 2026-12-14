@@ -78,7 +78,7 @@ pub enum StatId {
     Serenity,
     Courage,
     Loyalty,
-    Mischievousness,
+    Manners,
     Curiosity,
     Sociability,
 }
@@ -100,7 +100,7 @@ impl StatId {
             StatId::Serenity => "serenity",
             StatId::Courage => "courage",
             StatId::Loyalty => "loyalty",
-            StatId::Mischievousness => "mischievousness",
+            StatId::Manners => "manners",
             StatId::Curiosity => "curiosity",
             StatId::Sociability => "sociability",
         }
@@ -690,7 +690,7 @@ pub struct GameContext {
 
     pub courage: f32,
     pub loyalty: f32,
-    pub mischievousness: f32,
+    pub manners: f32,
     pub curiosity: f32,
     pub sociability: f32,
 
@@ -1037,7 +1037,7 @@ impl GameContext {
             serenity: 50.0,
             courage: 50.0,
             loyalty: 50.0,
-            mischievousness: 50.0,
+            manners: 50.0,
             curiosity: 50.0,
             sociability: 50.0,
             sickness: 0.0,
@@ -1285,7 +1285,8 @@ impl GameContext {
         let offsets = crate::pet_seed::derive_trait_offsets(self.pet_seed);
         self.courage = 50.0 + offsets[0] as f32;
         self.loyalty = 50.0 + offsets[1] as f32;
-        self.mischievousness = 50.0 + offsets[2] as f32;
+        // Offset 2 is mischief, the inverse of manners.
+        self.manners = 50.0 - offsets[2] as f32;
         self.curiosity = 50.0 + offsets[3] as f32;
         self.sociability = 50.0 + offsets[4] as f32;
         self.sickness = 0.0;
@@ -1317,7 +1318,8 @@ impl GameContext {
         let offsets = crate::pet_seed::derive_trait_offsets(new_seed);
         self.courage = 50.0 + offsets[0] as f32;
         self.loyalty = 50.0 + offsets[1] as f32;
-        self.mischievousness = 50.0 + offsets[2] as f32;
+        // Offset 2 is mischief, the inverse of manners.
+        self.manners = 50.0 - offsets[2] as f32;
         self.curiosity = 50.0 + offsets[3] as f32;
         self.sociability = 50.0 + offsets[4] as f32;
         crate::weather_system::init_from_seed(self);
@@ -1365,7 +1367,7 @@ impl GameContext {
             StatId::Serenity => &mut self.serenity,
             StatId::Courage => &mut self.courage,
             StatId::Loyalty => &mut self.loyalty,
-            StatId::Mischievousness => &mut self.mischievousness,
+            StatId::Manners => &mut self.manners,
             StatId::Curiosity => &mut self.curiosity,
             StatId::Sociability => &mut self.sociability,
         }
@@ -1426,7 +1428,7 @@ impl GameContext {
             StatId::Serenity => self.serenity,
             StatId::Courage => self.courage,
             StatId::Loyalty => self.loyalty,
-            StatId::Mischievousness => self.mischievousness,
+            StatId::Manners => self.manners,
             StatId::Curiosity => self.curiosity,
             StatId::Sociability => self.sociability,
         }

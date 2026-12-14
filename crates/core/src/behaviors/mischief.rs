@@ -55,14 +55,14 @@ impl MischiefBehavior {
     }
 
     pub fn can_trigger(ctx: &GameContext) -> bool {
-        ctx.mischievousness > 25.0
+        ctx.manners < 75.0
             && ctx.maturity < 55.0
             && ctx.playfulness > 50.0
             && ctx.energy > 40.0
     }
 
     pub fn priority(ctx: &GameContext, rng: &mut u32) -> u32 {
-        let hi = ((200.0 - ctx.mischievousness - ctx.playfulness) * 0.5).max(20.0);
+        let hi = ((100.0 + ctx.manners - ctx.playfulness) * 0.5).max(20.0);
         rand::rand_range_f32(rng, 20.0, hi).max(0.0) as u32
     }
 }
@@ -203,7 +203,7 @@ impl Behavior for MischiefBehavior {
         common::bonus_add(&mut bonus, StatId::Maturity, -0.1);
         common::bonus_add(&mut bonus, StatId::Sociability, -0.2);
         common::bonus_add(&mut bonus, StatId::Affection, -0.02);
-        common::bonus_add(&mut bonus, StatId::Mischievousness, 0.03);
+        common::bonus_add(&mut bonus, StatId::Manners, -0.03);
         common::bonus_add(&mut bonus, StatId::Loyalty, -0.1);
 
         let hf = common::hungry_factor(ctx);
@@ -211,7 +211,7 @@ impl Behavior for MischiefBehavior {
             common::bonus_add(&mut bonus, StatId::Loyalty, -0.15 * hf);
             common::bonus_add(&mut bonus, StatId::Focus, -0.5 * hf);
             common::bonus_add(&mut bonus, StatId::Affection, -0.03 * hf);
-            common::bonus_add(&mut bonus, StatId::Mischievousness, 0.04 * hf);
+            common::bonus_add(&mut bonus, StatId::Manners, -0.04 * hf);
         }
 
         for e in bonus.iter_mut() {

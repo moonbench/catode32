@@ -64,6 +64,8 @@ impl Inspected {
         let r = &self.report;
         if r.is_empty() {
             "no save".into()
+        } else if let Some(schema) = r.newer_schema {
+            format!("a save from newer firmware (schema {schema}) this tool can't read")
         } else if r.has_cat() {
             let name = if self.ctx.pet_name.is_empty() { "(unnamed)" } else { self.ctx.pet_name.as_str() };
             format!("{name} (seed {:#018x}, day {})", self.ctx.pet_seed, self.ctx.day_number)
@@ -80,6 +82,14 @@ impl Inspected {
         if r.is_empty() {
             println!("No save in this image (the device would start a new adoption).");
             return;
+        }
+        if let Some(schema) = r.newer_schema {
+            println!(
+                "This save is from newer firmware (schema {schema}; this tool reads up to {}).\n\
+                 Update the device's firmware and this tool before importing it; older\n\
+                 firmware keeps it locked and safe but can't load the cat.\n",
+                catode32_core::ring::SCHEMA
+            );
         }
 
         if r.has_cat() {
@@ -111,7 +121,7 @@ impl Inspected {
                 ("serenity", c.serenity),
                 ("courage", c.courage),
                 ("loyalty", c.loyalty),
-                ("mischief", c.mischievousness),
+                ("manners", c.manners),
             ];
             for (i, chunk) in stats.chunks(6).enumerate() {
                 let line = chunk
@@ -184,6 +194,8 @@ impl Inspected {
             } else {
                 row("", "no readable world section: the device would use new-world defaults");
             }
+        } else if r.newer_schema.is_some() {
+            println!("The device would lock storage and show the recovery screen.\n");
         } else {
             println!("UNREADABLE: no snapshot has an intact pet section.");
             println!("The device would lock storage and show the recovery screen.");
@@ -200,9 +212,10 @@ impl Inspected {
             }
             let used = if used.is_empty() { String::new() } else { format!("  <- {}", used.join(" + ")) };
             println!(
-                "  seq {:>8}  {:>5} B  pet {}  world {}{used}",
+                "  seq {:>8}  {:>5} B  schema {}  pet {}  world {}{used}",
                 s.seq,
                 s.len,
+                s.schema,
                 ok(s.pet_ok),
                 ok(s.world_ok)
             );

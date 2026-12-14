@@ -301,7 +301,7 @@ impl Behavior for HuntingBehavior {
         common::bonus_add(&mut bonus, StatId::Cleanliness, -0.3);
         common::bonus_add(&mut bonus, StatId::Fitness, 0.02);
         common::bonus_add(&mut bonus, StatId::Serenity, -0.05);
-        common::bonus_add(&mut bonus, StatId::Mischievousness, 0.02);
+        common::bonus_add(&mut bonus, StatId::Manners, -0.02);
         common::bonus_add(&mut bonus, StatId::Courage, 0.0075);
 
         if common::is_outdoor(ctx.last_main_scene) {

@@ -94,7 +94,7 @@ fn mood_checks(ctx: &GameContext) -> [MoodCheck; 18] {
         (ctx.sociability, 20.0, t!("{s}'s been withdrawn."), t!("Gentle company every day helps.")),
         (ctx.courage, 20.0, t!("{s}'s been timid lately."), t!("Gentle play builds confidence.")),
         (ctx.loyalty, 20.0, t!("{s} seems detached."), t!("Spend some time together every day.")),
-        (ctx.mischievousness, 20.0, t!("{s}'s been very subdued."), t!("A little free time to explore would help.")),
+        (ctx.manners, 20.0, t!("{s}'s been getting into trouble."), t!("Training and play together help.")),
         (ctx.maturity, 20.0, t!("{s}'s been impulsive."), t!("Patient training builds good habits.")),
     ]
 }

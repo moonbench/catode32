@@ -157,10 +157,10 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
 
     let sa = [a.fullness, a.energy, a.comfort, a.playfulness, a.focus, a.fulfillment,
         a.cleanliness, a.curiosity, a.sociability, a.intelligence, a.maturity, a.affection,
-        a.fitness, a.serenity, a.courage, a.loyalty, a.mischievousness];
+        a.fitness, a.serenity, a.courage, a.loyalty, a.manners];
     let sb = [b.fullness, b.energy, b.comfort, b.playfulness, b.focus, b.fulfillment,
         b.cleanliness, b.curiosity, b.sociability, b.intelligence, b.maturity, b.affection,
-        b.fitness, b.serenity, b.courage, b.loyalty, b.mischievousness];
+        b.fitness, b.serenity, b.courage, b.loyalty, b.manners];
     assert_eq!(sa.map(f32::to_bits), sb.map(f32::to_bits), "stats (bit-exact)");
     assert_eq!(a.sickness.to_bits(), b.sickness.to_bits(), "sickness");
     assert_eq!(a.coins, b.coins, "coins");
