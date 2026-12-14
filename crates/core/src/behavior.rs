@@ -61,6 +61,8 @@ pub enum BehaviorId {
     Together,
     /// The witch-moon easter egg: poof into the witch costume and back.
     Bewitched,
+    /// Charge into the backyard's leaf pile.
+    LeafDive,
 }
 
 crate::enum_str_method! {
@@ -100,6 +102,7 @@ crate::enum_str_method! {
     Drinking      => "drinking",
     Together      => "together",
     Bewitched     => "bewitched",
+    LeafDive      => "leaf_dive",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -215,6 +218,8 @@ pub enum NextBehavior {
     Together(crate::together::Plan),
     /// Poof into the witch costume for a while (see `behaviors::bewitched`).
     Bewitched,
+    /// Dive into the backyard's leaf pile (see `behaviors::leaf_dive`).
+    LeafDive,
 }
 
 impl NextBehavior {
@@ -255,6 +260,7 @@ impl NextBehavior {
             NextBehavior::Drinking => BehaviorId::Drinking,
             NextBehavior::Together(_) => BehaviorId::Together,
             NextBehavior::Bewitched => BehaviorId::Bewitched,
+            NextBehavior::LeafDive => BehaviorId::LeafDive,
         }
     }
 }

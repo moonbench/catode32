@@ -8,7 +8,7 @@ use crate::{
     assets::nature::{
         FROG_IDLE, FROG_LEAP, FROG_MID, GRASSHOPPER_IDLE, GRASSHOPPER_LEAP, GRASSHOPPER_MID,
     },
-    rand::{rand_bool, rand_range_f32, rand_range_u32, xorshift32},
+    rand::{rand_bool, rand_range_f32, rand_range_u32, child_seed},
     render::{Renderer, Sprite, SpriteOpts},
 };
 
@@ -60,7 +60,7 @@ pub struct JumperEntity {
 
 impl JumperEntity {
     pub fn new(kind: JumperKind, x: f32, direction: i8, parent_rng: &mut u32) -> Self {
-        let mut local_rng = xorshift32(parent_rng);
+        let mut local_rng = child_seed(parent_rng);
         Self {
             kind,
             x,

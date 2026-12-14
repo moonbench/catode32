@@ -2,7 +2,7 @@ use embedded_graphics::prelude::Point;
 
 use crate::{
     assets::nature::{BUTTERFLY1, FIREFLY, MOTH},
-    rand::{rand_bool, rand_range_f32, rand_range_u32, xorshift32},
+    rand::{child_seed, rand_bool, rand_range_f32, rand_range_u32},
     render::{Renderer, Sprite, SpriteOpts},
 };
 
@@ -42,28 +42,35 @@ pub struct FlyerEntity {
 impl FlyerEntity {
     pub fn new(kind: FlyerKind, x: f32, y: f32, world_width: i32, parent_rng: &mut u32) -> Self {
         let sprite = sprite_for(kind);
-        // Firefly has a fixed speed (2 fps); the others get a random 7-12 fps.
-        let mut local_rng = xorshift32(parent_rng);
+        // Fireflies glow slowly, around 2 fps, each at a slightly different
+        // pace so their glows drift apart; the others get a random 7-12 fps.
+        let mut local_rng = child_seed(parent_rng);
         let anim_speed = if kind == FlyerKind::Firefly {
-            2.0
+            rand_range_f32(&mut local_rng, 1.7, 2.3)
         } else {
             rand_range_u32(&mut local_rng, 7, 12) as f32
         };
+        // Each flyer starts at its own point in its animation, heading its
+        // own way, and turns on its own schedule.
+        let anim_counter = rand_range_f32(&mut local_rng, 0.0, sprite.frames.len() as f32);
+        let vx = rand_range_f32(&mut local_rng, -0.5, 0.5);
+        let vy = rand_range_f32(&mut local_rng, -0.5, 0.5);
+        let direction_interval = rand_range_f32(&mut local_rng, 1.0, 3.0);
         Self {
             kind,
             x,
             y,
             sprite,
-            anim_counter: 0.0,
+            anim_counter,
             anim_speed,
-            vx: 0.5,
-            vy: 0.3,
+            vx,
+            vy,
             bounds_left: 10.0,
             bounds_right: (world_width - 10) as f32,
             bounds_top: 10.0,
             bounds_bottom: 45.0,
             direction_timer: 0.0,
-            direction_interval: 2.0,
+            direction_interval,
             rng: local_rng,
         }
     }

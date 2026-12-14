@@ -1,6 +1,7 @@
 use embedded_graphics::prelude::Point;
 use crate::assets::holiday::{
-    FLOWER_DAISY, FLOWER_SMALL, FLOWER_TULIP, PUMPKIN_LARGE_LOOK, PUMPKIN_SMALL_LOOK, PUMPKIN_TALL_LOOK, PUMPKIN_TINY_LOOK,
+    FLOWER_DAISY, FLOWER_SMALL, FLOWER_TULIP, LEAF_PILE_LOOK, LEAF_PILE_SIZES, PUMPKIN_LARGE_LOOK, PUMPKIN_SMALL_LOOK,
+    PUMPKIN_TALL_LOOK, PUMPKIN_TINY_LOOK,
 };
 use crate::assets::nature::{ANEMOMETER, WEATHER_STATION, WEATHER_STATION_BROKEN, WIND_VANE};
 use crate::platform::time::Instant;
@@ -11,7 +12,9 @@ use crate::{
     entities::{
         flyer::{FlyerEntity, FlyerKind},
         jumper::{JumperEntity, JumperKind},
+        leaf_pile::LeafPile,
         leaves::Leaves,
+        snow::Snow,
     },
     environment::Layer,
     gardening_ui::PlantSurface,
@@ -133,6 +136,7 @@ const STATION_RIGHT: i32 = 8;
 const PUMPKINS: &[&Look] = &[&PUMPKIN_LARGE_LOOK, &PUMPKIN_TALL_LOOK];
 const LITTLE_PUMPKIN: &[&Look] = &[&PUMPKIN_SMALL_LOOK];
 const TINY_PUMPKIN: &[&Look] = &[&PUMPKIN_TINY_LOOK];
+const LEAF_PILE: &[&Look] = &[&LEAF_PILE_LOOK];
 /// `PLANT_SURFACES` indices, for the decorations' floors.
 const FG: u8 = 0;
 const MG: u8 = 1;
@@ -158,6 +162,12 @@ static HOLIDAY_DECOR: RoomDecor = RoomDecor {
             DecorSpec { looks: PUMPKINS, floors: &[MG, FG], x: 225, jitter: 35, next_to: None, chance: 50, anim: Anim::LitAtNight },
             // A little one keeping the front pumpkin company.
             DecorSpec { looks: LITTLE_PUMPKIN, floors: &[], x: 0, jitter: 2, next_to: Some(Near::Beside(2, 26)), chance: 40, anim: Anim::LitAtNight },
+        ],
+    }, HolidayDecorSet {
+        holiday: Holiday::FallLeaves,
+        specs: &[
+            // Out front, where the cat can get at it (the room draws it).
+            DecorSpec { looks: LEAF_PILE, floors: &[FG], x: 170, jitter: 70, next_to: None, chance: 100, anim: Anim::Room },
         ],
     }],
 };
@@ -299,6 +309,10 @@ pub struct OutsideScene {
     vane: crate::weather_station::WindVane,
     /// Fall leaves blowing about on windy days.
     leaves: Leaves,
+    /// The leaf pile through the fall-leaves days.
+    pile: LeafPile,
+    /// Snow on the ground, and the cat's tracks in it.
+    snow: Snow,
 }
 
 impl OutsideScene {
@@ -313,6 +327,8 @@ impl OutsideScene {
             spin_speed: 0.0,
             vane: Default::default(),
             leaves: Leaves::new(),
+            pile: LeafPile::new(),
+            snow: Snow::new(),
         }
     }
 
@@ -405,6 +421,48 @@ impl OutsideScene {
         self.leaves.update(dt, blowing, offsets, ground, &mut self.rng);
     }
 
+    /// How big the leaf pile has grown: bigger as the fall-leaves days go
+    /// by. Forced on, or the host's (whose day we don't know): middling.
+    fn pile_size(ctx: &GameContext) -> usize {
+        let len = holidays::FALL_LEAVES_DAYS.end - holidays::FALL_LEAVES_DAYS.start;
+        let own = crate::visit_world::guest(ctx).is_none() && ctx.holiday_override == holidays::HolidayOverride::Auto;
+        own.then(|| holidays::day_in(holidays::FALL_LEAVES_DAYS, ctx.day_number, ctx.season_offset))
+            .flatten()
+            .map_or(1, |day| (day as usize * LEAF_PILE_SIZES.len()) / len as usize)
+    }
+
+    /// Keep the leaf pile where the decorations put it, scatter it when
+    /// the cat dives in, and tell the cat where it is.
+    fn update_pile(&mut self, ctx: &mut GameContext, dt: f32) {
+        let spot = self
+            .base
+            .holiday_decor()
+            .iter()
+            .find(|p| p.anim == Anim::Room)
+            .map(|p| (p.x, p.y_snap));
+        self.pile.set(spot, Self::pile_size(ctx));
+        if self.pile.update(dt) {
+            // Heaped back up, the stray leaves with it.
+            self.leaves.sweep_settled();
+        }
+        if let Some(dir) = ctx.leaf_pile_hit.take() {
+            if let Some((x, y)) = self.pile.scatter() {
+                self.leaves.burst(x, y, dir, self.pile.burst_size(), &mut self.rng);
+            }
+        }
+        ctx.leaf_pile = self.pile.spot();
+    }
+
+    fn update_snow(&mut self, ctx: &GameContext, dt: f32) {
+        let snowing = ctx.weather == Weather::Snow;
+        self.snow.update(dt, ctx.shown_snow(), snowing, &self.base.character, GRASS[2].ground_y);
+    }
+
+    fn draw_snow(&self, ctx: &GameContext, renderer: &mut Renderer, layer: Layer) {
+        let offset = self.base.environment.camera_offset(layer);
+        self.snow.draw(renderer, layer as usize, GRASS[layer as usize].ground_y, offset, ctx.shown_snow());
+    }
+
     fn draw_grass(&self, ctx: &GameContext, renderer: &mut Renderer, layer: Layer) {
         let grass = &GRASS[layer as usize];
         let offset = self.base.environment.camera_offset(layer);
@@ -426,7 +484,10 @@ impl OutsideScene {
                 renderer.draw_pixel(Point::new(sx + dx, grass.ground_y + dy), true);
             }
         }
-        self.leaves.draw(renderer, layer as u8, offset);
+        // The front layer's leaves fly about the cat, so go on after it.
+        if !matches!(layer, Layer::Foreground) {
+            self.leaves.draw(renderer, layer as u8, offset);
+        }
     }
 
     fn spawn_critters(&mut self, ctx: &GameContext) {
@@ -554,6 +615,8 @@ impl Scene for OutsideScene {
         self.respawn_timers.clear();
         self.spawn_critters(ctx);
         self.leaves.clear();
+        self.pile.reset();
+        self.snow.clear();
         self.last_weather = Some(ctx.weather);
         // Already turning at the current weather's speed on arrival.
         self.spin_speed = crate::weather_station::spin_fps(ctx.weather);
@@ -564,6 +627,8 @@ impl Scene for OutsideScene {
 
     fn exit(&mut self, ctx: &mut GameContext) {
         self.base.exit(ctx);
+        ctx.leaf_pile = None;
+        ctx.leaf_pile_hit = None;
         #[cfg(feature = "ble")]
         crate::social_link::stop_session(ctx, crate::social_link::Listen::Passive);
     }
@@ -585,6 +650,8 @@ impl Scene for OutsideScene {
         self.update_critters(ctx, dt);
         self.update_station(ctx, dt);
         self.update_leaves(ctx, dt);
+        self.update_pile(ctx, dt);
+        self.update_snow(ctx, dt);
         None
     }
 
@@ -592,6 +659,8 @@ impl Scene for OutsideScene {
         self.base.tick_background(ctx, dt);
         self.update_critters(ctx, dt);
         self.update_leaves(ctx, dt);
+        self.update_pile(ctx, dt);
+        self.update_snow(ctx, dt);
     }
 
     fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
@@ -612,18 +681,25 @@ impl Scene for OutsideScene {
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.draw_station(ctx, renderer);
         self.draw_grass(ctx, renderer, Layer::Background);
+        self.draw_snow(ctx, renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         self.base.draw_decor(ctx, renderer, PlantLayer::Background);
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.draw_grass(ctx, renderer, Layer::Midground);
+        self.draw_snow(ctx, renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
         self.base.draw_decor(ctx, renderer, PlantLayer::Midground);
         self.base.environment.draw_layer(renderer, Layer::Foreground);
         self.draw_grass(ctx, renderer, Layer::Foreground);
+        let fg = self.base.environment.camera_offset(Layer::Foreground);
+        self.pile.draw(renderer, fg);
         self.draw_critters(renderer);
         self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_decor(ctx, renderer, PlantLayer::Foreground);
         self.base.draw_character(renderer, ctx);
+        // In front of the cat, so it wades through the snow.
+        self.draw_snow(ctx, renderer, Layer::Foreground);
+        self.leaves.draw(renderer, Layer::Foreground as u8, fg);
         self.base.draw_overlay(ctx, renderer);
     }
 }

@@ -16,6 +16,7 @@ pub mod hunting;
 pub mod idle;
 pub mod investigating;
 pub mod kneading;
+pub mod leaf_dive;
 pub mod lounging;
 pub mod meandering;
 pub mod mischief;
@@ -46,6 +47,7 @@ pub use affection::AffectionBehavior;
 pub use attention::AttentionBehavior;
 pub use being_groomed::BeingGroomedBehavior;
 pub use bewitched::BewitchedBehavior;
+pub use leaf_dive::LeafDiveBehavior;
 pub use chattering::ChatteringBehavior;
 pub use climbing::ClimbingBehavior;
 pub use drinking::DrinkingBehavior;
@@ -122,6 +124,7 @@ crate::dispatch_enum! {
         Drinking(DrinkingBehavior)                      = DrinkingBehavior::new(),
         Together(TogetherBehavior)(plan)                = TogetherBehavior::new(plan),
         Bewitched(BewitchedBehavior)                    = BewitchedBehavior::new(),
+        LeafDive(LeafDiveBehavior)                      = LeafDiveBehavior::new(),
     }
 }
 

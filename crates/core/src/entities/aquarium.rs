@@ -9,7 +9,7 @@ use heapless::Vec;
 use micromath::F32Ext;
 
 use crate::{
-    rand::{rand_bool, rand_range_f32, rand_range_u32, xorshift32},
+    rand::{rand_bool, rand_range_f32, rand_range_u32, child_seed},
     render::{Renderer, Sprite, SpriteOpts},
 };
 
@@ -58,7 +58,7 @@ impl FishEntity {
         bounds_bottom: f32,
         parent_rng: &mut u32,
     ) -> Self {
-        let mut rng = xorshift32(parent_rng);
+        let mut rng = child_seed(parent_rng);
         let last_frame = sprite.frames.len() - 1;
         let (state, current_frame) = if rand_bool(&mut rng, 0.5) {
             (FishState::Left, 0)
@@ -219,7 +219,7 @@ impl OctopusEntity {
         bounds_right: f32,
         parent_rng: &mut u32,
     ) -> Self {
-        let mut rng = xorshift32(parent_rng);
+        let mut rng = child_seed(parent_rng);
         let anim_timer = rand_range_f32(&mut rng, 0.0, OCT_ANIM_TIME);
         let current_frame = rand_range_u32(&mut rng, 0, (OCT_FRAME_COUNT - 1) as u32) as usize;
         let bob_phase = rand_range_f32(&mut rng, 0.0, PI * 2.0);
@@ -321,7 +321,7 @@ impl BubbleGroup {
         tank_floor: i32,
         parent_rng: &mut u32,
     ) -> Self {
-        let mut rng = xorshift32(parent_rng);
+        let mut rng = child_seed(parent_rng);
         let mut ranges: Vec<(i32, i32), MAX_TANK_RANGES> = Vec::new();
         for &r in tank_ranges {
             let _ = ranges.push(r);
@@ -445,7 +445,7 @@ impl DebrisField {
         tank_floor: i32,
         parent_rng: &mut u32,
     ) -> Self {
-        let mut rng = xorshift32(parent_rng);
+        let mut rng = child_seed(parent_rng);
         let mut ranges: Vec<(i32, i32), MAX_TANK_RANGES> = Vec::new();
         for &r in tank_ranges {
             let _ = ranges.push(r);

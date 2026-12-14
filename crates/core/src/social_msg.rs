@@ -479,6 +479,7 @@ wire_enum_option! {
     Drinking      => 32,
     Together      => 33,
     Bewitched     => 34,
+    LeafDive      => 35,
 }
 
 /// Encode a `venv` frame.

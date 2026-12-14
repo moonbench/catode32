@@ -53,6 +53,9 @@ pub enum Anim {
     LitAtNight,
     /// Cycles through its frames, one every `period_ms`.
     Cycle { period_ms: u16 },
+    /// Given a spot like any decoration, but the room draws it itself (the
+    /// backyard's leaf pile, which grows and gets scattered).
+    Room,
 }
 
 /// Something drawn over a decoration's body: a carving, say. Its own
@@ -371,7 +374,7 @@ pub fn place_room(
 pub fn frame(p: &Placed, night: bool, t_ms: u32) -> usize {
     let n = p.animated().frames.len().max(1);
     match p.anim {
-        Anim::Still => 0,
+        Anim::Still | Anim::Room => 0,
         Anim::LitAtNight if night && n > 1 => 1,
         Anim::LitAtNight => 0,
         Anim::Cycle { period_ms } => ((t_ms / period_ms.max(1) as u32) as usize) % n,
@@ -389,7 +392,8 @@ pub fn draw_layer(
 ) {
     // Those standing against others after the rest, back (highest) to
     // front.
-    let mut order: Vec<&Placed, MAX_PLACED> = placed.iter().filter(|p| p.layer == layer).collect();
+    let mut order: Vec<&Placed, MAX_PLACED> =
+        placed.iter().filter(|p| p.layer == layer && p.anim != Anim::Room).collect();
     order.sort_unstable_by_key(|p| p.against.map_or(i16::MIN, i16::from));
     for p in order {
         let sx = p.x - camera_offset;

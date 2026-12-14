@@ -16,6 +16,41 @@ pub struct ForecastEntry {
 }
 
 const SNOW_TEMP_THRESHOLD: f32 = 4.0;
+/// Game minutes of snowfall from bare ground to the deepest snow.
+const SNOW_FILL_MINUTES: f32 = 360.0;
+/// Snow melted per game minute for each degree above freezing: full snow
+/// goes in about 16 game hours at 5 C.
+const SNOW_MELT_PER_DEGREE_MINUTE: f32 = 1.0 / 4800.0;
+/// Rain washes snow away faster, and so does a sunny day.
+const SNOW_MELT_RAIN: f32 = 2.5;
+const SNOW_MELT_SUN: f32 = 1.5;
+/// Less than this and it's gone.
+const SNOW_TRACE: f32 = 0.02;
+
+/// Snow lying `depth` deep (0 to 1) after `minutes` of `weather` at `temp`.
+pub fn settle_snow(depth: f32, weather: Weather, temp: f32, daytime: bool, minutes: f32) -> f32 {
+    if minutes <= 0.0 {
+        return depth;
+    }
+    if weather == Weather::Snow {
+        return (depth + minutes / SNOW_FILL_MINUTES).min(1.0);
+    }
+    if temp <= 0.0 {
+        return depth;
+    }
+    let boost = match weather {
+        Weather::Rain | Weather::Storm => SNOW_MELT_RAIN,
+        Weather::Clear if daytime => SNOW_MELT_SUN,
+        _ => 1.0,
+    };
+    let left = depth - minutes * temp * SNOW_MELT_PER_DEGREE_MINUTE * boost;
+    // The last thin, patchy bit goes all at once.
+    if left < SNOW_TRACE {
+        0.0
+    } else {
+        left
+    }
+}
 const METEOR_SEED_OFFSET: u32 = 0x100000;
 /// Separate stream for weather-station damage rolls.
 const STATION_SEED_OFFSET: u32 = 0x200000;
@@ -160,6 +195,12 @@ impl WeatherSystem {
         let mut timer = ctx.weather_timer - gm;
         let mut shower_timer = (ctx.meteor_shower_timer - gm).max(0.0);
 
+        // The snow settles spell by spell, so a long catch-up after the
+        // screen was off builds and melts it with the weather it really had.
+        let daytime = ctx.is_daytime();
+        let mut elapsed = ctx.weather_timer.clamp(0.0, gm);
+        ctx.snow_depth = settle_snow(ctx.snow_depth, ctx.weather, ctx.temperature, daytime, elapsed);
+
         while timer <= 0.0 {
             let step = ctx.weather_step;
             let (shower_start, shower_dur) = compute_meteor_shower(step, ctx.season);
@@ -175,6 +216,9 @@ impl WeatherSystem {
             ctx.weather = next_weather;
             ctx.weather_step = step.wrapping_add(1);
             timer += duration as f32;
+            let spent = (gm - elapsed).clamp(0.0, duration as f32);
+            ctx.snow_depth = settle_snow(ctx.snow_depth, next_weather, ctx.temperature, daytime, spent);
+            elapsed += spent;
         }
 
         ctx.weather_timer = timer;

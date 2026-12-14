@@ -6,8 +6,9 @@ use crate::{
         AffectionVariant, AttentionVariant, BehaviorId, BehaviorManager, EatingSource, GiftKind,
         NextBehavior, PlayVariant, TrainingKind,
     },
+    assets::holiday::LEAF_PILE_SIZES,
     context::{FoodItem, GameContext},
-    entities::character::Character,
+    entities::{character::Character, leaf_pile::LeafPile, leaves::Leaves},
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
@@ -21,6 +22,9 @@ const CHAR_X: i32 = 100;
 const CHAR_Y: i32 = 60;
 const SCENE_X_MIN: i32 = 10;
 const SCENE_X_MAX: i32 = 118;
+/// Left edge of the room for the leaf pile, leaving the cat space to run
+/// up at it from either side.
+const PILE_X: i32 = 40;
 
 struct Entry {
     label: &'static str,
@@ -56,6 +60,7 @@ const ENTRIES: &[Entry] = &[
     Entry { label: t!("Mischief"),          next: NextBehavior::Mischief,                                      target: BehaviorId::Mischief },
     Entry { label: t!("Hiding"),            next: NextBehavior::Hiding,                                        target: BehaviorId::Hiding },
     Entry { label: "Bewitched",             next: NextBehavior::Bewitched,                                     target: BehaviorId::Bewitched },
+    Entry { label: "Leaf dive",             next: NextBehavior::LeafDive,                                      target: BehaviorId::LeafDive },
     Entry { label: "Train (intel)",         next: NextBehavior::Training(TrainingKind::Intelligence),          target: BehaviorId::Training },
     Entry { label: "Train (behav)",         next: NextBehavior::Training(TrainingKind::Behavior),              target: BehaviorId::Training },
     Entry { label: "Train (fit)",           next: NextBehavior::Training(TrainingKind::Fitness),               target: BehaviorId::Training },
@@ -89,6 +94,11 @@ pub struct DebugBehaviorsScene {
     behaviors: BehaviorManager,
     selected: usize,
     scroll: usize,
+    /// Out for "Leaf dive", a size bigger each time it's run.
+    pile: LeafPile,
+    next_pile_size: usize,
+    leaves: Leaves,
+    rng: u32,
 }
 
 impl DebugBehaviorsScene {
@@ -98,7 +108,26 @@ impl DebugBehaviorsScene {
             behaviors: BehaviorManager::new(),
             selected: 0,
             scroll: 0,
+            pile: LeafPile::new(),
+            next_pile_size: 0,
+            leaves: Leaves::new(),
+            rng: 1,
         }
+    }
+
+    /// Put the leaf pile out (heaped up, the next size along) for a leaf
+    /// dive, or take it away for anything else.
+    fn set_pile(&mut self, ctx: &mut GameContext, out: bool) {
+        self.leaves.clear();
+        self.pile.reset();
+        if out {
+            self.pile.set(Some((PILE_X, FLOOR_Y)), self.next_pile_size);
+            self.next_pile_size = (self.next_pile_size + 1) % LEAF_PILE_SIZES.len();
+        } else {
+            self.pile.set(None, 0);
+        }
+        ctx.leaf_pile = self.pile.spot();
+        ctx.leaf_pile_hit = None;
     }
 
     fn move_up(&mut self) {
@@ -121,6 +150,7 @@ impl DebugBehaviorsScene {
 
     fn trigger_selected(&mut self, ctx: &mut GameContext) {
         let next = ENTRIES[self.selected].next;
+        self.set_pile(ctx, matches!(next, NextBehavior::LeafDive));
         self.behaviors.trigger(next, ctx, &mut self.character);
     }
 }
@@ -130,7 +160,13 @@ impl Scene for DebugBehaviorsScene {
         ctx.scene_x_min = SCENE_X_MIN;
         ctx.scene_x_max = SCENE_X_MAX;
         self.character.reseed_anim();
+        self.rng = ctx.rng | 1;
+        self.set_pile(ctx, false);
         self.behaviors.start(ctx, &mut self.character);
+    }
+
+    fn exit(&mut self, ctx: &mut GameContext) {
+        self.set_pile(ctx, false);
     }
 
     fn update(
@@ -156,6 +192,7 @@ impl Scene for DebugBehaviorsScene {
         let pose = self.behaviors.current_pose();
         self.character.set_pose(pose);
         self.character.animate(dt);
+        self.update_pile(ctx, dt);
 
         // Behaviors may request a scene transition (e.g. go_to). Consume it so
         // the debug scene doesn't end up jumping somewhere unexpected.
@@ -169,7 +206,9 @@ impl Scene for DebugBehaviorsScene {
         self.draw_list(renderer);
         self.draw_progress(renderer);
 
+        self.pile.draw(renderer, 0);
         self.character.draw(renderer, 0, ctx.accessory_worn);
+        self.leaves.draw(renderer, 2, 0);
         let char_screen = Point::new(self.character.pos.x, self.character.pos.y);
         self.behaviors
             .draw_overlay(renderer, ctx, char_screen, self.character.mirror_h);
@@ -177,6 +216,21 @@ impl Scene for DebugBehaviorsScene {
 }
 
 impl DebugBehaviorsScene {
+    /// As out in the backyard: scattered when the cat dives in, heaped
+    /// back up a while later, the leaves fluttering down meanwhile.
+    fn update_pile(&mut self, ctx: &mut GameContext, dt: f32) {
+        if let Some(dir) = ctx.leaf_pile_hit.take() {
+            if let Some((x, y)) = self.pile.scatter() {
+                self.leaves.burst(x, y, dir, self.pile.burst_size(), &mut self.rng);
+            }
+        }
+        if self.pile.update(dt) {
+            self.leaves.sweep_settled();
+        }
+        self.leaves.update(dt, false, [0; 3], [FLOOR_Y; 3], &mut self.rng);
+        ctx.leaf_pile = self.pile.spot();
+    }
+
     fn draw_list(&self, renderer: &mut Renderer) {
         let visible_end = (self.scroll + LINES_VISIBLE).min(ENTRIES.len());
         let current_id = self.behaviors.current_id();

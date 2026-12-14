@@ -295,10 +295,11 @@ fn migrates_largest_possible_v0_save() {
     let cat = migrate_fixture("v0_maxed.json");
     let mut want = maxed_context();
     want.plants.truncate(74);
-    // v0 predates the feather ball, the weather station, the vet, and
-    // Bluetooth home detection.
+    // v0 predates the feather ball, the weather station, the vet,
+    // Bluetooth home detection, and snow lying on the ground.
     want.toys.retain(|t| t.variant != ToyVariant::FeatherBall);
     want.weather_station = Default::default();
+    want.snow_depth = 0.0;
     want.ble_familiar.clear();
     want.ble_recent.clear();
     want.last_checkup_day = None;

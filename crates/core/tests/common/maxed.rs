@@ -177,6 +177,7 @@ pub fn maxed_context() -> GameContext {
     ctx.weather_step = 0xDEAD_BEEF;
     ctx.weather_timer = 33.5;
     ctx.meteor_shower_timer = 12.25;
+    ctx.snow_depth = 0.75;
 
     ctx.plants.clear();
     for i in 0..MAX_PLANTS {

@@ -203,9 +203,47 @@ const GIFT_5_BITS: [u8; 18] = [
 const GIFT_5_FILL: [u8; 18] = rect_fill(10, 1, 8, 2);
 pub static GIFT_5: Sprite = Sprite { width: 10, height: 9, frames: &[&GIFT_5_BITS], fill_frames: Some(&[&GIFT_5_FILL]) };
 
-/// Frames turn it a quarter at a time as it tumbles.
-const LEAF_FRAMES: &[&[u8]] = &[b"\x18\x28\x50\xa0\xc0", b"\x20\x50\x50\x50\x20", b"\xc0\xa0\x50\x28\x18", b"\x00\x70\x88\x70\x00"];
-pub static LEAF: Sprite = Sprite { width: 5, height: 5, frames: LEAF_FRAMES, fill_frames: None };
+/// A leaf turning, 4x4, about 25 degrees a frame from lying nearly flat
+/// (sloping down to the right) round to standing up (sloping up to the
+/// right). Mirrored, frames 2, 1 and 0 carry on round to lying flat
+/// again, sloping up: seven steps to half a turn, which brings it back
+/// to how it started. See [`leaf_frame`]. Flat frames lie on row 2.
+const LEAF_FRAMES: &[&[u8]] = &[
+    &[0b0000_0000, 0b1110_0000, 0b0111_0000, 0b0000_0000],
+    &[0b1100_0000, 0b0110_0000, 0b0011_0000, 0b0000_0000],
+    &[0b1000_0000, 0b1100_0000, 0b0110_0000, 0b0010_0000],
+    &[0b0010_0000, 0b0110_0000, 0b0110_0000, 0b0100_0000],
+];
+pub static LEAF: Sprite = Sprite { width: 4, height: 4, frames: LEAF_FRAMES, fill_frames: None };
+/// Steps in a leaf's half turn.
+pub const LEAF_TURN: usize = 7;
+
+/// The `LEAF` frame, and whether it's mirrored, for turn step `step` (0
+/// to `LEAF_TURN - 1`). Mirroring costs nothing to draw, so the last three
+/// steps reuse frames rather than storing them.
+pub const fn leaf_frame(step: usize) -> (usize, bool) {
+    match step {
+        0..=3 => (step, false),
+        _ => (LEAF_TURN - 1 - step, true),
+    }
+}
+
+/// A heap of fallen leaves in the backyard, for the cat to dive into (the
+/// user's art). It grows small, medium, large through the fall-leaves days
+/// and lies scattered for a while after the cat dives in. Each stage is its
+/// own size, standing on its bottom row, centred on the pile's spot.
+/// Early in the fall-leaves days. 20x8.
+pub static LEAF_PILE_SMALL: Sprite = Sprite { width: 20, height: 8, frames: &[b"\x00\xd0\x00\x05\x20\x00\x0a\x1b\x40\x48\x84\x80\x33\x31\x00\x40\x08\xd0\x28\x62\x20\xc7\x19\x90"], fill_frames: Some(&[b"\x00\xd0\x00\x05\xe0\x00\x0f\xfb\x40\x4f\xff\x80\x3f\xff\x00\x7f\xff\xd0\x3f\xff\xe0\xff\xff\xf0"]) };
+/// Partway through. 27x10.
+pub static LEAF_PILE_MEDIUM: Sprite = Sprite { width: 27, height: 10, frames: &[b"\x01\x2c\xd0\x00\x02\xd3\x20\x00\x14\x24\x59\x00\x09\x98\x06\x00\x08\x23\x21\xa0\x56\x88\xc4\x40\x20\x34\x18\x80\x4c\x89\x82\x40\x91\x22\x12\x20\xa6\x5d\xed\xc0"], fill_frames: Some(&[b"\x01\x2c\xd0\x00\x03\xff\xe0\x00\x17\xff\xf9\x00\x0f\xff\xfe\x00\x0f\xff\xff\xa0\x5f\xff\xff\xc0\x3f\xff\xff\x80\x7f\xff\xff\xc0\xff\xff\xff\xe0\xff\xdd\xed\xc0"]) };
+/// At its biggest. 40x16.
+pub static LEAF_PILE_LARGE: Sprite = Sprite { width: 40, height: 16, frames: &[b"\x00\x02\x84\x00\x00\x00\x11\x4a\x00\x00\x00\x0d\x2a\x66\x00\x00\x12\x11\x98\x00\x00\x10\x60\x25\x00\x02\xcb\x06\xc2\x00\x01\x28\x90\x14\xa0\x01\x12\x64\xa3\x40\x00\x84\x0b\x20\x40\x11\x63\x00\x8b\x34\x0d\x08\x64\x30\x48\xb2\xd0\x18\x83\x88\x40\x06\x83\x10\x52\x29\x11\x10\x4d\x0d\x26\x62\x65\x82\xd1\xd9\x9d\x9a\x7d\x2e"], fill_frames: Some(&[b"\x00\x02\x84\x00\x00\x00\x11\xce\x00\x00\x00\x0d\xee\x66\x00\x00\x1f\xff\xf8\x00\x00\x1f\xff\xfd\x00\x02\xcf\xff\xfe\x00\x01\xef\xff\xfc\xa0\x01\xff\xff\xff\xc0\x00\xff\xff\xff\xc0\x11\xff\xff\xff\xf4\x0d\xff\xff\xff\xf8\xbf\xff\xff\xff\xf8\x7f\xff\xff\xff\xf2\x3f\xff\xff\xff\xff\x3f\xff\xff\xfe\xff\xd9\x9d\x9a\x7d\x2e"]) };
+/// Flattened by a dive. 44x6.
+pub static LEAF_PILE_SCATTERED: Sprite = Sprite { width: 44, height: 6, frames: &[b"\x00\x00\x00\x00\x10\x40\x02\x00\x20\x00\x08\xa0\x64\x04\x50\x00\x95\x50\x9a\x43\x50\x00\x62\x20\x65\x24\x90\x68\x85\x20\x9a\xd5\x2c\x95\x59\x50"], fill_frames: Some(&[b"\x00\x00\x00\x00\x10\x40\x02\x00\x20\x00\x08\xe0\x64\x04\x70\x00\x9d\xf0\xfe\x43\x70\x00\x7f\xe0\x7f\x27\xf0\x68\xff\xe0\xff\xf7\xfc\xfd\xff\xf0"]) };
+/// The heaped-up stages, smallest first.
+pub static LEAF_PILE_SIZES: [&Sprite; 3] = [&LEAF_PILE_SMALL, &LEAF_PILE_MEDIUM, &LEAF_PILE_LARGE];
+/// What the decorations make room for: the pile at its widest (scattered).
+pub static LEAF_PILE_LOOK: Look = Look::plain(&LEAF_PILE_SCATTERED);
 
 /// Frames: bud, open. Stands on the grass row like a tuft (bottom row on the ground).
 const FLOWER_DAISY_FRAMES: &[&[u8]] = &[b"\x00\x00\x20\x20\x60\x20", b"\x70\xd8\x70\x20\x60\x20"];

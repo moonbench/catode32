@@ -302,6 +302,16 @@ impl FoodItem {
 /// Per-frame snapshot of player input. LocationScene refreshes this from the
 /// current `Buttons` view before invoking the behavior layer so behaviors
 /// (currently only Playing) can read held directions and one-shot presses.
+/// A leaf pile the cat could dive into (see `ctx.leaf_pile`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct LeafPileSpot {
+    /// Foreground world-x of its left and right edges.
+    pub left: i32,
+    pub right: i32,
+    /// Heaped up and worth diving into (not scattered).
+    pub ready: bool,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct InputSnapshot {
     pub left: bool,
@@ -733,6 +743,10 @@ pub struct GameContext {
     pub weather_step: u32,
     pub weather_timer: f32,
     pub meteor_shower_timer: f32,
+    /// How deep the snow lies outside, 0 (none) to 1 (as deep as it gets).
+    /// Builds up while it snows and melts above freezing (see
+    /// [`crate::weather_system`]).
+    pub snow_depth: f32,
     pub weather_station: crate::weather_station::WeatherStation,
 
     pub last_main_scene: SceneId,
@@ -755,6 +769,12 @@ pub struct GameContext {
     /// The debug Environment screen's holiday setting (runtime only, not
     /// saved).
     pub holiday_override: crate::holidays::HolidayOverride,
+    /// The debug Environment screen's snow depth, shown in place of
+    /// `snow_depth` (runtime only, not saved).
+    pub snow_override: Option<f32>,
+    /// `game_minute` when the cat last dove into a leaf pile, for spacing
+    /// them out (runtime only, not saved).
+    pub last_leaf_dive_minute: Option<u32>,
 
     // Scene-supplied bounds and props (set by scenes during enter()).
     pub scene_x_min: i32,
@@ -763,6 +783,12 @@ pub struct GameContext {
     /// Foreground world-x span (left, right) of the cat bed rim, for
     /// behaviors that interact with the bed's edge (e.g. pawing at it).
     pub cat_bed_span: Option<(i32, i32)>,
+    /// The backyard's leaf pile, when there is one: its foreground world-x
+    /// span and whether it's heaped up (not scattered).
+    pub leaf_pile: Option<LeafPileSpot>,
+    /// Set by the leaf-dive behavior as the cat hits the pile (the
+    /// direction it was going); the room scatters the pile and clears it.
+    pub leaf_pile_hit: Option<i8>,
     /// The water bowl's center, when the scene has one: the layer it's
     /// drawn in and its x in that layer's world.
     pub water_bowl: Option<(crate::environment::Layer, i32)>,
@@ -1031,6 +1057,7 @@ impl GameContext {
             weather_step: 0,
             weather_timer: 0.0,
             meteor_shower_timer: 0.0,
+            snow_depth: 0.0,
             weather_station: crate::weather_station::WeatherStation {
                 owned: false,
                 damaged: false,
@@ -1047,11 +1074,15 @@ impl GameContext {
             pending_poof: false,
             last_witch_minute: None,
             holiday_override: crate::holidays::HolidayOverride::Auto,
+            snow_override: None,
+            last_leaf_dive_minute: None,
 
             scene_x_min: 10,
             scene_x_max: 118,
             cat_bed_x: None,
             cat_bed_span: None,
+            leaf_pile: None,
+            leaf_pile_hit: None,
             water_bowl: None,
             in_cat_bed: false,
             perches: &[],
@@ -1158,6 +1189,19 @@ impl GameContext {
             None => crate::holidays::at(self.day_number, self.season_offset, self.time_hours),
         };
         self.holiday_override.apply(here)
+    }
+
+    /// How deep the snow outside looks right now, 0 to 1: the debug
+    /// override, else ours. None on a playdate, where the ground is the
+    /// host's and we don't know theirs.
+    pub fn shown_snow(&self) -> f32 {
+        if let Some(d) = self.snow_override {
+            return d;
+        }
+        if crate::visit_world::guest(self).is_some() {
+            return 0.0;
+        }
+        self.snow_depth
     }
 
     /// The in-game year where we are right now (the host's on a playdate),

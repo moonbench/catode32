@@ -207,8 +207,8 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     );
     assert_eq!(a.weather, b.weather, "weather");
     assert_eq!(
-        [a.temperature, a.weather_timer, a.meteor_shower_timer].map(f32::to_bits),
-        [b.temperature, b.weather_timer, b.meteor_shower_timer].map(f32::to_bits),
+        [a.temperature, a.weather_timer, a.meteor_shower_timer, a.snow_depth].map(f32::to_bits),
+        [b.temperature, b.weather_timer, b.meteor_shower_timer, b.snow_depth].map(f32::to_bits),
         "weather floats"
     );
     assert_eq!(a.weather_step, b.weather_step, "weather_step");

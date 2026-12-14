@@ -4,6 +4,8 @@ pub mod dust;
 pub mod flyer;
 pub mod jumper;
 pub mod leaves;
+pub mod leaf_pile;
+pub mod snow;
 pub mod spider;
 pub mod visitor_cat;
 pub mod window_rain;
