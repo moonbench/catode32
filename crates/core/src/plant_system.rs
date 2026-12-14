@@ -13,8 +13,11 @@ use crate::{
 };
 
 /// Per-type thresholds (all in in-game hours). Time scale: 1 in-game hour =
-/// 15 real minutes, so 1 real day = 96 in-game hours. Targets: wilt after
-/// ~1-2 real days unwatered, advance a stage every ~2-5 real days.
+/// 15 real minutes, so 1 real day = 96 in-game hours. Players can keep up to
+/// 80 plants, so care has to be occasional, not daily. Targets for the
+/// thirstiest plant (rose/sunflower) unwatered indoors: wilted art at ~2 real
+/// days, actually wilted at ~3, dead at ~6. Bigger pots stretch that (see
+/// `pot_capacity`). Advance a stage every ~2-5 real days.
 #[derive(Clone, Copy)]
 pub struct PlantTypeSpec {
     pub wilt: u32,
@@ -34,10 +37,10 @@ pub const fn spec_for(seed: SeedKind) -> PlantTypeSpec {
     match seed {
         SeedKind::CatGrass => PlantTypeSpec {
             wilt: 96,
-            death: 288,
+            death: 384,
             recover: 16,
             stage_hours: [192, 240, 288, 336],
-            water_rate: 0.5,
+            water_rate: 0.2,
             dormant_in_winter: false,
             indoor_max: None,
             max_age_hours: 0,
@@ -45,10 +48,10 @@ pub const fn spec_for(seed: SeedKind) -> PlantTypeSpec {
         },
         SeedKind::Freesia => PlantTypeSpec {
             wilt: 96,
-            death: 288,
+            death: 384,
             recover: 8,
             stage_hours: [288, 336, 432, 480],
-            water_rate: 0.75,
+            water_rate: 0.3,
             dormant_in_winter: true,
             indoor_max: None,
             max_age_hours: 0,
@@ -56,26 +59,37 @@ pub const fn spec_for(seed: SeedKind) -> PlantTypeSpec {
         },
         SeedKind::Rose => PlantTypeSpec {
             wilt: 96,
-            death: 288,
+            death: 384,
             recover: 8,
             stage_hours: [336, 432, 480, 480],
-            water_rate: 1.0,
+            water_rate: 0.4,
             dormant_in_winter: false,
             indoor_max: None,
             max_age_hours: 0,
             max_age_death_window: 0,
         },
         SeedKind::Sunflower => PlantTypeSpec {
-            wilt: 192,
+            wilt: 96,
             death: 384,
             recover: 16,
             stage_hours: [192, 288, 384, 480],
-            water_rate: 1.0,
+            water_rate: 0.4,
             dormant_in_winter: false,
             indoor_max: Some(PlantStage::Growing),
             max_age_hours: 1824,
             max_age_death_window: 192,
         },
+    }
+}
+
+/// How long a pot's soil holds water: a healthy plant's drying rate is
+/// divided by this. Wilted plants drain at a flat rate regardless, so the
+/// grace before death doesn't depend on the pot.
+fn pot_capacity(pot: PotKind) -> f32 {
+    match pot {
+        PotKind::Small | PotKind::Medium => 1.0,
+        PotKind::Large => 1.25,
+        PotKind::Planter | PotKind::Ground => 1.5,
     }
 }
 
@@ -282,7 +296,7 @@ pub fn tick_plant(plant: &mut Plant, season: Season, weather: Weather) {
     let debt_inc = if stage.is_wilted() {
         1.0
     } else {
-        spec.water_rate * stage_water_mult(stage)
+        spec.water_rate * stage_water_mult(stage) / pot_capacity(plant.pot)
     };
     plant.water_debt += debt_inc;
     plant.fertilizer = (plant.fertilizer - FERT_DECAY).max(0.0);

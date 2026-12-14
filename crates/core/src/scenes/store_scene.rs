@@ -54,41 +54,41 @@ const COIN_X: i32 = 84;
 const COIN_Y: i32 = 29;
 
 const FOOD: &[MenuItem<StoreAction>] = &[
-    food_item(t!("Kibble"),  FoodItem::Kibble,  5,  "Kibble(5): 5c"),
-    food_item(t!("Cod"),     FoodItem::Cod,     6,  "Cod(5): 6c"),
-    food_item(t!("Haddock"), FoodItem::Haddock, 7,  "Haddock(5): 7c"),
-    food_item(t!("Trout"),   FoodItem::Trout,   8,  "Trout(5): 8c"),
-    food_item(t!("Shrimp"),  FoodItem::Shrimp,  9,  "Shrimp(5): 9c"),
-    food_item(t!("Herring"), FoodItem::Herring, 10, "Herring(5): 10c"),
-    food_item(t!("Turkey"),  FoodItem::Turkey,  10, "Turkey(5): 10c"),
-    food_item(t!("Tuna"),    FoodItem::Tuna,    12, "Tuna(5): 12c"),
-    food_item(t!("Salmon"),  FoodItem::Salmon,  12, "Salmon(5): 12c"),
-    food_item(t!("Chicken"), FoodItem::Chicken, 13, "Chicken(5): 13c"),
-    food_item(t!("Liver"),   FoodItem::Liver,   14, "Liver(5): 14c"),
-    food_item(t!("Beef"),    FoodItem::Beef,    14, "Beef(5): 14c"),
-    food_item(t!("Lamb"),    FoodItem::Lamb,    15, "Lamb(5): 15c"),
+    food_item(t!("Kibble"),  FoodItem::Kibble,  5),
+    food_item(t!("Cod"),     FoodItem::Cod,     6),
+    food_item(t!("Haddock"), FoodItem::Haddock, 7),
+    food_item(t!("Trout"),   FoodItem::Trout,   8),
+    food_item(t!("Shrimp"),  FoodItem::Shrimp,  9),
+    food_item(t!("Herring"), FoodItem::Herring, 10),
+    food_item(t!("Turkey"),  FoodItem::Turkey,  10),
+    food_item(t!("Tuna"),    FoodItem::Tuna,    12),
+    food_item(t!("Salmon"),  FoodItem::Salmon,  12),
+    food_item(t!("Chicken"), FoodItem::Chicken, 13),
+    food_item(t!("Liver"),   FoodItem::Liver,   14),
+    food_item(t!("Beef"),    FoodItem::Beef,    14),
+    food_item(t!("Lamb"),    FoodItem::Lamb,    15),
 ];
 
 const SNACKS: &[MenuItem<StoreAction>] = &[
-    food_item(t!("Carrots"), FoodItem::Carrots,  2, "Carrots(5): 2c"),
-    food_item(t!("Pumpkin"), FoodItem::Pumpkin,  2, "Pumpkin(5): 2c"),
-    food_item(t!("Treats"),  FoodItem::Treats,   3, "Treats(5): 3c"),
-    food_item(t!("Bytes"),   FoodItem::FishBite, 4, "Bytes(5): 4c"),
-    food_item(t!("Eggs"),    FoodItem::Eggs,     5, "Eggs(5): 5c"),
-    food_item(t!("Nuggets"), FoodItem::Nugget,   5, "Nuggets(5): 5c"),
-    food_item(t!("Milk"),    FoodItem::Milk,     6, "Milk(5): 6c"),
-    food_item(t!("Sticks"),  FoodItem::ChewStick, 6, "Sticks(5): 6c"),
-    food_item(t!("Puree"),   FoodItem::Puree,    8, "Puree(5): 8c"),
+    food_item(t!("Carrots"), FoodItem::Carrots,  2),
+    food_item(t!("Pumpkin"), FoodItem::Pumpkin,  2),
+    food_item(t!("Treats"),  FoodItem::Treats,   3),
+    food_item(t!("Bytes"),   FoodItem::FishBite, 4),
+    food_item(t!("Eggs"),    FoodItem::Eggs,     5),
+    food_item(t!("Nuggets"), FoodItem::Nugget,   5),
+    food_item(t!("Milk"),    FoodItem::Milk,     6),
+    food_item(t!("Sticks"),  FoodItem::ChewStick, 6),
+    food_item(t!("Puree"),   FoodItem::Puree,    8),
 ];
 
 const TOYS: &[MenuItem<StoreAction>] = &[
-    toy_item(t!("String"),  ToyVariant::String_, 20, "String: 20c"),
-    toy_item(t!("Feather"), ToyVariant::Feather, 35, "Feather: 35c"),
-    toy_item(t!("Mouse"),   ToyVariant::Mouse,   40, "Mouse Toy: 40c"),
-    toy_item(t!("Yarn"),    ToyVariant::Ball,    50, "Yarn Ball: 50c"),
-    toy_item(t!("Bubbles"), ToyVariant::Bubbles, 45, "Bubbles: 45c"),
-    toy_item(t!("Laser"),   ToyVariant::Laser,   75, "Laser Pointer: 75c"),
-    toy_item(t!("Ball"),    ToyVariant::FeatherBall, 45, "Ball: 45c"),
+    toy_item(t!("String"),  ToyVariant::String_, 20),
+    toy_item(t!("Feather"), ToyVariant::Feather, 35),
+    toy_item(t!("Mouse"),   ToyVariant::Mouse,   40),
+    toy_item(t!("Yarn"),    ToyVariant::Ball,    50),
+    toy_item(t!("Bubbles"), ToyVariant::Bubbles, 45),
+    toy_item(t!("Laser"),   ToyVariant::Laser,   75),
+    toy_item(t!("Ball"),    ToyVariant::FeatherBall, 45),
 ];
 
 const NECKWEAR: &[MenuItem<StoreAction>] = &[
@@ -122,22 +122,22 @@ const WARDROBE: &[MenuItem<StoreAction>] = &[
 ];
 
 const POTS: &[MenuItem<StoreAction>] = &[
-    pot_item(t!("Small"),   PotSize::Small,   15, "Small pot: 15c"),
-    pot_item(t!("Medium"),  PotSize::Medium,  25, "Medium pot: 25c"),
-    pot_item(t!("Large"),   PotSize::Large,   40, "Large pot: 40c"),
-    pot_item(t!("Planter"), PotSize::Planter, 55, "Planter box: 55c"),
+    pot_item(t!("Small"),   PotSize::Small,   15),
+    pot_item(t!("Medium"),  PotSize::Medium,  25),
+    pot_item(t!("Large"),   PotSize::Large,   40),
+    pot_item(t!("Planter"), PotSize::Planter, 55),
 ];
 
 const SEEDS: &[MenuItem<StoreAction>] = &[
-    seed_item(t!("Grass"),   SeedKind::CatGrass,  4,  "Cat Grass x3: 4c"),
-    seed_item(t!("Freesia"), SeedKind::Freesia,   10, "Freesia x3: 10c"),
-    seed_item(t!("Sun"),     SeedKind::Sunflower, 12, "Sunflower x3: 12c"),
-    seed_item(t!("Rose"),    SeedKind::Rose,      15, "Rose x3: 15c"),
+    seed_item(t!("Grass"),   SeedKind::CatGrass,  4),
+    seed_item(t!("Freesia"), SeedKind::Freesia,   10),
+    seed_item(t!("Sun"),     SeedKind::Sunflower, 12),
+    seed_item(t!("Rose"),    SeedKind::Rose,      15),
 ];
 
 const TOOLS: &[MenuItem<StoreAction>] = &[
-    tool_item(t!("Spade"),  ToolKind::Spade,       40, "Spade: 40c"),
-    tool_item(t!("W. Can"), ToolKind::WateringCan, 50, "Watering Can: 50c"),
+    tool_item(t!("Spade"),  ToolKind::Spade,       40),
+    tool_item(t!("W. Can"), ToolKind::WateringCan, 50),
 ];
 
 const WEATHER: &[MenuItem<StoreAction>] = &[
@@ -295,11 +295,9 @@ fn tool_label(t: ToolKind) -> &'static str {
     }
 }
 
-// Per-item confirm strings are built dynamically at action time so they can
-// pull from translation keys like "{item}({uses}): {cost}c". The `_confirm`
-// parameter on these helpers is unused but kept to keep the call sites
-// readable as "<label>, ..., <visible price>" rows.
-const fn food_item(label: &'static str, item: FoodItem, cost: u8, _confirm: &'static str) -> MenuItem<StoreAction> {
+// Per-item confirm strings are built at action time by `confirm_text` so they
+// can pull from translation keys like "{item}({uses}): {cost}c".
+const fn food_item(label: &'static str, item: FoodItem, cost: u8) -> MenuItem<StoreAction> {
     MenuItem {
         label,
         icon: None,
@@ -310,7 +308,7 @@ const fn food_item(label: &'static str, item: FoodItem, cost: u8, _confirm: &'st
     }
 }
 
-const fn toy_item(label: &'static str, variant: ToyVariant, cost: u8, _confirm: &'static str) -> MenuItem<StoreAction> {
+const fn toy_item(label: &'static str, variant: ToyVariant, cost: u8) -> MenuItem<StoreAction> {
     MenuItem {
         label,
         icon: None,
@@ -332,7 +330,7 @@ const fn accessory_item(label: &'static str, id: AccessoryId) -> MenuItem<StoreA
     }
 }
 
-const fn pot_item(label: &'static str, pot: PotSize, cost: u8, _confirm: &'static str) -> MenuItem<StoreAction> {
+const fn pot_item(label: &'static str, pot: PotSize, cost: u8) -> MenuItem<StoreAction> {
     MenuItem {
         label,
         icon: None,
@@ -343,7 +341,7 @@ const fn pot_item(label: &'static str, pot: PotSize, cost: u8, _confirm: &'stati
     }
 }
 
-const fn seed_item(label: &'static str, seed: SeedKind, cost: u8, _confirm: &'static str) -> MenuItem<StoreAction> {
+const fn seed_item(label: &'static str, seed: SeedKind, cost: u8) -> MenuItem<StoreAction> {
     MenuItem {
         label,
         icon: None,
@@ -354,7 +352,7 @@ const fn seed_item(label: &'static str, seed: SeedKind, cost: u8, _confirm: &'st
     }
 }
 
-const fn tool_item(label: &'static str, tool: ToolKind, cost: u8, _confirm: &'static str) -> MenuItem<StoreAction> {
+const fn tool_item(label: &'static str, tool: ToolKind, cost: u8) -> MenuItem<StoreAction> {
     MenuItem {
         label,
         icon: None,
