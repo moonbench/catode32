@@ -586,6 +586,18 @@ pub static CARDBOARD_BOX: Sprite = Sprite {
     fill_frames: Some(CARDBOARD_BOX_FILL_FRAMES),
 };
 
+// Garage toolbox, 18x29: a stack of drawers seen from the front, open on the
+// left where it stands against the end of the room.
+const TOOLBOX_FRAMES: &[&[u8]] = &[
+    b"\xff\xff\x80\x00\x00\x80\xff\xfe\x80\x00\x02\x80\x1e\x1a\x80\x12\x02\x80\x00\x02\x80\xff\xfe\x80\x00\x02\x80\x1e\x0a\x80\x12\x02\x80\x00\x02\x80\xff\xfe\x80\x00\x02\x80\x00\x0a\x80\x1e\x02\x80\x12\x02\x80\x00\x02\x80\x00\x02\x80\xff\xfe\x80\x00\x02\x80\x00\x3a\x80\x1e\x02\x80\x12\x02\x80\x00\x02\x80\x00\x02\x80\xff\xfe\x80\x00\x00\x80\xff\xff\xc0",
+];
+pub static TOOLBOX: Sprite = Sprite {
+    width: 18,
+    height: 29,
+    frames: TOOLBOX_FRAMES,
+    fill_frames: None,
+};
+
 // Paper bag, 42x22, lying on its side: the open mouth and its curled cuff
 // on the left, the folded bottom on the right.
 const PAPER_BAG_FRAMES: &[&[u8]] = &[

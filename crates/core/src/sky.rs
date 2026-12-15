@@ -52,6 +52,9 @@ const CLOUD_SPEED_MIN: f32 = 2.0;
 const CLOUD_SPEED_MAX: f32 = 8.0;
 const CLOUD_PARALLAX_FAR: f32 = SKY_PARALLAX_BG;
 const CLOUD_PARALLAX_NEAR: f32 = 0.5;
+// Overall visual drift rate. Scales on-screen movement only; parallax depth
+// still comes from each cloud's base_speed.
+const CLOUD_DRIFT_SCALE: f32 = 0.75;
 
 const MAX_PARTICLES: usize = 16;
 const SS_MAX_LIFETIME: f32 = 3.1;
@@ -884,7 +887,7 @@ impl SkyRenderer {
 
         let wrap_point = (self.world_width + CLOUD_WRAP_BUFFER) as f32;
         for cloud in self.clouds.iter_mut() {
-            cloud.x += dt * cloud.base_speed * self.cloud_speed_mult;
+            cloud.x += dt * cloud.base_speed * self.cloud_speed_mult * CLOUD_DRIFT_SCALE;
             if cloud.x > wrap_point {
                 cloud.x = CLOUD_RESPAWN_X;
             }

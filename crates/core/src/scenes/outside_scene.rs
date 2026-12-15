@@ -1,6 +1,6 @@
 use embedded_graphics::prelude::Point;
 use crate::assets::holiday::{
-    FLOWER_DAISY, FLOWER_SMALL, FLOWER_TULIP, LEAF_PILE_LOOK, LEAF_PILE_SIZES, PUMPKIN_LARGE_LOOK, PUMPKIN_SMALL_LOOK,
+    BLOOM_FLOWER_1, BLOOM_FLOWERS_NEAR, LEAF_PILE_LOOK, LEAF_PILE_SIZES, PUMPKIN_LARGE_LOOK, PUMPKIN_SMALL_LOOK,
     PUMPKIN_TALL_LOOK, PUMPKIN_TINY_LOOK,
 };
 use crate::assets::nature::{ANEMOMETER, WEATHER_STATION, WEATHER_STATION_BROKEN, WIND_VANE};
@@ -331,9 +331,8 @@ impl Bloom {
         let open = BUD_DAYS + (roll() % OPEN_SPREAD_DAYS) as u32;
         let close = len - BUD_DAYS - (roll() % CLOSE_SPREAD_DAYS) as u32;
         let flower: &'static crate::render::Sprite = match layer {
-            Layer::Background => &FLOWER_SMALL,
-            _ if roll() % 2 == 0 => &FLOWER_DAISY,
-            _ => &FLOWER_TULIP,
+            Layer::Background => &BLOOM_FLOWER_1,
+            _ => BLOOM_FLOWERS_NEAR[(roll() % BLOOM_FLOWERS_NEAR.len() as u64) as usize],
         };
         let d = self.day;
         if d + BUD_DAYS < open || d >= close + BUD_DAYS {

@@ -245,17 +245,17 @@ pub static LEAF_PILE_SIZES: [&Sprite; 3] = [&LEAF_PILE_SMALL, &LEAF_PILE_MEDIUM,
 /// What the decorations make room for: the pile at its widest (scattered).
 pub static LEAF_PILE_LOOK: Look = Look::plain(&LEAF_PILE_SCATTERED);
 
-/// Frames: bud, open. Stands on the grass row like a tuft (bottom row on the ground).
-const FLOWER_DAISY_FRAMES: &[&[u8]] = &[b"\x00\x00\x20\x20\x60\x20", b"\x70\xd8\x70\x20\x60\x20"];
-pub static FLOWER_DAISY: Sprite = Sprite { width: 5, height: 6, frames: FLOWER_DAISY_FRAMES, fill_frames: None };
+// Spring bloom flowers. Frames: bud (just the stem, head rows blank), open.
+// Each stands on the grass row like a tuft (bottom row on the ground).
 
-/// Frames: bud, open.
-const FLOWER_TULIP_FRAMES: &[&[u8]] = &[b"\x00\x20\x70\x20\x30\x20", b"\xa8\xf8\x70\x20\x30\x20"];
-pub static FLOWER_TULIP: Sprite = Sprite { width: 5, height: 6, frames: FLOWER_TULIP_FRAMES, fill_frames: None };
-
-/// For the far-off backyard. Frames: bud, open.
-const FLOWER_SMALL_FRAMES: &[&[u8]] = &[b"\x00\x00\x40\x40", b"\x40\xa0\x40\x40"];
-pub static FLOWER_SMALL: Sprite = Sprite { width: 3, height: 4, frames: FLOWER_SMALL_FRAMES, fill_frames: None };
+/// For the far-off backyard.
+pub static BLOOM_FLOWER_1: Sprite = Sprite { width: 3, height: 5, frames: &[b"\x00\x00\x40\x40\x40", b"\x40\xa0\x40\x40\x40"], fill_frames: None };
+pub static BLOOM_FLOWER_2: Sprite = Sprite { width: 5, height: 8, frames: &[b"\x00\x00\x20\x20\x60\x20\x30\x20", b"\x70\x88\x70\x20\x60\x20\x30\x20"], fill_frames: None };
+pub static BLOOM_FLOWER_3: Sprite = Sprite { width: 5, height: 7, frames: &[b"\x00\x00\x20\x28\x28\xa8\xa8", b"\x40\x40\x20\x28\x28\xa8\xa8"], fill_frames: None };
+pub static BLOOM_FLOWER_4: Sprite = Sprite { width: 5, height: 6, frames: &[b"\x00\x00\x20\x20\x20\x20", b"\xa8\x50\x20\x20\x20\x20"], fill_frames: None };
+pub static BLOOM_FLOWER_5: Sprite = Sprite { width: 5, height: 7, frames: &[b"\x00\x00\x20\x50\x20\x20\x20", b"\xa8\x50\x20\x50\x20\x20\x20"], fill_frames: None };
+/// The middle and front grass picks from these.
+pub static BLOOM_FLOWERS_NEAR: [&Sprite; 4] = [&BLOOM_FLOWER_2, &BLOOM_FLOWER_3, &BLOOM_FLOWER_4, &BLOOM_FLOWER_5];
 
 // --- Pumpkins -------------------------------------------------------------
 //

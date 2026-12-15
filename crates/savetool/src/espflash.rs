@@ -40,7 +40,7 @@ impl Espflash {
 
     fn run(&self, sub: &str, after: Option<After>, args: &[&str]) -> Result<(), String> {
         let mut cmd = Command::new(&self.bin);
-        cmd.arg(sub).env("ESPFLASH_SKIP_UPDATE_CHECK", "1");
+        cmd.arg(sub).env("ESPFLASH_SKIP_UPDATE_CHECK", "true");
         if let Some(port) = &self.port {
             cmd.args(["--port", port]);
         }

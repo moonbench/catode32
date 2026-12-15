@@ -4,7 +4,7 @@ use crate::{
     cold::draw_window_cold,
     entities::window_rain::Glass,
     assets::{
-        furniture::{draw_trashcan, CARDBOARD_BOX},
+        furniture::{draw_trashcan, CARDBOARD_BOX, TOOLBOX},
         nature::COBWEB,
     },
     context::GameContext,
@@ -33,8 +33,8 @@ const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
 // Each layer stands on its own floor line, higher up the further back it
-// is, so the depth reads as you pan. The window, workbench and bins are on
-// the back wall (background layer); the boxes stand in front of it on the
+// is, so the depth reads as you pan. The window, workbench, toolbox and bins
+// are on the back wall (background layer); the boxes stand in front of it on the
 // midground, and slide across the bench and bins as you pan right.
 const MIDGROUND_FLOOR: i32 = 60;
 const BACKGROUND_FLOOR: i32 = 56;
@@ -57,6 +57,11 @@ const BENCH_SHELF_Y: i32 = 50;
 const BENCH_LEG_W: i32 = 2;
 const BENCH_LEGS: [i32; 3] = [BENCH_X_START + 3, (BENCH_X_START + BENCH_X_END) / 2, BENCH_X_END - 3 - BENCH_LEG_W];
 
+/// Toolbox against the left end of the back wall, just left of the bench,
+/// with a cardboard box on top. The box hangs off the left edge, the right
+/// side of its body (column 25 of the sprite) in line with the toolbox's.
+const TOOLBOX_X: i32 = 0;
+const TOOLBOX_BOX_X: i32 = TOOLBOX_X + 16 - 25;
 /// Two bins side by side, just right of the bench. The background only pans
 /// across world x 0..165, so they fit with a couple of pixels to spare.
 const TRASH_XS: [i32; 2] = [120, 143];
@@ -155,6 +160,17 @@ impl GarageScene {
         renderer.draw_pixel(Point::new(can_x + 6, BENCH_SHELF_Y - 9), true);
     }
 
+    fn draw_toolbox(&self, renderer: &mut Renderer) {
+        let bg = self.base.environment.camera_offset(Layer::Background);
+        let top = BACKGROUND_FLOOR - TOOLBOX.height as i32;
+        renderer.draw_sprite(&TOOLBOX, Point::new(TOOLBOX_X - bg, top), SpriteOpts::default());
+        renderer.draw_sprite(
+            &CARDBOARD_BOX,
+            Point::new(TOOLBOX_BOX_X - bg, top - CARDBOARD_BOX.height as i32),
+            SpriteOpts::default(),
+        );
+    }
+
     fn draw_bins(&self, renderer: &mut Renderer) {
         let bg = self.base.environment.camera_offset(Layer::Background);
         for &tx in &TRASH_XS {
@@ -236,6 +252,7 @@ impl Scene for GarageScene {
         self.base.environment.draw_layer(renderer, Layer::Background);
         // Bench before the back wall's plants, so the ones on top stand on it.
         self.draw_bench(renderer);
+        self.draw_toolbox(renderer);
         self.draw_bins(renderer);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
