@@ -24,6 +24,9 @@
 //! (a scan, the Remote) it falls back to the scheduler idle loop and steps as
 //! soon as each step is due, since light sleep would stall the radio.
 //!
+//! The adoption screen is the exception: there it times out into deep
+//! sleep instead (see `Game::tick`), as there's no cat to simulate.
+//!
 //! TODO(deep_sleep): implement a "deep" mode for basic auto-sleep (the
 //! Power debug menu already has a one-way deep sleep).
 

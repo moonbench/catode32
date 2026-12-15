@@ -1,11 +1,13 @@
 //! State that survives a reset without touching flash, plus the hardware
 //! reset reason.
 //!
-//! Two records live in RTC fast RAM: the scene-change intent and the last
-//! panic (see [`crash_write`]). esp-hal zeroes that
+//! Three records live in RTC fast RAM: the scene-change intent, the last
+//! panic (see [`crash_write`]) and the adoption litter (see
+//! [`litter_set`]). esp-hal zeroes that
 //! section only on a chip power-on, so the record survives panics,
-//! watchdog resets, software resets and (depending on how the chip reports
-//! it) brownouts. Writes are plain SRAM stores: no flash wear, so it is safe
+//! watchdog resets, software resets, deep sleep (the C3 needs its RTC fast
+//! memory kept powered for that, see `Game::enter_deep_sleep`) and
+//! (depending on how the chip reports it) brownouts. Writes are plain SRAM stores: no flash wear, so it is safe
 //! to set on every scene change. A magic word and checksum reject garbage
 //! left behind by a voltage dip.
 //!
@@ -67,6 +69,50 @@ pub fn intent_peek() -> Option<(u8, u8)> {
         return None;
     }
     Some((scene as u8, attempts as u8))
+}
+
+const LITTER_MAGIC: u32 = 0x4C49_5431; // "LIT1"
+
+fn litter_checksum(lo: u32, hi: u32) -> u32 {
+    (LITTER_MAGIC ^ lo.rotate_left(8) ^ hi.rotate_left(16)).wrapping_mul(0x9E37_79B1)
+}
+
+/// `[magic, root_lo, root_hi, checksum]`.
+#[cfg(not(feature = "desktop"))]
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static mut ADOPT_LITTER: [u32; 4] = [0; 4];
+
+#[cfg(feature = "desktop")]
+static mut ADOPT_LITTER: [u32; 4] = [0; 4];
+
+fn litter_write(record: [u32; 4]) {
+    // SAFETY: single-threaded game loop is the only accessor.
+    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(ADOPT_LITTER), record) }
+}
+
+/// Remember the root seed the adoption candidates came from, so the same
+/// cats are offered after the adoption screen deep-sleeps and the chip
+/// boots again.
+pub fn litter_set(root: u64) {
+    let (lo, hi) = (root as u32, (root >> 32) as u32);
+    litter_write([LITTER_MAGIC, lo, hi, litter_checksum(lo, hi)]);
+}
+
+/// Forget the litter once a cat is adopted, so a later adoption rolls new
+/// cats.
+pub fn litter_clear() {
+    litter_write([0; 4]);
+}
+
+/// The recorded litter's root seed, if there is a valid one.
+pub fn litter_peek() -> Option<u64> {
+    // SAFETY: see `litter_write`.
+    let [magic, lo, hi, sum] =
+        unsafe { core::ptr::read_volatile(core::ptr::addr_of!(ADOPT_LITTER)) };
+    if magic != LITTER_MAGIC || sum != litter_checksum(lo, hi) {
+        return None;
+    }
+    Some(u64::from(lo) | (u64::from(hi) << 32))
 }
 
 const CRASH_MAGIC: u32 = 0x4352_5348; // "CRSH"

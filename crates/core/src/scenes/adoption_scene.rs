@@ -20,7 +20,7 @@ use crate::{
     input::{Button, Buttons},
     pet_names,
     pet_seed::{absorb, derive_favorites, derive_trait_offsets, next_expanded, DerivedFavorites, PetGender, StarSign, Temperament},
-    platform::{rng::device_id, time::Instant},
+    platform::{persist, rng::device_id, time::Instant},
     rand,
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
@@ -133,7 +133,17 @@ impl AdoptionScene {
         let mut toms: Vec<Candidate, 2> = Vec::new();
         let mut queens: Vec<Candidate, 2> = Vec::new();
 
-        let mut root = gather_root_seed(ctx);
+        // The same litter comes back after the adoption screen deep-sleeps
+        // (the chip reboots on wake); a fresh one only after a power-on.
+        let litter = match persist::litter_peek() {
+            Some(root) => root,
+            None => {
+                let root = gather_root_seed(ctx);
+                persist::litter_set(root);
+                root
+            }
+        };
+        let mut root = litter;
 
         // Cap iterations. At 12 FPS we don't want a runaway loop if the
         // entropy/uniqueness conditions can't be satisfied.
@@ -193,7 +203,8 @@ impl AdoptionScene {
             }
         }
 
-        // Arrange [tom0, queen0, tom1, queen1] then Fisher-Yates shuffle.
+        // Arrange [tom0, queen0, tom1, queen1] then Fisher-Yates shuffle,
+        // seeded from the litter so it lays out the same after a wake.
         let mut order: Vec<Candidate, 4> = Vec::new();
         if let Some(c) = toms.first() {
             let _ = order.push(*c);
@@ -207,8 +218,9 @@ impl AdoptionScene {
         if let Some(c) = queens.get(1) {
             let _ = order.push(*c);
         }
+        let mut shuffle = seed_to_u32(litter);
         for i in (1..order.len()).rev() {
-            let j = rand::rand_range_u32(&mut ctx.rng, 0, i as u32) as usize;
+            let j = rand::rand_range_u32(&mut shuffle, 0, i as u32) as usize;
             order.swap(i, j);
         }
         self.candidates = order;
@@ -470,7 +482,11 @@ impl Scene for AdoptionScene {
                 // returning `Some(Inside)` until the transition midpoint
                 // actually swaps the scene; `saved` makes this idempotent.
                 if next == Some(SceneId::Inside) && !self.saved {
-                    crate::save::save(ctx);
+                    // Keep the litter if the save failed: a reboot then
+                    // offers the same cats again.
+                    if crate::save::save(ctx) {
+                        persist::litter_clear();
+                    }
                     self.saved = true;
                 }
                 next

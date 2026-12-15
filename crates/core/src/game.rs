@@ -291,12 +291,28 @@ impl Game {
         // Begin a sleep transition if idle long enough. The actual sleep
         // happens at the transition midpoint inside `update`; the
         // in-only reveal then plays automatically on wake.
+        //
+        // The adoption screen has no cat to simulate, so it deep-sleeps
+        // instead: a device waiting to be adopted (say, in the post) lasts
+        // far longer than with light sleep's 15 s batches. A wake button
+        // boots it back into adoption, with the same litter (see
+        // `persist::litter_set`).
         if !self.transition.is_active()
             && !self.sleep_pending
+            && !self.deep_sleep_pending
             && !self.context.keep_awake
             && self.sleep_manager.should_sleep(self.context.visit.is_some())
         {
-            self.sleep_pending = true;
+            #[cfg(deep_wake)]
+            let deep = self.scene_manager.current_id() == SceneId::Adoption;
+            #[cfg(not(deep_wake))]
+            let deep = false;
+            if deep {
+                println!("[Sleep] Idle on adoption; deep sleeping");
+                self.deep_sleep_pending = true;
+            } else {
+                self.sleep_pending = true;
+            }
             self.transition.start();
         }
 
@@ -685,8 +701,16 @@ impl Game {
             pin.apply_wakeup_config(&wake_config).unwrap();
         }
 
+        #[allow(unused_mut)]
+        let mut config = RtcSleepConfig::deep();
+        // The C3's deep-sleep default powers down RTC fast memory, which
+        // would lose the adoption litter (`persist`). The C6/H2 keep their
+        // LP memory powered already.
+        #[cfg(feature = "c3")]
+        config.set_rtc_fastmem_pd_en(false);
+
         watchdog::stop();
-        LowPower::new(unsafe { LPWR::steal() }).sleep_deep(RtcSleepConfig::deep());
+        LowPower::new(unsafe { LPWR::steal() }).sleep_deep(config);
     }
 
     #[cfg(feature = "desktop")]
