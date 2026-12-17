@@ -99,6 +99,19 @@ mod firmware {
                 before.sar_clk_gated().bit(),
                 before.xpd_sar_force().bits(),
             );
+            // The S3's driver also forces the SAR on through the RTC-side
+            // `SENS` registers.
+            #[cfg(feature = "s3")]
+            let sens_before = {
+                let sens = esp_hal::peripherals::SENS::regs();
+                let power = sens.sar_power_xpd_sar().read();
+                (
+                    power.force_xpd_sar().bits(),
+                    power.sarclk_en().bit(),
+                    sens.sar_peri_clk_gate_conf().read().saradc_clk_en().bit(),
+                    sens.sar_meas1_ctrl1().read().force_xpd_amp().bits(),
+                )
+            };
 
             let mut config = AdcConfig::new();
             // 11 dB attenuation covers about 0-3.1 V at the pin, so 0-6.2 V
@@ -132,6 +145,20 @@ mod firmware {
                 w.sar_clk_gated().bit(clk_gated);
                 w.xpd_sar_force().bits(xpd)
             });
+            #[cfg(feature = "s3")]
+            {
+                let (force_xpd_sar, sarclk_en, saradc_clk_en, force_xpd_amp) = sens_before;
+                let sens = esp_hal::peripherals::SENS::regs();
+                // SAFETY: as above, restores values read before the read.
+                sens.sar_power_xpd_sar().modify(|_, w| unsafe {
+                    w.force_xpd_sar().bits(force_xpd_sar);
+                    w.sarclk_en().bit(sarclk_en)
+                });
+                sens.sar_peri_clk_gate_conf()
+                    .modify(|_, w| w.saradc_clk_en().bit(saradc_clk_en));
+                sens.sar_meas1_ctrl1()
+                    .modify(|_, w| unsafe { w.force_xpd_amp().bits(force_xpd_amp) });
+            }
 
             // The pin sees half the battery voltage.
             ok.then(|| (sum / SAMPLES * 2) as u16)

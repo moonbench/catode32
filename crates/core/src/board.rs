@@ -52,12 +52,17 @@ mod firmware {
     #[cfg(any(
         all(feature = "c6", feature = "c3"),
         all(feature = "c6", feature = "h2"),
-        all(feature = "c3", feature = "h2")
+        all(feature = "c6", feature = "s3"),
+        all(feature = "c3", feature = "h2"),
+        all(feature = "c3", feature = "s3"),
+        all(feature = "h2", feature = "s3")
     ))]
-    compile_error!("Features `c6`, `c3` and `h2` are mutually exclusive, enable exactly one.");
+    compile_error!(
+        "Features `c6`, `c3`, `h2` and `s3` are mutually exclusive, enable exactly one."
+    );
 
-    #[cfg(not(any(feature = "c6", feature = "c3", feature = "h2")))]
-    compile_error!("Enable feature `c6`, `c3` or `h2` to select the target board.");
+    #[cfg(not(any(feature = "c6", feature = "c3", feature = "h2", feature = "s3")))]
+    compile_error!("Enable feature `c6`, `c3`, `h2` or `s3` to select the target board.");
 
     pub struct Board {
         pub i2c: I2c<'static, Blocking>,

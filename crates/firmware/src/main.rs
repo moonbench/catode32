@@ -35,12 +35,17 @@ fn main() -> ! {
     // the H2, so 64 KB fits as on the C3/C6). It keeps the .bss region as
     // headroom: its main stack peaked at 22.6 KB of ~137 KB, so the 32 KB
     // costs nothing it needs.
+    //
+    // The S3 shares its RAM between code and data, so after the radio
+    // blobs' RAM code its main stack comes out about like the C3's (~147
+    // KB, from the release ELF, 2026-12). Its reclaimed region is ~72 KB,
+    // so the same two regions fit.
     esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: 64 * 1024);
     esp_alloc::heap_allocator!(size: 32 * 1024);
 
-    // 80 MHz rather than the 160 MHz max: lower active current, and the
-    // 12 FPS game loop has headroom to spare. The H2 has a single preset,
-    // its 96 MHz max.
+    // 80 MHz rather than the 160 MHz max (240 MHz on the S3): lower active
+    // current, and the 12 FPS game loop has headroom to spare. The H2 has a
+    // single preset, its 96 MHz max.
     #[cfg(not(feature = "h2"))]
     let cpu_clock = CpuClock::_80MHz;
     #[cfg(feature = "h2")]

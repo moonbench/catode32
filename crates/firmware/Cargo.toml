@@ -28,6 +28,16 @@ c3 = [
     "esp-bootloader-esp-idf/esp32c3",
     "esp-rtos/esp32c3",
 ]
+s3 = [
+    "wifi",
+    "ble",
+    "catode32-core/s3",
+    "esp-hal/esp32s3",
+    "esp-backtrace/esp32s3",
+    "esp-println/esp32s3",
+    "esp-bootloader-esp-idf/esp32s3",
+    "esp-rtos/esp32s3",
+]
 # Mirrors core's capability of the same name, so `main.rs` can cfg on it.
 wifi = ["catode32-core/wifi"]
 ble = ["catode32-core/ble"]

@@ -7,7 +7,7 @@ license = "MIT"
 repository = "https://github.com/moonbench/catode32"
 
 [features]
-# Chip features (`c3`, `c6`, `h2`) pull in the esp-* crates for that chip
+# Chip features (`c3`, `c6`, `h2`, `s3`) pull in the esp-* crates for that chip
 # and turn on its capabilities. Code for hardware a board lacks is
 # compiled out, not stubbed.
 #
@@ -84,6 +84,36 @@ c3 = [
     "esp-radio/esp32c3",
     "esp-radio/wifi",
     "esp-rtos/esp32c3",
+]
+# ESP32-S3: Xtensa, not RISC-V, so it builds with the `esp` toolchain
+# (espup) instead of stable.
+s3 = [
+    "wifi",
+    "ble",
+    "dep:esp-hal",
+    "dep:esp-println",
+    "dep:esp-bootloader-esp-idf",
+    "dep:esp-storage",
+    "dep:esp-hal-smartled",
+    "dep:smart-leds",
+    "dep:esp-radio",
+    "dep:esp-rtos",
+    "dep:embassy-futures",
+    "dep:embassy-executor",
+    "dep:embassy-time",
+    "dep:embassy-sync",
+    "dep:trouble-host",
+    "dep:bt-hci",
+    "dep:static_cell",
+    "dep:esp-radio-rtos-driver",
+    "esp-hal/esp32s3",
+    "esp-println/esp32s3",
+    "esp-bootloader-esp-idf/esp32s3",
+    "esp-storage/esp32s3",
+    "esp-hal-smartled/esp32s3",
+    "esp-radio/esp32s3",
+    "esp-radio/wifi",
+    "esp-rtos/esp32s3",
 ]
 # ESP32-H2: Bluetooth LE and 802.15.4, but no Wi-Fi (it learns home from
 # Bluetooth devices instead).

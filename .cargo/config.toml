@@ -17,6 +17,29 @@ rustflags = [
   "-C", "force-frame-pointers",
 ]
 
+# ESP32-S3 (Xtensa). Needs the `esp` toolchain from espup, at 1.98.1.0
+# (`espup install --targets esp32s3 --toolchain-version 1.98.1.0`): 1.99+
+# reorders `global_asm!`, which esp-hal 1.2's S3 startup code can't take
+# (fixed in esp-hal 1.3). Source `~/export-esp.sh` so the Xtensa linker is
+# on PATH, then:
+#   cargo +esp run --release --target xtensa-esp32s3-none-elf \
+#     --no-default-features --features s3,lang-en
+# esp-backtrace walks Xtensa's windowed stack itself, so no frame pointers.
+[target.xtensa-esp32s3-none-elf]
+runner = "espflash flash --monitor"
+rustflags = [
+  "-C", "link-arg=-nostartfiles",
+  "-C", "link-arg=-Wl,-Tlinkall.x",
+  # The chip's instruction RAM is writable and executable by design.
+  "-C", "link-arg=-Wl,--no-warn-rwx-segments",
+]
+
+# The esp toolchain ships no prebuilt core/alloc for Xtensa, so it builds
+# them. Stable cargo ignores this table, so RISC-V and desktop builds on
+# stable are unaffected.
+[unstable]
+build-std = ["core", "alloc"]
+
 # Desktop build on Windows: link the C runtime statically so the exe runs
 # without the Visual C++ Redistributable installed.
 [target.x86_64-pc-windows-msvc]

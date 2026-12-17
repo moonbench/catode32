@@ -4,7 +4,10 @@
 //!
 //! The record (message plus a few return addresses) is shown on the Power
 //! debug screen after the reset and printed at boot. Decode addresses with
-//! `addr2line -e target/riscv32imac-unknown-none-elf/release/catode32-firmware 0x...`.
+//! `addr2line -e target/<target>/release/catode32-firmware 0x...`, where
+//! `<target>` is `riscv32imac-unknown-none-elf` (C6/H2),
+//! `riscv32imc-unknown-none-elf` (C3) or `xtensa-esp32s3-none-elf` (S3; use
+//! `xtensa-esp32s3-elf-addr2line` from the esp toolchain).
 
 use core::{
     fmt::{self, Write},

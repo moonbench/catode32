@@ -1,9 +1,10 @@
 //! Board configuration: which pins the display, buttons and LED use, what
 //! kind of LED the board has, and the display's I2C speed.
 //!
-//! The chip comes from the board feature (`c3`, `c6` or `h2`), and each chip
-//! has a default board (see `DEFAULTS` below). Dev boards differ, so any
-//! setting can be overridden at build time with an environment variable:
+//! The chip comes from the board feature (`c3`, `c6`, `h2` or `s3`), and
+//! each chip has a default board (see `DEFAULTS` below). Dev boards differ,
+//! so any setting can be overridden at build time with an environment
+//! variable:
 //!
 //! | Variable | Setting |
 //! |---|---|
@@ -143,14 +144,20 @@ const C3: Chip = Chip {
     wake: &[0, 1, 2, 3, 4, 5],
     // GPIO5 is ADC2, which the radio uses.
     adc1: &[0, 1, 2, 3, 4],
-    // C3 SuperMini. SDA/SCL are the UART0 RX/TX pins, free because the
-    // board talks over native USB. The ROM boot log still goes out on
-    // GPIO21, but with SDA idle-high on GPIO20 it can never form an I2C
-    // start condition. Blue LED on GPIO8, lit when low.
+    // C3 SuperMini, laid out like the C6 boards. With the USB at the top:
+    // going up the GPIO5-21 side, SCL, SDA, Menu1, Menu2, then A and B
+    // (GPIO9, a strapping pin, and GPIO8, the LED, are skipped); going up
+    // the GPIO0-4 side, Up, Down, Right, Left, ending next to 3V3 (GPIO2,
+    // a strapping pin, is skipped).
+    //
+    // SDA/SCL are the UART0 RX/TX pins, free because the board talks over
+    // native USB. The ROM boot log still goes out on GPIO21, but with SDA
+    // idle-high on GPIO20 it can never form an I2C start condition. Blue
+    // LED on GPIO8, lit when low.
     default: Board {
         sda: 20,
         scl: 21,
-        buttons: [0, 1, 3, 4, 5, 6, 7, 10],
+        buttons: [0, 1, 4, 3, 6, 5, 10, 7],
         led: 8,
         led_kind: LedKind::PwmLow,
         i2c_khz: 400,
@@ -203,6 +210,40 @@ const H2: Chip = Chip {
     },
 };
 
+const S3: Chip = Chip {
+    name: "ESP32-S3",
+    // GPIO22-25 don't exist.
+    gpios: &[
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 26, 27, 28,
+        29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+    ],
+    flash: &[27, 28, 29, 30, 31, 32],
+    // GPIO26 is the PSRAM chip select on parts with quad PSRAM (the
+    // SuperMini's FH4R2), and GPIO33-37 carry octal flash or PSRAM on
+    // R8/N...R8 modules.
+    maybe_flash: &[26, 33, 34, 35, 36, 37],
+    usb: &[19, 20],
+    strapping: &[0, 3, 45, 46],
+    // The RTC GPIOs.
+    wake: &range::<22>(0),
+    adc1: &range::<10>(1),
+    // S3 SuperMini, laid out like the C6 boards. With the USB at the top:
+    // going up the GPIO1-7 side, SCL, SDA, Menu1, Menu2, then A and B
+    // (GPIO3, a strapping pin, is skipped); going up the GPIO8-13 side, Up,
+    // Down, Right, Left, ending next to 3V3. GPIO8 and 9 stay free: they're
+    // ADC1 pins, for a battery divider. Every button is on an RTC GPIO, so
+    // all of them wake the chip from deep sleep. WS2812 RGB LED on GPIO48.
+    default: Board {
+        sda: 6,
+        scl: 7,
+        buttons: [10, 11, 13, 12, 2, 1, 5, 4],
+        led: 48,
+        led_kind: LedKind::Ws2812,
+        i2c_khz: 400,
+        battery: None,
+    },
+};
+
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!(
@@ -216,7 +257,7 @@ fn main() {
         println!("cargo::rustc-cfg=rgb_led");
         return;
     }
-    let chips: Vec<&Chip> = [("C3", &C3), ("C6", &C6), ("H2", &H2)]
+    let chips: Vec<&Chip> = [("C3", &C3), ("C6", &C6), ("H2", &H2), ("S3", &S3)]
         .into_iter()
         .filter(|(f, _)| feature(f))
         .map(|(_, c)| c)

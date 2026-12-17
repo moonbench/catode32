@@ -653,9 +653,10 @@ impl Game {
     ///
     /// - C6: A/B/Menu1/Menu2 (GPIO0-3). The D-pad is outside the LP-IO
     ///   domain.
-    /// - C3: Up/Down/Left/Right/A (GPIO0/1/3/4/5). B, Menu1 and Menu2
+    /// - C3: Up/Down/Left/Right/B (GPIO0/1/3/4/5). A, Menu1 and Menu2
     ///   can't wake it.
     /// - H2: the D-pad (GPIO10/11/12/14). A/B/Menu1/Menu2 can't wake it.
+    /// - S3: every button (all on RTC GPIOs 1-13).
     ///
     /// Desktop builds have no deep-sleep equivalent; the simulator exits
     /// the process instead.
@@ -703,10 +704,10 @@ impl Game {
 
         #[allow(unused_mut)]
         let mut config = RtcSleepConfig::deep();
-        // The C3's deep-sleep default powers down RTC fast memory, which
-        // would lose the adoption litter (`persist`). The C6/H2 keep their
-        // LP memory powered already.
-        #[cfg(feature = "c3")]
+        // The C3's and S3's deep-sleep defaults power down RTC fast memory,
+        // which would lose the adoption litter (`persist`). The C6/H2 keep
+        // their LP memory powered already.
+        #[cfg(any(feature = "c3", feature = "s3"))]
         config.set_rtc_fastmem_pd_en(false);
 
         watchdog::stop();
