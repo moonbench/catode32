@@ -61,7 +61,7 @@ fn main() -> ! {
     let hardware_test = hwtest::boot_requested(&board.buttons);
     let renderer = Renderer::new(board.i2c);
 
-    println!("catode32 v0.27.0 behavior framework");
+    println!("catode32 v0.28.0 behavior framework");
     println!("[Boot] Board: {}", board::config::SUMMARY);
 
     // Start the preemptive scheduler. The radio stack drives its event loop
