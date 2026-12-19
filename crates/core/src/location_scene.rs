@@ -387,7 +387,7 @@ impl LocationScene {
         // to climb set `perches` after this.
         ctx.perches = &[];
         ctx.perch = None;
-        self.character.reseed_anim();
+        self.character.reseed_anim(&mut ctx.rng);
         self.character.randomize_facing(&mut ctx.rng);
         self.environment
             .set_camera(self.character.pos.x - DISPLAY_WIDTH / 2);
@@ -650,6 +650,11 @@ impl LocationScene {
         ctx.input.b = false;
         ctx.input.a_just_pressed = false;
         ctx.input.b_just_pressed = false;
+        ctx.input.up_just_pressed = false;
+        ctx.input.down_just_pressed = false;
+        ctx.input.left_just_pressed = false;
+        ctx.input.right_just_pressed = false;
+        ctx.input.focused = false;
 
         ctx.scene_plant_health = self.plant_health(ctx);
 
@@ -683,14 +688,20 @@ impl LocationScene {
         // camera tracks the cat normally if a behavior nudged it.
         let cursor_active = self.placement.active() || self.selection.active();
         if !cursor_active && self.character.pos.x != prev_x {
-            let screen_x = self.character.pos.x - self.environment.camera_x;
-            if screen_x < FOLLOW_MARGIN {
-                self.environment
-                    .set_camera(self.character.pos.x - FOLLOW_MARGIN);
-            } else if screen_x > DISPLAY_WIDTH - FOLLOW_MARGIN {
-                self.environment
-                    .set_camera(self.character.pos.x - (DISPLAY_WIDTH - FOLLOW_MARGIN));
-            }
+            self.keep_cat_in_view();
+        }
+    }
+
+    /// Nudge the camera so the cat sits at least FOLLOW_MARGIN inside the
+    /// screen edges.
+    fn keep_cat_in_view(&mut self) {
+        let screen_x = self.character.pos.x - self.environment.camera_x;
+        if screen_x < FOLLOW_MARGIN {
+            self.environment
+                .set_camera(self.character.pos.x - FOLLOW_MARGIN);
+        } else if screen_x > DISPLAY_WIDTH - FOLLOW_MARGIN {
+            self.environment
+                .set_camera(self.character.pos.x - (DISPLAY_WIDTH - FOLLOW_MARGIN));
         }
     }
 
@@ -736,6 +747,11 @@ impl LocationScene {
             || self.popup_active;
         ctx.input.a_just_pressed = !overlay_active && buttons.was_just_pressed(Button::A);
         ctx.input.b_just_pressed = !overlay_active && buttons.was_just_pressed(Button::B);
+        ctx.input.up_just_pressed = !overlay_active && buttons.was_just_pressed(Button::Up);
+        ctx.input.down_just_pressed = !overlay_active && buttons.was_just_pressed(Button::Down);
+        ctx.input.left_just_pressed = !overlay_active && buttons.was_just_pressed(Button::Left);
+        ctx.input.right_just_pressed = !overlay_active && buttons.was_just_pressed(Button::Right);
+        ctx.input.focused = !overlay_active;
         #[cfg(feature = "desktop")]
         if let Some(input) = crate::sim_hooks::input_override() {
             ctx.input = input;
@@ -783,14 +799,7 @@ impl LocationScene {
         let panning = buttons.is_pressed(Button::Left) || buttons.is_pressed(Button::Right);
         let cursor_active = self.placement.active() || self.selection.active();
         if !panning && !cursor_active && self.character.pos.x != prev_x {
-            let screen_x = self.character.pos.x - self.environment.camera_x;
-            if screen_x < FOLLOW_MARGIN {
-                self.environment
-                    .set_camera(self.character.pos.x - FOLLOW_MARGIN);
-            } else if screen_x > DISPLAY_WIDTH - FOLLOW_MARGIN {
-                self.environment
-                    .set_camera(self.character.pos.x - (DISPLAY_WIDTH - FOLLOW_MARGIN));
-            }
+            self.keep_cat_in_view();
         }
 
         // Popup messages are modal: A or B dismisses, and if the player was
@@ -1034,6 +1043,9 @@ impl LocationScene {
                     .trigger(NextBehavior::BeingGroomed, ctx, &mut self.character);
             }
             LocationAction::Train(kind) => {
+                // The game is played with the cat in view, and Simon holds
+                // the d-pad, so the player can't pan to find it.
+                self.keep_cat_in_view();
                 self.behaviors.trigger(
                     NextBehavior::Training(kind),
                     ctx,

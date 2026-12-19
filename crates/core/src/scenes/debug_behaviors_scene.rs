@@ -7,7 +7,7 @@ use crate::{
         NextBehavior, PlayVariant, TrainingKind,
     },
     assets::holiday::LEAF_PILE_SIZES,
-    context::{FoodItem, GameContext},
+    context::{FoodItem, GameContext, InputSnapshot},
     entities::{
         character::Character,
         critters::{self, CritterKind, CritterScene, Critters},
@@ -209,7 +209,7 @@ impl Scene for DebugBehaviorsScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         ctx.scene_x_min = SCENE_X_MIN;
         ctx.scene_x_max = SCENE_X_MAX;
-        self.character.reseed_anim();
+        self.character.reseed_anim(&mut ctx.rng);
         self.rng = ctx.rng | 1;
         self.set_pile(ctx, false);
         self.set_critter(ctx, false);
@@ -240,6 +240,9 @@ impl Scene for DebugBehaviorsScene {
             self.trigger_selected(ctx);
         }
 
+        // The buttons drive the list here. Behaviors see no presses, but
+        // aren't held up as if behind a menu (training plays out unattended).
+        ctx.input = InputSnapshot { focused: true, ..Default::default() };
         self.behaviors.update(ctx, &mut self.character, dt);
         let pose = self.behaviors.current_pose();
         self.character.set_pose(pose);

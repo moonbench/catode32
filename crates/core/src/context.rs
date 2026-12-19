@@ -338,6 +338,15 @@ pub struct InputSnapshot {
     pub b: bool,
     pub a_just_pressed: bool,
     pub b_just_pressed: bool,
+    pub up_just_pressed: bool,
+    pub down_just_pressed: bool,
+    pub left_just_pressed: bool,
+    pub right_just_pressed: bool,
+    /// The player's presses are going to the room, not to an overlay (menu,
+    /// popup, plant cursor, the big menu). Held bits are still filled in
+    /// while it's false; a behavior that reads them for a game (training)
+    /// pauses instead.
+    pub focused: bool,
 }
 
 /// What the eating behavior records in `recent_meals`. Typed so the variety

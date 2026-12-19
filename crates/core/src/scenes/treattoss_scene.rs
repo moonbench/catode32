@@ -2112,7 +2112,7 @@ impl Scene for TreatTossScene {
         self.popup = Popup::new(2, 8, 124, 48);
         self.popup.set_text(t!("A: set angle\nA again: throw"), true, true);
         self.popup.fit_height(24, 30);
-        self.character.reseed_anim();
+        self.character.reseed_anim(&mut ctx.rng);
         self.fridge = FridgeLayout::from_seed(ctx.pet_seed);
         self.start_round(ctx);
     }

@@ -1,5 +1,4 @@
 use embedded_graphics::prelude::Point;
-use crate::platform::time::Instant;
 
 use crate::{
     assets::{accessories::AccessoryId, character::PoseId, effects::SWEAT},
@@ -56,9 +55,11 @@ impl Character {
         self.bursts.draw(renderer, screen);
     }
 
-    pub fn reseed_anim(&mut self) {
-        let seed = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
-        self.anim = PoseAnim::new(seed);
+    /// Fresh animation offsets, drawn from the game's RNG so a seeded run
+    /// (the balance sim) plays out the same every time: pawing reads the
+    /// animation frame to time its swipes.
+    pub fn reseed_anim(&mut self, rng: &mut u32) {
+        self.anim = PoseAnim::new(crate::rand::child_seed(rng));
         self.anim.reseed_for(self.pose_id.data());
     }
 

@@ -4,7 +4,6 @@ use crate::assets::holiday::{
     PUMPKIN_TALL_LOOK, PUMPKIN_TINY_LOOK,
 };
 use crate::assets::nature::{ANEMOMETER, WEATHER_STATION, WEATHER_STATION_BROKEN, WIND_VANE};
-use crate::platform::time::Instant;
 use heapless::Vec;
 
 use crate::{
@@ -596,8 +595,9 @@ impl Scene for OutsideScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.base.enter(ctx, SceneId::Outside, PLANT_SURFACES);
         self.base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
-        // Seed the scene's RNG from the system clock so each entry rolls a fresh world.
-        self.rng = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
+        // Each entry rolls a fresh world. Drawn from the game's RNG, not the
+        // clock, so a seeded run (the balance sim) plays out the same.
+        self.rng = crate::rand::child_seed(&mut ctx.rng);
         self.respawn_timers.clear();
         self.spawn_critters(ctx);
         self.leaves.clear();

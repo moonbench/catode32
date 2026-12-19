@@ -9,6 +9,8 @@
 //! - A per-thread input override that replaces the button snapshot in
 //!   location scenes, so the simulator can steer a play session without
 //!   going through the (wall-clock debounced) button layer.
+//! - A per-thread training skill: while set, a training session's rounds
+//!   are settled at that hit rate instead of being played with buttons.
 
 use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -33,6 +35,7 @@ std::thread_local! {
     static OBSERVER: RefCell<Option<StatObserver>> = const { RefCell::new(None) };
     static SOURCE: Cell<Option<&'static str>> = const { Cell::new(None) };
     static INPUT: Cell<Option<InputSnapshot>> = const { Cell::new(None) };
+    static TRAINING_SKILL: Cell<Option<f32>> = const { Cell::new(None) };
 }
 
 /// Install (or with `None`, remove) this thread's stat observer.
@@ -88,4 +91,14 @@ pub fn set_input_override(input: Option<InputSnapshot>) {
 
 pub(crate) fn input_override() -> Option<InputSnapshot> {
     INPUT.with(|i| i.get())
+}
+
+/// Settle training rounds at `skill` (0..=1, the share of rounds won) on
+/// this thread until cleared, instead of reading buttons.
+pub fn set_training_skill(skill: Option<f32>) {
+    TRAINING_SKILL.with(|t| t.set(skill));
+}
+
+pub(crate) fn training_skill() -> Option<f32> {
+    TRAINING_SKILL.with(|t| t.get())
 }

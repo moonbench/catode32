@@ -77,6 +77,9 @@ const AWAKE_AFTER_VISIT: f64 = 300.0;
 pub const SAMPLE_EVERY: f64 = 900.0;
 /// Longest a single interaction is allowed to run before the player gives up.
 const INTERACTION_TIMEOUT: f64 = 600.0;
+/// Share of training rounds the simulated player wins. Training gains
+/// follow the score, so this stands in for an average player.
+const TRAINING_SKILL: f32 = 0.7;
 /// Real-time clock the simulation starts at (hours after midnight).
 pub const START_REAL_HOUR: f64 = 7.0;
 
@@ -510,7 +513,9 @@ impl Sim {
                 self.room_action(LocationAction::Groom, BehaviorId::BeingGroomed, action.source(), None)
             }
             Action::Train(k) => {
-                self.room_action(LocationAction::Train(k), BehaviorId::Training, action.source(), None)
+                sim_hooks::set_training_skill(Some(TRAINING_SKILL));
+                self.room_action(LocationAction::Train(k), BehaviorId::Training, action.source(), None);
+                sim_hooks::set_training_skill(None);
             }
             Action::Play(v) => {
                 if let Some(tv) = v.to_toy_variant() {
@@ -655,6 +660,7 @@ impl Drop for Sim {
         sim_hooks::set_stat_observer(None);
         sim_hooks::set_care_observer(None);
         sim_hooks::set_input_override(None);
+        sim_hooks::set_training_skill(None);
         sim_hooks::set_source(None);
     }
 }
