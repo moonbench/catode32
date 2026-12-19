@@ -24,8 +24,12 @@ const DOTS_PER_ROUND: u8 = 4;
 const TOP: i32 = 6;
 const BOTTOM: i32 = 21;
 const LIP: i32 = 2;
+/// The play area's box: columns LEFT..RIGHT, rows `TOP - LIP - 1` to
+/// `BOTTOM + LIP`, its outline included.
 const LEFT: i32 = 28;
 const RIGHT: i32 = 104;
+/// Where a dot comes in, just inside the box's right edge.
+const SPAWN_X: i32 = RIGHT - 1 - DOT;
 /// The wall's left column; it's 2 px wide.
 const WALL_X: i32 = 48;
 const WALL_W: i32 = 2;
@@ -120,7 +124,7 @@ impl Gate {
         let spacing = rand::rand_range_f32(rng, SPACING_LO, SPACING_HI);
         // The gap has (distance / speed) seconds to get from where it is (or
         // the last dot's height) to this one's.
-        let run = if self.spawned == 0 { (RIGHT - WALL_X) as f32 } else { spacing };
+        let run = if self.spawned == 0 { (SPAWN_X - WALL_X) as f32 } else { spacing };
         let reach = (GAP_SPEED * run / self.speed * REACH) as i32;
         let lo = (self.last_y - reach).max(TOP);
         let hi = (self.last_y + reach).min(BOTTOM - DOT);
@@ -142,7 +146,7 @@ impl Gate {
             let pick = if (self.last_y - above).abs() <= (below - self.last_y).abs() { above } else { below };
             if pick < TOP { below } else if pick > BOTTOM - DOT { above } else { pick }
         });
-        self.dots[slot] = Some(Dot { x: (RIGHT - DOT) as f32, y, state: DotState::Coming });
+        self.dots[slot] = Some(Dot { x: SPAWN_X as f32, y, state: DotState::Coming });
         self.spawned += 1;
         self.last_y = y;
         self.next_in = spacing;
@@ -193,7 +197,8 @@ impl Gate {
                 }
                 DotState::Through => {
                     dot.x -= step;
-                    if dot.x < LEFT as f32 {
+                    // Gone before it reaches the box's left edge.
+                    if dot.x < (LEFT + 1) as f32 {
                         *slot = None;
                     }
                 }
@@ -207,21 +212,21 @@ impl Gate {
         None
     }
 
-    /// The wall and the dots, each on a 1 px black margin so they read over
-    /// the room; the room shows everywhere else.
+    /// A black box with an outline, so the game reads over any room; the
+    /// wall runs edge to edge of it, broken by the gap.
     pub fn draw(&self, renderer: &mut Renderer) {
         // Clear of the round pips (rows 0–2) and the cat's head.
         let (top, bottom) = (TOP - LIP, BOTTOM + LIP);
+        let frame = Point::new(LEFT, top - 1);
+        let frame_size = Size::new((RIGHT - LEFT) as u32, (bottom - top + 2) as u32);
+        renderer.fill_rect_off(frame, frame_size);
+        renderer.draw_rect(frame, frame_size, false);
         let (gap_top, gap_bottom) = self.gap_rows();
         for (y0, y1) in [(top, gap_top), (gap_bottom, bottom)] {
-            let h = (y1 - y0) as u32;
-            renderer.fill_rect_off(Point::new(WALL_X - 1, y0 - 1), Size::new(WALL_W as u32 + 2, h + 2));
-            renderer.draw_rect(Point::new(WALL_X, y0), Size::new(WALL_W as u32, h), true);
+            renderer.draw_rect(Point::new(WALL_X, y0), Size::new(WALL_W as u32, (y1 - y0) as u32), true);
         }
         for dot in self.dots.iter().flatten() {
-            let p = Point::new(dot.x as i32, dot.y);
-            renderer.fill_rect_off(p - Point::new(1, 1), Size::new(DOT as u32 + 2, DOT as u32 + 2));
-            renderer.draw_rect(p, Size::new(DOT as u32, DOT as u32), true);
+            renderer.draw_rect(Point::new(dot.x as i32, dot.y), Size::new(DOT as u32, DOT as u32), true);
         }
     }
 }

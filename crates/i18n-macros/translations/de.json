@@ -926,6 +926,7 @@
   "Hibernate": "Ruhezustand",
   "Hibernate? Time stops for your cat.": "Ruhezustand? Für deine Katze bleibt die Zeit stehen.",
   "Hibernate? This ends the vacation.": "Ruhezustand? Das beendet den Urlaub.",
+  "Battery: {pct}%": "Akku: {pct}%",
   "Hibernating in {n}": "Ruhezustand in {n}",
   "Press A to wake": "A drücken zum Aufwecken",
   "Press the D-pad to wake": "Steuerkreuz zum Aufwecken",

@@ -148,12 +148,28 @@ const BIG_MENU: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Debug"),      icon: Some(icons::WRENCH),    submenu: Some(DEBUG),      action: None,                          confirm: None, confirm_on_vacation: None },
 ];
 
+/// Seconds between battery readings while the Power submenu is open.
+#[cfg(all(deep_wake, battery_adc))]
+const BATTERY_REFRESH_S: f32 = 1.0;
+/// Top of the battery line: FONT_6X10 at the bottom of the 64px screen,
+/// below the Hibernate confirm box (which ends at y 52).
+#[cfg(all(deep_wake, battery_adc))]
+const BATTERY_Y: i32 = 53;
+
 pub struct MenuScene {
     menu: Menu<MenuAction>,
     /// Set on the frame the player dismissed the menu (Menu1/Menu2 or B at
     /// root). `SceneManager` reads this to close the overlay without firing
     /// a scene swap, so the player goes back to whatever was under the menu.
     dismissed: bool,
+    /// Battery voltage shown under Hibernate while the Power submenu is
+    /// open. `None` outside it, or while the radio is on.
+    #[cfg(all(deep_wake, battery_adc))]
+    battery_mv: Option<u16>,
+    /// Seconds since `battery_mv` was read; `None` while the Power submenu
+    /// is closed, so opening it reads straight away.
+    #[cfg(all(deep_wake, battery_adc))]
+    battery_age: Option<f32>,
 }
 
 impl MenuScene {
@@ -161,7 +177,49 @@ impl MenuScene {
         Self {
             menu: Menu::new(BIG_MENU),
             dismissed: false,
+            #[cfg(all(deep_wake, battery_adc))]
+            battery_mv: None,
+            #[cfg(all(deep_wake, battery_adc))]
+            battery_age: None,
         }
+    }
+
+    /// Keep the battery reading fresh while the Power submenu is open.
+    #[cfg(all(deep_wake, battery_adc))]
+    fn update_battery(&mut self, ctx: &mut GameContext, dt: f32) {
+        if !core::ptr::eq(self.menu.current_items(), POWER) {
+            self.battery_mv = None;
+            self.battery_age = None;
+            return;
+        }
+        let age = self.battery_age.map_or(BATTERY_REFRESH_S, |a| a + dt);
+        if age < BATTERY_REFRESH_S {
+            self.battery_age = Some(age);
+            return;
+        }
+        let radio_on = ctx.radio_users > 0;
+        self.battery_mv = ctx.analog.as_mut().and_then(|a| a.battery_mv(radio_on));
+        self.battery_age = Some(0.0);
+    }
+
+    #[cfg(not(all(deep_wake, battery_adc)))]
+    fn update_battery(&mut self, _ctx: &mut GameContext, _dt: f32) {}
+
+    /// The estimated charge under Hibernate, when there is a reading.
+    #[cfg(all(deep_wake, battery_adc))]
+    fn draw_battery(&self, renderer: &mut Renderer) {
+        use core::fmt::Write as _;
+
+        let Some(mv) = self.battery_mv else {
+            return;
+        };
+        let mut line: heapless::String<24> = heapless::String::new();
+        let _ = write!(
+            line,
+            t!("Battery: {pct}%"),
+            pct = crate::battery::lipo_percent(mv)
+        );
+        renderer.draw_text(line.as_str(), embedded_graphics::prelude::Point::new(2, BATTERY_Y));
     }
 
     pub fn take_dismissed(&mut self) -> bool {
@@ -176,9 +234,9 @@ impl Scene for MenuScene {
         &mut self,
         ctx: &mut GameContext,
         buttons: &mut Buttons,
-        _dt: f32,
+        dt: f32,
     ) -> Option<SceneId> {
-        match self.menu.handle_input(buttons, ctx.on_vacation) {
+        let next = match self.menu.handle_input(buttons, ctx.on_vacation) {
             MenuResult::Continue => None,
             MenuResult::Closed => {
                 self.dismissed = true;
@@ -197,10 +255,14 @@ impl Scene for MenuScene {
                 self.dismissed = true;
                 None
             }
-        }
+        };
+        self.update_battery(ctx, dt);
+        next
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         self.menu.draw(renderer);
+        #[cfg(all(deep_wake, battery_adc))]
+        self.draw_battery(renderer);
     }
 }

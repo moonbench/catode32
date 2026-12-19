@@ -21,7 +21,7 @@ pub const SIM_ROUND_SECS: f32 = 4.5;
 const CX: i32 = 64;
 const CY: i32 = 34;
 const R_OUT: i32 = 26;
-const R_IN: i32 = 21;
+const R_IN: i32 = 19;
 const END: f32 = 1.13;
 
 /// Time over the mark that wins the round, and the time allowed for it.

@@ -87,6 +87,11 @@ impl<A: Copy + 'static> Menu<A> {
         self.pending_action = None;
     }
 
+    /// The list currently showing: the root, or the open submenu.
+    pub fn current_items(&self) -> &'static [MenuItem<A>] {
+        self.current.items
+    }
+
     /// Highlight item `index` of the current list (clamped), scrolled into view.
     pub fn select(&mut self, index: usize) {
         let len = self.current.items.len();
