@@ -79,6 +79,17 @@ pub const fn spec_for(seed: SeedKind) -> PlantTypeSpec {
             max_age_hours: 1824,
             max_age_death_window: 192,
         },
+        SeedKind::Fern => PlantTypeSpec {
+            wilt: 96,
+            death: 384,
+            recover: 16,
+            stage_hours: [240, 336, 432, 528],
+            water_rate: 0.3,
+            dormant_in_winter: false,
+            indoor_max: None,
+            max_age_hours: 0,
+            max_age_death_window: 0,
+        },
     }
 }
 
@@ -108,9 +119,18 @@ fn stage_water_mult(stage: PlantStage) -> f32 {
 
 /// Maximum growth stage permitted per pot type and plant type. Smaller
 /// plants (grass, freesia) can thrive from a medium pot up; bigger ones
-/// (rose, sunflower) need a large pot or planter. Thriving still requires
-/// fertilizer (see `can_advance`).
+/// (rose, sunflower) need a large pot or planter. Ferns only reach full
+/// size in a planter or the ground, one stage less per pot size below that.
+/// Thriving still requires fertilizer (see `can_advance`).
 fn pot_cap(pot: PotKind, seed: SeedKind) -> PlantStage {
+    if seed == SeedKind::Fern {
+        return match pot {
+            PotKind::Small => PlantStage::Young,
+            PotKind::Medium => PlantStage::Growing,
+            PotKind::Large => PlantStage::Mature,
+            PotKind::Planter | PotKind::Ground => PlantStage::Thriving,
+        };
+    }
     let small_plant = matches!(seed, SeedKind::CatGrass | SeedKind::Freesia);
     match pot {
         PotKind::Small => PlantStage::Young,
@@ -688,6 +708,7 @@ fn seed_label(seed: SeedKind) -> &'static str {
         SeedKind::Freesia => t!("Freesia"),
         SeedKind::Rose => t!("Rose"),
         SeedKind::Sunflower => t!("Sunflower"),
+        SeedKind::Fern => t!("Fern"),
     }
 }
 

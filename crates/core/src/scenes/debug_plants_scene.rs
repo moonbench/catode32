@@ -46,6 +46,7 @@ const SEEDS: &[SeedKind] = &[
     SeedKind::Freesia,
     SeedKind::Rose,
     SeedKind::Sunflower,
+    SeedKind::Fern,
 ];
 
 const POT_MENU: &[MenuItem<DebugPlantsAction>] = &[
@@ -60,6 +61,7 @@ const SEED_MENU: &[MenuItem<DebugPlantsAction>] = &[
     seed_menu_item(t!("Freesia"), 1),
     seed_menu_item(t!("Rose"), 2),
     seed_menu_item(t!("Sunflower"), 3),
+    seed_menu_item(t!("Fern"), 4),
 ];
 
 const MENU: &[MenuItem<DebugPlantsAction>] = &[
@@ -172,6 +174,7 @@ impl DebugPlantsScene {
             SeedKind::Freesia => "freesia",
             SeedKind::Rose => "rose",
             SeedKind::Sunflower => "sunflower",
+            SeedKind::Fern => "fern",
         };
         let pot_label = match POTS[self.pot_idx] {
             PotKind::Small => "small",

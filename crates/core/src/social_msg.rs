@@ -564,7 +564,9 @@ pub fn decode_vsd(data: &[u8]) -> Option<u64> {
 
 /// One plant as a guest draws it: i16-LE x, u8 y, then seed (3 bits,
 /// 7 for none), layer (2 bits) and pot (3 bits), then stage (5 bits) and
-/// mirror. Kinds use the save format's frozen ids.
+/// mirror. Kinds use the save format's frozen ids. A seed kind this firmware
+/// doesn't know (from newer firmware) shows as its pot alone rather than
+/// dropping the whole room.
 pub fn encode_plant(p: &ShownPlant) -> [u8; PLANT_LEN] {
     let seed = p.seed.map(save_v1::seed_id).unwrap_or(7) & 0x07;
     let layer = save_v1::layer_id(p.layer) & 0x03;
@@ -580,7 +582,7 @@ pub fn decode_plant(b: &[u8]) -> Option<ShownPlant> {
     }
     let seed = match b[3] & 0x07 {
         7 => None,
-        id => Some(save_v1::seed_from_id(id)?),
+        id => save_v1::seed_from_id(id),
     };
     Some(ShownPlant {
         seed,

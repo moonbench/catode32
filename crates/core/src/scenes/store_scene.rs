@@ -133,6 +133,7 @@ const SEEDS: &[MenuItem<StoreAction>] = &[
     seed_item(t!("Freesia"), SeedKind::Freesia,   10),
     seed_item(t!("Sun"),     SeedKind::Sunflower, 12),
     seed_item(t!("Rose"),    SeedKind::Rose,      15),
+    seed_item(t!("Fern"),    SeedKind::Fern,      12),
 ];
 
 const TOOLS: &[MenuItem<StoreAction>] = &[
@@ -285,6 +286,7 @@ fn seed_full_label(s: SeedKind) -> &'static str {
         SeedKind::Freesia => t!("Freesia"),
         SeedKind::Sunflower => t!("Sunflower"),
         SeedKind::Rose => t!("Rose"),
+        SeedKind::Fern => t!("Fern"),
     }
 }
 

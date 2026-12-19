@@ -378,6 +378,7 @@ fn seed_label(s: SeedKind) -> &'static str {
         SeedKind::Freesia => t!("Freesia"),
         SeedKind::Rose => t!("Rose"),
         SeedKind::Sunflower => t!("Sunflower"),
+        SeedKind::Fern => t!("Fern"),
     }
 }
 
@@ -399,6 +400,7 @@ const ALL_SEEDS: &[SeedKind] = &[
     SeedKind::Sunflower,
     SeedKind::Rose,
     SeedKind::Freesia,
+    SeedKind::Fern,
 ];
 const PLANTABLE_SCENES: &[SceneId] = &[
     SceneId::Inside,

@@ -145,7 +145,7 @@ pub fn maxed_context() -> GameContext {
     ctx.accessory_wear_day = Some(77);
     ctx.accessory_rests_today = 13;
     ctx.pots = [1, 2, 3, 4];
-    ctx.seeds = [5, 6, 7, 8];
+    ctx.seeds = [5, 6, 7, 8, 9];
     ctx.tools = [true, false];
     ctx.fertilizer = 9;
     ctx.medicine = 2;
@@ -263,6 +263,12 @@ pub fn maxed_context() -> GameContext {
             })
             .is_ok();
         assert!(pushed);
+    }
+    // Ferns came after the v0 fixture was written, so only the last plant
+    // is one: past the 74 that fixture holds, and the seed cycle above
+    // stays as it was.
+    if let Some(last) = ctx.plants.last_mut() {
+        last.seed = Some(SeedKind::Fern);
     }
     ctx.next_plant_id = 1000 + MAX_PLANTS as u32;
 

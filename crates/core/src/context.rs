@@ -520,9 +520,10 @@ pub enum SeedKind {
     Freesia,
     Sunflower,
     Rose,
+    Fern,
 }
 
-pub const SEED_KIND_COUNT: usize = 4;
+pub const SEED_KIND_COUNT: usize = 5;
 
 #[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

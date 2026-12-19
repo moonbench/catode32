@@ -195,7 +195,7 @@ save_ids! { pot_id, pot_from_id, PotKind;
 }
 
 save_ids! { seed_id, seed_from_id, SeedKind;
-    CatGrass => 0, Freesia => 1, Sunflower => 2, Rose => 3,
+    CatGrass => 0, Freesia => 1, Sunflower => 2, Rose => 3, Fern => 4,
 }
 
 save_ids! { layer_id, layer_from_id, PlantLayer;
@@ -267,8 +267,9 @@ const FOOD_BY_ID: [FoodItem; 23] = [
 ];
 
 const POTS_ORDER: [PotSize; 4] = [PotSize::Small, PotSize::Medium, PotSize::Large, PotSize::Planter];
-const SEEDS_ORDER: [SeedKind; 4] =
-    [SeedKind::CatGrass, SeedKind::Freesia, SeedKind::Sunflower, SeedKind::Rose];
+const SEEDS_ORDER: [SeedKind; 5] = [
+    SeedKind::CatGrass, SeedKind::Freesia, SeedKind::Sunflower, SeedKind::Rose, SeedKind::Fern,
+];
 
 // ---------------------------------------------------------------------------
 // Byte writer / reader.

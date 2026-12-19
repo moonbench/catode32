@@ -249,6 +249,24 @@ pub fn plant_sprite(seed: SeedKind, stage: PlantStage) -> Option<&'static Sprite
                 PlantStage::ThrivingDead => &ROSE_THRIVING_DEAD,
                 _ => return None,
             },
+            SeedKind::Fern => match stage {
+                PlantStage::Seedling => &FERN_SEEDLING,
+                PlantStage::SeedlingWilted => &FERN_SEEDLING_WILTED,
+                PlantStage::SeedlingDead => &FERN_SEEDLING_DEAD,
+                PlantStage::Young => &FERN_YOUNG,
+                PlantStage::YoungWilted => &FERN_YOUNG_WILTED,
+                PlantStage::YoungDead => &FERN_YOUNG_DEAD,
+                PlantStage::Growing => &FERN_GROWING,
+                PlantStage::GrowingWilted => &FERN_GROWING_WILTED,
+                PlantStage::GrowingDead => &FERN_GROWING_DEAD,
+                PlantStage::Mature => &FERN_MATURE,
+                PlantStage::MatureWilted => &FERN_MATURE_WILTED,
+                PlantStage::MatureDead => &FERN_MATURE_DEAD,
+                PlantStage::Thriving => &FERN_THRIVING,
+                PlantStage::ThrivingWilted => &FERN_THRIVING_WILTED,
+                PlantStage::ThrivingDead => &FERN_THRIVING_DEAD,
+                _ => return None,
+            },
         }),
     }
 }
@@ -776,6 +794,160 @@ pub static ROSE_THRIVING_DEAD: Sprite = Sprite {
     width: 17,
     height: 18,
     frames: ROSE_THRIVING_DEAD_FRAMES,
+    fill_frames: None,
+};
+
+// ---------------------------------------------------------------------------
+// Fern sprites: all stages and health states (own seedling art)
+// ---------------------------------------------------------------------------
+
+const FERN_SEEDLING_FRAMES: &[&[u8]] = &[
+    b"\x40\xa0\x20\x40\x80\x80",
+];
+pub static FERN_SEEDLING: Sprite = Sprite {
+    width: 3,
+    height: 6,
+    frames: FERN_SEEDLING_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_SEEDLING_WILTED_FRAMES: &[&[u8]] = &[
+    b"\x60\x90\x20\x20",
+];
+pub static FERN_SEEDLING_WILTED: Sprite = Sprite {
+    width: 4,
+    height: 4,
+    frames: FERN_SEEDLING_WILTED_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_SEEDLING_DEAD_FRAMES: &[&[u8]] = &[
+    b"\x20\xd0",
+];
+pub static FERN_SEEDLING_DEAD: Sprite = Sprite {
+    width: 4,
+    height: 2,
+    frames: FERN_SEEDLING_DEAD_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_YOUNG_FRAMES: &[&[u8]] = &[
+    b"\x30\x48\x2c\x08\x08\x0c\x28\x10\x18\x24\xa0\x40\x40\x40",
+];
+pub static FERN_YOUNG: Sprite = Sprite {
+    width: 6,
+    height: 14,
+    frames: FERN_YOUNG_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_YOUNG_WILTED_FRAMES: &[&[u8]] = &[
+    b"\x10\x28\x24\x04\x14\x2a\x08\x14\x50\xa0\x20\x20",
+];
+pub static FERN_YOUNG_WILTED: Sprite = Sprite {
+    width: 7,
+    height: 12,
+    frames: FERN_YOUNG_WILTED_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_YOUNG_DEAD_FRAMES: &[&[u8]] = &[
+    b"\x04\x18\xa4\x50\x40",
+];
+pub static FERN_YOUNG_DEAD: Sprite = Sprite {
+    width: 6,
+    height: 5,
+    frames: FERN_YOUNG_DEAD_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_GROWING_FRAMES: &[&[u8]] = &[
+    b"\x06\x20\x09\x10\x00\x90\x04\xa0\x0a\xc0\x21\x00\x51\x20\x82\xc0\xc4\x00\x84\x00\x88\x40\x50\xa0\x50\x20\x30\x40\x12\x80\x11\x00\x12\x00\x14\x00\x08\x00\x08\x00",
+];
+pub static FERN_GROWING: Sprite = Sprite {
+    width: 12,
+    height: 20,
+    frames: FERN_GROWING_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_GROWING_WILTED_FRAMES: &[&[u8]] = &[
+    b"\x00\x18\x00\x60\x00\x90\x3d\x48\x52\x08\x42\x10\x05\x80\x08\x40\x68\xa0\x98\x00\x88\x70\x48\x88\x09\x40\x0a\x20\x04\x00\x04\x00",
+];
+pub static FERN_GROWING_WILTED: Sprite = Sprite {
+    width: 13,
+    height: 16,
+    frames: FERN_GROWING_WILTED_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_GROWING_DEAD_FRAMES: &[&[u8]] = &[
+    b"\x6e\x60\x91\x90\x20\x40\x53\x20\x94\x80\x88\x40\x48\x30",
+];
+pub static FERN_GROWING_DEAD: Sprite = Sprite {
+    width: 12,
+    height: 7,
+    frames: FERN_GROWING_DEAD_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_MATURE_FRAMES: &[&[u8]] = &[
+    b"\x01\x68\x10\x00\x90\x20\x00\x2a\x50\x00\x44\x60\x08\x1a\x90\x05\x03\x40\x0c\x82\x08\x12\xa1\x2c\x05\xa1\x30\x01\x49\x48\x02\x29\x64\x80\x51\x90\x50\x89\x40\xc8\x16\x00\x6a\x02\x00\x99\x04\x00\x16\x44\x14\x25\x48\xa8\x08\x92\xbc\x01\x53\xc8\x00\x2d\x24\x00\x20\x90\x00\x40\x00\x00\x40\x00",
+];
+pub static FERN_MATURE: Sprite = Sprite {
+    width: 22,
+    height: 24,
+    frames: FERN_MATURE_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_MATURE_WILTED_FRAMES: &[&[u8]] = &[
+    b"\x04\x90\x00\x22\x48\x04\x1f\xf8\x38\x29\x44\x54\x4a\x4a\x94\x90\x11\x40\x00\x01\x00\x09\x20\x80\x24\x90\x98\x5f\xf1\x60\x95\x2e\x50\x25\x42\x18\x40\x04\x34\x00\x04\x50\x07\x08\x08\x38\x90\x04\x55\x51\xc0\x95\x2f\x20\xa4\x24\x98\x80\x42\x54\x00\x40\x04",
+];
+pub static FERN_MATURE_WILTED: Sprite = Sprite {
+    width: 22,
+    height: 21,
+    frames: FERN_MATURE_WILTED_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_MATURE_DEAD_FRAMES: &[&[u8]] = &[
+    b"\x01\xe0\x00\x02\x50\x00\x05\x08\x00\x04\x17\x00\x08\x24\x80\x00\xc5\x40\x03\x48\x40\x01\x10\x00\x00\x28\x00\x10\x47\x00\x0e\x84\xc0\x51\x60\x80\x22\x10\x00\xc4\x2f\x80",
+];
+pub static FERN_MATURE_DEAD: Sprite = Sprite {
+    width: 18,
+    height: 14,
+    frames: FERN_MATURE_DEAD_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_THRIVING_FRAMES: &[&[u8]] = &[
+    b"\x00\x38\x00\x00\x00\x05\x00\x00\x00\x1d\x00\x00\x00\x02\x40\x00\x00\x0e\x80\x00\x00\x01\x20\x40\x0a\x05\x40\x50\x09\x02\x91\x60\x05\x00\xa4\x80\x12\x61\x45\x60\x0d\x50\x53\x00\x00\x94\x54\xc0\x07\x55\x7a\x00\x00\x25\x49\x80\x01\xdd\x64\x20\x20\x0f\x90\x48\x90\x72\x81\x70\x54\x04\x84\x80\xd4\x00\x95\x70\x25\x41\x26\x00\x55\x29\x19\xe0\x8c\xa9\xe4\x08\x13\xa9\x53\x10\x65\x72\x48\x98\x09\x2e\x24\x20\x12\x4a\x00\x78\x12\x52\x8a\x80\x04\x94\x93\x10\x00\x27\xfc\xe0\x00\x04\x92\x00\x00\x04\x49\x80",
+];
+pub static FERN_THRIVING: Sprite = Sprite {
+    width: 29,
+    height: 31,
+    frames: FERN_THRIVING_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_THRIVING_WILTED_FRAMES: &[&[u8]] = &[
+    b"\x00\x60\x00\x00\x00\x94\x00\x00\x01\x35\x00\x00\x00\x4d\x40\x00\x00\x92\x40\x00\x00\x21\x40\x00\x00\x0e\x90\x00\x00\x00\xa0\x00\x00\x07\xc0\x00\x09\x20\x89\x00\x04\x90\x92\x60\x32\x50\xbf\x80\x4f\x54\xd5\x60\x89\xf4\x95\x50\x12\x49\x45\x50\x04\x95\x00\x00\x01\x2b\x12\x00\x01\x49\x24\x80\x00\x02\x49\x20\x00\x02\xff\xc0\x04\x83\xca\xa0\x12\x52\xaa\x90\x4f\x54\x95\x50\x35\xe4\x45\x40\x49\x54\x00\x00\xaa\x4c\x00\x00\xaa\x88\xbe\x00\x00\x09\xd5\xc0\x00\x0e\x94\xa0\x00\x08\xd2\x90",
+];
+pub static FERN_THRIVING_WILTED: Sprite = Sprite {
+    width: 28,
+    height: 30,
+    frames: FERN_THRIVING_WILTED_FRAMES,
+    fill_frames: None,
+};
+
+const FERN_THRIVING_DEAD_FRAMES: &[&[u8]] = &[
+    b"\x00\x3e\x00\x00\x00\x55\x00\x00\x00\x80\xc0\x00\x00\x01\x70\x00\x00\xf9\x28\x00\x01\x56\x24\x00\x02\x42\x0a\x00\x05\x03\xe1\x00\x00\x02\x92\x80\x00\x04\xaa\x80\x05\xe4\x88\x00\x02\x94\x14\x00\x14\xa8\x14\x00\x0a\x28\x02\x00\x12\x0b\x80\x00\x68\x0c\x40\x00\xa8\x08\xba\x80",
+];
+pub static FERN_THRIVING_DEAD: Sprite = Sprite {
+    width: 25,
+    height: 17,
+    frames: FERN_THRIVING_DEAD_FRAMES,
     fill_frames: None,
 };
 

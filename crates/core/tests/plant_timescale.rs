@@ -71,3 +71,25 @@ fn rain_keeps_outdoor_plants_watered() {
     assert_eq!(p.water_debt, 0.0);
     assert!(!p.stage.is_wilted());
 }
+
+/// Grow a fern in `pot`, kept watered and fertilized, for far longer than it
+/// needs, and return the stage it settles at.
+fn grown_fern(pot: PotKind, scene: SceneId) -> PlantStage {
+    let mut p = plant(SeedKind::Fern, scene, PlantStage::Seedling);
+    p.pot = pot;
+    for _ in 0..5_000 {
+        p.water_debt = 0.0;
+        p.fertilizer = 60.0;
+        tick_plant(&mut p, Season::Summer, Weather::Clear);
+    }
+    p.stage
+}
+
+#[test]
+fn ferns_need_a_planter_or_the_ground_to_reach_full_size() {
+    assert_eq!(grown_fern(PotKind::Small, SceneId::Inside), PlantStage::Young);
+    assert_eq!(grown_fern(PotKind::Medium, SceneId::Inside), PlantStage::Growing);
+    assert_eq!(grown_fern(PotKind::Large, SceneId::Inside), PlantStage::Mature);
+    assert_eq!(grown_fern(PotKind::Planter, SceneId::Inside), PlantStage::Thriving);
+    assert_eq!(grown_fern(PotKind::Ground, SceneId::Outside), PlantStage::Thriving);
+}

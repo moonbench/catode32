@@ -8,7 +8,7 @@ mod common;
 use std::fs;
 
 use catode32_core::{
-    context::{GameContext, ToyVariant},
+    context::{GameContext, SeedKind, ToyVariant},
     led::Led,
     ring::{self, crc16_update, MAX_PAYLOAD},
     save::{self, LoadOutcome},
@@ -332,6 +332,8 @@ fn migrates_largest_possible_v0_save() {
     // v0 predates the feather ball, the weather station, the vet,
     // Bluetooth home detection, and snow lying on the ground.
     want.toys.retain(|t| t.variant != ToyVariant::FeatherBall);
+    // ...and ferns.
+    want.seeds[SeedKind::Fern as usize] = 0;
     want.weather_station = Default::default();
     want.snow_depth = 0.0;
     want.ble_familiar.clear();

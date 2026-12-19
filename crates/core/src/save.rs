@@ -459,6 +459,7 @@ crate::enum_key_pair_option! {
     Freesia   => "freesia",
     Sunflower => "sunflower",
     Rose      => "rose",
+    Fern      => "fern",
 }
 
 // Accept the legacy `fg/mg/bg` abbreviations so old saves still load. Unknown
