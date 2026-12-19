@@ -47,6 +47,8 @@ pub enum SceneId {
     DebugWifi,
     #[cfg(all(debug_menu, feature = "ble"))]
     DebugSocial,
+    #[cfg(debug_menu)]
+    DebugSpirit,
     #[cfg(feature = "ble")]
     Social,
     #[cfg(feature = "ble")]
@@ -146,6 +148,8 @@ impl SceneId {
         SceneId::DebugWifi,
         #[cfg(all(debug_menu, feature = "ble"))]
         SceneId::DebugSocial,
+        #[cfg(debug_menu)]
+        SceneId::DebugSpirit,
         #[cfg(feature = "ble")]
         SceneId::Social,
         #[cfg(feature = "ble")]

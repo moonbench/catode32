@@ -119,9 +119,14 @@ impl Game {
             &mut *addr_of_mut!((*p).context)
         };
         // Seed the behavior RNG from the hardware peripheral so each boot's
-        // behavior choices differ until/unless a save provides a seed.
+        // behavior choices differ. At this point the RNG alone is only
+        // pseudo-random, so real ADC noise is drawn too (the radio is off),
+        // and stirred in once the save's entropy pool is loaded.
         let seed = rng.random();
         context.rng = if seed == 0 { 1 } else { seed };
+        let mut analog = analog;
+        let mut boot_noise = [0u32; 8];
+        analog.collect_entropy(&rng, false, &mut boot_noise);
         context.hw_rng = rng;
         context.analog = Some(analog);
         #[cfg(feature = "wifi")]
@@ -144,6 +149,17 @@ impl Game {
         // A save that exists but can't be read must never be replaced by a
         // new adoption. Storage is locked; show the recovery screen instead.
         let unreadable = outcome == save::LoadOutcome::Unreadable;
+        // An unreadable save is left exactly as it is: no clock or pool to
+        // continue.
+        if !unreadable {
+            crate::spirit::resume_after_boot(context);
+            let now = time::now_us();
+            let mut words = [0u32; 10];
+            words[..8].copy_from_slice(&boot_noise);
+            words[8] = now as u32;
+            words[9] = crate::platform::rng::device_id() as u32;
+            crate::spirit::entropy::stir(context, crate::spirit::entropy::Source::Boot, &words);
+        }
 
         // Resume a scene change that a reset interrupted. Capped so a scene
         // that crashes on entry gets at most MAX_RESUME_ATTEMPTS boots before
@@ -270,6 +286,7 @@ impl Game {
         crate::ble_tracker::poll(&mut self.context);
 
         self.update(dt);
+        crate::spirit::maybe_mark_clock(&mut self.context);
 
         // Debug-scene-requested scan. Runs immediately (no transition
         // cover) since the player is staring at a debug screen and

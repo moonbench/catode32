@@ -92,6 +92,7 @@ pub mod social_msg;
 #[cfg(feature = "desktop")]
 pub mod sim_hooks;
 pub mod sleep_manager;
+pub mod spirit;
 pub mod storage;
 pub mod temperature_system;
 pub mod together;

@@ -178,6 +178,11 @@ pub fn maxed_context() -> GameContext {
         assert!(ctx.littermates.push(Littermate::new(seed, name, acc)).is_ok());
     }
 
+    // A cat that has lived for years, lost track of time once, and been
+    // stirred by plenty of real-world noise.
+    ctx.spirit.clock = catode32_core::spirit::clock::RealClock::from_saved(u32::MAX - 7, 4_000_000_000);
+    ctx.spirit.pool = 0xFEDC_BA98_7654_3210;
+
     ctx.time_hours = 23;
     ctx.time_minutes = 59;
     ctx.day_number = 1234;

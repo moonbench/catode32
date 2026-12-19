@@ -262,6 +262,13 @@ impl SleepManager {
         buttons.consume_all();
         // Greet the returning player on the next behavior pick.
         ctx.pending_wake_greeting = true;
+        // The moment the player's touch landed, to the microsecond.
+        let now = crate::platform::time::now_us();
+        crate::spirit::entropy::stir(
+            ctx,
+            crate::spirit::entropy::Source::Wake,
+            &[now as u32, (now >> 32) as u32],
+        );
         // Tell the active behavior to wind down fast. Sleeping / napping
         // either honor this (rouse in ~3s) or veto the greeting and stay
         // asleep based on serenity (matches the MicroPython port).

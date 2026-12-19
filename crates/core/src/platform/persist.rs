@@ -1,9 +1,9 @@
 //! State that survives a reset without touching flash, plus the hardware
 //! reset reason.
 //!
-//! Three records live in RTC fast RAM: the scene-change intent, the last
-//! panic (see [`crash_write`]) and the adoption litter (see
-//! [`litter_set`]). esp-hal zeroes that
+//! Four records live in RTC fast RAM: the scene-change intent, the last
+//! panic (see [`crash_write`]), the adoption litter (see
+//! [`litter_set`]) and the cat's clock mark (see [`clock_mark_set`]). esp-hal zeroes that
 //! section only on a chip power-on, so the record survives panics,
 //! watchdog resets, software resets, deep sleep (the C3 needs its RTC fast
 //! memory kept powered for that, see `Game::enter_deep_sleep`) and
@@ -113,6 +113,42 @@ pub fn litter_peek() -> Option<u64> {
         return None;
     }
     Some(u64::from(lo) | (u64::from(hi) << 32))
+}
+
+const CLOCK_MAGIC: u32 = 0x434C_4B31; // "CLK1"
+
+fn clock_checksum(secs: u32, lo: u32, hi: u32) -> u32 {
+    (CLOCK_MAGIC ^ secs.rotate_left(8) ^ lo.rotate_left(16) ^ hi.rotate_left(24))
+        .wrapping_mul(0x9E37_79B1)
+}
+
+/// `[magic, clock secs, rtc_lo, rtc_hi, checksum]`.
+#[cfg(not(feature = "desktop"))]
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static mut CLOCK_MARK: [u32; 5] = [0; 5];
+
+#[cfg(feature = "desktop")]
+static mut CLOCK_MARK: [u32; 5] = [0; 5];
+
+/// Record the cat's real-time clock (`spirit::clock`) against the RTC
+/// timer, so the next boot can tell how long the device was off. Survives
+/// what the RTC timer survives: everything but a power-on.
+pub fn clock_mark_set(secs: u32, rtc_us: u64) {
+    let (lo, hi) = (rtc_us as u32, (rtc_us >> 32) as u32);
+    let record = [CLOCK_MAGIC, secs, lo, hi, clock_checksum(secs, lo, hi)];
+    // SAFETY: single-threaded game loop is the only accessor.
+    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(CLOCK_MARK), record) }
+}
+
+/// The last clock mark, `(clock secs, rtc us)`, if a valid one survived.
+pub fn clock_mark_peek() -> Option<(u32, u64)> {
+    // SAFETY: see `clock_mark_set`.
+    let [magic, secs, lo, hi, sum] =
+        unsafe { core::ptr::read_volatile(core::ptr::addr_of!(CLOCK_MARK)) };
+    if magic != CLOCK_MAGIC || sum != clock_checksum(secs, lo, hi) {
+        return None;
+    }
+    Some((secs, u64::from(lo) | (u64::from(hi) << 32)))
 }
 
 const CRASH_MAGIC: u32 = 0x4352_5348; // "CRSH"

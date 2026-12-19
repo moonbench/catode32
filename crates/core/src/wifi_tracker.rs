@@ -117,6 +117,9 @@ pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
         let controller = ctx.wifi.as_mut().expect("acquire succeeded");
         block_on(perform_scan(controller, None))
     };
+    // RF is feeding the hardware RNG right now: the cat takes some of the
+    // room's radio noise, and below, the signal strengths it heard.
+    let rf_noise = [ctx.hw_rng.random(), ctx.hw_rng.random(), ctx.hw_rng.random(), ctx.hw_rng.random()];
     radio::release(ctx);
     match result {
         Ok(v) => {
@@ -124,6 +127,14 @@ pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
                 "[WiFi] scan_aps: {} APs in {} ms",
                 v.len(),
                 started.elapsed().as_millis()
+            );
+            let heard = v.iter().map(|ap| {
+                u32::from(ap.rssi as u8) | u32::from(ap.channel) << 8 | u32::from(ap.bssid[5]) << 16
+            });
+            crate::spirit::entropy::stir_hw(
+                ctx,
+                crate::spirit::entropy::Source::Scan,
+                rf_noise.into_iter().chain(heard),
             );
             Ok(v)
         }

@@ -200,6 +200,8 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
         "friends"
     );
     assert_eq!(a.littermates, b.littermates, "littermates");
+    assert_eq!(a.spirit.clock, b.spirit.clock, "spirit clock");
+    assert_eq!(a.spirit.pool, b.spirit.pool, "spirit pool");
 
     assert_eq!(
         (a.time_hours, a.time_minutes, a.day_number, a.season_offset, a.season, a.moon_phase),

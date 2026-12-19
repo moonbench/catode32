@@ -245,6 +245,14 @@ impl AdoptionScene {
             return;
         };
         ctx.reseed(cand.seed);
+        // A fresh inner life, its randomness continuing from the noise it
+        // was born of.
+        crate::spirit::reset_for_new_pet(ctx);
+        crate::spirit::entropy::stir(
+            ctx,
+            crate::spirit::entropy::Source::Birth,
+            &[cand.seed as u32, (cand.seed >> 32) as u32],
+        );
         // A newly adopted cat hasn't met anyone yet.
         ctx.friends.clear();
         // The kittens not chosen stay in touch, and visit the park.

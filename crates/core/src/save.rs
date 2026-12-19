@@ -148,6 +148,8 @@ pub fn save(ctx: &mut GameContext) -> bool {
     });
     if written {
         ctx.last_save_time = Some(Instant::now());
+        // The saved clock and the RTC mark agree, whatever boots next.
+        crate::spirit::mark_clock(ctx);
         true
     } else {
         false

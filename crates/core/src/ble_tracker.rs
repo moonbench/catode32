@@ -31,6 +31,12 @@ pub fn poll(ctx: &mut GameContext) {
         return;
     };
     ctx.in_familiar_location = places::learn_ble(&mut ctx.ble_familiar, &mut ctx.ble_recent, &devices);
+    // The survey's RF fed the hardware RNG; the devices around are part of
+    // the moment too.
+    let heard = devices
+        .iter()
+        .map(|a| u32::from_le_bytes([a[2], a[3], a[4], a[5]]));
+    crate::spirit::entropy::stir_hw(ctx, crate::spirit::entropy::Source::Survey, heard);
     println!(
         "[BLE] Survey done: {} devices. familiar={} ({} known)",
         devices.len(),

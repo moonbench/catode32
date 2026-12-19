@@ -97,6 +97,9 @@ mod pet {
     pub const STATS: u8 = 24;
     /// The littermates: `[seed u64][accessory id u8][name]` records.
     pub const LITTERMATES: u8 = 25;
+    /// The cat's inner life, core: `[clock secs u32][continuous since
+    /// u32][entropy pool u64]`. Fixed layout, grows at the end.
+    pub const SPIRIT_CORE: u8 = 26;
 }
 
 mod world {
@@ -595,6 +598,11 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
             });
         }
     });
+    w.field(pet::SPIRIT_CORE, |w| {
+        w.u32(ctx.spirit.clock.secs());
+        w.u32(ctx.spirit.clock.continuous_since());
+        w.u64(ctx.spirit.pool);
+    });
 }
 
 fn encode_world(ctx: &GameContext, w: &mut Writer) {
@@ -955,6 +963,14 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
                 let accessory = AccessoryId::from_id(acc).unwrap_or(AccessoryId::Bandana);
                 let _ = ctx.littermates.push(Littermate::new(seed, name, accessory));
             });
+        }
+        pet::SPIRIT_CORE => {
+            if let (Some(secs), Some(since)) = (r.u32(), r.u32()) {
+                ctx.spirit.clock = crate::spirit::clock::RealClock::from_saved(secs, since);
+            }
+            if let Some(pool) = r.u64() {
+                ctx.spirit.pool = pool;
+            }
         }
         _ => {}
     });

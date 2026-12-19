@@ -175,6 +175,9 @@ fn missing_fields_keep_safe_defaults() {
     assert_eq!(ctx.fullness, defaults.fullness);
     assert_eq!(ctx.energy, defaults.energy);
     assert!(ctx.fullness > 0.0, "a missing stat must never mean a starving cat");
+    // Saved before the cat had an inner life: a fresh, neutral one.
+    assert_eq!(ctx.spirit.clock, defaults.spirit.clock);
+    assert_eq!(ctx.spirit.pool, defaults.spirit.pool);
 
     // Short stats value: the stats it has are applied, the rest keep defaults.
     let body = field(3, &[0u8; 8]);
@@ -346,6 +349,8 @@ fn migrates_largest_possible_v0_save() {
     want.meowteor_high_score = 0;
     want.herding_best_level = 0;
     want.treattoss_high_score = 0;
+    // ...and the inner life: a fresh, neutral one.
+    want.spirit = Default::default();
     assert_same_cat(&want, &cat, PLANT_TOL);
 }
 

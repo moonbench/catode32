@@ -27,6 +27,8 @@ pub mod debug_power_scene;
 #[cfg(debug_menu)]
 pub mod debug_stats_scene;
 #[cfg(debug_menu)]
+pub mod debug_spirit_scene;
+#[cfg(debug_menu)]
 pub mod debug_time_scene;
 #[cfg(all(debug_menu, feature = "wifi"))]
 pub mod debug_wifi_scene;
@@ -127,6 +129,8 @@ use debug_power_scene::DebugPowerScene;
 use debug_stats_scene::DebugStatsScene;
 #[cfg(debug_menu)]
 use debug_time_scene::DebugTimeScene;
+#[cfg(debug_menu)]
+use debug_spirit_scene::DebugSpiritScene;
 #[cfg(all(debug_menu, feature = "wifi"))]
 use debug_wifi_scene::DebugWifiScene;
 use forecast_scene::ForecastScene;
@@ -237,6 +241,8 @@ crate::dispatch_enum! {
         DebugWifi(DebugWifiScene)                 = DebugWifiScene::new(),
         #[cfg(all(debug_menu, feature = "ble"))]
         DebugSocial(DebugSocialScene)             = DebugSocialScene::new(),
+        #[cfg(debug_menu)]
+        DebugSpirit(DebugSpiritScene)             = DebugSpiritScene::new(),
         #[cfg(feature = "ble")]
         Social(SocialScene)                       = SocialScene::new(),
         #[cfg(feature = "ble")]

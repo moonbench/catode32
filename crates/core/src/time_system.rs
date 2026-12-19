@@ -171,6 +171,11 @@ impl TimeSystem {
     }
 
     pub fn advance(&mut self, ctx: &mut GameContext, dt: f32) {
+        // The cat's sense of real time runs at real speed, whatever the
+        // debug time speed.
+        if ctx.time_speed > 0.0 {
+            crate::spirit::advance(ctx, dt / ctx.time_speed);
+        }
         self.accumulator += dt * GAME_MINUTES_PER_SECOND;
         if self.accumulator < 1.0 {
             return;

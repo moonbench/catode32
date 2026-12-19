@@ -743,6 +743,9 @@ pub struct GameContext {
     pub medicine: u8,
     /// What moves the slow stats (RAM only, not saved). See `care_memory`.
     pub care: crate::care_memory::CareMemory,
+    /// The cat's inner life: its sense of real time and the real-world
+    /// entropy in its choices. Saved. See `spirit`.
+    pub spirit: crate::spirit::Spirit,
     /// Real seconds the cat has been hungry enough to get sick (fullness
     /// below `needs::HUNGER_SICK_BELOW`). RAM only, not saved.
     pub starving_secs: f32,
@@ -1102,6 +1105,7 @@ impl GameContext {
             last_checkup_day: None,
             vaccine_until_day: 0,
             care: crate::care_memory::CareMemory::new(),
+            spirit: crate::spirit::Spirit::new(),
             starving_secs: 0.0,
             zoomies_high_score: 0,
             maze_best_time: 0,
@@ -1342,6 +1346,7 @@ impl GameContext {
         self.last_checkup_day = None;
         self.vaccine_until_day = 0;
         crate::care_memory::reset(self);
+        crate::spirit::reset_for_new_pet(self);
         self.starving_secs = 0.0;
         self.recompute_health();
     }

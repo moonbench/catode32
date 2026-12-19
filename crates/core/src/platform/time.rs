@@ -140,3 +140,20 @@ pub fn now_us() -> u64 {
 pub fn delay(duration: Duration) {
     delay_until(Instant::now() + duration);
 }
+
+/// Microseconds on the RTC timer, which keeps counting through light sleep,
+/// deep sleep and every reset except a power-on. `None` where there is no
+/// such timer (the desktop simulator), so time spent off can't be measured.
+#[cfg(not(feature = "desktop"))]
+pub fn rtc_us() -> Option<u64> {
+    use esp_hal::{peripherals::RTC_TIMER, rtc_cntl::Rtc};
+    // SAFETY: `Rtc` is a zero-sized wrapper over global registers and this
+    // only reads the timer; the watchdog steals it the same way.
+    let rtc = Rtc::new(unsafe { RTC_TIMER::steal() });
+    Some(rtc.time_since_power_up().as_micros())
+}
+
+#[cfg(feature = "desktop")]
+pub fn rtc_us() -> Option<u64> {
+    None
+}
