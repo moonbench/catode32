@@ -70,6 +70,7 @@ fn visiting(secs: f32) -> GameContext {
         greeted: true,
         room: Default::default(),
         guest: None,
+        peer_protocol: 0,
     };
     ctx.record_visit_end(&visit);
     ctx.visit = Some(visit);

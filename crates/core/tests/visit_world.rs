@@ -68,6 +68,7 @@ fn guest_ctx() -> GameContext {
         greeted: false,
         room: Default::default(),
         guest: None,
+        peer_protocol: 0,
     });
     visit_world::begin_guest(&mut ctx);
     host_env(SceneId::Inside).show(&mut ctx);

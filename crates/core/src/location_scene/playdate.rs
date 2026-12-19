@@ -22,10 +22,8 @@ const HEARD_FLASH_DURATION: f32 = 5.5;
 const HEARING_CROWD_CAP: usize = 3;
 
 /// How long to wait for any `vst ` (or other visit traffic) from the
-/// peer before declaring the playdate dead and tearing it down. The
-/// peer sends its state at least every second, so 10 s is a real
-/// silence, not a few missed frames.
-const VISIT_SILENCE_TIMEOUT: f32 = 10.0;
+/// peer before declaring the playdate dead and tearing it down.
+const VISIT_SILENCE_TIMEOUT: f32 = social_link::VISIT_SILENCE_S;
 
 /// Inviter to invitee environment-sync broadcast interval.
 const VENV_INTERVAL: f32 = 1.0;
@@ -140,6 +138,10 @@ impl LocationScene {
                 continue;
             }
             if Some(item.src) == peer_addr {
+                if self.handle_game_frame(ctx, &item.data) {
+                    self.visit_silence_timer = 0.0;
+                    continue;
+                }
                 if let Some(peer_id) = social_msg::decode_vbeh(&item.data) {
                     self.visit_silence_timer = 0.0;
                     self.handle_peer_vbeh(ctx, peer_id);
@@ -336,9 +338,12 @@ impl LocationScene {
         let peer_addr = visit.peer_addr;
         // First room of the visit: say how long we've played together by
         // our count, so the two pets agree whether they're friends.
+        // And which games we can play together, over the link this time.
         if !visit.greeted {
             let secs = ctx.friendship_secs(&visit.peer_id);
             social_link::send_to(ctx, peer_addr, &social_msg::encode_vfr(secs));
+            let ver = social_msg::encode_ver(&social_msg::PeerVersion::OURS);
+            social_link::send_to(ctx, peer_addr, &ver);
         }
         match visit.role {
             crate::context::VisitRole::Inviter => send_room(ctx, peer_addr, self.scene_id),
@@ -350,6 +355,84 @@ impl LocationScene {
                     guest.ask_cooldown = 1.0;
                 }
             }
+        }
+    }
+
+    /// Games between the players (see [`crate::versus`]): the other
+    /// pet's version, its invites, and an answer for frames about a match
+    /// that isn't here. False for any other frame.
+    fn handle_game_frame(&mut self, ctx: &mut GameContext, data: &[u8]) -> bool {
+        if let Some(version) = social_msg::decode_ver(data) {
+            if let Some(visit) = ctx.visit.as_mut() {
+                visit.peer_protocol = version.protocol;
+            }
+            return true;
+        }
+        if let Some((id, game, seed)) = social_msg::decode_vgi(data) {
+            let showing = self.game_invite.is_some_and(|(m, _)| m.id == id);
+            if showing || self.declined_game == Some(id) {
+                return true;
+            }
+            let Some(game) = crate::versus::Game::from_wire(game) else {
+                // A game from a later firmware.
+                crate::scenes::versus::answer_invite(ctx, id, false);
+                return true;
+            };
+            let name = ctx.visit.as_ref().map(|v| v.peer_name.clone()).unwrap_or_default();
+            let mut text: heapless::String<64> = heapless::String::new();
+            crate::i18n::substitute(
+                &mut text,
+                t!("{name} wants to play {game}!"),
+                &[("name", name.as_str()), ("game", game.name())],
+            );
+            self.invite_confirm.open(text.as_str());
+            self.game_invite = Some((crate::versus::Match { id, game, i_invited: false, seed }, 0.0));
+            // The prompt goes over the room, so the menu closes.
+            self.menu_active = false;
+            return true;
+        }
+        if let Some((id, _)) = social_msg::decode_vgq(data) {
+            if self.game_invite.is_some_and(|(m, _)| m.id == id) {
+                self.game_invite = None;
+                self.invite_confirm.close();
+            }
+            return true;
+        }
+        if social_msg::match_frame_id(data).is_some() {
+            crate::scenes::versus::answer_stray(ctx, data);
+            return true;
+        }
+        false
+    }
+
+    /// The other player's game invite, while it's up: yes goes to the
+    /// game, no (or too long) tells them. `None` when there's none.
+    pub(super) fn answer_game_invite(
+        &mut self,
+        ctx: &mut GameContext,
+        buttons: &mut crate::input::Buttons,
+        dt: f32,
+    ) -> Option<Option<SceneId>> {
+        use crate::ui::confirm::ConfirmResult;
+        let (m, shown) = self.game_invite.as_mut()?;
+        let m = *m;
+        *shown += dt;
+        let too_long = *shown >= crate::scenes::versus::ANSWER_TIMEOUT_S || ctx.visit.is_none();
+        match (self.invite_confirm.handle_input(buttons), too_long) {
+            (ConfirmResult::Confirmed, _) => {
+                self.game_invite = None;
+                crate::scenes::versus::answer_invite(ctx, m.id, true);
+                ctx.versus = Some(m);
+                Some(Some(m.game.scene()))
+            }
+            (ConfirmResult::Cancelled, _) | (ConfirmResult::Pending, true) => {
+                self.game_invite = None;
+                self.invite_confirm.close();
+                self.declined_game = Some(m.id);
+                crate::scenes::versus::answer_invite(ctx, m.id, false);
+                Some(None)
+            }
+            (ConfirmResult::Pending, false) => Some(None),
         }
     }
 

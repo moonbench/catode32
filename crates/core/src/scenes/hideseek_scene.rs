@@ -10,6 +10,11 @@
 //!
 //! Two 57px grids sit side by side, your yard on the left and the pet's on
 //! the right, under a 6px status strip.
+//!
+//! On a playdate, play the other player instead (see [`crate::versus`]).
+//! Each hides their own boxes, then sends where they are: both devices
+//! then work out every pounce the same way, and nothing shows a box until
+//! it's found (or the round ends).
 
 use core::fmt::Write as _;
 use crate::reward::Reward;
@@ -20,6 +25,11 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
+#[cfg(feature = "ble")]
+use crate::{
+    scenes::versus::{Lobby, LobbyOut, Versus},
+    versus::{Game, Match},
+};
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -51,6 +61,23 @@ const OPTIONS_ITEMS: &[MenuItem<HideSeekAction>] = &[
     minigame::item(t!("New Game"), HideSeekAction::NewGame),
     minigame::exit_item(HideSeekAction::Exit),
 ];
+
+/// Against the other player: one can't start a new game alone.
+#[cfg(feature = "ble")]
+const VERSUS_HIDING_ITEMS: &[MenuItem<HideSeekAction>] = &[
+    minigame::item(t!("Random"), HideSeekAction::Random),
+    minigame::exit_item(HideSeekAction::Exit),
+];
+#[cfg(feature = "ble")]
+const VERSUS_ITEMS: &[MenuItem<HideSeekAction>] = &[minigame::exit_item(HideSeekAction::Exit)];
+
+/// Where our boxes are, once hidden: `[MSG_HIDDEN, box...]`, a byte per
+/// box (its first cell, top bit set when it lies across).
+#[cfg(feature = "ble")]
+const MSG_HIDDEN: u8 = crate::versus::MSG_GAME;
+/// A pounce: `[MSG_POUNCE, cell]`.
+#[cfg(feature = "ble")]
+const MSG_POUNCE: u8 = crate::versus::MSG_GAME + 1;
 
 const N: usize = 8;
 const CELLS: usize = N * N;
@@ -471,6 +498,17 @@ pub struct HideSeekScene {
     timer: f32,
     blink: f32,
     state: State,
+
+    /// Choosing between the pet and the other player, on a playdate.
+    #[cfg(feature = "ble")]
+    lobby: Option<Lobby>,
+    /// Playing the other player: "Pet" is them, and `away` is their yard
+    /// once they've said where they hid.
+    #[cfg(feature = "ble")]
+    versus: Option<Versus>,
+    /// Against the other player: we've told them where our boxes are.
+    #[cfg(feature = "ble")]
+    sent_hidden: bool,
 }
 
 impl HideSeekScene {
@@ -497,13 +535,53 @@ impl HideSeekScene {
             timer: 0.0,
             blink: 0.0,
             state: State::Hiding,
+            #[cfg(feature = "ble")]
+            lobby: None,
+            #[cfg(feature = "ble")]
+            versus: None,
+            #[cfg(feature = "ble")]
+            sent_hidden: false,
         }
+    }
+
+    /// Playing the other player rather than the pet.
+    fn versus(&self) -> bool {
+        #[cfg(feature = "ble")]
+        return self.versus.is_some();
+        #[cfg(not(feature = "ble"))]
+        false
+    }
+
+    /// Who pounces first this round: turn about, the other player's
+    /// invite deciding who starts a match.
+    fn player_starts(&self) -> bool {
+        #[cfg(feature = "ble")]
+        if let Some(v) = &self.versus {
+            return v.m.i_start(self.round_number);
+        }
+        self.round_number % 2 == 0
+    }
+
+    /// What the other side is called above its yard.
+    fn pet_label(&self) -> &str {
+        #[cfg(feature = "ble")]
+        if let Some(v) = &self.versus {
+            return v.short_name(8);
+        }
+        t!("Pet")
     }
 
     fn reset_round(&mut self, rng: &mut u32) {
         self.home = Yard::new();
         self.away = Yard::new();
-        self.away.place_random(rng);
+        // The other player's boxes come once they've hidden them.
+        if !self.versus() {
+            self.away.place_random(rng);
+        }
+        #[cfg(feature = "ble")]
+        {
+            self.sent_hidden = false;
+        }
 
         self.hide_cursor = 0;
         self.hide_horiz = true;
@@ -513,9 +591,13 @@ impl HideSeekScene {
         self.state = State::Hiding;
     }
 
+    /// Seeking starts once both yards are hidden.
     fn start_battle(&mut self) {
+        if self.home.next_len().is_some() || self.away.next_len().is_some() {
+            return;
+        }
         self.timer = 0.0;
-        self.state = if self.round_number % 2 == 0 {
+        self.state = if self.player_starts() {
             State::PlayerTurn
         } else {
             State::PetTurn
@@ -536,7 +618,14 @@ impl HideSeekScene {
 
     fn open_menu(&mut self) {
         self.menu_active = true;
-        let items = if self.state == State::Hiding { HIDING_ITEMS } else { OPTIONS_ITEMS };
+        let hiding = self.state == State::Hiding;
+        #[cfg(feature = "ble")]
+        if self.versus() {
+            let items = if hiding && self.home.next_len().is_some() { VERSUS_HIDING_ITEMS } else { VERSUS_ITEMS };
+            self.options_menu.reset_to(items);
+            return;
+        }
+        let items = if hiding { HIDING_ITEMS } else { OPTIONS_ITEMS };
         self.options_menu.reset_to(items);
     }
 
@@ -550,6 +639,8 @@ impl HideSeekScene {
                 match action {
                     HideSeekAction::Random => {
                         self.home.place_random(&mut rng);
+                        #[cfg(feature = "ble")]
+                        self.send_hidden(ctx);
                         self.start_battle();
                     }
                     HideSeekAction::NewGame => {
@@ -593,6 +684,13 @@ impl HideSeekScene {
         }
     }
 
+    /// The other player pounced on our yard at `cell`.
+    fn pet_pounce(&mut self, cell: usize) {
+        self.last_pet_pounce = Some(cell);
+        let outcome = self.home.pounce(cell);
+        self.land(false, outcome);
+    }
+
     fn land(&mut self, by_player: bool, outcome: Outcome) {
         self.timer = 0.0;
         self.blink = 0.0;
@@ -611,9 +709,20 @@ impl HideSeekScene {
             self.character.set_pose(PoseId::SittingSideHappy);
         }
 
+        self.set_end_popup(player_won);
+    }
+
+    fn set_end_popup(&mut self, player_won: bool) {
         let mut msg: String<64> = String::new();
         let _ = msg.push_str(if player_won { t!("You Win!") } else { t!("You Lose!") });
         let _ = write!(msg, "\n{}-{}\n", self.player_wins, self.pet_wins);
+        // Against the other player, A says we're ready for the next one.
+        #[cfg(feature = "ble")]
+        if self.versus.as_ref().is_some_and(|v| v.waiting(self.round_number + 1)) {
+            let _ = msg.push_str(t!("Waiting..."));
+            self.result_popup.set_text(msg.as_str(), false, true);
+            return;
+        }
         let _ = msg.push_str(t!("A: New Game"));
         self.result_popup.set_text(msg.as_str(), false, true);
     }
@@ -651,10 +760,12 @@ impl HideSeekScene {
         }
 
         r.draw_text_small(t!("You"), Point::new(LEFT_X, 0));
-        draw_status(r, LEFT_X, t!("Hide!"));
+        // All hidden, and the other player isn't yet.
+        let status = if self.home.next_len().is_none() { t!("Waiting...") } else { t!("Hide!") };
+        draw_status(r, LEFT_X, status);
 
         let mut buf: String<32> = String::new();
-        let _ = write!(buf, "{} {}-{} {}", t!("You"), self.player_wins, self.pet_wins, t!("Pet"));
+        let _ = write!(buf, "{} {}-{} {}", t!("You"), self.player_wins, self.pet_wins, self.pet_label());
         r.draw_text_small(buf.as_str(), Point::new(PANEL_X, 0));
         r.draw_text_small(t!("A: hide"), Point::new(PANEL_X, 10));
         r.draw_text_small(t!("B: turn"), Point::new(PANEL_X, 17));
@@ -705,7 +816,7 @@ impl HideSeekScene {
         }
 
         r.draw_text_small(t!("You"), Point::new(LEFT_X, 0));
-        r.draw_text_small(t!("Pet"), Point::new(RIGHT_X, 0));
+        r.draw_text_small(self.pet_label(), Point::new(RIGHT_X, 0));
         match self.state {
             State::PetTurn => draw_status(r, LEFT_X, "..."),
             State::Landed { by_player, outcome } => {
@@ -795,6 +906,133 @@ fn draw_status(r: &mut Renderer, gx: i32, text: &str) {
     r.draw_text_small(text, Point::new(gx + SPAN + 1 - w, 0));
 }
 
+#[cfg(feature = "ble")]
+impl HideSeekScene {
+    /// Opening: straight into a match the other player said yes to, or
+    /// asking who to play on a playdate.
+    fn enter_versus(&mut self, ctx: &mut GameContext) {
+        self.versus = None;
+        self.lobby = None;
+        match ctx.versus.take() {
+            Some(m) => self.start_versus(ctx, m),
+            None => self.lobby = Lobby::offer(ctx, Game::HideSeek),
+        }
+    }
+
+    fn start_versus(&mut self, ctx: &mut GameContext, m: Match) {
+        self.lobby = None;
+        self.versus = Some(Versus::new(ctx, m));
+        self.round_number = 0;
+        self.player_wins = 0;
+        self.pet_wins = 0;
+        let mut rng = ctx.rng;
+        self.reset_round(&mut rng);
+        ctx.rng = rng;
+    }
+
+    /// The lobby and the match, before the rest of `update`. `Some` ends
+    /// the frame there.
+    fn update_versus(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<Option<SceneId>> {
+        if let Some(lobby) = self.lobby.as_mut() {
+            return match lobby.update(ctx, buttons, dt) {
+                LobbyOut::Pending => Some(None),
+                LobbyOut::Pet | LobbyOut::Cancel => {
+                    self.lobby = None;
+                    Some(None)
+                }
+                LobbyOut::Play(m) if m.game == Game::HideSeek => {
+                    self.start_versus(ctx, m);
+                    Some(None)
+                }
+                LobbyOut::Play(m) => {
+                    ctx.versus = Some(m);
+                    Some(Some(m.game.scene()))
+                }
+                LobbyOut::Go(next) => Some(Some(next)),
+            };
+        }
+        let v = self.versus.as_mut()?;
+        if let Some(next) = v.poll(ctx, dt) {
+            return Some(Some(next));
+        }
+        if v.peer_left() {
+            return Some(v.after_left(ctx, buttons));
+        }
+        // Their boxes while we hide, their pounces on their turn; anything
+        // else waits its turn.
+        while matches!(self.state, State::Hiding | State::PetTurn) {
+            let Some(msg) = self.versus.as_mut().and_then(Versus::next) else {
+                break;
+            };
+            match (&msg[..], self.state) {
+                ([MSG_HIDDEN, boxes @ ..], State::Hiding) if self.away.next_len().is_some() => {
+                    self.take_hidden(boxes);
+                    self.start_battle();
+                }
+                ([MSG_POUNCE, cell], State::PetTurn) if (*cell as usize) < CELLS => {
+                    self.pet_pounce(*cell as usize);
+                }
+                _ => {}
+            }
+        }
+        // Hidden everything: say where.
+        if self.state == State::Hiding && self.home.next_len().is_none() {
+            self.send_hidden(ctx);
+        }
+        let next = self.round_number + 1;
+        let over = matches!(self.state, State::PlayerWin | State::PetWin);
+        let v = self.versus.as_mut()?;
+        if over && v.go(next) {
+            self.round_number = next;
+            let mut rng = ctx.rng;
+            self.reset_round(&mut rng);
+            ctx.rng = rng;
+        }
+        None
+    }
+
+    /// Tell the other player where our boxes are, once.
+    fn send_hidden(&mut self, ctx: &GameContext) {
+        if self.sent_hidden || self.home.next_len().is_some() {
+            return;
+        }
+        let mut msg = [MSG_HIDDEN; 1 + NBOX];
+        for (b, p) in self.home.boxes.iter().enumerate() {
+            msg[1 + b] = p.cell | (p.horiz as u8) << 7;
+        }
+        if let Some(v) = self.versus.as_mut() {
+            v.send(ctx, &msg);
+            self.sent_hidden = true;
+        }
+    }
+
+    /// Where the other player hid their boxes, in hiding order.
+    fn take_hidden(&mut self, boxes: &[u8]) {
+        let mut away = Yard::new();
+        for &b in boxes.iter().take(NBOX) {
+            away.place((b & 0x7F) as usize % CELLS, b & 0x80 != 0);
+        }
+        if away.next_len().is_none() {
+            self.away = away;
+        }
+    }
+
+    /// A on a finished round: ready for the next.
+    fn ready_for_next(&mut self, ctx: &GameContext) {
+        let next = self.round_number + 1;
+        if let Some(v) = self.versus.as_mut() {
+            v.ready(ctx, next);
+        }
+        self.set_end_popup(self.state == State::PlayerWin);
+    }
+
+    fn send_pounce(&mut self, ctx: &GameContext, cell: usize) {
+        if let Some(v) = self.versus.as_mut() {
+            v.send(ctx, &[MSG_POUNCE, cell as u8]);
+        }
+    }
+}
+
 impl Scene for HideSeekScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.round_number = 0;
@@ -802,12 +1040,22 @@ impl Scene for HideSeekScene {
         self.pet_wins = 0;
         self.level = pet_level(ctx.intelligence);
         self.character.set_pose(PoseId::SittingSideNeutral);
+        #[cfg(feature = "ble")]
+        {
+            self.versus = None;
+        }
         let mut rng = ctx.rng;
         self.reset_round(&mut rng);
         ctx.rng = rng;
+        #[cfg(feature = "ble")]
+        self.enter_versus(ctx);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        #[cfg(feature = "ble")]
+        if let Some(v) = self.versus.as_mut() {
+            v.leave(ctx);
+        }
         let ended = matches!(self.state, State::PlayerWin | State::PetWin);
         let total_rounds = self.round_number + if ended { 1 } else { 0 };
         rewards(total_rounds as u32).apply(ctx);
@@ -825,6 +1073,10 @@ impl Scene for HideSeekScene {
             self.blink -= 2.0 * BLINK;
         }
 
+        #[cfg(feature = "ble")]
+        if let Some(next) = self.update_versus(ctx, buttons, dt) {
+            return next;
+        }
         if self.menu_active {
             return self.handle_menu(ctx, buttons);
         }
@@ -845,16 +1097,18 @@ impl Scene for HideSeekScene {
                 if buttons.was_just_pressed(Button::A) && self.away.shot[self.aim] == UNKNOWN {
                     let outcome = self.away.pounce(self.aim);
                     self.land(true, outcome);
+                    #[cfg(feature = "ble")]
+                    self.send_pounce(ctx, self.aim);
                 }
             }
+            // The other player's turn: their pounce comes over the air.
+            State::PetTurn if self.versus() => {}
             State::PetTurn => {
                 self.timer += dt;
                 if self.timer >= PET_THINK_DELAY {
                     let view = self.home.view();
                     if let Some(c) = choose_pounce(&view, self.level, &mut rng) {
-                        self.last_pet_pounce = Some(c);
-                        let outcome = self.home.pounce(c);
-                        self.land(false, outcome);
+                        self.pet_pounce(c);
                     }
                 }
             }
@@ -878,6 +1132,12 @@ impl Scene for HideSeekScene {
             State::PlayerWin | State::PetWin => {
                 self.timer += dt;
                 if buttons.was_just_pressed(Button::A) && self.timer >= END_DELAY {
+                    #[cfg(feature = "ble")]
+                    if self.versus() {
+                        ctx.rng = rng;
+                        self.ready_for_next(ctx);
+                        return None;
+                    }
                     self.round_number += 1;
                     self.reset_round(&mut rng);
                 }
@@ -889,12 +1149,21 @@ impl Scene for HideSeekScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        #[cfg(feature = "ble")]
+        if let Some(lobby) = &self.lobby {
+            lobby.draw(renderer);
+            return;
+        }
         if self.menu_active {
             self.options_menu.draw(renderer);
         } else if self.state == State::Hiding {
             self.draw_hiding(renderer, ctx);
         } else {
             self.draw_battle(renderer);
+        }
+        #[cfg(feature = "ble")]
+        if let Some(v) = self.versus.as_ref().filter(|v| v.peer_left() && !self.menu_active) {
+            v.draw_left(renderer);
         }
     }
 }

@@ -90,6 +90,8 @@ pub mod vacation_base;
 pub mod vacation_beach_scene;
 pub mod vacation_forest_scene;
 pub mod vacation_park_scene;
+#[cfg(feature = "ble")]
+pub mod versus;
 pub mod vet_scene;
 #[cfg(feature = "wifi")]
 pub mod wifiscan_scene;

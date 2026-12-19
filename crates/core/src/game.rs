@@ -255,7 +255,9 @@ impl Game {
         self.context.apply_due_led_cues(time::now_us());
 
         // Reset the inactivity timer whenever the player is touching a button.
-        if self.buttons.any_pressed() {
+        // So does the other player moving in a match: waiting on them isn't
+        // being idle, and sleeping would end the playdate.
+        if self.buttons.any_pressed() || core::mem::take(&mut self.context.peer_activity) {
             self.sleep_manager.notify_activity();
         }
         self.sleep_manager.update_dim(&mut self.renderer);

@@ -933,5 +933,16 @@
   "Press {button} to wake": "Druk op {button} om te wekken",
   "Couldn't save. Not hibernating.": "Opslaan mislukt. Geen winterslaap.",
   "Enjoy the trip!": "Goede reis!",
-  "Park trip: {cost}c\n{name} is there!": "Park: {cost}m\n{name} is er!"
+  "Park trip: {cost}c\n{name} is there!": "Park: {cost}m\n{name} is er!",
+  "vs Pet": "tegen huisdier",
+  "vs {name}": "tegen {name}",
+  "{name} said no.": "{name} zei nee.",
+  "{name} didn't answer.": "{name} reageerde niet.",
+  "{name} left the game.": "{name} heeft het spel verlaten.",
+  "{name} wants to play {game}!": "{name} wil {game} spelen!",
+  "Play a game": "Spelletje doen",
+  "End visit": "Bezoek beëindigen",
+  "End visit?": "Bezoek beëindigen?",
+  "{name} had the\nlongest row": "{name} had de\nlangste rij",
+  "{name}'s shot": "Beurt {name}"
 }

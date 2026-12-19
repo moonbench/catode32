@@ -741,10 +741,17 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
 ///    playdates they can join (`ver `). Still plays with 1: its `venv`
 ///    starts as 1's did, and 1 ignores the frames it doesn't know.
 ///
+/// 3. Games between the two players (`vgi `, `vga `, `vgm `, `vgk `,
+///    `vgq `; see [`crate::versus`]), offered only to a pet at 3 or later,
+///    and `ver ` also goes over the link as a visit starts. Still plays
+///    with 1 and 2, which never see an invite.
+///
 /// `venv` later grew again, to carry the host's holidays and year, without
 /// a bump: older pets read only the bytes they know, and a guest shows no
 /// holidays for a host that doesn't send them.
-pub const PLAYDATE_PROTOCOL: u8 = 2;
+pub const PLAYDATE_PROTOCOL: u8 = 3;
+/// The first protocol that plays games between players.
+pub const VERSUS_PROTOCOL: u8 = 3;
 /// The oldest protocol we can still play with. Raise it, noting why
 /// above, when a change leaves older pets unable to play with this one;
 /// they're then told they need an update.
@@ -875,4 +882,155 @@ pub fn decode_vfr(data: &[u8]) -> Option<f32> {
         return None;
     }
     Some(u16::from_le_bytes([data[4], data[5]]) as f32)
+}
+
+// --- Games between players (see [`crate::versus`]) ------------------------
+
+/// A game invite during a playdate. Body: u8 match id, u8 game (see
+/// [`crate::versus::Game`]), u32-LE seed both sides deal from. Repeated
+/// until answered or called off.
+pub const TAG_VGI: [u8; 4] = *b"vgi ";
+/// The answer to a `vgi `. Body: u8 match id, u8 1 for yes, 0 for no.
+pub const TAG_VGA: [u8; 4] = *b"vga ";
+/// Part of a message within a match. Body: u8 match id, u16-LE sequence
+/// number, u8 part (index in the high nibble, count in the low), then up
+/// to [`VGM_PART_MAX`] bytes of the message.
+pub const TAG_VGM: [u8; 4] = *b"vgm ";
+/// How far a match's messages have arrived. Body: u8 match id, u16-LE the
+/// sequence number expected next. Also sent now and then as a heartbeat.
+pub const TAG_VGK: [u8; 4] = *b"vgk ";
+/// Leaving a match, or there's no such match here. Body: u8 match id, u8
+/// [`QuitReason`].
+pub const TAG_VGQ: [u8; 4] = *b"vgq ";
+
+const VGM_HEAD: usize = 4 + 4;
+/// Message bytes in one `vgm ` frame.
+pub const VGM_PART_MAX: usize = FRAME_MAX - VGM_HEAD;
+
+/// Why a `vgq ` was sent.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum QuitReason {
+    /// The player left the game (or called off the invite).
+    Left,
+    /// No such match here: the game was left, or an answer came too late.
+    NotHere,
+}
+
+wire_enum_default! {
+    QuitReason, quit_to_wire, quit_from_wire, QuitReason::Left;
+    Left    => 0,
+    NotHere => 1,
+}
+
+pub fn encode_vgi(id: u8, game: u8, seed: u32) -> [u8; 10] {
+    let mut buf = [0u8; 10];
+    buf[0..4].copy_from_slice(&TAG_VGI);
+    buf[4] = id;
+    buf[5] = game;
+    buf[6..10].copy_from_slice(&seed.to_le_bytes());
+    buf
+}
+
+/// Decode a `vgi `: (match id, game byte, seed).
+pub fn decode_vgi(data: &[u8]) -> Option<(u8, u8, u32)> {
+    if data.len() < 10 || data[0..4] != TAG_VGI {
+        return None;
+    }
+    Some((data[4], data[5], u32::from_le_bytes([data[6], data[7], data[8], data[9]])))
+}
+
+pub fn encode_vga(id: u8, yes: bool) -> [u8; 6] {
+    let mut buf = [0u8; 6];
+    buf[0..4].copy_from_slice(&TAG_VGA);
+    buf[4] = id;
+    buf[5] = yes as u8;
+    buf
+}
+
+/// Decode a `vga `: (match id, yes).
+pub fn decode_vga(data: &[u8]) -> Option<(u8, bool)> {
+    if data.len() < 6 || data[0..4] != TAG_VGA {
+        return None;
+    }
+    Some((data[4], data[5] != 0))
+}
+
+/// One part of a match message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MsgPart {
+    pub id: u8,
+    pub seq: u16,
+    pub index: u8,
+    pub count: u8,
+    pub bytes: heapless::Vec<u8, VGM_PART_MAX>,
+}
+
+pub fn encode_vgm(part: &MsgPart) -> heapless::Vec<u8, FRAME_MAX> {
+    let mut buf = heapless::Vec::new();
+    let _ = buf.extend_from_slice(&TAG_VGM);
+    let _ = buf.push(part.id);
+    let _ = buf.extend_from_slice(&part.seq.to_le_bytes());
+    let _ = buf.push((part.index & 0x0F) << 4 | (part.count & 0x0F));
+    let _ = buf.extend_from_slice(&part.bytes);
+    buf
+}
+
+pub fn decode_vgm(data: &[u8]) -> Option<MsgPart> {
+    if data.len() < VGM_HEAD || data[0..4] != TAG_VGM {
+        return None;
+    }
+    let (index, count) = (data[7] >> 4, data[7] & 0x0F);
+    if count == 0 || index >= count {
+        return None;
+    }
+    Some(MsgPart {
+        id: data[4],
+        seq: u16::from_le_bytes([data[5], data[6]]),
+        index,
+        count,
+        bytes: heapless::Vec::from_slice(&data[VGM_HEAD..]).ok()?,
+    })
+}
+
+pub fn encode_vgk(id: u8, next: u16) -> [u8; 7] {
+    let mut buf = [0u8; 7];
+    buf[0..4].copy_from_slice(&TAG_VGK);
+    buf[4] = id;
+    buf[5..7].copy_from_slice(&next.to_le_bytes());
+    buf
+}
+
+/// Decode a `vgk `: (match id, next sequence number expected).
+pub fn decode_vgk(data: &[u8]) -> Option<(u8, u16)> {
+    if data.len() < 7 || data[0..4] != TAG_VGK {
+        return None;
+    }
+    Some((data[4], u16::from_le_bytes([data[5], data[6]])))
+}
+
+pub fn encode_vgq(id: u8, reason: QuitReason) -> [u8; 6] {
+    let mut buf = [0u8; 6];
+    buf[0..4].copy_from_slice(&TAG_VGQ);
+    buf[4] = id;
+    buf[5] = quit_to_wire(reason);
+    buf
+}
+
+/// Decode a `vgq `: (match id, reason).
+pub fn decode_vgq(data: &[u8]) -> Option<(u8, QuitReason)> {
+    if data.len() < 6 || data[0..4] != TAG_VGQ {
+        return None;
+    }
+    Some((data[4], quit_from_wire(data[5])))
+}
+
+/// The match id a match frame (`vgm `, `vgk `, `vgq `, `vga `) is about,
+/// for answering one that isn't ours.
+pub fn match_frame_id(data: &[u8]) -> Option<u8> {
+    let tag = data.get(..4)?;
+    if tag == TAG_VGM || tag == TAG_VGK || tag == TAG_VGQ || tag == TAG_VGA {
+        data.get(4).copied()
+    } else {
+        None
+    }
 }

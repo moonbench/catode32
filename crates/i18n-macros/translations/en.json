@@ -933,5 +933,16 @@
   "Press {button} to wake": "Press {button} to wake",
   "Couldn't save. Not hibernating.": "Couldn't save. Not hibernating.",
   "Enjoy the trip!": "Enjoy the trip!",
-  "Park trip: {cost}c\n{name} is there!": "Park trip: {cost}c\n{name} is there!"
+  "Park trip: {cost}c\n{name} is there!": "Park trip: {cost}c\n{name} is there!",
+  "vs Pet": "vs Pet",
+  "vs {name}": "vs {name}",
+  "{name} said no.": "{name} said no.",
+  "{name} didn't answer.": "{name} didn't answer.",
+  "{name} left the game.": "{name} left the game.",
+  "{name} wants to play {game}!": "{name} wants to play {game}!",
+  "Play a game": "Play a game",
+  "End visit": "End visit",
+  "End visit?": "End visit?",
+  "{name} had the\nlongest row": "{name} had the\nlongest row",
+  "{name}'s shot": "{name}'s shot"
 }

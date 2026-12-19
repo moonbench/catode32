@@ -933,5 +933,16 @@
   "Press {button} to wake": "Pulsa {button} para despertar",
   "Couldn't save. Not hibernating.": "No se pudo guardar. No se hiberna.",
   "Enjoy the trip!": "¡Buen viaje!",
-  "Park trip: {cost}c\n{name} is there!": "Parque: {cost}c\n¡{name} está allí!"
+  "Park trip: {cost}c\n{name} is there!": "Parque: {cost}c\n¡{name} está allí!",
+  "vs Pet": "vs mascota",
+  "vs {name}": "vs {name}",
+  "{name} said no.": "{name} dijo que no.",
+  "{name} didn't answer.": "{name} no respondió.",
+  "{name} left the game.": "{name} dejó la partida.",
+  "{name} wants to play {game}!": "¡{name} quiere jugar a {game}!",
+  "Play a game": "Jugar un juego",
+  "End visit": "Terminar visita",
+  "End visit?": "¿Terminar la visita?",
+  "{name} had the\nlongest row": "{name} tenía\nfila más larga",
+  "{name}'s shot": "Tira {name}"
 }

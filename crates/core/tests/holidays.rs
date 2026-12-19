@@ -264,6 +264,7 @@ fn a_guest_shows_the_hosts_holidays() {
         greeted: false,
         room: Default::default(),
         guest: None,
+        peer_protocol: 0,
     });
     visit_world::begin_guest(&mut ctx);
     // Until the host says, none.

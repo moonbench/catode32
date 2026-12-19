@@ -52,11 +52,41 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
+    scenes::versus::{Lobby, LobbyOut},
     ui::{
         confirm::{Confirm, ConfirmResult},
+        menu::{Menu, MenuItem, MenuResult},
         popup::Popup,
     },
+    versus::Game,
 };
+
+/// What a row of the playdate menu does.
+#[derive(Clone, Copy)]
+enum VisitAction {
+    Play(Game),
+    End,
+}
+
+const fn game_row(game: Game, label: &'static str) -> MenuItem<VisitAction> {
+    MenuItem { label, icon: None, submenu: None, action: Some(VisitAction::Play(game)), confirm: None, confirm_on_vacation: None }
+}
+
+/// The games, in the Games menu's order. Scratch stays untranslated there
+/// too (t!("Scratch") is the verb).
+const VISIT_GAMES: &[MenuItem<VisitAction>] = &[
+    game_row(Game::Scratch, "Scratch"),
+    game_row(Game::TicTacToe, t!("TicTacToe")),
+    game_row(Game::Reversi, t!("Reversi")),
+    game_row(Game::HideSeek, t!("Hide & Seek")),
+    game_row(Game::Purrimeter, t!("Purrimeter")),
+];
+
+/// During a playdate with a pet that plays games with us.
+const VISIT_MENU: &[MenuItem<VisitAction>] = &[
+    MenuItem { label: t!("Play a game"), icon: None, submenu: Some(VISIT_GAMES), action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("End visit"), icon: None, submenu: None, action: Some(VisitAction::End), confirm: Some(t!("End visit?")), confirm_on_vacation: None },
+];
 
 const HELLO_INTERVAL: f32 = 2.0;
 const NEARBY_TIMEOUT: f32 = 6.0;
@@ -156,6 +186,11 @@ enum State {
     /// to leave. Shows an "End visit?" confirm; A ends, B returns to
     /// the previous scene without disturbing the visit.
     Visiting,
+    /// Active playdate with a pet that plays games with us: "Play a game"
+    /// or "End visit".
+    VisitMenu,
+    /// Inviting the other player to a game, from the playdate menu.
+    GameInvite(Lobby),
 }
 
 pub struct SocialScene {
@@ -169,6 +204,7 @@ pub struct SocialScene {
     /// Shared yes/no dialog used both for incoming `vreq` invites
     /// (Invited state) and the leave-visit prompt (Visiting state).
     confirm: Confirm,
+    visit_menu: Menu<VisitAction>,
     /// A "needs an update" message over the list, and how much longer
     /// it stays.
     notice: Option<f32>,
@@ -184,6 +220,7 @@ impl SocialScene {
             hello_timer: 0.0,
             declined: None,
             confirm: Confirm::new(),
+            visit_menu: Menu::new(VISIT_MENU),
             notice: None,
             popup: Popup::new(10, 14, 108, 36),
         }
@@ -358,6 +395,15 @@ impl SocialScene {
         peer_name: PetName,
         role: VisitRole,
     ) {
+        // Its `ver `, if one came; the visit's first room sends ours over
+        // the link as well, in case one went missing.
+        let peer_protocol = self
+            .nearby
+            .iter()
+            .find(|e| e.addr == peer_addr)
+            .and_then(|e| e.version)
+            .unwrap_or(PeerVersion::LEGACY)
+            .protocol;
         ctx.visit = Some(VisitState {
             peer_addr,
             peer_id,
@@ -367,6 +413,7 @@ impl SocialScene {
             greeted: false,
             room: Default::default(),
             guest: None,
+            peer_protocol,
         });
         // The invitee is the guest at the inviter's place.
         if role == VisitRole::Invitee {
@@ -416,9 +463,12 @@ impl Scene for SocialScene {
         // If we arrived while a visit is already in progress (the
         // user re-opened the menu mid-playdate), jump straight to
         // Visiting and offer to leave.
-        if ctx.visit.is_some() {
+        if crate::scenes::versus::can_play(ctx) {
+            self.state = State::VisitMenu;
+            self.visit_menu.reset_to(VISIT_MENU);
+        } else if ctx.visit.is_some() {
             self.state = State::Visiting;
-            self.confirm.open("End visit?");
+            self.confirm.open(t!("End visit?"));
         } else {
             self.state = State::Browsing;
         }
@@ -454,7 +504,10 @@ impl Scene for SocialScene {
             }
         }
 
-        self.drain_and_dispatch(ctx);
+        // An invite reads the radio itself.
+        if !matches!(self.state, State::GameInvite(_)) {
+            self.drain_and_dispatch(ctx);
+        }
         self.prune_nearby(dt);
 
         // A "needs an update" message: A or B (or time) clears it.
@@ -525,6 +578,27 @@ impl Scene for SocialScene {
                     ConfirmResult::Pending => {}
                 }
             }
+            State::VisitMenu => match self.visit_menu.handle_input(buttons, false) {
+                MenuResult::Continue => {}
+                MenuResult::Closed => return Some(ctx.last_main_scene),
+                MenuResult::Action(VisitAction::End) => {
+                    social_link::end_visit(ctx, true);
+                    return Some(ctx.pending_scene.take().unwrap_or(ctx.last_main_scene));
+                }
+                MenuResult::Action(VisitAction::Play(game)) => {
+                    self.state = State::GameInvite(Lobby::invite(ctx, game));
+                }
+            },
+            State::GameInvite(lobby) => match lobby.update(ctx, buttons, dt) {
+                LobbyOut::Pending => {}
+                LobbyOut::Play(m) => {
+                    ctx.versus = Some(m);
+                    return Some(m.game.scene());
+                }
+                // Only the games themselves offer the pet.
+                LobbyOut::Cancel | LobbyOut::Pet => self.state = State::VisitMenu,
+                LobbyOut::Go(next) => return Some(next),
+            },
             State::Invited {
                 peer_addr, peer_id, elapsed, ..
             } => {
@@ -561,7 +635,7 @@ impl Scene for SocialScene {
         // A successful handshake (either side) sets `ctx.visit`
         // during dispatch or input handling above. Return the scene
         // swap here so it actually fires.
-        if ctx.visit.is_some() && !matches!(self.state, State::Visiting) {
+        if ctx.visit.is_some() && matches!(self.state, State::Browsing | State::Inviting { .. } | State::Invited { .. }) {
             // Walk over to the host's house first, then into its
             // living room.
             ctx.trip = Some(crate::scenes::travel_scene::Trip { home: false, then: SceneId::Inside });
@@ -584,6 +658,8 @@ impl Scene for SocialScene {
             State::Invited { .. } | State::Visiting => {
                 self.confirm.draw(renderer);
             }
+            State::VisitMenu => self.visit_menu.draw(renderer),
+            State::GameInvite(lobby) => lobby.draw(renderer),
         }
     }
 }

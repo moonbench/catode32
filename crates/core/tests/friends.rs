@@ -76,6 +76,7 @@ fn visit(id: PetId, name: &str, secs: f32) -> VisitState {
         greeted: true,
         room: Default::default(),
         guest: None,
+        peer_protocol: 0,
     }
 }
 

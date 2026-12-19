@@ -1,4 +1,5 @@
-//! TicTacToe minigame. Play against the pet on a 3x3, 4x4, or 5x5 board.
+//! TicTacToe minigame. Play against the pet on a 3x3, 4x4, or 5x5 board,
+//! or on a playdate against the other player (see [`crate::versus`]).
 
 use crate::reward::Reward;
 use embedded_graphics::prelude::{Point, Size};
@@ -8,6 +9,11 @@ use micromath::F32Ext;
 use crate::t;
 
 use crate::scenes::minigame;
+#[cfg(feature = "ble")]
+use crate::{
+    scenes::versus::{Lobby, LobbyOut, Versus},
+    versus::{Game, Match},
+};
 use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{
@@ -58,6 +64,14 @@ const OPTIONS_ITEMS: &[MenuItem<TicTacToeAction>] = &[
     minigame::exit_item(TicTacToeAction::Exit),
 ];
 
+/// Against the other player: one can't start a new game alone.
+#[cfg(feature = "ble")]
+const VERSUS_ITEMS: &[MenuItem<TicTacToeAction>] = &[minigame::exit_item(TicTacToeAction::Exit)];
+
+/// A move in a match: `[MSG_MOVE, cell]`.
+#[cfg(feature = "ble")]
+const MSG_MOVE: u8 = crate::versus::MSG_GAME;
+
 pub struct TicTacToeScene {
     options_menu: Menu<TicTacToeAction>,
     menu_active: bool,
@@ -80,6 +94,13 @@ pub struct TicTacToeScene {
     pet_think_timer: f32,
     end_delay_timer: f32,
     state: State,
+
+    /// Choosing between the pet and the other player, on a playdate.
+    #[cfg(feature = "ble")]
+    lobby: Option<Lobby>,
+    /// Playing the other player: "Pet" is them.
+    #[cfg(feature = "ble")]
+    versus: Option<Versus>,
 }
 
 impl TicTacToeScene {
@@ -106,6 +127,10 @@ impl TicTacToeScene {
             pet_think_timer: 0.0,
             end_delay_timer: 0.0,
             state: State::PlayerTurn,
+            #[cfg(feature = "ble")]
+            lobby: None,
+            #[cfg(feature = "ble")]
+            versus: None,
         };
         scene.reset_game();
         scene
@@ -139,11 +164,29 @@ impl TicTacToeScene {
 
         self.character.set_pose(PoseId::LayingSideNeutral);
 
-        self.state = if self.round_number % 2 == 0 {
+        self.state = if self.player_starts() {
             State::PlayerTurn
         } else {
             State::PetTurn
         };
+    }
+
+    /// Who goes first this round: turn about, the other player's invite
+    /// deciding who starts a match.
+    fn player_starts(&self) -> bool {
+        #[cfg(feature = "ble")]
+        if let Some(v) = &self.versus {
+            return v.m.i_start(self.round_number);
+        }
+        self.round_number % 2 == 0
+    }
+
+    /// Playing the other player rather than the pet.
+    fn versus(&self) -> bool {
+        #[cfg(feature = "ble")]
+        return self.versus.is_some();
+        #[cfg(not(feature = "ble"))]
+        false
     }
 
     fn generate_win_lines(&mut self) {
@@ -274,7 +317,7 @@ impl TicTacToeScene {
                         let _ = msg.push('\n');
                     }
                     PET => {
-                        let _ = msg.push_str(t!("Pet had the\nlongest row"));
+                        let _ = msg.push_str(self.pet_had_longest().as_str());
                         let _ = msg.push('\n');
                     }
                     _ => {}
@@ -282,6 +325,14 @@ impl TicTacToeScene {
                 let _ = msg.push_str(t!("A: New Game"));
             }
             _ => return,
+        }
+        // Against the other player, A says we're ready for the next one.
+        #[cfg(feature = "ble")]
+        if self.versus.as_ref().is_some_and(|v| v.waiting(self.round_number + 1)) {
+            if let Some(i) = msg.rfind('\n') {
+                msg.truncate(i + 1);
+                let _ = msg.push_str(t!("Waiting..."));
+            }
         }
         self.result_popup.set_text(msg.as_str(), false, true);
         self.result_popup.fit_height(40, 20);
@@ -393,7 +444,15 @@ impl TicTacToeScene {
             }
         }
 
-        if let Some(m) = best_move {
+        match best_move {
+            Some(m) => self.place_pet_mark(m),
+            None => self.state = State::PlayerTurn,
+        }
+    }
+
+    /// The pet's (or the other player's) mark goes in `m`.
+    fn place_pet_mark(&mut self, m: usize) {
+        {
             self.board[m] = PET;
             if let Some(li) = self.check_winner(PET) {
                 self.winning_line = Some(li);
@@ -407,14 +466,13 @@ impl TicTacToeScene {
             } else {
                 self.state = State::PlayerTurn;
             }
-        } else {
-            self.state = State::PlayerTurn;
         }
     }
 
-    fn player_place_mark(&mut self) {
+    /// Returns whether a mark went down.
+    fn player_place_mark(&mut self) -> bool {
         if self.board[self.cursor_pos] != EMPTY {
-            return;
+            return false;
         }
         self.board[self.cursor_pos] = PLAYER;
         if let Some(li) = self.check_winner(PLAYER) {
@@ -430,6 +488,7 @@ impl TicTacToeScene {
             self.state = State::PetTurn;
             self.pet_think_timer = 0.0;
         }
+        true
     }
 
     fn draw_board(&self, r: &mut Renderer) {
@@ -485,13 +544,34 @@ impl TicTacToeScene {
         r.draw_rect(Point::new(cx + 1, cy + 1), Size::new(s, s), false);
     }
 
+    fn pet_had_longest(&self) -> heapless::String<32> {
+        #[cfg(feature = "ble")]
+        if let Some(v) = &self.versus {
+            let mut out = heapless::String::new();
+            let _ = out.push_str(v.named(t!("{name} had the\nlongest row")).as_str());
+            return out;
+        }
+        let mut out = heapless::String::new();
+        let _ = out.push_str(t!("Pet had the\nlongest row"));
+        out
+    }
+
+    /// What the score column calls the other side.
+    fn pet_label(&self) -> &str {
+        #[cfg(feature = "ble")]
+        if let Some(v) = &self.versus {
+            return v.short_name(5);
+        }
+        t!("Pet")
+    }
+
     fn draw_score(&self, r: &mut Renderer) {
         let score_x = 62;
         let mut buf: String<8> = String::new();
         r.draw_text(t!("You"), Point::new(score_x, 4));
         format_score(&mut buf, self.player_score);
         r.draw_text(buf.as_str(), Point::new(score_x, 12));
-        r.draw_text(t!("Pet"), Point::new(score_x + 28, 4));
+        r.draw_text(self.pet_label(), Point::new(score_x + 28, 4));
         buf.clear();
         format_score(&mut buf, self.pet_score);
         r.draw_text(buf.as_str(), Point::new(score_x + 28, 12));
@@ -516,6 +596,11 @@ impl TicTacToeScene {
 
     fn open_menu(&mut self) {
         self.menu_active = true;
+        #[cfg(feature = "ble")]
+        if self.versus() {
+            self.options_menu.reset_to(VERSUS_ITEMS);
+            return;
+        }
         self.options_menu.reset_to(OPTIONS_ITEMS);
     }
 
@@ -552,15 +637,112 @@ fn format_score(out: &mut String<8>, v: f32) {
     }
 }
 
-impl Scene for TicTacToeScene {
-    fn enter(&mut self, _ctx: &mut GameContext) {
+#[cfg(feature = "ble")]
+impl TicTacToeScene {
+    /// Opening: straight into a match the other player said yes to, or
+    /// asking who to play on a playdate.
+    fn enter_versus(&mut self, ctx: &mut GameContext) {
+        self.versus = None;
+        self.lobby = None;
+        match ctx.versus.take() {
+            Some(m) => self.start_versus(ctx, m),
+            None => self.lobby = Lobby::offer(ctx, Game::TicTacToe),
+        }
+    }
+
+    fn start_versus(&mut self, ctx: &GameContext, m: Match) {
+        self.lobby = None;
+        self.versus = Some(Versus::new(ctx, m));
         self.round_number = 0;
         self.player_score = 0.0;
         self.pet_score = 0.0;
         self.reset_game();
     }
 
+    /// The lobby and the match, before the rest of `update`. `Some` ends
+    /// the frame there.
+    fn update_versus(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<Option<SceneId>> {
+        if let Some(lobby) = self.lobby.as_mut() {
+            return match lobby.update(ctx, buttons, dt) {
+                LobbyOut::Pending => Some(None),
+                LobbyOut::Pet | LobbyOut::Cancel => {
+                    self.lobby = None;
+                    Some(None)
+                }
+                LobbyOut::Play(m) if m.game == Game::TicTacToe => {
+                    self.start_versus(ctx, m);
+                    Some(None)
+                }
+                LobbyOut::Play(m) => {
+                    ctx.versus = Some(m);
+                    Some(Some(m.game.scene()))
+                }
+                LobbyOut::Go(next) => Some(Some(next)),
+            };
+        }
+        let v = self.versus.as_mut()?;
+        if let Some(next) = v.poll(ctx, dt) {
+            return Some(Some(next));
+        }
+        if v.peer_left() {
+            return Some(v.after_left(ctx, buttons));
+        }
+        // Their moves on their turn; one that comes early (we're still
+        // showing a pass, or the last round) waits for it.
+        while self.state == State::PetTurn {
+            let Some(msg) = self.versus.as_mut().and_then(Versus::next) else {
+                break;
+            };
+            if let [MSG_MOVE, cell] = &msg[..] {
+                let cell = *cell as usize;
+                if cell < self.board_size * self.board_size && self.board[cell] == EMPTY {
+                    self.place_pet_mark(cell);
+                }
+            }
+        }
+        let next = self.round_number + 1;
+        let over = self.round_over();
+        let v = self.versus.as_mut()?;
+        if over && v.go(next) {
+            self.round_number = next;
+            self.reset_game();
+        }
+        None
+    }
+
+    /// A on a finished round: ready for the next.
+    fn ready_for_next(&mut self, ctx: &GameContext) {
+        let next = self.round_number + 1;
+        if let Some(v) = self.versus.as_mut() {
+            v.ready(ctx, next);
+        }
+        self.set_end_popup();
+    }
+
+    fn send_move(&mut self, ctx: &GameContext, cell: usize) {
+        if let Some(v) = self.versus.as_mut() {
+            v.send(ctx, &[MSG_MOVE, cell as u8]);
+        }
+    }
+}
+
+impl Scene for TicTacToeScene {
+    fn enter(&mut self, ctx: &mut GameContext) {
+        self.round_number = 0;
+        self.player_score = 0.0;
+        self.pet_score = 0.0;
+        self.reset_game();
+        #[cfg(feature = "ble")]
+        self.enter_versus(ctx);
+        #[cfg(not(feature = "ble"))]
+        let _ = ctx;
+    }
+
     fn exit(&mut self, ctx: &mut GameContext) {
+        #[cfg(feature = "ble")]
+        if let Some(v) = self.versus.as_mut() {
+            v.leave(ctx);
+        }
         let current_ended = self.round_over();
         let total_rounds = self.round_number + if current_ended { 1 } else { 0 };
         rewards(total_rounds as u32).apply(ctx);
@@ -572,6 +754,10 @@ impl Scene for TicTacToeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        #[cfg(feature = "ble")]
+        if let Some(next) = self.update_versus(ctx, buttons, dt) {
+            return next;
+        }
         if self.menu_active {
             return self.handle_menu(ctx, buttons);
         }
@@ -582,7 +768,7 @@ impl Scene for TicTacToeScene {
 
         self.character.animate(dt);
 
-        if self.state == State::PetTurn {
+        if self.state == State::PetTurn && !self.versus() {
             self.pet_think_timer += dt;
             if self.pet_think_timer >= PET_THINK_DELAY {
                 let mut rng = ctx.rng;
@@ -598,6 +784,11 @@ impl Scene for TicTacToeScene {
         ) {
             self.end_delay_timer += dt;
             if buttons.was_just_pressed(Button::A) && self.end_delay_timer >= END_DELAY {
+                #[cfg(feature = "ble")]
+                if self.versus() {
+                    self.ready_for_next(ctx);
+                    return None;
+                }
                 self.round_number += 1;
                 self.reset_game();
             }
@@ -620,7 +811,13 @@ impl Scene for TicTacToeScene {
             }
 
             if buttons.was_just_pressed(Button::A) {
-                self.player_place_mark();
+                let cell = self.cursor_pos;
+                if self.player_place_mark() {
+                    #[cfg(feature = "ble")]
+                    self.send_move(ctx, cell);
+                    #[cfg(not(feature = "ble"))]
+                    let _ = cell;
+                }
             }
         }
 
@@ -628,6 +825,11 @@ impl Scene for TicTacToeScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        #[cfg(feature = "ble")]
+        if let Some(lobby) = &self.lobby {
+            lobby.draw(renderer);
+            return;
+        }
         if self.menu_active {
             self.options_menu.draw(renderer);
             return;
@@ -640,6 +842,10 @@ impl Scene for TicTacToeScene {
         self.draw_score(renderer);
         self.draw_state_message(renderer);
         self.character.draw(renderer, 0, ctx.accessory_worn);
+        #[cfg(feature = "ble")]
+        if let Some(v) = self.versus.as_ref().filter(|v| v.peer_left()) {
+            v.draw_left(renderer);
+        }
     }
 }
 

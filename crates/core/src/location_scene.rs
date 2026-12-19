@@ -243,6 +243,17 @@ pub struct LocationScene {
     /// during a visit. Past [`VISIT_SILENCE_TIMEOUT`] we declare the
     /// playdate dead and tear it down without notifying.
     visit_silence_timer: f32,
+    /// The other player invited us to a game (see [`crate::versus`]), and
+    /// how long the prompt has been up.
+    #[cfg(feature = "ble")]
+    game_invite: Option<(crate::versus::Match, f32)>,
+    /// The yes/no for `game_invite`.
+    #[cfg(feature = "ble")]
+    invite_confirm: crate::ui::confirm::Confirm,
+    /// The last invite we said no to: its repeats still in the air are
+    /// ignored.
+    #[cfg(feature = "ble")]
+    declined_game: Option<u8>,
     /// Last broadcast behavior id. `tick_social` compares against
     /// `behaviors.current_id()` and sends `vbeh` on change. Sentinel
     /// `None` means "no broadcast yet this visit".
@@ -305,6 +316,12 @@ impl LocationScene {
             #[cfg(feature = "ble")]
             vst_accessory: None,
             visit_silence_timer: 0.0,
+            #[cfg(feature = "ble")]
+            game_invite: None,
+            #[cfg(feature = "ble")]
+            invite_confirm: crate::ui::confirm::Confirm::new(),
+            #[cfg(feature = "ble")]
+            declined_game: None,
             last_vbeh: None,
             sniff_cooldown: 0.0,
             sniff_near_for: 0.0,
@@ -758,6 +775,8 @@ impl LocationScene {
             || self.placement.active()
             || self.selection.active()
             || self.popup_active;
+        #[cfg(feature = "ble")]
+        let overlay_active = overlay_active || self.invite_confirm.is_open();
         ctx.input.a_just_pressed = !overlay_active && buttons.was_just_pressed(Button::A);
         ctx.input.b_just_pressed = !overlay_active && buttons.was_just_pressed(Button::B);
         ctx.input.up_just_pressed = !overlay_active && buttons.was_just_pressed(Button::Up);
@@ -812,6 +831,12 @@ impl LocationScene {
         let cursor_active = self.placement.active() || self.selection.active();
         if !panning && !cursor_active && self.character.pos.x != prev_x {
             self.keep_cat_in_view();
+        }
+
+        // The other player's game invite is modal, over everything else.
+        #[cfg(feature = "ble")]
+        if let Some(next) = self.answer_game_invite(ctx, buttons, dt) {
+            return next;
         }
 
         // Popup messages are modal: A or B dismisses, and if the player was
@@ -1349,6 +1374,8 @@ impl LocationScene {
         if self.popup_active {
             self.popup.draw(renderer, true);
         }
+        #[cfg(feature = "ble")]
+        self.invite_confirm.draw(renderer);
     }
 }
 

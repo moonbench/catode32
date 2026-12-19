@@ -87,6 +87,11 @@ const STOP_GRACE_MS: u64 = 1_000;
 /// room) and the visit stays alive while we're in a menu. Location scenes
 /// send more often than this.
 const KEEPALIVE_MS: u64 = 1_500;
+/// How long a playdate goes without hearing anything from the other pet
+/// before it's taken to be gone and the visit ends. The peer sends its
+/// state at least every 1.5 s, so this is a real silence, not a few
+/// missed frames.
+pub const VISIT_SILENCE_S: f32 = 10.0;
 /// Wait before retrying after the radio failed to start.
 const RETRY_MS: u64 = 5_000;
 /// Longest sleep entry waits for the radio to wind down.

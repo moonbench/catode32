@@ -154,6 +154,17 @@ pub struct VisitState {
     /// As the invitee: we're at the host's place, and our own world waits
     /// here (see [`crate::visit_world`]).
     pub guest: Option<crate::visit_world::GuestWorld>,
+    /// The other pet's playdate protocol (see
+    /// [`crate::social_msg::PLAYDATE_PROTOCOL`]), from its `ver `: which
+    /// games we can play with it.
+    pub peer_protocol: u8,
+}
+
+impl VisitState {
+    /// The two players can play games against each other.
+    pub fn versus(&self) -> bool {
+        self.peer_protocol >= crate::social_msg::VERSUS_PROTOCOL
+    }
 }
 
 /// Minutes in one in-game day.
@@ -964,6 +975,13 @@ pub struct GameContext {
     /// it is `Some`: the social scene starts it on handshake success and
     /// `end_visit` stops it.
     pub visit: Option<VisitState>,
+    /// A match against the other player, handed to the game scene that
+    /// plays it (see [`crate::versus`]). Never saved.
+    pub versus: Option<crate::versus::Match>,
+    /// The other player moved in a match: counts as activity, so waiting
+    /// on them doesn't put the device to sleep (which would end the
+    /// playdate). `Game` reads and clears it.
+    pub peer_activity: bool,
 
     /// True while the player is on a vacation scene. Suppresses the
     /// behavior-layer's auto-pick scene exit so the pet stays put.
@@ -1157,6 +1175,8 @@ impl GameContext {
             #[cfg(feature = "wifi")]
             wifi_scan_requested: false,
             keep_awake: false,
+            versus: None,
+            peer_activity: false,
             #[cfg(rgb_led)]
             flashlight: FlashlightPrefs::DEFAULT,
             tool_prefs: ToolPrefs::DEFAULT,
