@@ -131,7 +131,7 @@ fn setup(partner_x: i32) -> (GameContext, Character) {
     let mut ctx = GameContext::new(Led::new());
     ctx.scene_x_min = 10;
     ctx.scene_x_max = 300;
-    ctx.together.partner = Some(Partner { x: partner_x, vx: 0.0, behavior: None });
+    ctx.together.partner = Some(Partner { id: [9; 6], x: partner_x, vx: 0.0, behavior: None });
     (ctx, Character::new(Point::new(20, 50)))
 }
 
@@ -227,7 +227,7 @@ fn the_chaser_keeps_up_without_running_into_the_zoomer() {
         if x >= 290.0 || x <= 20.0 {
             vx = -vx;
         }
-        ctx.together.partner = Some(Partner { x: x as i32, vx, behavior: Some(BehaviorId::Together) });
+        ctx.together.partner = Some(Partner { id: [9; 6], x: x as i32, vx, behavior: Some(BehaviorId::Together) });
         chaser.update(&mut ctx, &mut cat, DT);
     }
     let gap = (cat.pos.x - x as i32).abs();

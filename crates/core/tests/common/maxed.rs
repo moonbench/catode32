@@ -3,7 +3,8 @@
 //! (run against the v0 encoder) to produce `fixtures/v0_maxed.json`.
 
 use catode32_core::{
-    assets::accessories::ALL_ACCESSORIES,
+    assets::accessories::{AccessoryId, ALL_ACCESSORIES},
+    littermates::Littermate,
     assets::plants::{PlantStage, PotKind},
     context::{
         AccessoryEntry, FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, ToyEntry, ToyVariant,
@@ -156,7 +157,7 @@ pub fn maxed_context() -> GameContext {
     for i in 0..FRIENDS_MAX {
         let mut name = heapless::String::new();
         name.push_str("Friend").unwrap();
-        name.push_str(["Abby", "Bo", "Cleo", "Dot", "Echo", "Fig", "Gus", "Hal", "Ivy", "Jinx"][i]).unwrap();
+        name.push_str(["Abby", "Bo", "Cleo", "Dot", "Echo", "Fig", "Gus", "Hal", "Ivy", "Jinx", "Kit", "Lou", "Mo"][i]).unwrap();
         let pushed = ctx.friends
             .push(FriendEntry {
                 id: [0x10 + i as u8, 0x22, 0x33, 0x44, 0x55, 0x66],
@@ -166,6 +167,15 @@ pub fn maxed_context() -> GameContext {
             })
             .is_ok();
         assert!(pushed);
+    }
+
+    ctx.littermates.clear();
+    for (i, (name, acc)) in [("Biscuit", AccessoryId::Scarf), ("Clementine", AccessoryId::CollarBell), ("Pip", AccessoryId::Visor)]
+        .into_iter()
+        .enumerate()
+    {
+        let seed = 0x1111_2222_3333_4444u64.wrapping_mul(i as u64 + 3);
+        assert!(ctx.littermates.push(Littermate::new(seed, name, acc)).is_ok());
     }
 
     ctx.time_hours = 23;

@@ -189,10 +189,12 @@ impl VacationWorld for ParkWorld {
     ]);
     const HAS_SKY: bool = true;
 
-    fn enter(&mut self, _ctx: &mut GameContext, base: &mut LocationScene) {
+    fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
         self.rng = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
         Self::place_background_objects(base);
         self.spawn_butterflies();
+        // A littermate may be here, or turn up.
+        base.welcome_littermates(ctx);
     }
 
     fn tick(&mut self, _ctx: &mut GameContext, dt: f32) {

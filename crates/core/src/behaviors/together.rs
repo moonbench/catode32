@@ -1,6 +1,6 @@
-//! Our pet's part in something done together on a playdate (see
-//! [`crate::together`]). Started only by the playdate's `vtg ` exchange,
-//! never picked on its own.
+//! Our pet's part in something done together with another pet, on a
+//! playdate or with a park cat (see [`crate::together`]). Started only by
+//! the other pet being there, never picked on its own.
 //!
 //! First the two gather, facing each other at the activity's spacing
 //! (unless it starts where they are), then do it for the agreed time.
@@ -21,7 +21,7 @@ use crate::{
     rand,
     render::Renderer,
     scene::SceneId,
-    together::{Activity, Plan},
+    together::{Activity, Partner, Plan},
     ui::bubble::{self, BubbleIcon},
 };
 
@@ -54,7 +54,11 @@ enum Phase {
     Doing,
 }
 
-pub struct TogetherBehavior {
+/// One pet's part in something done together, apart from the game state:
+/// gathering, then the activity's motion, poses and bubbles. Our pet runs
+/// it as [`TogetherBehavior`]; a park cat ([`crate::entities::park_cat`])
+/// runs it directly.
+pub struct TogetherPart {
     plan: Plan,
     phase: Phase,
     timer: f32,
@@ -68,15 +72,15 @@ pub struct TogetherBehavior {
     eye: Option<usize>,
     /// A watcher that joined the zoom.
     joined: bool,
-    /// Cut short (the partner left or called it off): nothing follows.
-    cut: bool,
     /// Where an invitation leads.
     invite_to: Option<SceneId>,
-    /// The bubble over our pet, and how far along it is.
+    /// The bubble over this pet, and how far along it is.
     bubble: Option<(BubbleIcon, f32)>,
+    /// The bubble over the partner, and how far along it is.
+    partner_bubble: Option<(BubbleIcon, f32)>,
 }
 
-impl TogetherBehavior {
+impl TogetherPart {
     pub fn new(plan: Plan) -> Self {
         Self {
             plan,
@@ -90,14 +94,184 @@ impl TogetherBehavior {
             rng: 1,
             eye: None,
             joined: false,
-            cut: false,
             invite_to: None,
             bubble: None,
+            partner_bubble: None,
         }
     }
 
-    fn activity(&self) -> Activity {
+    pub fn activity(&self) -> Activity {
         self.plan.activity
+    }
+
+    pub fn plan(&self) -> &Plan {
+        &self.plan
+    }
+
+    pub fn pose(&self) -> PoseId {
+        self.pose_id
+    }
+
+    pub fn eye(&self) -> Option<usize> {
+        self.eye
+    }
+
+    /// The bubble over this pet.
+    pub fn bubble(&self) -> Option<(BubbleIcon, f32)> {
+        self.bubble
+    }
+
+    /// The bubble over the partner.
+    pub fn partner_bubble(&self) -> Option<(BubbleIcon, f32)> {
+        self.partner_bubble
+    }
+
+    /// A watcher that joined the zoom.
+    pub fn joined(&self) -> bool {
+        self.joined
+    }
+
+    /// Where an invitation leads, once it's been worked out.
+    pub fn invite_to(&self) -> Option<SceneId> {
+        self.invite_to
+    }
+
+    /// How far through the activity, 0 while gathering.
+    pub fn progress(&self) -> f32 {
+        match self.phase {
+            Phase::Gathering => 0.0,
+            Phase::Doing => (self.timer / self.plan.secs.max(1) as f32).clamp(0.0, 1.0),
+        }
+    }
+
+    /// Get going: `rng` seeds the variation, `energy` is this pet's,
+    /// `rooms` are the ways out of the room (for an invitation), and
+    /// `partner` is the other pet if it's here.
+    pub fn start(
+        &mut self,
+        rng: u32,
+        energy: f32,
+        rooms: &[SceneId],
+        partner: Option<Partner>,
+        character: &mut Character,
+    ) {
+        self.rng = rng;
+        self.timer = 0.0;
+        self.walker_accum = 0.0;
+        self.eye = None;
+        self.joined = false;
+        self.bubble = None;
+        self.partner_bubble = None;
+        // Too tired to chase: watch instead.
+        if self.plan.activity == Activity::Chase && !self.plan.lead && energy < 25.0 {
+            self.plan.activity = Activity::ZoomWatch;
+        }
+        // Lead the way to a room next door; with none (on vacation), play.
+        if self.plan.activity == Activity::Invite && self.plan.lead {
+            if rooms.is_empty() {
+                self.plan.activity = Activity::PawPlay;
+            } else {
+                let i = (self.plan.seed as usize) % rooms.len();
+                self.invite_to = Some(rooms[i]);
+            }
+        }
+        self.dir = if self.plan.seed & 1 == 0 { 1 } else { -1 };
+        self.turn_in = rand::rand_range_f32(&mut self.rng, 1.0, 3.0);
+        self.stand_x = match (self.plan.activity.spacing(), partner) {
+            (Some(spacing), Some(p)) => {
+                Some(greeting::facing_spot_at(character.pos.x, p.x, self.plan.left_on_tie, spacing).stand_x)
+            }
+            _ => None,
+        };
+        match self.stand_x {
+            Some(x) if common::distance_to(character, x) > 1 => {
+                self.phase = Phase::Gathering;
+                character.mirror_h = x > character.pos.x;
+                self.pose_id = PoseId::WalkingSideNeutral;
+            }
+            _ => self.start_doing(Some(partner_x_or(partner, character)), character),
+        }
+    }
+
+    /// One frame with the partner at `partner`. `energy` and `playfulness`
+    /// are this pet's; `ctx` gives the room's bounds. Returns true once
+    /// it's done.
+    pub fn update(
+        &mut self,
+        ctx: &GameContext,
+        partner: Partner,
+        energy: f32,
+        playfulness: f32,
+        character: &mut Character,
+        dt: f32,
+    ) -> bool {
+        if self.phase == Phase::Gathering {
+            let x = self.stand_x.unwrap_or(character.pos.x);
+            common::step_walker_to(character, ctx, x, WALK_SPEED, dt, &mut self.walker_accum);
+            if common::distance_to(character, x) <= 1 {
+                character.pos.x = x;
+                self.start_doing(Some(partner.x), character);
+            } else if self.timer >= GATHER_MAX_S {
+                self.start_doing(Some(partner.x), character);
+            }
+            return false;
+        }
+
+        let secs = self.plan.secs as f32;
+        self.eye = None;
+        match self.plan.activity {
+            Activity::Chase | Activity::ZoomWatch if self.plan.lead => self.zoom(ctx, character, dt),
+            Activity::Chase => self.chase(ctx, character, partner.x, partner.vx, dt),
+            Activity::ZoomWatch => {
+                let playful = energy > 30.0 && playfulness > 30.0;
+                if !self.joined && playful && self.plan.seed & 2 != 0 && self.timer >= secs * WATCH_JOIN_AT {
+                    self.joined = true;
+                }
+                if self.joined {
+                    self.chase(ctx, character, partner.x, partner.vx, dt);
+                } else {
+                    // Wowed, eyes following the zooming pet.
+                    self.pose_id = PoseId::PlayfulForwardWowed;
+                    self.eye = Some(playing::compute_eye_frame((partner.x - character.pos.x) as f32, false));
+                }
+            }
+            Activity::PawPlay => {
+                // Trade swipes, out of step with each other.
+                let beat = (self.timer / PAW_SWAP_S) as u32 + self.plan.lead as u32;
+                self.pose_id = if beat % 2 == 0 { PoseId::PawingSideHappy } else { PoseId::PawingSideHappy2 };
+            }
+            Activity::LeanIn => {
+                let beat = (self.timer / LEAN_SWAP_S) as u32 + self.plan.lead as u32;
+                self.pose_id =
+                    if beat % 2 == 0 { PoseId::LeaningForwardSideStretch } else { PoseId::KneadingSideHappy };
+            }
+            Activity::Groom => self.pose_id = PoseId::SittingSideHappy,
+            Activity::Lounge => self.pose_id = PoseId::LayingSideHappy,
+            Activity::Nap => self.pose_id = PoseId::LayingSideContent,
+            Activity::Invite if self.plan.lead => {
+                let beat = (self.timer / PAW_SWAP_S) as u32;
+                self.pose_id = if beat % 2 == 0 { PoseId::PawingSideHappy } else { PoseId::PawingSideNeutral };
+                if self.timer >= INVITE_PAW_S {
+                    return true;
+                }
+            }
+            // Invited: watch it go; following it is the room's business.
+            Activity::Invite => self.pose_id = PoseId::SittingSideHappy,
+        }
+        self.tick_bubbles();
+        self.timer >= secs
+    }
+
+    /// Count `dt` towards the activity (and the gathering's time limit).
+    pub fn tick(&mut self, dt: f32) {
+        self.timer += dt;
+    }
+
+    /// Stop showing bubbles.
+    pub fn clear_bubbles(&mut self) {
+        self.eye = None;
+        self.bubble = None;
+        self.partner_bubble = None;
     }
 
     /// Run about the room, turning now and then and at the ends.
@@ -141,8 +315,9 @@ impl TogetherBehavior {
         }
     }
 
-    /// Hearts and sparkles: ours now, the partner's half a beat later.
-    fn tick_bubbles(&mut self, ctx: &mut GameContext) {
+    /// Hearts and sparkles: this pet's now, the partner's half a beat
+    /// later.
+    fn tick_bubbles(&mut self) {
         if !self.activity().bubbles(self.plan.friendly) {
             return;
         }
@@ -159,17 +334,44 @@ impl TogetherBehavior {
         // whose.
         let (ours, theirs) = if self.plan.lead { (0.0, BUBBLE_EVERY_S / 2.0) } else { (BUBBLE_EVERY_S / 2.0, 0.0) };
         self.bubble = at(self.timer - ours);
-        ctx.together.partner_bubble = at(self.timer - theirs);
+        self.partner_bubble = at(self.timer - theirs);
     }
 
-    fn start_doing(&mut self, ctx: &GameContext, character: &mut Character) {
+    fn start_doing(&mut self, partner_x: Option<i32>, character: &mut Character) {
         self.phase = Phase::Doing;
         self.timer = 0.0;
-        if let Some(p) = ctx.together.partner {
-            if p.x != character.pos.x {
-                character.mirror_h = p.x > character.pos.x;
+        if let Some(x) = partner_x {
+            if x != character.pos.x {
+                character.mirror_h = x > character.pos.x;
             }
         }
+    }
+}
+
+/// Where the partner is, or (with none) where we are: facing stays as is.
+fn partner_x_or(partner: Option<Partner>, character: &Character) -> i32 {
+    partner.map_or(character.pos.x, |p| p.x)
+}
+
+/// What a pet goes on to do after an activity that ran its course.
+pub fn follow_up(activity: Activity) -> Option<NextBehavior> {
+    match activity {
+        Activity::Groom => Some(NextBehavior::SelfGrooming(false)),
+        Activity::Lounge => Some(NextBehavior::Lounging),
+        Activity::Nap => Some(NextBehavior::Napping),
+        _ => None,
+    }
+}
+
+pub struct TogetherBehavior {
+    part: TogetherPart,
+    /// Cut short (the partner left or called it off): nothing follows.
+    cut: bool,
+}
+
+impl TogetherBehavior {
+    pub fn new(plan: Plan) -> Self {
+        Self { part: TogetherPart::new(plan), cut: false }
     }
 }
 
@@ -179,137 +381,50 @@ impl Behavior for TogetherBehavior {
     }
 
     fn progress(&self) -> f32 {
-        match self.phase {
-            Phase::Gathering => 0.0,
-            Phase::Doing => (self.timer / self.plan.secs.max(1) as f32).clamp(0.0, 1.0),
-        }
+        self.part.progress()
     }
 
     fn pose(&self) -> PoseId {
-        self.pose_id
+        self.part.pose()
     }
 
     fn eye_frame_override(&self) -> Option<usize> {
-        self.eye
+        self.part.eye()
     }
 
     fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
-        self.rng = (self.plan.seed as u32).wrapping_mul(2_654_435_761) ^ ctx.rng;
-        self.timer = 0.0;
-        self.walker_accum = 0.0;
-        self.eye = None;
-        self.joined = false;
+        let rng = (self.part.plan().seed as u32).wrapping_mul(2_654_435_761) ^ ctx.rng;
         self.cut = false;
-        self.bubble = None;
         ctx.together.stop = false;
-        // Too tired to chase: watch instead.
-        if self.plan.activity == Activity::Chase && !self.plan.lead && ctx.energy < 25.0 {
-            self.plan.activity = Activity::ZoomWatch;
-        }
-        // Lead the way to a room next door; with none (on vacation), play.
-        if self.plan.activity == Activity::Invite && self.plan.lead {
-            let rooms = common::neighbor_rooms(ctx.last_main_scene);
-            if rooms.is_empty() {
-                self.plan.activity = Activity::PawPlay;
-            } else {
-                let i = (self.plan.seed as usize) % rooms.len();
-                self.invite_to = Some(rooms[i]);
-            }
-        }
-        self.dir = if self.plan.seed & 1 == 0 { 1 } else { -1 };
-        self.turn_in = rand::rand_range_f32(&mut self.rng, 1.0, 3.0);
-        self.stand_x = match (self.plan.activity.spacing(), ctx.together.partner) {
-            (Some(spacing), Some(p)) => {
-                Some(greeting::facing_spot_at(character.pos.x, p.x, self.plan.left_on_tie, spacing).stand_x)
-            }
-            _ => None,
-        };
-        match self.stand_x {
-            Some(x) if common::distance_to(character, x) > 1 => {
-                self.phase = Phase::Gathering;
-                character.mirror_h = x > character.pos.x;
-                self.pose_id = PoseId::WalkingSideNeutral;
-            }
-            _ => self.start_doing(ctx, character),
-        }
+        let rooms = common::neighbor_rooms(ctx.last_main_scene);
+        self.part.start(rng, ctx.energy, rooms, ctx.together.partner, character);
     }
 
     fn update(&mut self, ctx: &mut GameContext, character: &mut Character, dt: f32) -> BehaviorState {
-        self.timer += dt;
+        self.part.tick(dt);
         // Called off, or the other pet left: stop here.
         let stopped = core::mem::take(&mut ctx.together.stop);
         let Some(partner) = ctx.together.partner.filter(|_| !stopped) else {
             self.cut = true;
             return BehaviorState::Completed;
         };
-        if self.phase == Phase::Gathering {
-            let x = self.stand_x.unwrap_or(character.pos.x);
-            common::step_walker_to(character, ctx, x, WALK_SPEED, dt, &mut self.walker_accum);
-            if common::distance_to(character, x) <= 1 {
-                character.pos.x = x;
-                self.start_doing(ctx, character);
-            } else if self.timer >= GATHER_MAX_S {
-                self.start_doing(ctx, character);
-            }
-            return BehaviorState::Running;
+        let (energy, playfulness) = (ctx.energy, ctx.playfulness);
+        let done = self.part.update(ctx, partner, energy, playfulness, character, dt);
+        ctx.together.partner_bubble = self.part.partner_bubble();
+        if done {
+            BehaviorState::Completed
+        } else {
+            BehaviorState::Running
         }
-
-        let secs = self.plan.secs as f32;
-        self.eye = None;
-        match self.plan.activity {
-            Activity::Chase | Activity::ZoomWatch if self.plan.lead => self.zoom(ctx, character, dt),
-            Activity::Chase => self.chase(ctx, character, partner.x, partner.vx, dt),
-            Activity::ZoomWatch => {
-                let playful = ctx.energy > 30.0 && ctx.playfulness > 30.0;
-                if !self.joined && playful && self.plan.seed & 2 != 0 && self.timer >= secs * WATCH_JOIN_AT {
-                    self.joined = true;
-                }
-                if self.joined {
-                    self.chase(ctx, character, partner.x, partner.vx, dt);
-                } else {
-                    // Wowed, eyes following the zooming pet.
-                    self.pose_id = PoseId::PlayfulForwardWowed;
-                    self.eye = Some(playing::compute_eye_frame((partner.x - character.pos.x) as f32, false));
-                }
-            }
-            Activity::PawPlay => {
-                // Trade swipes, out of step with each other.
-                let beat = (self.timer / PAW_SWAP_S) as u32 + self.plan.lead as u32;
-                self.pose_id = if beat % 2 == 0 { PoseId::PawingSideHappy } else { PoseId::PawingSideHappy2 };
-            }
-            Activity::LeanIn => {
-                let beat = (self.timer / LEAN_SWAP_S) as u32 + self.plan.lead as u32;
-                self.pose_id =
-                    if beat % 2 == 0 { PoseId::LeaningForwardSideStretch } else { PoseId::KneadingSideHappy };
-            }
-            Activity::Groom => self.pose_id = PoseId::SittingSideHappy,
-            Activity::Lounge => self.pose_id = PoseId::LayingSideHappy,
-            Activity::Nap => self.pose_id = PoseId::LayingSideContent,
-            Activity::Invite if self.plan.lead => {
-                let beat = (self.timer / PAW_SWAP_S) as u32;
-                self.pose_id = if beat % 2 == 0 { PoseId::PawingSideHappy } else { PoseId::PawingSideNeutral };
-                if self.timer >= INVITE_PAW_S {
-                    return BehaviorState::Completed;
-                }
-            }
-            // Invited: watch it go; following it is the room's business.
-            Activity::Invite => self.pose_id = PoseId::SittingSideHappy,
-        }
-        self.tick_bubbles(ctx);
-        if self.timer >= secs {
-            return BehaviorState::Completed;
-        }
-        BehaviorState::Running
     }
 
     fn exit(&mut self, ctx: &mut GameContext, completed: bool) {
-        self.eye = None;
-        self.bubble = None;
+        self.part.clear_bubbles();
         ctx.together.partner_bubble = None;
         if !completed {
             ctx.together.aborted = true;
         }
-        if completed && !self.cut && self.plan.activity == Activity::Nap {
+        if completed && !self.cut && self.part.activity() == Activity::Nap {
             ctx.together.nap_here = true;
         }
     }
@@ -318,12 +433,9 @@ impl Behavior for TogetherBehavior {
         if self.cut {
             return None;
         }
-        match self.plan.activity {
-            Activity::Groom => Some(NextBehavior::SelfGrooming(false)),
-            Activity::Lounge => Some(NextBehavior::Lounging),
-            Activity::Nap => Some(NextBehavior::Napping),
+        match self.part.activity() {
             // Off to the room next door; room sync brings the other pet.
-            Activity::Invite if self.plan.lead => self.invite_to.map(|room| {
+            Activity::Invite if self.part.plan().lead => self.part.invite_to().map(|room| {
                 NextBehavior::GoTo(GoToParams {
                     target_x: ctx.scene_x_min,
                     speed: INVITE_WALK_SPEED,
@@ -331,7 +443,7 @@ impl Behavior for TogetherBehavior {
                     then: None,
                 })
             }),
-            _ => None,
+            other => follow_up(other),
         }
     }
 
@@ -339,7 +451,8 @@ impl Behavior for TogetherBehavior {
         let mut bonus: heapless::Vec<(StatId, f32), 4> = heapless::Vec::new();
         common::bonus_add(&mut bonus, StatId::Sociability, 0.3 * progress);
         common::bonus_add(&mut bonus, StatId::Affection, 0.2 * progress);
-        if matches!(self.plan.activity, Activity::Chase | Activity::ZoomWatch) && (self.plan.lead || self.joined) {
+        let plan = self.part.plan();
+        if matches!(plan.activity, Activity::Chase | Activity::ZoomWatch) && (plan.lead || self.part.joined()) {
             common::bonus_add(&mut bonus, StatId::Energy, -1.0 * progress);
             common::bonus_add(&mut bonus, StatId::Playfulness, 0.5 * progress);
         }
@@ -347,7 +460,7 @@ impl Behavior for TogetherBehavior {
     }
 
     fn draw(&self, renderer: &mut Renderer, _ctx: &GameContext, char_screen: Point, mirror_h: bool) {
-        if let Some((icon, progress)) = self.bubble {
+        if let Some((icon, progress)) = self.part.bubble() {
             bubble::draw_above_char(renderer, icon, char_screen.x, char_screen.y, progress, mirror_h);
         }
     }

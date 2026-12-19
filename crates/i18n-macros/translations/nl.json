@@ -931,5 +931,7 @@
   "Press A to wake": "Druk op A om te wekken",
   "Press the D-pad to wake": "Richtingstoets om te wekken",
   "Press {button} to wake": "Druk op {button} om te wekken",
-  "Couldn't save. Not hibernating.": "Opslaan mislukt. Geen winterslaap."
+  "Couldn't save. Not hibernating.": "Opslaan mislukt. Geen winterslaap.",
+  "Enjoy the trip!": "Goede reis!",
+  "Park trip: {cost}c\n{name} is there!": "Park: {cost}m\n{name} is er!"
 }

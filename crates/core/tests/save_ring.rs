@@ -82,8 +82,10 @@ fn worst_case_save_lifespan_and_even_wear() {
     assert!(max - min <= 1, "uneven wear: {erases:?}");
     assert!(wrapped, "snapshots should wrap past the partition end");
     // Today's maxed v0 save lasts ~11 years. Regressions below this floor
-    // mean the save grew or the ring stopped packing snapshots.
-    assert!(years >= 80.0, "worst-case lifespan fell to {years:.1} years");
+    // mean the save grew or the ring stopped packing snapshots. Lowered
+    // from 80 when littermates and three more friend slots took the
+    // maxed save to 79.3 years.
+    assert!(years >= 75.0, "worst-case lifespan fell to {years:.1} years");
 }
 
 #[test]

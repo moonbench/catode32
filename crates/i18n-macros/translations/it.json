@@ -931,5 +931,7 @@
   "Press A to wake": "Premi A per svegliare",
   "Press the D-pad to wake": "Premi la croce per svegliare",
   "Press {button} to wake": "Premi {button} per svegliare",
-  "Couldn't save. Not hibernating.": "Salvataggio fallito. Niente ibernazione."
+  "Couldn't save. Not hibernating.": "Salvataggio fallito. Niente ibernazione.",
+  "Enjoy the trip!": "Buon viaggio!",
+  "Park trip: {cost}c\n{name} is there!": "Parco: {cost}c\n{name} è lì!"
 }

@@ -931,5 +931,7 @@
   "Press A to wake": "Appuie sur A pour réveiller",
   "Press the D-pad to wake": "Croix pour réveiller",
   "Press {button} to wake": "Appuie sur {button} pour réveiller",
-  "Couldn't save. Not hibernating.": "Échec de la sauvegarde. Pas d'hibernation."
+  "Couldn't save. Not hibernating.": "Échec de la sauvegarde. Pas d'hibernation.",
+  "Enjoy the trip!": "Bon voyage !",
+  "Park trip: {cost}c\n{name} is there!": "Parc : {cost}c\n{name} est là-bas !"
 }

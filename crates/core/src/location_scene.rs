@@ -37,8 +37,11 @@ use crate::{
 #[cfg(feature = "ble")]
 use crate::social_msg;
 
+mod companion;
 #[cfg(feature = "ble")]
 mod playdate;
+
+use companion::OtherPet;
 
 const PAN_SPEED: i32 = 4;
 const DISPLAY_WIDTH: i32 = 128;
@@ -212,16 +215,21 @@ pub struct LocationScene {
     /// currently being "heard". Only updated while this scene listens for
     /// other pets.
     heard_flash: Option<HeardFlash>,
-    /// The other pet, while a playdate is active. Created on `enter`
-    /// when `ctx.visit.is_some()`; destroyed on `exit`. Position and
-    /// pose come from inbound `vst ` frames.
-    visitor: Option<VisitorCat>,
-    /// Familiarity bubble above the visitor, set on greetings/sniffs.
+    /// The other pet: a playdate's (created on `enter` when
+    /// `ctx.visit.is_some()`, moved by inbound `vst ` frames) or a
+    /// littermate at the park. See `companion.rs`.
+    other: Option<OtherPet>,
+    /// Familiarity bubble above the other pet, set on greetings/sniffs.
     visitor_bubble: Option<VisitorBubble>,
-    /// A friend's cheers still to show over the visitor after its sniff
+    /// A friend's cheers still to show over the other pet after its sniff
     /// bubble (see `GreetingBehavior`'s).
-    #[cfg(feature = "ble")]
     visitor_cheers: u32,
+    /// This room is the park: littermates may come (see
+    /// [`Self::welcome_littermates`]).
+    park_company: bool,
+    /// Seconds until the park next checks whether a littermate came or
+    /// went.
+    park_check_in: f32,
     /// Countdown to the local cat answering the visitor's vocalization.
     /// 0.0 means no reply is pending.
     voc_reply_timer: f32,
@@ -287,10 +295,11 @@ impl LocationScene {
             popup: Popup::new(14, 12, 100, 40),
             popup_active: false,
             heard_flash: None,
-            visitor: None,
+            other: None,
             visitor_bubble: None,
-            #[cfg(feature = "ble")]
             visitor_cheers: 0,
+            park_company: false,
+            park_check_in: 0.0,
             voc_reply_timer: 0.0,
             vst: MotionSender::new(0),
             #[cfg(feature = "ble")]
@@ -417,7 +426,7 @@ impl LocationScene {
             let pos = Point::new(visitor_x, self.character.pos.y);
             let mut v = VisitorCat::new(pos);
             v.mirror_h = visitor_face_right;
-            self.visitor = Some(v);
+            self.other = Some(OtherPet::Remote(v));
             self.visitor_bubble = None;
             self.voc_reply_timer = 0.0;
             // Camera was set from the (pre-visit) character x above.
@@ -425,9 +434,11 @@ impl LocationScene {
             self.environment
                 .set_camera(self.character.pos.x - DISPLAY_WIDTH / 2);
         } else {
-            self.visitor = None;
+            self.other = None;
             self.visitor_bubble = None;
         }
+        // The park says so in its own `enter`.
+        self.park_company = false;
         // The very first frame after enter broadcasts our pose and
         // position.
         self.vst = MotionSender::new(self.character.pos.x);
@@ -454,18 +465,15 @@ impl LocationScene {
         if let Some(visit) = ctx.visit.as_ref() {
             if !visit.greeted {
                 let spot = self.visit_greeting_spot(visit.role);
-                #[cfg(feature = "ble")]
-                let (peer_addr, role) = (visit.peer_addr, visit.role);
+                let role = visit.role;
                 ctx.pending_greeting = Some(spot);
                 self.behaviors.trigger(
                     NextBehavior::Greeting,
                     ctx,
                     &mut self.character,
                 );
-                #[cfg(feature = "ble")]
                 if matches!(role, crate::context::VisitRole::Inviter) {
-                    let frame = social_msg::encode_empty(social_msg::TAG_VGREET);
-                    crate::social_link::send_to(ctx, peer_addr, &frame);
+                    self.tell(ctx, companion::Tell::Greet);
                 }
                 if let Some(visit) = ctx.visit.as_mut() {
                     visit.greeted = true;
@@ -543,12 +551,14 @@ impl LocationScene {
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.vst.rebase(self.character.pos.x);
         self.sync_perch(ctx);
+        self.resume_company();
     }
 
     /// Per-scene exit hook. Call before the scene clears any ctx state, since
     /// the interrupted behavior's partial reward reads the scene it ran in.
     pub fn exit(&mut self, ctx: &mut GameContext) {
         self.behaviors.leave(ctx);
+        self.part_from_park_cat(ctx);
         // Leaving mid-costume: no poof waiting for the next room.
         ctx.pending_poof = false;
         self.poof_timer = None;
@@ -663,6 +673,9 @@ impl LocationScene {
         if !is_guest(ctx) {
             tick_plants(ctx);
         }
+        // A park cat carries on with the screen off (a playdate's link
+        // doesn't: visits end when the screen goes off).
+        self.tick_company(ctx, dt, false);
         self.maybe_scan_sniff(ctx);
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
@@ -767,11 +780,10 @@ impl LocationScene {
         if !is_guest(ctx) {
             tick_plants(ctx);
         }
-        // Pet-to-pet: drain any inbound frames from nearby pets and emit
-        // our own pending broadcast. No-op when no scene is listening
-        // (see outside/treehouse `enter`).
-        #[cfg(feature = "ble")]
-        self.tick_social(ctx, dt);
+        // Pet-to-pet: drain any inbound frames from nearby pets, emit our
+        // own pending broadcast, and keep company with the other pet
+        // (a playdate's, or a park cat), if any.
+        self.tick_company(ctx, dt, true);
         self.maybe_scan_sniff(ctx);
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
@@ -1300,23 +1312,10 @@ impl LocationScene {
     pub fn draw_character(&self, renderer: &mut Renderer, ctx: &GameContext) {
         let camera_offset = self.environment.camera_offset(Layer::Foreground);
         self.character.draw(renderer, camera_offset, ctx.accessory_worn);
-        // Visitor pet sits behind the local cat's overlays but on top
+        // The other pet sits behind the local cat's overlays but on top
         // of the base sprite. Same z-order as having two siblings on
         // the same layer.
-        if let Some(visitor) = self.visitor.as_ref().filter(|_| self.peer_here(ctx)) {
-            visitor.draw(renderer, camera_offset);
-            if let Some(b) = self.visitor_bubble {
-                let progress = if b.max > 0.0 { 1.0 - b.remaining / b.max } else { 0.0 };
-                bubble::draw_above_char(
-                    renderer,
-                    b.icon,
-                    visitor.pos.x - camera_offset,
-                    visitor.pos.y,
-                    progress,
-                    visitor.mirror_h,
-                );
-            }
-        }
+        self.draw_other(renderer, ctx, camera_offset);
         let screen = Point::new(
             self.character.pos.x - camera_offset,
             self.character.pos.y,

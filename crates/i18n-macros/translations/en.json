@@ -931,5 +931,7 @@
   "Press A to wake": "Press A to wake",
   "Press the D-pad to wake": "Press the D-pad to wake",
   "Press {button} to wake": "Press {button} to wake",
-  "Couldn't save. Not hibernating.": "Couldn't save. Not hibernating."
+  "Couldn't save. Not hibernating.": "Couldn't save. Not hibernating.",
+  "Enjoy the trip!": "Enjoy the trip!",
+  "Park trip: {cost}c\n{name} is there!": "Park trip: {cost}c\n{name} is there!"
 }

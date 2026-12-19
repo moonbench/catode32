@@ -428,7 +428,7 @@ impl StoreScene {
 
     /// Build the localized confirm prompt for a store action. Returns `None`
     /// for actions that fire immediately without confirmation (e.g. `Leave`).
-    fn confirm_text(action: StoreAction) -> Option<heapless::String<48>> {
+    fn confirm_text(ctx: &GameContext, action: StoreAction) -> Option<heapless::String<48>> {
         use crate::i18n::substitute;
         let mut buf: heapless::String<48> = heapless::String::new();
         match action {
@@ -494,6 +494,19 @@ impl StoreScene {
             StoreAction::BuyTrip(dest, cost) => {
                 let mut cost_b: heapless::String<8> = heapless::String::new();
                 let _ = write!(cost_b, "{}", cost);
+                // A littermate waiting at the park: say who before the
+                // player pays. Kept to the box's three lines.
+                let waiting = (dest == SceneId::VacationPark)
+                    .then(|| crate::littermates::at_park_now(ctx))
+                    .flatten();
+                if let Some(lm) = waiting {
+                    substitute(
+                        &mut buf,
+                        t!("Park trip: {cost}c\n{name} is there!"),
+                        &[("cost", cost_b.as_str()), ("name", lm.name.as_str())],
+                    );
+                    return Some(buf);
+                }
                 let dest_label = match dest {
                     SceneId::VacationPark => t!("Park"),
                     SceneId::VacationForest => t!("Forest"),
@@ -629,7 +642,7 @@ impl StoreScene {
             StoreAction::BuyTrip(dest, cost) => {
                 if Self::try_spend(ctx, cost) {
                     self.pending_scene = Some(dest);
-                    self.set_popup("Enjoy the trip!");
+                    self.set_popup(t!("Enjoy the trip!"));
                 } else {
                     self.set_popup(t!("Can't afford!"));
                 }
@@ -840,7 +853,7 @@ impl Scene for StoreScene {
                         return None;
                     }
                 };
-                if let Some(text) = Self::confirm_text(action) {
+                if let Some(text) = Self::confirm_text(ctx, action) {
                     self.pending_action = Some(action);
                     self.confirm.open(text.as_str());
                     None

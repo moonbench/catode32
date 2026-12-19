@@ -165,6 +165,11 @@ impl MotionSender {
         self.sent = None;
     }
 
+    /// The cat's smoothed walking speed, px/s (0 when stopped).
+    pub fn vx(&self) -> f32 {
+        self.vx
+    }
+
     /// The cat was put at `x` without walking there (a scene restored):
     /// measure speed from here.
     pub fn rebase(&mut self, x: i32) {

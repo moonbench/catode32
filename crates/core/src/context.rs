@@ -32,8 +32,9 @@ pub const BLE_RECENT_MAX: usize = 8;
 pub const WIFI_SSID_MAX: usize = 16;
 
 /// Max peers remembered in `GameContext::friends`. When full, the peer
-/// with the least total playtime is evicted to make room.
-pub const FRIENDS_MAX: usize = 10;
+/// with the least total playtime is evicted to make room. Room for ten
+/// playdate friends and the three littermates.
+pub const FRIENDS_MAX: usize = 13;
 
 /// Total playtime (seconds, summed across visits) at which a peer counts
 /// as fully familiar.
@@ -865,11 +866,10 @@ pub struct GameContext {
     pub pending_power: Option<PowerAction>,
     /// Set by the Vocalizing behavior when it transitions from
     /// WindingUp into the actual Vocalizing phase. `LocationScene`
-    /// reads-and-clears this each frame and, if the cat is currently
-    /// in a scene listening for other pets
-    /// (outside/treehouse), broadcasts a `voc ` frame so nearby cats
+    /// reads-and-clears this each frame: a park cat there may answer it,
+    /// and (with `ble`) if the cat is in a scene listening for other pets
+    /// (outside/treehouse), it broadcasts a `voc ` frame so nearby cats
     /// can hear the vocalization.
-    #[cfg(feature = "ble")]
     pub pending_vocalize_broadcast: Option<&'static str>,
     /// Where the next Greeting stands and faces. Set by `LocationScene`
     /// when entering a scene during an active visit or when a
@@ -901,6 +901,9 @@ pub struct GameContext {
     pub ble_recent: Vec<WifiEntry, BLE_RECENT_MAX>,
     /// Playdate peers this pet has spent time with. Drives familiarity.
     pub friends: Vec<FriendEntry, FRIENDS_MAX>,
+    /// The kittens not chosen at adoption, who sometimes come to the park
+    /// (see [`crate::littermates`]).
+    pub littermates: Vec<crate::littermates::Littermate, { crate::littermates::LITTERMATES_MAX }>,
     /// Set by the debug scene's "Scan" action; Game::update consumes it
     /// next frame and drives a synchronous scan. Out-of-band from the
     /// hourly midpoint scan so the debug UI can force a fresh result.
@@ -1138,7 +1141,6 @@ impl GameContext {
 
             pending_scene: None,
             pending_popup_icon: None,
-            #[cfg(feature = "ble")]
             pending_vocalize_broadcast: None,
             pending_greeting: None,
             pending_scan_sniff: false,
@@ -1151,6 +1153,7 @@ impl GameContext {
             ble_familiar: Vec::new(),
             ble_recent: Vec::new(),
             friends: Vec::new(),
+            littermates: Vec::new(),
             #[cfg(feature = "wifi")]
             wifi_scan_requested: false,
             keep_awake: false,
@@ -1626,8 +1629,14 @@ impl GameContext {
     /// Fold a finished visit's playtime into `friends`. Very short
     /// visits (dropped connections, immediate exits) are ignored.
     pub fn record_visit_end(&mut self, visit: &VisitState) {
-        if visit.play_time > FRIEND_MIN_VISIT_SECS {
-            self.update_friend(visit.peer_id, visit.peer_name.as_str(), visit.play_time);
+        self.record_play(visit.peer_id, visit.peer_name.as_str(), visit.play_time);
+    }
+
+    /// Fold `secs` spent with another pet (a playdate, or a park cat) into
+    /// `friends`. Very short meetings are ignored.
+    pub fn record_play(&mut self, id: PetId, name: &str, secs: f32) {
+        if secs > FRIEND_MIN_VISIT_SECS {
+            self.update_friend(id, name, secs);
         }
     }
 

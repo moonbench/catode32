@@ -1,10 +1,11 @@
-//! Things two pets do together on a playdate.
+//! Things two pets do together: on a playdate, or with a park cat.
 //!
-//! Each device runs only its own pet, so joint activities are agreed over
-//! the link: every so often the host (the inviter) picks one and who leads
-//! it ([`pick`]), tells the guest (`vtg `, see [`crate::social_msg`]), and
-//! each side runs its part as the `Together` behavior
-//! ([`crate::behaviors::together`]). Either side can call it off.
+//! Each pet runs only its own part, so joint activities are agreed between
+//! them: every so often the host picks one and who leads it ([`pick`]) and
+//! tells the other (on a playdate over the link, `vtg `, see
+//! [`crate::social_msg`]), and each side runs its part, our pet as the
+//! `Together` behavior ([`crate::behaviors::together`]). Either side can
+//! call it off. With a park cat our pet is always the host.
 //!
 //! Every activity is open to every pair; friendship makes the playful and
 //! affectionate ones more likely.
@@ -241,6 +242,8 @@ pub fn next_delay(friendship: f32, rng: &mut u32) -> f32 {
 /// The other pet, as seen here.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Partner {
+    /// Who it is: what its friendship is kept under.
+    pub id: crate::social_msg::PetId,
     pub x: i32,
     /// Walking speed, px/s.
     pub vx: f32,
@@ -248,7 +251,8 @@ pub struct Partner {
     pub behavior: Option<BehaviorId>,
 }
 
-/// What the room and the `Together` behavior share during a playdate.
+/// What the room and the `Together` behavior share while another pet (a
+/// playdate guest or host, or a park cat) is here.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Shared {
     /// The other pet, while it's in this room.

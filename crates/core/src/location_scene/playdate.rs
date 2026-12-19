@@ -6,7 +6,10 @@
 
 use crate::social_link::{self, PeerAddr};
 
-use super::*;
+use super::{
+    companion::{OtherPet, Tell},
+    *,
+};
 
 /// How long a heard-bubble overlay stays on screen after a `vocalize`
 /// frame arrives (5.5 s).
@@ -24,64 +27,22 @@ const HEARING_CROWD_CAP: usize = 3;
 /// silence, not a few missed frames.
 const VISIT_SILENCE_TIMEOUT: f32 = 10.0;
 
-/// World-pixel distance at which the inviter triggers a proximity
-/// sniff exchange (`vprx`) with the visitor. Both then step to
-/// [`SNIFF_SPACING`](crate::behaviors::greeting::SNIFF_SPACING) apart,
-/// facing each other.
-const SNIFF_PROXIMITY: i32 = 40;
-
-/// Minimum seconds between consecutive proximity sniffs so the pets
-/// don't endlessly head-butt each other.
-const SNIFF_COOLDOWN: f32 = 45.0;
-
-/// How long the two must stay close (and calm) before sniffing, so just
-/// passing by doesn't count.
-const SNIFF_LINGER_S: f32 = 1.5;
-
 /// Inviter to invitee environment-sync broadcast interval.
 const VENV_INTERVAL: f32 = 1.0;
 
-/// Approximate length of the greeting sniff, used to size the
-/// familiarity bubble shown over the visitor while it sniffs back.
-const SNIFF_DURATION: f32 = 3.5;
-
-/// How long the familiarity bubble stays above the visitor.
-const VISITOR_BUBBLE_DURATION: f32 = SNIFF_DURATION + 0.5;
-
-/// How long a peer's vocalize bubble stays above the visitor.
-const VISITOR_VOCALIZE_DURATION: f32 = 4.0;
-
-/// Chance the local cat answers a visiting peer's vocalization, and the
-/// delay range (seconds) before it does.
-const VOC_REPLY_CHANCE: f32 = 0.5;
-const VOC_REPLY_DELAY_MIN: f32 = 1.0;
-const VOC_REPLY_DELAY_MAX: f32 = 4.0;
-
-/// Friendship level at or above which the visitor greets with a heart
-/// instead of a question mark.
-const FAMILIAR_THRESHOLD: f32 = crate::behaviors::greeting::FRIENDLY;
-
-/// After a greeting, the host suggests doing something together this soon
-/// (rather than waiting its usual 20 to 40 s): a friend sooner.
-const TOGETHER_AFTER_GREETING_S: f32 = 8.0;
-const TOGETHER_AFTER_FRIENDLY_GREETING_S: f32 = 3.0;
-/// When a suggestion has to wait (one pet is busy), look again this soon.
-const TOGETHER_RETRY_S: f32 = 2.0;
-
 impl LocationScene {
-    /// Per-frame pet-to-pet hook. Called from [`Self::update`].
-    /// Drains the link's inbox, processes any `voc ` frames into a
-    /// heard-bubble overlay + maybe-Hearing trigger, ticks the
-    /// existing flash timer, and broadcasts a `voc ` of our own if
-    /// the Vocalizing behavior asked us to.
+    /// Per-frame pet-to-pet radio hook, called from
+    /// [`Self::tick_company`]. Drains the link's inbox, processes any
+    /// `voc ` frames into a heard-bubble overlay + maybe-Hearing trigger,
+    /// ticks the existing flash timer, broadcasts `our_meow` (a sound our
+    /// pet made), and runs a playdate's radio side.
     ///
     /// Whole method is a no-op when no scene is listening for other
     /// pets (the inbox stays empty and the broadcast no-ops).
-    pub(super) fn tick_social(&mut self, ctx: &mut GameContext, dt: f32) {
+    pub(super) fn tick_social(&mut self, ctx: &mut GameContext, dt: f32, our_meow: Option<&'static str>) {
         // Outgoing: behaviors set `pending_vocalize_broadcast` when
-        // they want a sound to travel over the air; we read-and-clear
-        // it here so the same vocalization only goes out once.
-        if let Some(name) = ctx.pending_vocalize_broadcast.take() {
+        // they want a sound to travel over the air.
+        if let Some(name) = our_meow {
             if let Some(icon) = BubbleIcon::from_name(name) {
                 social_link::send_broadcast(ctx, &social_msg::encode_vocalize(icon));
             }
@@ -106,11 +67,8 @@ impl LocationScene {
         if let Some(visit) = ctx.visit.as_mut() {
             visit.play_time += dt;
             let peer_addr = visit.peer_addr;
-            let peer_id = visit.peer_id;
             let role = visit.role;
             self.broadcast_vst(ctx, peer_addr, dt);
-            self.broadcast_vbeh_on_change(ctx, peer_addr);
-            self.maybe_proximity_sniff(ctx, peer_addr, peer_id, role, dt);
             // The guest is at the inviter's place: every second the
             // inviter says how it looks (clock, weather, sky, station,
             // and a fingerprint of this room's plants).
@@ -147,11 +105,6 @@ impl LocationScene {
                     social_link::send_to(ctx, peer_addr, &frame);
                 }
             }
-        } else {
-            // Reset the vbeh memo so the next visit resends right
-            // away rather than skipping if the cat happens to be in
-            // the same behavior as the last visit.
-            self.last_vbeh = None;
         }
 
         // Incoming: process every queued frame. `drain` returns an
@@ -162,7 +115,7 @@ impl LocationScene {
         let peer_addr = ctx.visit.as_ref().map(|v| v.peer_addr);
         for item in inbox.iter() {
             if let Some(icon) = social_msg::decode_vocalize(&item.data) {
-                if Some(item.src) == peer_addr && self.visitor.is_some() && self.peer_here(ctx) {
+                if Some(item.src) == peer_addr && self.remote().is_some() && self.peer_here(ctx) {
                     // The visiting pet made the sound: show it over
                     // their head rather than as a distant corner flash.
                     self.visit_silence_timer = 0.0;
@@ -268,36 +221,16 @@ impl LocationScene {
 
         // Drop the visitor cat after any end-visit path (vbye,
         // timeout, or someone else flipped `ctx.visit` to None).
-        if ctx.visit.is_none() && self.visitor.is_some() {
-            self.visitor = None;
+        if ctx.visit.is_none() && self.remote().is_some() {
+            self.other = None;
             self.visitor_bubble = None;
             self.voc_reply_timer = 0.0;
         }
 
         // Extrapolate the visitor between packets + tick its
         // animation.
-        if let Some(visitor) = self.visitor.as_mut() {
+        if let Some(OtherPet::Remote(visitor)) = self.other.as_mut() {
             visitor.update(dt, ctx.scene_x_min, ctx.scene_x_max);
-        }
-
-        self.tick_together(ctx, dt);
-
-        self.tick_voc_reply(ctx, dt);
-
-        // Tick the visitor's bubble; after a friend's sniff bubble, its
-        // cheers follow, as they do over ours.
-        if let Some(b) = self.visitor_bubble.as_mut() {
-            b.remaining -= dt;
-            if b.remaining <= 0.0 {
-                self.visitor_bubble = None;
-                if self.visitor_cheers > 0 {
-                    use crate::behaviors::greeting::{cheer_icon, CHEERS, CHEER_S};
-                    let nth = CHEERS - self.visitor_cheers;
-                    self.visitor_cheers -= 1;
-                    self.visitor_bubble =
-                        Some(VisitorBubble { icon: cheer_icon(nth), remaining: CHEER_S, max: CHEER_S });
-                }
-            }
         }
 
         // Tick the active flash.
@@ -349,7 +282,7 @@ impl LocationScene {
             // change or heartbeat.
             self.vst.resend();
         }
-        if let Some(visitor) = self.visitor.as_mut() {
+        if let Some(OtherPet::Remote(visitor)) = self.other.as_mut() {
             visitor.apply_state(vst.x, vst.pose, vst.mirror, vst.vx);
             visitor.accessory = vst.accessory;
         }
@@ -420,104 +353,24 @@ impl LocationScene {
         }
     }
 
-    fn broadcast_vbeh_on_change(&mut self, ctx: &mut GameContext, peer_addr: PeerAddr) {
-        let cur = self.behaviors.current_id();
-        if Some(cur) == self.last_vbeh {
-            return;
+    /// The playdate's other pet, while there is one.
+    fn remote(&self) -> Option<&VisitorCat> {
+        match self.other.as_ref() {
+            Some(OtherPet::Remote(v)) => Some(v),
+            _ => None,
         }
-        // A greeting just finished: suggest doing something together soon
-        // (only the host suggests), rather than both just sitting there.
-        if self.last_vbeh == Some(BehaviorId::Greeting) {
-            let friendly = ctx.visit.as_ref().is_some_and(|v| ctx.friendship_level(&v.peer_id) >= FAMILIAR_THRESHOLD);
-            let soon = if friendly { TOGETHER_AFTER_FRIENDLY_GREETING_S } else { TOGETHER_AFTER_GREETING_S };
-            self.together_in = self.together_in.min(soon);
-        }
-        self.last_vbeh = Some(cur);
-        social_link::send_to(ctx, peer_addr, &social_msg::encode_vbeh(cur));
     }
 
-    /// Inviter-only proximity check. When the local cat drifts close
-    /// to the visitor and the per-pair cooldown has elapsed, trigger
-    /// a sniff locally and tell the invitee to do the same.
-    fn maybe_proximity_sniff(
-        &mut self,
-        ctx: &mut GameContext,
-        peer_addr: PeerAddr,
-        peer_id: [u8; 6],
-        role: crate::context::VisitRole,
-        dt: f32,
-    ) {
-        if self.sniff_cooldown > 0.0 {
-            self.sniff_cooldown -= dt;
-        }
-        if !matches!(role, crate::context::VisitRole::Inviter) || !self.peer_here(ctx) {
-            return;
-        }
-        // Close together on purpose: no sniff to break it up.
-        if self.behaviors.current_id() == BehaviorId::Together || self.peer_behavior == Some(BehaviorId::Together) {
-            return;
-        }
-        let Some(visitor) = self.visitor.as_ref() else {
+    /// Tell the playdate's other pet something, over the link.
+    pub(super) fn tell_peer(&mut self, ctx: &mut GameContext, msg: Tell) {
+        let Some(peer_addr) = ctx.visit.as_ref().map(|v| v.peer_addr) else {
             return;
         };
-        if self.sniff_cooldown > 0.0 {
-            return;
-        }
-        // Only when the two have really met: close, both calm (not off
-        // somewhere, zooming or busy), the visitor standing still, for a
-        // moment.
-        let dist = (self.character.pos.x - visitor.pos.x).abs();
-        let both_calm = crate::together::calm(self.behaviors.current_id())
-            && self.peer_behavior.is_none_or(crate::together::calm)
-            && visitor.vx == 0.0;
-        if dist > SNIFF_PROXIMITY || !both_calm {
-            self.sniff_near_for = 0.0;
-            return;
-        }
-        self.sniff_near_for += dt;
-        if self.sniff_near_for < SNIFF_LINGER_S {
-            return;
-        }
-        self.sniff_near_for = 0.0;
-        // Step to sniffing distance facing the visitor, and tell the
-        // peer to do the same from its side.
-        // Only the inviter starts this.
-        ctx.pending_greeting = Some(crate::behaviors::greeting::facing_spot(self.character.pos.x, visitor.pos.x, true));
-        self.behaviors
-            .trigger(NextBehavior::Greeting, ctx, &mut self.character);
-        social_link::send_to(ctx, peer_addr, &social_msg::encode_empty(social_msg::TAG_VPROX));
-        self.sniff_cooldown = SNIFF_COOLDOWN;
-        self.show_visitor_bubble(ctx, peer_id);
-    }
-
-    /// Pop a heart (familiar friend) or question mark (stranger) above
-    /// the visitor, based on accumulated playtime with this peer.
-    fn show_visitor_bubble(&mut self, ctx: &GameContext, peer_id: [u8; 6]) {
-        if self.visitor.is_none() {
-            return;
-        }
-        let friendly = ctx.friendship_level(&peer_id) >= FAMILIAR_THRESHOLD;
-        let icon = if friendly { BubbleIcon::Heart } else { BubbleIcon::Question };
-        self.visitor_cheers = if friendly { crate::behaviors::greeting::CHEERS } else { 0 };
-        self.visitor_bubble = Some(VisitorBubble {
-            icon,
-            remaining: VISITOR_BUBBLE_DURATION,
-            max: VISITOR_BUBBLE_DURATION,
-        });
-    }
-
-    fn handle_peer_vbeh(&mut self, ctx: &mut GameContext, peer: BehaviorId) {
-        self.peer_behavior = Some(peer);
-        if self.behaviors.current_id() == BehaviorId::Greeting {
-            // Don't break a greeting/sniff with a mirrored idle.
-            return;
-        }
-        // Doing something together: no copying each other meanwhile.
-        if peer == BehaviorId::Together || self.behaviors.current_id() == BehaviorId::Together {
-            return;
-        }
-        if let Some(next) = mirror_for_peer(peer, ctx) {
-            self.behaviors.trigger(next, ctx, &mut self.character);
+        match msg {
+            Tell::Greet => social_link::send_to(ctx, peer_addr, &social_msg::encode_empty(social_msg::TAG_VGREET)),
+            Tell::Prox => social_link::send_to(ctx, peer_addr, &social_msg::encode_empty(social_msg::TAG_VPROX)),
+            Tell::Together(m) => social_link::send_to(ctx, peer_addr, &social_msg::encode_vtg(&m)),
+            Tell::Behavior(b) => social_link::send_to(ctx, peer_addr, &social_msg::encode_vbeh(b)),
         }
     }
 
@@ -544,52 +397,11 @@ impl LocationScene {
         }
         // Step to sniffing distance from the visitor, facing it.
         ctx.pending_greeting = self
-            .visitor
-            .as_ref()
+            .remote()
             // Only the inviter starts a proximity sniff, so we're the invitee.
             .map(|v| crate::behaviors::greeting::facing_spot(self.character.pos.x, v.pos.x, false));
         self.behaviors
             .trigger(NextBehavior::Greeting, ctx, &mut self.character);
-    }
-
-    /// The visiting pet vocalized: bubble above them, and maybe have our
-    /// cat answer after a short pause.
-    fn handle_visitor_vocalize(&mut self, ctx: &mut GameContext, icon: BubbleIcon) {
-        use crate::rand::{rand_bool, rand_range_f32};
-        self.visitor_bubble = Some(VisitorBubble {
-            icon,
-            remaining: VISITOR_VOCALIZE_DURATION,
-            max: VISITOR_VOCALIZE_DURATION,
-        });
-        if self.voc_reply_timer <= 0.0 && rand_bool(&mut ctx.rng, VOC_REPLY_CHANCE) {
-            self.voc_reply_timer =
-                rand_range_f32(&mut ctx.rng, VOC_REPLY_DELAY_MIN, VOC_REPLY_DELAY_MAX);
-        }
-    }
-
-    fn tick_voc_reply(&mut self, ctx: &mut GameContext, dt: f32) {
-        if self.voc_reply_timer <= 0.0 {
-            return;
-        }
-        self.voc_reply_timer -= dt;
-        if self.voc_reply_timer > 0.0 {
-            return;
-        }
-        self.voc_reply_timer = 0.0;
-        if ctx.visit.is_none() {
-            return;
-        }
-        if matches!(
-            self.behaviors.current_id(),
-            BehaviorId::Sleeping
-                | BehaviorId::Eating
-                | BehaviorId::BeingGroomed
-                | BehaviorId::Vocalizing
-        ) {
-            return;
-        }
-        self.behaviors
-            .trigger(NextBehavior::Vocalizing, ctx, &mut self.character);
     }
 
     fn handle_heard_vocalize(&mut self, ctx: &mut GameContext, icon: BubbleIcon) {
@@ -629,81 +441,7 @@ impl LocationScene {
     }
 }
 
-/// "Mirror" table: given the peer's freshly-broadcast behavior id,
-/// returns a [`NextBehavior`] we should consider triggering locally,
-/// or `None` if the peer's behavior shouldn't propagate. The
-/// returned behavior is gated by a probability + stat check, both
-/// rolled here using `ctx.rng`. Entries and weights are tuned for
-/// social-feel.
 impl LocationScene {
-    /// Doing things together (see [`crate::together`]), every frame:
-    /// tell the behavior where the other pet is, have the host suggest
-    /// something now and then, pass on a cut-short one, and show the
-    /// other pet's hearts.
-    fn tick_together(&mut self, ctx: &mut GameContext, dt: f32) {
-        let Some(visit) = ctx.visit.as_ref() else {
-            ctx.together = Default::default();
-            self.peer_behavior = None;
-            return;
-        };
-        let (peer_addr, peer_id, role) = (visit.peer_addr, visit.peer_id, visit.role);
-        ctx.together.partner = if self.peer_here(ctx) {
-            self.visitor.as_ref().map(|v| crate::together::Partner {
-                x: v.pos.x,
-                vx: v.vx,
-                behavior: self.peer_behavior,
-            })
-        } else {
-            None
-        };
-        if core::mem::take(&mut ctx.together.aborted) {
-            let frame = social_msg::encode_vtg(&social_msg::TogetherMsg::Stop);
-            social_link::send_to(ctx, peer_addr, &frame);
-        }
-        if let Some((icon, progress)) = ctx.together.partner_bubble {
-            self.visitor_bubble = Some(VisitorBubble { icon, remaining: 1.0 - progress, max: 1.0 });
-        }
-        if role == crate::context::VisitRole::Inviter {
-            self.maybe_suggest_together(ctx, peer_addr, peer_id, dt);
-        }
-    }
-
-    /// As the host: now and then, when both pets are free, pick something
-    /// to do together, tell the guest, and start our part.
-    fn maybe_suggest_together(&mut self, ctx: &mut GameContext, peer_addr: PeerAddr, peer_id: [u8; 6], dt: f32) {
-        self.together_in -= dt;
-        if self.together_in > 0.0 {
-            return;
-        }
-        let friendship = ctx.friendship_level(&peer_id);
-        let peer_free = ctx.together.partner.is_some() && !self.peer_behavior.is_some_and(crate::together::busy);
-        if !peer_free || !self.can_join_together(ctx) {
-            // Not now: look again soon rather than waiting a whole round.
-            self.together_in = TOGETHER_RETRY_S;
-            return;
-        }
-        self.together_in = crate::together::next_delay(friendship, &mut ctx.rng);
-        let mood = crate::together::Mood {
-            friendship,
-            playfulness: ctx.playfulness,
-            energy: ctx.energy,
-            can_invite: !crate::behaviors::common::neighbor_rooms(self.scene_id).is_empty(),
-        };
-        let pick = crate::together::pick(&mood, friendship >= FAMILIAR_THRESHOLD, &mut ctx.rng);
-        social_link::send_to(ctx, peer_addr, &social_msg::encode_vtg(&social_msg::TogetherMsg::Start(pick)));
-        let plan = crate::together::Plan::for_role(&pick, true);
-        self.behaviors.trigger(NextBehavior::Together(plan), ctx, &mut self.character);
-    }
-
-    /// Our pet is free to do something together: not busy, not too
-    /// hungry or unwell, and the other pet is here.
-    fn can_join_together(&self, ctx: &GameContext) -> bool {
-        !crate::together::busy(self.behaviors.current_id())
-            && ctx.sickness < 5.0
-            && ctx.fullness >= 10.0
-            && ctx.together.partner.is_some()
-    }
-
     /// A `vtg ` from the other pet: as the guest, join in (or say no);
     /// either way, a stop ends ours.
     fn handle_together(&mut self, ctx: &mut GameContext, msg: social_msg::TogetherMsg) {
@@ -712,11 +450,7 @@ impl LocationScene {
         };
         let (peer_addr, role) = (visit.peer_addr, visit.role);
         match msg {
-            social_msg::TogetherMsg::Stop => {
-                if self.behaviors.current_id() == BehaviorId::Together {
-                    ctx.together.stop = true;
-                }
-            }
+            social_msg::TogetherMsg::Stop => self.other_says_stop(ctx),
             social_msg::TogetherMsg::Start(pick) if role == crate::context::VisitRole::Invitee => {
                 if !self.can_join_together(ctx) {
                     let frame = social_msg::encode_vtg(&social_msg::TogetherMsg::Stop);
@@ -740,35 +474,6 @@ fn send_room(ctx: &GameContext, peer_addr: PeerAddr, room: crate::scene::SceneId
         if let Some(frame) = social_msg::encode_vpl(chunk) {
             social_link::send_to(ctx, peer_addr, &frame);
         }
-    }
-}
-
-fn mirror_for_peer(peer: BehaviorId, ctx: &mut GameContext) -> Option<NextBehavior> {
-    use crate::rand::rand_f32;
-    let roll = rand_f32(&mut ctx.rng);
-    match peer {
-        BehaviorId::Zoomies if ctx.playfulness > 50.0 && roll < 0.40 => {
-            Some(NextBehavior::Zoomies)
-        }
-        BehaviorId::Sleeping if ctx.energy < 60.0 && roll < 0.50 => {
-            Some(NextBehavior::Napping)
-        }
-        BehaviorId::Napping if ctx.energy < 60.0 && roll < 0.40 => {
-            Some(NextBehavior::Napping)
-        }
-        BehaviorId::Eating if ctx.fullness < 70.0 && roll < 0.60 => {
-            Some(NextBehavior::Vocalizing)
-        }
-        BehaviorId::Vocalizing if roll < 0.30 => Some(NextBehavior::Vocalizing),
-        BehaviorId::Stretching if roll < 0.30 => Some(NextBehavior::Stretching),
-        BehaviorId::SelfGrooming if roll < 0.40 => Some(NextBehavior::SelfGrooming(false)),
-        BehaviorId::Lounging if roll < 0.40 => Some(NextBehavior::Lounging),
-        BehaviorId::Investigating if roll < 0.40 => Some(NextBehavior::Investigating),
-        BehaviorId::Pawing if roll < 0.30 => Some(NextBehavior::Pawing),
-        BehaviorId::Sniffing if roll < 0.35 => Some(NextBehavior::Sniffing),
-        BehaviorId::Observing if roll < 0.35 => Some(NextBehavior::Observing),
-        BehaviorId::Chattering if roll < 0.35 => Some(NextBehavior::Chattering),
-        _ => None,
     }
 }
 

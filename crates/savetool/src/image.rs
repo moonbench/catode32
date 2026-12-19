@@ -147,6 +147,14 @@ impl Inspected {
                 ),
             );
             row("Friends", &c.friends.len().to_string());
+            if c.littermates.is_empty() {
+                // Saved before littermates were: the game gives stand-ins on load.
+                row("Littermates", "none saved (stand-ins on next load)");
+            } else {
+                let names: Vec<String> =
+                    c.littermates.iter().map(|l| format!("{} ({})", l.name, l.accessory.name())).collect();
+                row("Littermates", &names.join(", "));
+            }
 
             println!("World");
             if r.world_seq.is_some() {

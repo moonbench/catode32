@@ -10,7 +10,7 @@ use crate::{
     ui::bubble::{self, BubbleIcon},
 };
 
-const WALK_SPEED: f32 = 20.0;
+pub const WALK_SPEED: f32 = 20.0;
 
 /// How far apart two cats stand to sniff, `pos.x` to `pos.x`: nose to
 /// nose with a pixel to spare. Facing each other in the sniffing pose,
@@ -53,8 +53,8 @@ pub fn facing_spot_at(local_x: i32, other_x: i32, left_on_tie: bool, spacing: i3
     let stand_x = if left { mid - half } else { mid + half };
     GreetingSpot { stand_x, face_x: mid }
 }
-const SNIFF_DURATION: f32 = 3.5;
-const REACT_DURATION: f32 = 2.0;
+pub const SNIFF_DURATION: f32 = 3.5;
+pub const REACT_DURATION: f32 = 2.0;
 /// Friends are glad to see each other: after the sniff, a sparkle then a
 /// heart, this long each (so the reaction lasts a little longer).
 pub const CHEER_S: f32 = 1.5;
@@ -129,8 +129,10 @@ impl GreetingBehavior {
     }
 
     fn start_sniff(&mut self, ctx: &GameContext) {
-        // How well we know the pet we're greeting (none outside a visit).
-        self.familiarity = ctx.visit.as_ref().map_or(0.0, |v| ctx.friendship_level(&v.peer_id));
+        // How well we know the pet we're greeting: the one here (a park
+        // cat, or a playdate's), else the playdate's; none without one.
+        let other = ctx.together.partner.map(|p| p.id).or(ctx.visit.as_ref().map(|v| v.peer_id));
+        self.familiarity = other.map_or(0.0, |id| ctx.friendship_level(&id));
         self.bubble_icon = if self.familiarity >= FRIENDLY {
             BubbleIcon::Heart
         } else {

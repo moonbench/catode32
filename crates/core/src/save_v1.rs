@@ -45,6 +45,7 @@ use heapless::{String, Vec};
 use crate::{
     assets::accessories::AccessoryId,
     assets::plants::{PlantStage, PotKind},
+    littermates::Littermate,
     context::{
         AccessoryEntry, FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, PotSize,
         SeedKind, ToolKind, ToyEntry, ToyVariant, WifiEntry, PET_NAME_MAX,
@@ -94,6 +95,8 @@ mod pet {
     pub const FRIENDS: u8 = 23;
     /// Stats, in the `stats()` order (slot 17 is manners).
     pub const STATS: u8 = 24;
+    /// The littermates: `[seed u64][accessory id u8][name]` records.
+    pub const LITTERMATES: u8 = 25;
 }
 
 mod world {
@@ -582,6 +585,16 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
             });
         }
     });
+    w.field(pet::LITTERMATES, |w| {
+        w.u8(ctx.littermates.len() as u8);
+        for l in ctx.littermates.iter() {
+            w.record(|w| {
+                w.u64(l.seed);
+                w.u8(l.accessory.id());
+                w.short_str(&l.name);
+            });
+        }
+    });
 }
 
 fn encode_world(ctx: &GameContext, w: &mut Writer) {
@@ -923,6 +936,17 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
                 };
                 push_truncated(&mut entry.name, name);
                 let _ = ctx.friends.push(entry);
+            });
+        }
+        pet::LITTERMATES => {
+            ctx.littermates.clear();
+            r.records(|mut rec| {
+                let (Some(seed), Some(acc), Some(name)) = (rec.u64(), rec.u8(), rec.short_str()) else {
+                    return;
+                };
+                // An accessory this firmware doesn't know: plain bandana.
+                let accessory = AccessoryId::from_id(acc).unwrap_or(AccessoryId::Bandana);
+                let _ = ctx.littermates.push(Littermate::new(seed, name, accessory));
             });
         }
         _ => {}

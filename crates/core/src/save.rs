@@ -340,6 +340,11 @@ pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameConte
 
 fn finish_load(ctx: &mut GameContext) {
     ctx.first_impressions = false;
+    // Adopted before littermates were saved: give it stand-in siblings,
+    // from its genome. The next save keeps them for good.
+    if ctx.littermates.is_empty() {
+        ctx.littermates = crate::littermates::stand_ins(ctx.pet_seed, ctx.pet_name.as_str());
+    }
     ctx.sync_season();
     crate::care_memory::reset(ctx);
     ctx.starving_secs = 0.0;

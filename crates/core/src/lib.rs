@@ -64,6 +64,7 @@ pub mod holidays;
 pub mod hwtest;
 pub mod input;
 pub mod led;
+pub mod littermates;
 pub mod location_scene;
 pub mod needs;
 pub mod pet_names;

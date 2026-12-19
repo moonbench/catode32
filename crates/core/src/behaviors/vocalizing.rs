@@ -155,14 +155,11 @@ impl Behavior for VocalizingBehavior {
                 self.phase = Phase::Vocalizing;
                 self.phase_timer = 0.0;
                 self.pose_id = PoseId::YellingForwardLiftAndYell;
-                // Signal LocationScene to broadcast this vocalization
-                // to nearby pets if this scene is listening for them.
-                // The icon hint reuses the same `pending_popup_icon`
-                // value that drives the on-screen bubble.
-                #[cfg(feature = "ble")]
-                {
-                    ctx.pending_vocalize_broadcast = ctx.pending_popup_icon;
-                }
+                // Signal LocationScene: a park cat may answer, and it
+                // broadcasts this to nearby pets if the scene is
+                // listening for them. The icon hint reuses the same
+                // `pending_popup_icon` value that drives the bubble.
+                ctx.pending_vocalize_broadcast = ctx.pending_popup_icon;
             }
             Phase::Vocalizing if self.phase_timer >= self.vocalize_duration => {
                 self.phase = Phase::Settling;

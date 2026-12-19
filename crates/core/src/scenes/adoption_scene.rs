@@ -247,6 +247,15 @@ impl AdoptionScene {
         ctx.reseed(cand.seed);
         // A newly adopted cat hasn't met anyone yet.
         ctx.friends.clear();
+        // The kittens not chosen stay in touch, and visit the park.
+        let others: Vec<(u64, &str), 4> = self
+            .candidates
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != self.viewing)
+            .map(|(_, c)| (c.seed, c.name))
+            .collect();
+        ctx.littermates = crate::littermates::from_litter(&others);
 
         // Pet name (trimmed; fallback to "Cat" when empty).
         let trimmed = name.trim();
@@ -264,9 +273,6 @@ impl AdoptionScene {
         ctx.milestone_played = false;
         ctx.milestone_groomed = false;
         ctx.milestone_store = false;
-
-        // TODO(save_load): once the save layer exists, call `backup::write_adoption`
-        // with the full candidate list + chosen seed + name.
 
         // Kick off the adoption moment.
         self.moment_x = -20.0;

@@ -106,7 +106,9 @@ fn maxed_snapshot_fits_in_one_sector() {
     );
     assert!(maxed.len() <= MAX_PAYLOAD);
     // Budget check: well under the v0 worst case (~20 KB).
-    assert!(maxed.len() < 3_200, "maxed snapshot grew to {} bytes", maxed.len());
+    // Raised from 3,200 for littermates and three more friend slots
+    // (3,085 -> 3,210 B).
+    assert!(maxed.len() < 3_300, "maxed snapshot grew to {} bytes", maxed.len());
 }
 
 #[test]
@@ -334,6 +336,8 @@ fn migrates_largest_possible_v0_save() {
     want.accessory_worn = None;
     want.accessory_wear_day = None;
     want.accessory_rests_today = 0;
+    // ...and littermates: it gets stand-ins on load.
+    want.littermates = catode32_core::littermates::stand_ins(want.pet_seed, want.pet_name.as_str());
     assert_same_cat(&want, &cat, PLANT_TOL);
 }
 
