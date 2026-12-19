@@ -15,7 +15,11 @@ use common::{maxed::maxed_context, MemFlash};
 
 const SECTORS: usize = 6;
 const ERASE_CYCLES: f64 = 100_000.0;
-const SAVES_PER_DAY: f64 = 26.0;
+/// Saves a day: one per `save::SAVE_INTERVAL`, plus a couple for
+/// hibernating, rebooting and the like.
+fn saves_per_day() -> f64 {
+    86_400.0 / catode32_core::save::SAVE_INTERVAL.as_secs() as f64 + 2.0
+}
 
 fn encode(ctx: &GameContext) -> Vec<u8> {
     let mut buf = vec![0u8; MAX_PAYLOAD];
@@ -57,7 +61,7 @@ fn simulate(payload: &[u8], saves: u32) -> (f64, Vec<u32>, bool) {
     }
     let total: u32 = flash.erases.iter().sum();
     let per_save = total as f64 / saves as f64;
-    let years = (ERASE_CYCLES * SECTORS as f64) / per_save / SAVES_PER_DAY / 365.25;
+    let years = (ERASE_CYCLES * SECTORS as f64) / per_save / saves_per_day() / 365.25;
     (years, flash.erases, wrapped)
 }
 
@@ -75,7 +79,7 @@ fn worst_case_save_lifespan_and_even_wear() {
         "maxed {} B: {:.1} years at {} saves/day, erases per sector {:?}",
         payload.len(),
         years,
-        SAVES_PER_DAY,
+        saves_per_day(),
         erases
     );
     let (max, min) = (*erases.iter().max().unwrap(), *erases.iter().min().unwrap());
@@ -84,8 +88,10 @@ fn worst_case_save_lifespan_and_even_wear() {
     // Today's maxed v0 save lasts ~11 years. Regressions below this floor
     // mean the save grew or the ring stopped packing snapshots. Lowered
     // from 80 when littermates and three more friend slots took the
-    // maxed save to 79.3 years.
-    assert!(years >= 75.0, "worst-case lifespan fell to {years:.1} years");
+    // maxed save to 79.3 years (at 26 saves a day). Then saving every 3 h
+    // instead of every hour, with the inner life's habits, likings, spots
+    // and moments in the save, gave 187.7 years at 10 saves a day.
+    assert!(years >= 180.0, "worst-case lifespan fell to {years:.1} years");
 }
 
 #[test]

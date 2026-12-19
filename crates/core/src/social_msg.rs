@@ -233,6 +233,7 @@ wire_enum_default! {
     Hot        => 10,
     Wet        => 11,
     Cold       => 12,
+    Meteor     => 13,
 }
 
 /// Encode a vocalize frame: `[v, o, c, ' ', icon_byte]`.

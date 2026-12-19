@@ -11,7 +11,11 @@ use crate::{
     render::Renderer,
     scene::SceneId,
     time_system::Weather,
+    ui::bubble::{self, BubbleIcon},
 };
+
+/// How long a dream's thought bubble shows, in seconds.
+const DREAM_SECS: f32 = 6.0;
 
 const SLEEP_POSES: &[PoseId] = &[
     PoseId::SleepingSideSploot,
@@ -39,6 +43,11 @@ pub struct SleepingBehavior {
     z_timer: f32,
     /// Seconds asleep not yet credited (see `common::apply_rest`).
     rest_pending: f32,
+    /// A remembered moment it dreams of this sleep (`spirit::moments`),
+    /// when, and how far into showing it.
+    dream: Option<BubbleIcon>,
+    dream_at: f32,
+    dream_t: Option<f32>,
 }
 
 impl SleepingBehavior {
@@ -54,6 +63,9 @@ impl SleepingBehavior {
             sleep_pose: PoseId::SleepingSideModest,
             z_timer: 0.0,
             rest_pending: 0.0,
+            dream: None,
+            dream_at: 0.0,
+            dream_t: None,
         }
     }
 
@@ -141,8 +153,16 @@ impl Behavior for SleepingBehavior {
                 self.phase = Phase::Sleeping;
                 self.phase_timer = 0.0;
                 self.pose_id = self.sleep_pose;
+                self.dream = crate::spirit::moments::dream(ctx);
+                self.dream_at = self.sleep_duration * rand::rand_range_f32(&mut ctx.rng, 0.2, 0.6);
+                self.dream_t = None;
             }
             Phase::Sleeping => {
+                if let Some(t) = self.dream_t.as_mut() {
+                    *t += dt;
+                } else if self.dream.is_some() && self.phase_timer >= self.dream_at {
+                    self.dream_t = Some(0.0);
+                }
                 self.rest_pending += dt;
                 let done = self.phase_timer >= self.sleep_duration;
                 if done || self.rest_pending >= crate::needs::REST_STEP_SECS {
@@ -265,6 +285,13 @@ impl Behavior for SleepingBehavior {
         use micromath::F32Ext;
         if self.phase != Phase::Sleeping {
             return;
+        }
+        // Dreaming of something it remembers: the thought, not the z's.
+        if let (Some(icon), Some(t)) = (self.dream, self.dream_t) {
+            if t < DREAM_SECS {
+                bubble::draw_above_char(renderer, icon, char_screen.x, char_screen.y, t / DREAM_SECS, mirror_h);
+                return;
+            }
         }
         let base_x = char_screen.x + if mirror_h { 20 } else { -20 };
         let base_y = char_screen.y - 35;

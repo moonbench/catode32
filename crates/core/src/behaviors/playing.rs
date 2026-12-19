@@ -40,7 +40,7 @@ use crate::{
 };
 
 /// Toy variants the pet can play with on its own (no player input).
-const SOLO_PLAY_VARIANTS: &[ToyVariant] = &[
+pub const SOLO_PLAY_VARIANTS: &[ToyVariant] = &[
     ToyVariant::Ball,
     ToyVariant::String_,
     ToyVariant::Feather,
@@ -1497,6 +1497,10 @@ impl Behavior for PlayingBehavior {
                 }
             }
         }
+    }
+
+    fn subject(&self) -> Option<crate::spirit::habits::Subject> {
+        self.variant.to_toy_variant().map(crate::spirit::habits::Subject::Toy)
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {

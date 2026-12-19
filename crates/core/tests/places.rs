@@ -6,7 +6,7 @@
 
 use catode32_core::{
     context::WifiEntry,
-    places::{is_stable_ble_address, learn, learn_ble},
+    places::{is_stable_ble_address, learn, learn_ble, strangeness, Strangeness},
 };
 use heapless::Vec;
 
@@ -79,4 +79,17 @@ fn only_addresses_that_stay_put_can_mark_a_place() {
     assert!(!is_stable_ble_address(1, &[1, 2, 3, 4, 5, 0x40]), "resolvable private (phones)");
     assert!(!is_stable_ble_address(1, &[1, 2, 3, 4, 5, 0x00]), "non-resolvable private");
     assert!(!is_stable_ble_address(2, &[1, 2, 3, 4, 5, 0xC0]), "resolved identity");
+}
+
+#[test]
+fn a_scan_is_part_new_part_being_learned() {
+    let st = |new, learning| Some(Strangeness { new, learning });
+    let (mut f, mut r) = (Familiar::new(), Recent::new());
+    assert_eq!(strangeness(&f, &r, &[] as &[[u8; 6]]), None, "an empty scan says nothing");
+    assert_eq!(strangeness(&f, &r, &[HOME_TV, SPEAKER]), st(1.0, 0.0), "all new to a new cat");
+    scans_until_home(&mut f, &mut r, &[HOME_TV]).unwrap();
+    learn(&mut f, &mut r, &[SPEAKER]);
+    // TV familiar, speaker being learned; the café is new.
+    assert_eq!(strangeness(&f, &r, &[HOME_TV, SPEAKER]), st(0.0, 0.5));
+    assert_eq!(strangeness(&f, &r, &[HOME_TV, SPEAKER, CAFE, [7; 6]]), st(0.5, 0.25));
 }

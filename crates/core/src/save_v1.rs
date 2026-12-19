@@ -45,6 +45,7 @@ use heapless::{String, Vec};
 use crate::{
     assets::accessories::AccessoryId,
     assets::plants::{PlantStage, PotKind},
+    behavior::BehaviorId,
     littermates::Littermate,
     context::{
         AccessoryEntry, FavWeather, FoodItem, FriendEntry, GameContext, MealEntry, PotSize,
@@ -100,6 +101,29 @@ mod pet {
     /// The cat's inner life, core: `[clock secs u32][continuous since
     /// u32][entropy pool u64]`. Fixed layout, grows at the end.
     pub const SPIRIT_CORE: u8 = 26;
+    /// The player's visits as the cat knows them: `[last seen u32][gap mean
+    /// f32][gap var f32][24 hour bins][expected u32][credited u32][rhythm
+    /// day u32]`. Fixed layout, grows at the end.
+    pub const SPIRIT_VISITS: u8 = 27;
+    /// Things the cat has had, by save id: `[food bits u32][toy bits
+    /// u16][accessory bits u32]`. Absent means "not looked yet".
+    pub const SPIRIT_SEEN: u8 = 28;
+    /// What places usually hold: `[novelty mean f32][novelty var f32]`.
+    pub const SPIRIT_PLACE: u8 = 29;
+    /// The hidden inner state, each in 1/127ths: `[valence i8][arousal
+    /// i8][mood i8][drift i8]`. Fixed layout, grows at the end.
+    pub const SPIRIT_MOOD: u8 = 30;
+    /// Leanings toward behaviours: `[faded day u32][n u8][n × affinity
+    /// i8]`, affinities by behaviour save id in 1/127ths.
+    pub const SPIRIT_HABITS: u8 = 31;
+    /// Learned likings and favourite spots, each a counted run so it can
+    /// grow: `[n u8][n × toy liking i8]`, the same for food and for rooms
+    /// (by save id, in 1/127ths), then `[n u8][n × spot]`, a spot being
+    /// `[x i16][spread u8][weight u8]` per room.
+    pub const SPIRIT_LIKINGS: u8 = 32;
+    /// Moments, in game days (the cat's age): `[faded to day u32][n u8]`
+    /// then n `[kind u8][day u16][strength u8]` records.
+    pub const SPIRIT_MOMENTS: u8 = 33;
 }
 
 mod world {
@@ -137,6 +161,7 @@ macro_rules! save_ids {
         pub(crate) fn $to(e: $Enum) -> u8 {
             match e { $($Enum::$Variant => $id,)+ }
         }
+        #[allow(dead_code)]
         pub(crate) fn $from(v: u8) -> Option<$Enum> {
             match v { $($id => Some($Enum::$Variant),)+ _ => None }
         }
@@ -153,6 +178,16 @@ save_ids! { food_id, food_from_id, FoodItem;
 save_ids! { toy_id, toy_from_id, ToyVariant;
     String_ => 0, Feather => 1, Mouse => 2, Ball => 3, Bubbles => 4, Laser => 5,
     FeatherBall => 6,
+}
+
+save_ids! { behavior_id, behavior_from_id, BehaviorId;
+    Idle => 0, Sleeping => 1, Napping => 2, Stretching => 3, Kneading => 4, Lounging => 5,
+    Investigating => 6, Observing => 7, Chattering => 8, Zoomies => 9, Vocalizing => 10,
+    SelfGrooming => 11, BeingGroomed => 12, Hunting => 13, GiftBringing => 14, Pacing => 15,
+    Sulking => 16, Mischief => 17, Hiding => 18, Training => 19, Playing => 20, Affection => 21,
+    Attention => 22, Eating => 23, Startled => 24, Meandering => 25, GoTo => 26, Hearing => 27,
+    Greeting => 28, Pawing => 29, Sniffing => 30, Climbing => 31, Drinking => 32, Together => 33,
+    Bewitched => 34, LeafDive => 35, CritterPlay => 36,
 }
 
 save_ids! { pot_id, pot_from_id, PotKind;
@@ -198,7 +233,7 @@ save_ids! { star_sign_id, star_sign_from_id, StarSign;
 /// Rooms. Only rooms are stored (plant locations, favourite places), so
 /// `SceneId` doesn't go through `save_ids!`: most of its variants are
 /// minigames and menus that never reach a save.
-fn scene_id(s: SceneId) -> u8 {
+pub(crate) fn scene_id(s: SceneId) -> u8 {
     match s {
         SceneId::Outside => 1,
         SceneId::Bedroom => 2,
@@ -210,7 +245,7 @@ fn scene_id(s: SceneId) -> u8 {
     }
 }
 
-fn scene_from_id(v: u8) -> Option<SceneId> {
+pub(crate) fn scene_from_id(v: u8) -> Option<SceneId> {
     Some(match v {
         0 => SceneId::Inside,
         1 => SceneId::Outside,
@@ -603,6 +638,83 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
         w.u32(ctx.spirit.clock.continuous_since());
         w.u64(ctx.spirit.pool);
     });
+    let v = &ctx.spirit.visits;
+    w.field(pet::SPIRIT_VISITS, |w| {
+        w.u32(v.last_seen);
+        w.f32(v.gap.mean);
+        w.f32(v.gap.var);
+        w.bytes(v.rhythm.bins());
+        w.u32(v.rhythm.expected_mask());
+        w.u32(v.rhythm.credited_mask());
+        w.u32(v.rhythm.day());
+    });
+    let seen = &ctx.spirit.seen;
+    if seen.ready {
+        w.field(pet::SPIRIT_SEEN, |w| {
+            w.u32(seen.food);
+            w.u16(seen.toys);
+            w.u32(seen.accessories);
+        });
+    }
+    w.field(pet::SPIRIT_PLACE, |w| {
+        w.f32(ctx.spirit.place.novelty.mean);
+        w.f32(ctx.spirit.place.novelty.var);
+    });
+    let m = &ctx.spirit.mood;
+    w.field(pet::SPIRIT_MOOD, |w| {
+        for v in [m.valence, m.arousal, m.mood, m.drift] {
+            w.u8(unit_to_i8(v) as u8);
+        }
+    });
+    let h = &ctx.spirit.habits;
+    w.field(pet::SPIRIT_HABITS, |w| {
+        w.u32(ctx.spirit.faded_day.unwrap_or(0));
+        w.u8(h.affinity.len() as u8);
+        for &a in h.affinity.iter() {
+            w.u8(unit_to_i8(a) as u8);
+        }
+    });
+    w.field(pet::SPIRIT_LIKINGS, |w| {
+        for run in [&h.toys[..], &h.food[..], &h.rooms[..]] {
+            w.u8(run.len() as u8);
+            for &v in run {
+                w.u8(unit_to_i8(v) as u8);
+            }
+        }
+        w.u8(h.spots.len() as u8);
+        for sp in h.spots.iter() {
+            w.u16(sp.x.clamp(-32768.0, 32767.0) as i16 as u16);
+            w.u8(sp.sd().clamp(0.0, 255.0) as u8);
+            w.u8(unit_to_u8(sp.weight));
+        }
+    });
+    w.field(pet::SPIRIT_MOMENTS, |w| {
+        w.u32(ctx.spirit.moments.rolled.unwrap_or(u32::MAX));
+        w.u8(ctx.spirit.moments.ring.len() as u8);
+        for m in ctx.spirit.moments.ring.iter() {
+            w.record(|w| {
+                w.u8(m.kind as u8);
+                w.u16(m.day.min(u16::MAX as u32) as u16);
+                w.u8(m.strength);
+            });
+        }
+    });
+}
+
+/// A 0..1 value in 1/255ths.
+fn unit_to_u8(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+/// A −1..1 value in 1/127ths.
+fn unit_to_i8(v: f32) -> i8 {
+    let x = v.clamp(-1.0, 1.0) * 127.0;
+    // Round half away from zero (no `f32::round` without std).
+    (if x >= 0.0 { x + 0.5 } else { x - 0.5 }) as i8
+}
+
+fn i8_to_unit(b: u8) -> f32 {
+    (b as i8) as f32 / 127.0
 }
 
 fn encode_world(ctx: &GameContext, w: &mut Writer) {
@@ -970,6 +1082,96 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
             }
             if let Some(pool) = r.u64() {
                 ctx.spirit.pool = pool;
+            }
+        }
+        pet::SPIRIT_VISITS => {
+            let v = &mut ctx.spirit.visits;
+            if let Some(last) = r.u32() {
+                v.last_seen = last;
+            }
+            if let (Some(mean), Some(var)) = (r.f32(), r.f32()) {
+                if mean.is_finite() && var.is_finite() && var >= 0.0 {
+                    v.gap.mean = mean;
+                    v.gap.var = var;
+                }
+            }
+            if let (Some(bins), Some(expected), Some(credited), Some(day)) =
+                (r.array::<24>(), r.u32(), r.u32(), r.u32())
+            {
+                v.rhythm = crate::spirit::rhythm::Rhythm::from_parts(bins, expected, credited, day);
+            }
+        }
+        pet::SPIRIT_SEEN => {
+            if let (Some(food), Some(toys), Some(accessories)) = (r.u32(), r.u16(), r.u32()) {
+                ctx.spirit.seen = crate::spirit::novelty::Seen { food, toys, accessories, ready: true };
+            }
+        }
+        pet::SPIRIT_MOOD => {
+            if let (Some(v), Some(a), Some(m), Some(d)) = (r.u8(), r.u8(), r.u8(), r.u8()) {
+                ctx.spirit.mood = crate::spirit::mood::Mood::from_saved(
+                    i8_to_unit(v),
+                    i8_to_unit(a),
+                    i8_to_unit(m),
+                    i8_to_unit(d),
+                );
+            }
+        }
+        pet::SPIRIT_HABITS => {
+            if let Some(day) = r.u32() {
+                ctx.spirit.faded_day = (day != 0).then_some(day);
+            }
+            let n = r.u8().unwrap_or(0) as usize;
+            let aff = &mut ctx.spirit.habits.affinity;
+            for i in 0..n {
+                let Some(b) = r.u8() else { break };
+                if let Some(a) = aff.get_mut(i) {
+                    *a = i8_to_unit(b).clamp(-1.0, 1.0);
+                }
+            }
+        }
+        pet::SPIRIT_LIKINGS => {
+            let h = &mut ctx.spirit.habits;
+            for run in [&mut h.toys[..], &mut h.food[..], &mut h.rooms[..]] {
+                let n = r.u8().unwrap_or(0) as usize;
+                for i in 0..n {
+                    let Some(b) = r.u8() else { break };
+                    if let Some(v) = run.get_mut(i) {
+                        *v = i8_to_unit(b).clamp(-1.0, 1.0);
+                    }
+                }
+            }
+            let n = r.u8().unwrap_or(0) as usize;
+            for i in 0..n {
+                let (Some(x), Some(sd), Some(wt)) = (r.u16(), r.u8(), r.u8()) else { break };
+                if let Some(sp) = h.spots.get_mut(i) {
+                    let sd = sd as f32;
+                    *sp = crate::spirit::habits::Spot { x: x as i16 as f32, var: sd * sd, weight: wt as f32 / 255.0 };
+                }
+            }
+        }
+        pet::SPIRIT_MOMENTS => {
+            use crate::spirit::moments::{Kind, Moment};
+            let Some(rolled) = r.u32() else { return };
+            ctx.spirit.moments.rolled = (rolled != u32::MAX).then_some(rolled);
+            let mut ring = Vec::new();
+            r.records(|mut rec| {
+                let (Some(kind), Some(day), Some(strength)) = (rec.u8(), rec.u16(), rec.u8()) else {
+                    return;
+                };
+                // A kind this firmware doesn't know is skipped.
+                let Some(kind) = Kind::from_id(kind) else {
+                    return;
+                };
+                let _ = ring.push(Moment { kind, day: day as u32, strength });
+            });
+            ctx.spirit.moments.ring = ring;
+        }
+        pet::SPIRIT_PLACE => {
+            if let (Some(mean), Some(var)) = (r.f32(), r.f32()) {
+                if mean.is_finite() && var.is_finite() && var >= 0.0 {
+                    ctx.spirit.place.novelty.mean = mean;
+                    ctx.spirit.place.novelty.var = var;
+                }
             }
         }
         _ => {}

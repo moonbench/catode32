@@ -283,7 +283,31 @@ pub struct Sim {
     pub tells: HashMap<TellKey, f64>,
     tell_key: Option<TellKey>,
     tell_acc: f64,
+    /// Inner-life events (`spirit`): visits, greetings by kind, waits, and
+    /// starts of the behaviours it leans on.
+    pub spirit_events: HashMap<&'static str, u32>,
+    /// Real seconds per strongest feeling (`spirit::mood::feeling`), and
+    /// the time integral of the slow mood (key "mood").
+    pub mood_secs: HashMap<&'static str, f64>,
+    /// Real seconds per home room (`last_main_scene`).
+    pub room_secs: HashMap<&'static str, f64>,
+    was_waiting: bool,
+    last_behavior: &'static str,
+    last_room: SceneId,
 }
+
+/// Behaviours whose starts are counted in `spirit_events`.
+const COUNTED_STARTS: &[&str] = &["startled", "investigating", "sniffing", "sulking", "stretching", "zoomies", "hiding"];
+
+/// Home rooms, for `room_secs`.
+pub const ROOMS: &[(SceneId, &str)] = &[
+    (SceneId::Inside, "inside"),
+    (SceneId::Bedroom, "bedroom"),
+    (SceneId::Kitchen, "kitchen"),
+    (SceneId::Outside, "outside"),
+    (SceneId::Treehouse, "treehouse"),
+    (SceneId::Garage, "garage"),
+];
 
 fn new_buttons() -> Buttons {
     Buttons::new([
@@ -341,6 +365,12 @@ impl Sim {
             tells: HashMap::new(),
             tell_key: None,
             tell_acc: 0.0,
+            spirit_events: HashMap::new(),
+            mood_secs: HashMap::new(),
+            room_secs: HashMap::new(),
+            was_waiting: false,
+            last_behavior: "none",
+            last_room: SceneId::Inside,
         };
         sim.install_observer();
         sim.sample();
@@ -398,6 +428,36 @@ impl Sim {
         }
         let name = self.ctx.current_behavior_name.unwrap_or("none");
         *self.behavior_time.entry((self.day(), name)).or_insert(0.0) += dt as f64;
+        if name != self.last_behavior {
+            self.last_behavior = name;
+            if let Some(&n) = COUNTED_STARTS.iter().find(|&&n| n == name) {
+                self.count(n);
+            }
+        }
+        let feeling = catode32_core::spirit::mood::feeling(&self.ctx);
+        *self.mood_secs.entry(feeling).or_insert(0.0) += dt as f64;
+        *self.mood_secs.entry("mood").or_insert(0.0) += self.ctx.spirit.mood.mood as f64 * dt as f64;
+        let waiting = self.ctx.spirit.waiting;
+        if waiting && !self.was_waiting {
+            self.count("wait");
+        }
+        self.was_waiting = waiting;
+        let room = self.ctx.last_main_scene;
+        if room != self.last_room {
+            self.last_room = room;
+            self.count("room move");
+        }
+        if let Some(r) = ROOMS.iter().find(|r| r.0 == room) {
+            *self.room_secs.entry(r.1).or_insert(0.0) += dt as f64;
+        }
+        // Are its bed and the furniture used (favourite spots mustn't
+        // keep them empty)?
+        if self.ctx.in_cat_bed {
+            *self.room_secs.entry("cat bed").or_insert(0.0) += dt as f64;
+        }
+        if self.ctx.perch.is_some() {
+            *self.room_secs.entry("furniture").or_insert(0.0) += dt as f64;
+        }
         self.track_tells(name, dt as f64);
         self.now += dt as f64;
         let day = self.day();
@@ -405,6 +465,10 @@ impl Sim {
         if self.now >= self.next_sample {
             self.sample();
         }
+    }
+
+    fn count(&mut self, event: &'static str) {
+        *self.spirit_events.entry(event).or_insert(0) += 1;
     }
 
     fn track_tells(&mut self, behavior: &'static str, dt: f64) {
@@ -473,6 +537,29 @@ impl Sim {
         if self.now >= self.awake_until {
             self.ctx.pending_wake_greeting = true;
             self.scenes.mark_behavior_almost_done(&mut self.ctx);
+        }
+        // A press, as on the device: the cat notices its person (and a
+        // return after a while away).
+        let sp = &self.ctx.spirit;
+        let away = sp.clock.secs().saturating_sub(sp.visits.last_seen);
+        let is_visit = sp.visits.last_seen != 0 && away >= catode32_core::spirit::visits::VISIT_GAP_SECS;
+        let found_waiting = sp.waiting;
+        catode32_core::spirit::visits::on_player_active(&mut self.ctx);
+        if is_visit {
+            self.count("visit");
+            if found_waiting {
+                self.count("found waiting");
+            }
+            if let Some(g) = self.ctx.spirit.greeting {
+                self.count(match g.label() {
+                    "plain" => "greet plain",
+                    "expected" => "greet expected",
+                    "early" => "greet early",
+                    "reunion" => "greet reunion",
+                    "sulk" => "greet sulk",
+                    _ => "greet startle",
+                });
+            }
         }
         self.awake_until = self.now + AWAKE_AFTER_VISIT;
     }

@@ -16,11 +16,11 @@
 //! signal behaviors gate on.
 //!
 //! Scans are driven from the game-loop's transition midpoint (see
-//! `Game::maybe_hourly_save_and_scan`) so the ~1-3 s blocking call is hidden behind a
+//! `Game::maybe_save_and_scan`) so the ~1-3 s blocking call is hidden behind a
 //! black screen.
 //!
-//! Boards without the `wifi` capability keep only [`SCAN_INTERVAL`] (the
-//! hourly save still runs on it) and the BSSID helpers the save layer
+//! Boards without the `wifi` capability keep only [`SCAN_INTERVAL`] (their
+//! Bluetooth survey runs on it) and the BSSID helpers the save layer
 //! uses; the lists stay in the save, untouched.
 //!
 //! Power: the radio is fully off at rest. `scan_now` calls
@@ -41,8 +41,8 @@ use crate::context::WIFI_FAMILIAR_MAX;
 #[cfg(feature = "wifi")]
 use crate::radio;
 
-/// Interval between hourly wifi scans (and the save before each), in real
-/// time.
+/// Interval between hourly radio scans, in real time. A save comes before
+/// a scan when `save::SAVE_INTERVAL` has passed.
 pub const SCAN_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// How many APs to ask the driver for per scan.
@@ -402,7 +402,12 @@ async fn perform_scan(
 /// (see [`crate::places`]).
 #[cfg(feature = "wifi")]
 fn process(ctx: &mut GameContext, aps: &[ScanAp]) {
+    let strange = crate::places::strangeness(&ctx.wifi_familiar, &ctx.wifi_recent, aps);
+    let was_home = ctx.in_familiar_location;
     ctx.in_familiar_location = crate::places::learn(&mut ctx.wifi_familiar, &mut ctx.wifi_recent, aps);
+    if let Some(st) = strange {
+        crate::spirit::novelty::on_scan(ctx, st, was_home, ctx.in_familiar_location);
+    }
 }
 
 #[cfg(feature = "wifi")]

@@ -1,9 +1,10 @@
 //! State that survives a reset without touching flash, plus the hardware
 //! reset reason.
 //!
-//! Four records live in RTC fast RAM: the scene-change intent, the last
+//! Five records live in RTC fast RAM: the scene-change intent, the last
 //! panic (see [`crash_write`]), the adoption litter (see
-//! [`litter_set`]) and the cat's clock mark (see [`clock_mark_set`]). esp-hal zeroes that
+//! [`litter_set`]), the cat's clock mark (see [`clock_mark_set`]) and the
+//! start of the last radio scan (see [`scan_mark_set`]). esp-hal zeroes that
 //! section only on a chip power-on, so the record survives panics,
 //! watchdog resets, software resets, deep sleep (the C3 needs its RTC fast
 //! memory kept powered for that, see `Game::enter_deep_sleep`) and
@@ -149,6 +150,41 @@ pub fn clock_mark_peek() -> Option<(u32, u64)> {
         return None;
     }
     Some((secs, u64::from(lo) | (u64::from(hi) << 32)))
+}
+
+const SCAN_MAGIC: u32 = 0x5343_4E31; // "SCN1"
+
+fn scan_checksum(lo: u32, hi: u32) -> u32 {
+    (SCAN_MAGIC ^ lo.rotate_left(11) ^ hi.rotate_left(21)).wrapping_mul(0x9E37_79B1)
+}
+
+/// `[magic, rtc_lo, rtc_hi, checksum]`.
+#[cfg(not(feature = "desktop"))]
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static mut SCAN_MARK: [u32; 4] = [0; 4];
+
+#[cfg(feature = "desktop")]
+static mut SCAN_MARK: [u32; 4] = [0; 4];
+
+/// Record that an hourly radio scan is starting, at `rtc_us` on the RTC
+/// timer. The next boot schedules the following scan from it: a scan that
+/// reset the device isn't retried straight away, and no flash save is
+/// needed to say so.
+pub fn scan_mark_set(rtc_us: u64) {
+    let (lo, hi) = (rtc_us as u32, (rtc_us >> 32) as u32);
+    let record = [SCAN_MAGIC, lo, hi, scan_checksum(lo, hi)];
+    // SAFETY: single-threaded game loop is the only accessor.
+    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(SCAN_MARK), record) }
+}
+
+/// RTC time the last scan started, if a valid mark survived.
+pub fn scan_mark_peek() -> Option<u64> {
+    // SAFETY: see `scan_mark_set`.
+    let [magic, lo, hi, sum] = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(SCAN_MARK)) };
+    if magic != SCAN_MAGIC || sum != scan_checksum(lo, hi) {
+        return None;
+    }
+    Some(u64::from(lo) | (u64::from(hi) << 32))
 }
 
 const CRASH_MAGIC: u32 = 0x4352_5348; // "CRSH"

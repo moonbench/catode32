@@ -45,8 +45,58 @@ pub fn scenario_metrics(r: &ScenarioResult) -> Vec<(String, f64)> {
     for (i, st) in STATS.iter().enumerate() {
         out.push((format!("end {}", st.name()), across(r, &|run| end_value(run, &|s| s.stats[i])) as f64));
     }
+    // The hidden inner state: share of time per strongest feeling, and the
+    // average slow mood (-1..1).
+    for feeling in ["elated", "content", "distressed", "glum", "calm"] {
+        out.push((
+            format!("% {feeling}"),
+            med(&|run| run.mood_secs.get(feeling).unwrap_or(&0.0) / (run.hours * 3600.0).max(1.0) * 100.0),
+        ));
+    }
+    out.push(("avg mood".to_string(), med(&|run| run.mood_secs.get("mood").unwrap_or(&0.0) / (run.hours * 3600.0).max(1.0))));
+    // Where it spends its time (curious cats patrol stale rooms).
+    for room in crate::sim::ROOMS.iter().map(|r| r.1).chain(["cat bed", "furniture"]) {
+        out.push((
+            format!("% in {room}"),
+            med(&|run| run.room_secs.get(room).unwrap_or(&0.0) / (run.hours * 3600.0).max(1.0) * 100.0),
+        ));
+    }
+    // What life has written on the genome by the end (median across seeds).
+    for key in ["strongest leaning", "top toy liking", "top food liking", "top room liking", "best spot", "moments"] {
+        out.push((format!("end {key}"), med(&|run| *run.spirit_end.get(key).unwrap_or(&0.0))));
+    }
+    // The inner life, per real week (median across seeds).
+    for event in SPIRIT_EVENTS {
+        out.push((
+            format!("{event} /wk"),
+            med(&|run| *run.spirit_events.get(event).unwrap_or(&0) as f64 * 168.0 / run.hours.max(1.0)),
+        ));
+    }
     out
 }
+
+/// `spirit_events` keys reported per scenario.
+const SPIRIT_EVENTS: &[&str] = &[
+    "visit",
+    "greet plain",
+    "greet expected",
+    "greet early",
+    "greet reunion",
+    "greet sulk",
+    "greet startle",
+    "wait",
+    "found waiting",
+    "startled",
+    "investigating",
+    "sniffing",
+    "sulking",
+    "stretching",
+    "zoomies",
+    "hiding",
+    "room move",
+    "dream",
+    "spot walk",
+];
 
 impl Summary {
     pub fn from_run(results: &[ScenarioResult], checks: &[Check]) -> Self {

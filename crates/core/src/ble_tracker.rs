@@ -30,7 +30,12 @@ pub fn poll(ctx: &mut GameContext) {
     let Some(devices) = survey::take_result() else {
         return;
     };
+    let strange = places::strangeness(&ctx.ble_familiar, &ctx.ble_recent, &devices);
+    let was_home = ctx.in_familiar_location;
     ctx.in_familiar_location = places::learn_ble(&mut ctx.ble_familiar, &mut ctx.ble_recent, &devices);
+    if let Some(st) = strange {
+        crate::spirit::novelty::on_scan(ctx, st, was_home, ctx.in_familiar_location);
+    }
     // The survey's RF fed the hardware RNG; the devices around are part of
     // the moment too.
     let heard = devices

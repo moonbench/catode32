@@ -322,6 +322,11 @@ pub trait Behavior {
     fn exit(&mut self, _ctx: &mut GameContext, _completed: bool) {}
 
     fn apply_completion_bonus(&self, _ctx: &mut GameContext, _progress: f32) {}
+    /// The toy or food this behaviour is about, if any (`spirit::habits`
+    /// learns likings from it).
+    fn subject(&self) -> Option<crate::spirit::habits::Subject> {
+        None
+    }
 
     fn next(&self, _ctx: &GameContext) -> Option<NextBehavior> {
         None
@@ -376,6 +381,10 @@ pub struct BehaviorManager {
     metabolism: crate::needs::Pending,
     /// What to start once the current hop onto or off the furniture lands.
     after_climb: Option<NextBehavior>,
+    /// The behaviour about to start is what a walk was for (`GoToThen`):
+    /// it happens where the walk ended, with no detour to the bed, the
+    /// furniture or a favourite spot.
+    arrived: bool,
 }
 
 #[allow(dead_code)]
@@ -387,6 +396,7 @@ impl BehaviorManager {
             sickness_pending: 0.0,
             metabolism: crate::needs::Pending::default(),
             after_climb: None,
+            arrived: false,
         }
     }
 
@@ -395,6 +405,7 @@ impl BehaviorManager {
         let name = self.current.as_dyn().name();
         ctx.current_behavior_name = Some(name);
         println!("[\x1b[32mBehavior started\x1b[0m] {}", name);
+        crate::spirit::habits::begin(ctx, self.current.as_dyn().id());
         self.current.as_dyn_mut().enter(ctx, character);
     }
 
@@ -482,6 +493,7 @@ impl BehaviorManager {
     ) {
         self.abort_current(ctx);
         self.after_climb = None;
+        ctx.spirit.habits.next_by_player = true;
         self.swap_to(next, ctx, character);
     }
 
@@ -596,6 +608,8 @@ impl BehaviorManager {
             return;
         }
         let progress = self.current.as_dyn().progress();
+        let subject = self.current.as_dyn().subject();
+        crate::spirit::habits::end(ctx, id, subject, completed, Some(character.pos.x));
         // Caught outside in bad weather: head for shelter, overriding any chain.
         let shelter = if completed && id != BehaviorId::GoTo && ctx.pending_scene.is_none() {
             crate::behaviors::common::shelter_exit(ctx)
@@ -621,6 +635,7 @@ impl BehaviorManager {
             }
         }
 
+        self.arrived = id == BehaviorId::GoTo && completed && chained.is_some();
         let next = if let Some(n) = chained {
             n
         } else if completed {
@@ -636,8 +651,17 @@ impl BehaviorManager {
             } else if core::mem::take(&mut ctx.pending_scan_sniff)
                 && !crate::behaviors::common::sick_blocks(BehaviorId::Sniffing, ctx)
             {
-                println!("[WiFi] Deferred scan sniff");
-                NextBehavior::Sniffing
+                // Somewhere surprisingly new is worth more than a sniff.
+                if ctx.spirit.affect.interest >= 0.35
+                    && ctx.curiosity >= 40.0
+                    && !crate::behaviors::common::sick_blocks(BehaviorId::Investigating, ctx)
+                {
+                    println!("[WiFi] Deferred scan investigate");
+                    NextBehavior::Investigating
+                } else {
+                    println!("[WiFi] Deferred scan sniff");
+                    NextBehavior::Sniffing
+                }
             } else if let Some(g) = crate::behaviors::self_grooming::post_meal_groom(ctx) {
                 g
             } else {
@@ -658,6 +682,10 @@ impl BehaviorManager {
     ) {
         ctx.in_cat_bed = false;
         character.draw_y_offset = 0;
+        // Just walked here for this: settle where the walk ended.
+        if core::mem::take(&mut self.arrived) {
+            return self.start_next(next, ctx, character);
+        }
         // Already up on the furniture is as good as the cat bed.
         let next = if ctx.perch.is_some() {
             next
@@ -665,6 +693,18 @@ impl BehaviorManager {
             maybe_redirect_to_bed(next, ctx, character)
         };
         let next = self.route_via_perch(next, ctx, character);
+        // Its favourite spot only when the bed and the furniture have had
+        // their chance: a spot never keeps them unused.
+        let next = crate::spirit::habits::maybe_go_to_spot(next, ctx, character.pos.x);
+        self.start_next(next, ctx, character);
+    }
+
+    fn start_next(
+        &mut self,
+        next: NextBehavior,
+        ctx: &mut GameContext,
+        character: &mut Character,
+    ) {
         self.current = ActiveBehavior::from_next(next);
         let id = self.current.as_dyn().id();
         if matches!(id, BehaviorId::Sleeping | BehaviorId::Napping) && ctx.perch.is_none() {
@@ -678,6 +718,7 @@ impl BehaviorManager {
         let name = self.current.as_dyn().name();
         ctx.current_behavior_name = Some(name);
         println!("[\x1b[32mBehavior started\x1b[0m] {}", name);
+        crate::spirit::habits::begin(ctx, id);
         self.current.as_dyn_mut().enter(ctx, character);
     }
 }
@@ -727,6 +768,7 @@ impl SuspendedBehavior {
 fn abort_behavior(b: &mut ActiveBehavior, ctx: &mut GameContext) {
     let id = b.as_dyn().id();
     let progress = b.as_dyn().progress();
+    crate::spirit::habits::end(ctx, id, b.as_dyn().subject(), false, None);
     b.as_dyn_mut().exit(ctx, false);
     if id == BehaviorId::Climbing {
         return;
@@ -857,23 +899,43 @@ fn maybe_redirect_to_bed(
     })
 }
 
-fn wake_greeting(ctx: &GameContext) -> Option<NextBehavior> {
+/// How the cat greets the player waking the screen. What it made of the
+/// visit (`spirit::visits`) comes first: a sulk or a startle, or a reunion.
+/// Then its needs: a cat that wants something says so. Then the ordinary
+/// visit: a stretch for the usual hour, a chirp for an early return.
+fn wake_greeting(ctx: &mut GameContext) -> Option<NextBehavior> {
+    use crate::spirit::visits::Greeting;
+    let greeting = ctx.spirit.greeting.take();
     if ctx.sickness >= 8.0 {
         return None;
+    }
+    match greeting {
+        Some(Greeting::Sulk) => return Some(NextBehavior::Sulking),
+        Some(Greeting::Startle) => return Some(NextBehavior::Startled),
+        Some(Greeting::Reunion) => return Some(NextBehavior::Vocalizing),
+        _ => {}
     }
     const NEED: f32 = 50.0;
     let unmet = ctx.fullness < NEED
         || ctx.affection < NEED
         || ctx.comfort < NEED
         || ctx.fulfillment < NEED;
-    let happy = ctx.energy > 40.0 && ctx.playfulness > 45.0;
+    // Its inner state colours the welcome: a bright mood chirps more, a
+    // glum one barely looks up.
+    let felt = crate::spirit::mood::valence(ctx);
+    let happy = ctx.energy > 40.0 && ctx.playfulness > 45.0 && felt > -0.3;
+    let chirp = if felt > 0.3 { 0.75 } else { 0.55 };
     let mut rng = ctx.rng;
     let r = crate::rand::rand_f32(&mut rng);
     if unmet && r < 0.75 {
         Some(NextBehavior::Vocalizing)
-    } else if happy && r < 0.55 {
+    } else if happy && r < chirp {
         Some(NextBehavior::Vocalizing)
     } else {
-        None
+        match greeting {
+            Some(Greeting::Expected) if r < 0.85 && felt > -0.3 => Some(NextBehavior::Stretching),
+            Some(Greeting::Early) => Some(NextBehavior::Vocalizing),
+            _ => None,
+        }
     }
 }

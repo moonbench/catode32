@@ -21,6 +21,9 @@ const LOWER_DURATION: f32 = 1.0;
 const PAUSE_DURATION: f32 = 1.5;
 /// Chance a finished meal queues a post-meal groom (see self_grooming).
 const POST_MEAL_GROOM_CHANCE: f32 = 0.5;
+/// Learned liking (`spirit::habits`) at which a food delights like a
+/// genome favourite.
+const LEARNED_FAVOURITE: f32 = 0.5;
 
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
@@ -179,8 +182,11 @@ impl Behavior for EatingBehavior {
                     if !self.rejecting
                         && matches!(ctx.last_main_scene, crate::scene::SceneId::Kitchen)
                     {
+                        // A genome favourite, or one it has come to love.
                         let is_fav = if let EatingSource::Item(item) = self.source {
-                            ctx.fav_meal == Some(item) || ctx.fav_snack == Some(item)
+                            ctx.fav_meal == Some(item)
+                                || ctx.fav_snack == Some(item)
+                                || crate::spirit::habits::food_liking(ctx, item) >= LEARNED_FAVOURITE
                         } else {
                             false
                         };
@@ -205,6 +211,13 @@ impl Behavior for EatingBehavior {
     fn exit(&mut self, ctx: &mut GameContext, completed: bool) {
         if completed && !self.rejecting {
             ctx.milestone_fed = true;
+        }
+    }
+
+    fn subject(&self) -> Option<crate::spirit::habits::Subject> {
+        match self.source {
+            EatingSource::Item(item) => Some(crate::spirit::habits::Subject::Food(item)),
+            _ => None,
         }
     }
 

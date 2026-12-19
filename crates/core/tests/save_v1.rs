@@ -107,8 +107,11 @@ fn maxed_snapshot_fits_in_one_sector() {
     assert!(maxed.len() <= MAX_PAYLOAD);
     // Budget check: well under the v0 worst case (~20 KB).
     // Raised from 3,200 for littermates and three more friend slots
-    // (3,085 -> 3,210 B).
-    assert!(maxed.len() < 3_300, "maxed snapshot grew to {} bytes", maxed.len());
+    // (3,085 -> 3,210 B), then from 3,300 for the inner life's visit
+    // rhythm, things seen and place sense (3,257 -> 3,332 B), then from
+    // 3,400 for its habits, likings, favourite spots and moments
+    // (to 3,520 B).
+    assert!(maxed.len() < 3_600, "maxed snapshot grew to {} bytes", maxed.len());
 }
 
 #[test]
@@ -178,6 +181,9 @@ fn missing_fields_keep_safe_defaults() {
     // Saved before the cat had an inner life: a fresh, neutral one.
     assert_eq!(ctx.spirit.clock, defaults.spirit.clock);
     assert_eq!(ctx.spirit.pool, defaults.spirit.pool);
+    assert_eq!(ctx.spirit.visits, defaults.spirit.visits);
+    assert_eq!(ctx.spirit.seen, defaults.spirit.seen);
+    assert!(!ctx.spirit.seen.ready, "it takes what's there as known, not as firsts");
 
     // Short stats value: the stats it has are applied, the rest keep defaults.
     let body = field(3, &[0u8; 8]);

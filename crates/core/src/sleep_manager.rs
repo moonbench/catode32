@@ -260,8 +260,10 @@ impl SleepManager {
         renderer.power_on();
         // Drop the wake press so it doesn't fire a game action.
         buttons.consume_all();
-        // Greet the returning player on the next behavior pick.
+        // Greet the returning player on the next behavior pick, the way
+        // the cat takes this visit.
         ctx.pending_wake_greeting = true;
+        crate::spirit::visits::on_player_active(ctx);
         // The moment the player's touch landed, to the microsecond.
         let now = crate::platform::time::now_us();
         crate::spirit::entropy::stir(

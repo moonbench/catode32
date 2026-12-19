@@ -37,6 +37,8 @@ const MINIGAME: &[u8] =
 const HOME: &[u8] = b"\x1c\x00\x3e\x00\x7f\x00\xff\x80\x41\x00\x55\x00\x51\x00\x51\x00\x7f\x00";
 const HOT: &[u8] = b"\x08\x00\x41\x00\x1c\x00\x3e\x00\xbe\x80\x3e\x00\x1c\x00\x41\x00\x08\x00";
 const WET: &[u8] = b"\x08\x00\x1c\x00\x3e\x00\x3e\x00\x7f\x00\x6f\x00\x55\x00\x2a\x00\x1c\x00";
+/// A shooting star: a sparkling head low left, its trail up to the right.
+const METEOR: &[u8] = b"\x00\x80\x01\x00\x02\x00\x04\x00\x28\x00\x70\x00\xf8\x00\x70\x00\x20\x00";
 const COLD: &[u8] = b"\x1c\x00\xc9\x80\xeb\x80\x3e\x00\x08\x00\x3e\x00\xeb\x80\xc9\x80\x1c\x00";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -54,6 +56,7 @@ pub enum BubbleIcon {
     Hot,
     Wet,
     Cold,
+    Meteor,
 }
 
 impl BubbleIcon {
@@ -72,6 +75,7 @@ impl BubbleIcon {
             BubbleIcon::Hot => HOT,
             BubbleIcon::Wet => WET,
             BubbleIcon::Cold => COLD,
+            BubbleIcon::Meteor => METEOR,
         }
     }
 
@@ -92,6 +96,7 @@ impl BubbleIcon {
             "hot" => BubbleIcon::Hot,
             "wet" => BubbleIcon::Wet,
             "cold" => BubbleIcon::Cold,
+            "meteor" => BubbleIcon::Meteor,
             _ => return None,
         })
     }

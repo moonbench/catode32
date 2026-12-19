@@ -253,6 +253,8 @@ impl AdoptionScene {
             crate::spirit::entropy::Source::Birth,
             &[cand.seed as u32, (cand.seed >> 32) as u32],
         );
+        // The first thing it will remember: coming home.
+        crate::spirit::moments::happened(ctx, crate::spirit::moments::Kind::Adopted, 1.0);
         // A newly adopted cat hasn't met anyone yet.
         ctx.friends.clear();
         // The kittens not chosen stay in touch, and visit the park.

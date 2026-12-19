@@ -163,6 +163,16 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
         return next;
     }
 
+    // Something it has never had is here: it goes to see.
+    if let Some(next) = crate::spirit::novelty::first_encounter(ctx) {
+        return next;
+    }
+
+    // A visit is due and nobody's here yet: sometimes it waits, facing out.
+    if crate::spirit::visits::anticipate(ctx) {
+        return NextBehavior::Idle;
+    }
+
     // Random meander gate, scaled by sickness.
     let meander_p = if ctx.sickness >= 8.0 {
         0.02
@@ -293,7 +303,21 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     if chosen == BehaviorId::Playing {
         let solo = playing::solo_toys_in_inventory(ctx);
         if !solo.is_empty() {
-            let i = rand::rand_range_u32(&mut ctx.rng, 0, (solo.len() - 1) as u32) as usize;
+            // Toys it has come to like get picked more.
+            let mut weights = [0.0f32; playing::SOLO_PLAY_VARIANTS.len()];
+            for (w, &t) in weights.iter_mut().zip(solo.iter()) {
+                *w = 1.0 + 2.0 * crate::spirit::habits::toy_liking(ctx, t);
+            }
+            let total: f32 = weights[..solo.len()].iter().sum();
+            let mut r = rand::rand_range_f32(&mut ctx.rng, 0.0, total);
+            let mut i = solo.len() - 1;
+            for (j, &w) in weights[..solo.len()].iter().enumerate() {
+                r -= w;
+                if r <= 0.0 {
+                    i = j;
+                    break;
+                }
+            }
             let variant = solo[i].to_play_variant();
             return NextBehavior::Playing(variant, true);
         }
@@ -432,7 +456,7 @@ fn scene_priority_scale(id: BehaviorId, scene: SceneId) -> f32 {
 
 fn priority(id: BehaviorId, ctx: &GameContext) -> u32 {
     let base = base_priority(id, ctx);
-    let scale = scene_priority_scale(id, ctx.last_main_scene);
+    let scale = scene_priority_scale(id, ctx.last_main_scene) * crate::spirit::priority_scale(id, ctx);
     if scale == 1.0 {
         base
     } else {

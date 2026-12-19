@@ -57,10 +57,11 @@ pub struct Game {
     /// the frame-timer can be reset and we don't apply a huge dt spike.
     just_woke: bool,
     last_dt_ms: u64,
-    /// Real-time instant at which the next hourly save and wifi scan
-    /// become due. `None` means "ASAP" (used on boot). The wifi
-    /// controller itself lives on `GameContext` so scenes can share it.
-    next_hourly_save: Option<Instant>,
+    /// Real-time instant at which the next hourly radio scan (and, when
+    /// `save::SAVE_INTERVAL` has passed, the save before it) becomes due.
+    /// `None` means "ASAP" (used on boot). The wifi controller itself lives
+    /// on `GameContext` so scenes can share it.
+    next_scan: Option<Instant>,
     /// Promoted from a local in `run()` so `tick()` can compute dt across
     /// calls. Initialised lazily on the first tick.
     last_frame: Option<Instant>,
@@ -189,12 +190,26 @@ impl Game {
             persist::intent_clear();
         }
 
-        // No clock survives a reset, so a save written just before a scan
-        // means "the last scan was at this save's moment": wait a full
-        // interval. A brownout also defers, in case it hit during that save
-        // before the marker was committed.
-        let next_hourly_save = if context.scan_started || brownout {
-            println!("[Boot] Deferring first hourly save and scan");
+        // When the next scan is due. The RTC timer survives every reset but
+        // a power-on, and the scan mark in RTC RAM says when the last scan
+        // started: carry on that schedule, so a scan that reset the device
+        // isn't retried straight away. A brownout defers a full interval
+        // (the RTC may not have survived it). Without a mark (a power-on,
+        // desktop), a save written just before a scan still says "the last
+        // scan was at this save's moment".
+        let since_scan = match (persist::scan_mark_peek(), time::rtc_us()) {
+            (Some(mark), Some(now)) if now >= mark => Some(now - mark),
+            _ => None,
+        };
+        let next_scan = if brownout {
+            println!("[Boot] Brownout; deferring the first scan");
+            Some(Instant::now() + wifi_tracker::SCAN_INTERVAL)
+        } else if let Some(us) = since_scan {
+            let interval = wifi_tracker::SCAN_INTERVAL.as_micros();
+            println!("[Boot] Last scan {} s ago", us / 1_000_000);
+            (us < interval).then(|| Instant::now() + Duration::from_micros(interval - us))
+        } else if context.scan_started {
+            println!("[Boot] Saved just before a scan; deferring the first scan");
             Some(Instant::now() + wifi_tracker::SCAN_INTERVAL)
         } else {
             None
@@ -218,7 +233,7 @@ impl Game {
             addr_of_mut!((*p).hibernate_pending).write(false);
             addr_of_mut!((*p).just_woke).write(false);
             addr_of_mut!((*p).last_dt_ms).write(0);
-            addr_of_mut!((*p).next_hourly_save).write(next_hourly_save);
+            addr_of_mut!((*p).next_scan).write(next_scan);
             addr_of_mut!((*p).last_frame).write(None);
             addr_of_mut!((*p).resumed_intent).write(resumed);
             slot.assume_init_mut()
@@ -244,7 +259,7 @@ impl Game {
             hibernate_pending: _,
             just_woke: _,
             last_dt_ms: _,
-            next_hourly_save: _,
+            next_scan: _,
             last_frame: _,
             resumed_intent: _,
         } = self;
@@ -273,8 +288,14 @@ impl Game {
         // Reset the inactivity timer whenever the player is touching a button.
         // So does the other player moving in a match: waiting on them isn't
         // being idle, and sleeping would end the playdate.
-        if self.buttons.any_pressed() || core::mem::take(&mut self.context.peer_activity) {
+        let pressed = self.buttons.any_pressed();
+        if pressed || core::mem::take(&mut self.context.peer_activity) {
             self.sleep_manager.notify_activity();
+        }
+        // The cat notices its person is here (and, after a while away, that
+        // they've come back).
+        if pressed {
+            crate::spirit::visits::on_player_active(&mut self.context);
         }
         self.sleep_manager.update_dim(&mut self.renderer);
 
@@ -296,7 +317,10 @@ impl Game {
             self.context.wifi_scan_requested = false;
             // No pre-scan save here: repeated debug presses would mean
             // repeated flash writes. The hourly clock still restarts.
-            self.next_hourly_save = Some(Instant::now() + wifi_tracker::SCAN_INTERVAL);
+            self.next_scan = Some(Instant::now() + wifi_tracker::SCAN_INTERVAL);
+            if let Some(t) = time::rtc_us() {
+                persist::scan_mark_set(t);
+            }
             wifi_tracker::scan_now(&mut self.context);
             self.context.pending_scan_sniff = true;
         }
@@ -449,7 +473,7 @@ impl Game {
                     // A skipped swap leaves the schedule alone, so the scan
                     // runs at the first qualifying swap after.
                     if scan_ok {
-                        self.maybe_hourly_save_and_scan();
+                        self.maybe_save_and_scan();
                     }
                     persist::intent_clear();
                 }
@@ -491,16 +515,16 @@ impl Game {
         }
     }
 
-    /// The hourly save, then a wifi scan on boards that have wifi, if due.
-    /// Called only from the transition midpoint of a swap that goes
-    /// somewhere new (`SceneId::allows_scan_from`), so the ~1-3 s blocking
-    /// scan is hidden behind a black screen. `next_hourly_save = None`
-    /// means "now" (a boot whose save was not taken right before a scan).
-    fn maybe_hourly_save_and_scan(&mut self) {
+    /// The hourly radio scan (Wi-Fi, or Bluetooth on boards without it),
+    /// if due, after a save if one is due too. Called only from the
+    /// transition midpoint of a swap that goes somewhere new
+    /// (`SceneId::allows_scan_from`), so the ~1-3 s blocking scan is hidden
+    /// behind a black screen. `next_scan = None` means "now".
+    fn maybe_save_and_scan(&mut self) {
         // No `ctx.wifi` check anymore: the controller doesn't exist at
         // rest. `scan_now` does its own acquire/release.
         let now = Instant::now();
-        let due = match self.next_hourly_save {
+        let due = match self.next_scan {
             None => true,
             Some(t) => now >= t,
         };
@@ -520,16 +544,21 @@ impl Game {
             return;
         }
         // Push the next scan out before scanning, success or not, so a
-        // failing or resetting scan can't be retried on every swap.
-        self.next_hourly_save = Some(now + wifi_tracker::SCAN_INTERVAL);
+        // failing or resetting scan can't be retried on every swap, and
+        // mark when it started (RTC RAM, no flash) for the next boot.
+        self.next_scan = Some(now + wifi_tracker::SCAN_INTERVAL);
+        if let Some(t) = time::rtc_us() {
+            persist::scan_mark_set(t);
+        }
 
-        // The pre-scan save doubles as the hourly save (it restamps
-        // `last_save_time`, holding off `save_if_needed`). Its
-        // `scan_started` marker tells the next boot a scan just began.
-        // Nothing is written after the scan; results ride along with the
-        // next save.
+        // The periodic save rides on a scan when one is due: a scan is the
+        // riskiest moment, and saving first keeps the two writes from
+        // landing at separate times. Its `scan_started` marker tells a
+        // boot without the RTC mark (after a power-on) that a scan just
+        // began. Nothing is written after the scan; results ride along
+        // with the next save.
         self.context.scan_started = true;
-        save::save(&mut self.context);
+        save::save_if_needed(&mut self.context);
         self.context.scan_started = false;
 
         #[cfg(feature = "wifi")]

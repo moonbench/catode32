@@ -202,6 +202,24 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     assert_eq!(a.littermates, b.littermates, "littermates");
     assert_eq!(a.spirit.clock, b.spirit.clock, "spirit clock");
     assert_eq!(a.spirit.pool, b.spirit.pool, "spirit pool");
+    assert_eq!(a.spirit.visits, b.spirit.visits, "spirit visits");
+    assert_eq!(a.spirit.seen, b.spirit.seen, "spirit seen");
+    assert_eq!(a.spirit.place.novelty, b.spirit.place.novelty, "spirit place");
+    let q = |m: &catode32_core::spirit::mood::Mood| {
+        [m.valence, m.arousal, m.mood, m.drift].map(|v| (v * 127.0).round() as i32)
+    };
+    assert_eq!(q(&a.spirit.mood), q(&b.spirit.mood), "spirit mood");
+    let (ha, hb) = (&a.spirit.habits, &b.spirit.habits);
+    let q127 = |v: &[f32]| v.iter().map(|x| (x * 127.0).round() as i32).collect::<Vec<_>>();
+    assert_eq!(q127(&ha.affinity), q127(&hb.affinity), "spirit habits");
+    for (x, y) in [(&ha.toys[..], &hb.toys[..]), (&ha.food[..], &hb.food[..]), (&ha.rooms[..], &hb.rooms[..])] {
+        assert_eq!(q127(x), q127(y), "spirit likings");
+    }
+    let spot = |s: &catode32_core::spirit::habits::Spot| (s.x as i32, s.sd() as i32, (s.weight * 255.0).round() as i32);
+    assert_eq!(ha.spots.map(|s| spot(&s)), hb.spots.map(|s| spot(&s)), "spirit spots");
+    assert_eq!(a.spirit.faded_day, b.spirit.faded_day, "spirit faded day");
+    assert_eq!(a.spirit.moments.ring, b.spirit.moments.ring, "spirit moments");
+    assert_eq!(a.spirit.moments.rolled, b.spirit.moments.rolled, "spirit moments faded to");
 
     assert_eq!(
         (a.time_hours, a.time_minutes, a.day_number, a.season_offset, a.season, a.moon_phase),

@@ -36,6 +36,9 @@ pub struct StartledBehavior {
     wobble_angle: f32,
 }
 
+/// Share of the old purely random startle chance that stays.
+const RANDOM_SHARE: f32 = 0.35;
+
 impl StartledBehavior {
     pub fn new() -> Self {
         Self {
@@ -49,8 +52,12 @@ impl StartledBehavior {
         }
     }
 
+    /// Mostly real alarm (`spirit::affect`): somewhere strange, woken at
+    /// an hour nobody comes. A little chance stays, so a timid cat still
+    /// jumps at nothing now and then.
     pub fn can_trigger(ctx: &GameContext) -> bool {
-        let p = 0.45 * (1.0 - ctx.courage / 100.0);
+        let timid = 1.0 - ctx.courage / 100.0;
+        let p = RANDOM_SHARE * 0.45 * timid + ctx.spirit.affect.alarm * (1.0 - ctx.courage / 150.0);
         let mut rng = ctx.rng;
         rand::rand_f32(&mut rng) < p
     }

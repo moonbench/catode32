@@ -182,6 +182,50 @@ pub fn maxed_context() -> GameContext {
     // stirred by plenty of real-world noise.
     ctx.spirit.clock = catode32_core::spirit::clock::RealClock::from_saved(u32::MAX - 7, 4_000_000_000);
     ctx.spirit.pool = 0xFEDC_BA98_7654_3210;
+    {
+        use catode32_core::spirit::{expect::Expectation, novelty::Seen, rhythm::Rhythm};
+        let v = &mut ctx.spirit.visits;
+        v.last_seen = u32::MAX - 100;
+        v.gap = Expectation { mean: 9.25, var: 0.75, floor: v.gap.floor };
+        let mut bins = [0u8; 24];
+        for (i, b) in bins.iter_mut().enumerate() {
+            *b = 255 - i as u8;
+        }
+        v.rhythm = Rhythm::from_parts(bins, 0x00FF_FFFF, 0x00AB_CDEF, u32::MAX / 2);
+        ctx.spirit.seen = Seen { food: u32::MAX >> 9, toys: 0x7F, accessories: 0x7FFF, ready: true };
+        ctx.spirit.place.novelty.mean = 0.375;
+        ctx.spirit.place.novelty.var = 0.0625;
+        ctx.spirit.mood = catode32_core::spirit::mood::Mood::from_saved(
+            100.0 / 127.0,
+            90.0 / 127.0,
+            -64.0 / 127.0,
+            -20.0 / 127.0,
+        );
+        // Years of habits: every leaning, liking and spot set, and a full
+        // ring of moments.
+        let h = &mut ctx.spirit.habits;
+        for (i, a) in h.affinity.iter_mut().enumerate() {
+            *a = (i as f32 * 6.0 - 117.0) / 127.0;
+        }
+        for (i, v) in h.toys.iter_mut().chain(h.food.iter_mut()).chain(h.rooms.iter_mut()).enumerate() {
+            *v = (120.0 - i as f32 * 6.0) / 127.0;
+        }
+        for (i, sp) in h.spots.iter_mut().enumerate() {
+            *sp = catode32_core::spirit::habits::Spot { x: 380.0 - i as f32 * 61.0, var: 225.0, weight: 200.0 / 255.0 };
+        }
+        ctx.spirit.faded_day = Some(u32::MAX / 86_400);
+        use catode32_core::spirit::moments::{Kind, Moment, SLOTS};
+        let kinds = [Kind::Snow, Kind::NewPlace, Kind::FriendMet, Kind::Reunion, Kind::Nursed, Kind::Meteors];
+        let _ = ctx.spirit.moments.ring.push(Moment { kind: Kind::Adopted, day: 48_000, strength: 255 });
+        ctx.spirit.moments.rolled = Some(u32::MAX - 1);
+        for i in 1..SLOTS {
+            let _ = ctx.spirit.moments.ring.push(Moment {
+                kind: kinds[i % kinds.len()],
+                day: 49_000 + i as u32 * 30,
+                strength: 255 - i as u8,
+            });
+        }
+    }
 
     ctx.time_hours = 23;
     ctx.time_minutes = 59;

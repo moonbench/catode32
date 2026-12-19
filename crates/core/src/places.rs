@@ -101,6 +101,38 @@ pub fn learn<S: Sighting, const F: usize, const R: usize>(
     familiar.iter().any(|e| seen.iter().any(|s| s.id() == e.bssid))
 }
 
+/// How strange a scan is to the pet, before [`learn`] folds it in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strangeness {
+    /// Share never heard before (in neither list), 0..1.
+    pub new: f32,
+    /// Share heard before but not yet familiar (in the recent list): what
+    /// the pet is learning right now, 0..1.
+    pub learning: f32,
+}
+
+/// What share of a scan is new and what share is being learned. `None`
+/// for an empty scan. Call before [`learn`].
+pub fn strangeness<S: Sighting>(familiar: &[WifiEntry], recent: &[WifiEntry], seen: &[S]) -> Option<Strangeness> {
+    if seen.is_empty() {
+        return None;
+    }
+    let (mut new, mut learning) = (0usize, 0usize);
+    for s in seen {
+        let id = s.id();
+        if familiar.iter().any(|e| e.bssid == id) {
+            continue;
+        }
+        if recent.iter().any(|e| e.bssid == id) {
+            learning += 1;
+        } else {
+            new += 1;
+        }
+    }
+    let n = seen.len() as f32;
+    Some(Strangeness { new: new as f32 / n, learning: learning as f32 / n })
+}
+
 /// [`learn`] for Bluetooth devices on a board without Wi-Fi. Until a
 /// device has become familiar, the pet feels at home anywhere, as it
 /// always did on these boards: a home with no Bluetooth device that keeps

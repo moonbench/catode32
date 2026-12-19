@@ -253,8 +253,8 @@ impl SceneId {
     }
 
     /// Whether swapping into this scene from `room` (the room the player
-    /// was last in, `ctx.last_main_scene`) may run a due hourly save and
-    /// wifi scan behind the fade. Only a real change of place pays the
+    /// was last in, `ctx.last_main_scene`) may run a due radio scan (and
+    /// save) behind the fade. Only a real change of place pays the
     /// ~3 s scan: a quick check of Pet stats on waking, and the trip back
     /// to the same room, don't, so "wake, check, care" has no blackout.
     pub fn allows_scan_from(self, room: SceneId) -> bool {

@@ -22,6 +22,12 @@ pub struct Run {
     pub behavior_time: HashMap<(usize, &'static str), f64>,
     pub failed_actions: u32,
     pub tells: HashMap<crate::sim::TellKey, f64>,
+    pub spirit_events: HashMap<&'static str, u32>,
+    pub mood_secs: HashMap<&'static str, f64>,
+    pub room_secs: HashMap<&'static str, f64>,
+    /// The inner life at the end of the run: how far life has written on
+    /// the genome (`spirit::habits`, `spirit::moments`).
+    pub spirit_end: HashMap<&'static str, f64>,
     pub hours: f64,
 }
 
@@ -68,6 +74,19 @@ impl Scenario {
         let hours = self.days * 24.0;
         self.routine.run(&mut sim, seed, hours);
         sim.finish();
+        let sp = &sim.ctx.spirit;
+        let h = &sp.habits;
+        sim.spirit_events.insert("dream", sp.moments.dreams);
+        sim.spirit_events.insert("spot walk", h.spot_walks);
+        let max = |v: &[f32]| v.iter().fold(0.0f32, |m, x| m.max(x.abs())) as f64;
+        let spirit_end = HashMap::from([
+            ("strongest leaning", max(&h.affinity)),
+            ("top toy liking", max(&h.toys)),
+            ("top food liking", max(&h.food)),
+            ("top room liking", max(&h.rooms)),
+            ("best spot", h.spots.iter().map(|s| s.confidence()).fold(0.0f32, f32::max) as f64),
+            ("moments", sp.moments.ring.len() as f64),
+        ]);
         Run {
             seed,
             samples: std::mem::take(&mut sim.samples),
@@ -76,6 +95,10 @@ impl Scenario {
             behavior_time: std::mem::take(&mut sim.behavior_time),
             failed_actions: sim.failed_actions,
             tells: std::mem::take(&mut sim.tells),
+            spirit_events: std::mem::take(&mut sim.spirit_events),
+            mood_secs: std::mem::take(&mut sim.mood_secs),
+            room_secs: std::mem::take(&mut sim.room_secs),
+            spirit_end,
             hours,
         }
     }

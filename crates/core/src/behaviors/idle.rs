@@ -60,11 +60,25 @@ const UPSET: &[PoseId] = &[
     PoseId::SittingSillySideAngry,
 ];
 
+/// Waiting for the player at their usual hour (`spirit::visits`): sitting
+/// facing out of the screen, toward where they'll be.
+const WAITING: &[PoseId] = &[
+    PoseId::SittingForwardNeutral,
+    PoseId::SittingForwardContent,
+    PoseId::SittingForwardHappy,
+];
+/// How long it waits, in seconds of game time. Long enough that a visit at
+/// about the usual time often finds it still waiting.
+const WAIT_MIN: f32 = 6.0 * 60.0;
+const WAIT_MAX: f32 = 15.0 * 60.0;
 const SICK_POSE: PoseId = PoseId::LayingSideSick;
 const LOOK_AWAY_POSES: &[PoseId] = &[
     PoseId::SittingBackBackNeutral,
     PoseId::SittingBackSideNeutral,
 ];
+
+/// Inner valence past which the idle poses follow it, not the stats.
+const INNER_SHOWS: f32 = 0.4;
 
 /// How the cat feels while idle, which picks its poses.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,6 +89,14 @@ pub enum Mood {
 }
 
 pub fn mood(ctx: &GameContext) -> Mood {
+    // A strong inner feeling shows, whatever the stats say (`spirit::mood`).
+    let felt = crate::spirit::mood::valence(ctx);
+    if felt >= INNER_SHOWS {
+        return Mood::Happy;
+    }
+    if felt <= -INNER_SHOWS {
+        return Mood::Upset;
+    }
     if ctx.fullness >= 50.0
         && ctx.comfort >= 50.0
         && ctx.affection >= 60.0
@@ -96,6 +118,8 @@ const MIN_POSE_DURATION: f32 = 15.0;
 const MAX_POSE_DURATION: f32 = 60.0;
 
 pub struct IdleBehavior {
+    /// Waiting for the player (set on enter from `ctx.spirit.waiting`).
+    waiting: bool,
     pose_id: PoseId,
     elapsed: f32,
     duration: f32,
@@ -106,6 +130,7 @@ pub struct IdleBehavior {
 impl IdleBehavior {
     pub fn new() -> Self {
         Self {
+            waiting: false,
             pose_id: PoseId::SittingSideNeutral,
             elapsed: 0.0,
             duration: 30.0,
@@ -135,6 +160,11 @@ impl IdleBehavior {
     }
 
     fn pick_new_pose(&mut self, ctx: &mut GameContext) {
+        if self.waiting {
+            let i = rand::rand_range_u32(&mut ctx.rng, 0, WAITING.len() as u32 - 1) as usize;
+            self.pose_id = WAITING[i];
+            return;
+        }
         let pool = Self::pose_pool(ctx);
         let weight = Self::look_away_weight(ctx.last_main_scene) as usize;
         // Python excludes the current pose from the candidate list when it's
@@ -193,8 +223,14 @@ impl Behavior for IdleBehavior {
     fn enter(&mut self, ctx: &mut GameContext, _character: &mut Character) {
         self.elapsed = 0.0;
         self.pose_timer = 0.0;
-        self.duration =
-            rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION * 2.0);
+        self.waiting = ctx.spirit.waiting;
+        self.duration = if self.waiting {
+            rand::rand_range_f32(&mut ctx.rng, WAIT_MIN, WAIT_MAX)
+        } else {
+            // A drowsy cat lingers; a keyed-up one moves on sooner.
+            let tempo = 1.3 - 0.6 * crate::spirit::mood::arousal(ctx);
+            rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION * 2.0) * tempo
+        };
         self.pose_change_in =
             rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
         self.pick_new_pose(ctx);
@@ -218,6 +254,13 @@ impl Behavior for IdleBehavior {
             BehaviorState::Completed
         } else {
             BehaviorState::Running
+        }
+    }
+
+    fn exit(&mut self, ctx: &mut GameContext, _completed: bool) {
+        if self.waiting {
+            self.waiting = false;
+            ctx.spirit.waiting = false;
         }
     }
 

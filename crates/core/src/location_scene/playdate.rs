@@ -578,5 +578,6 @@ fn icon_to_name(icon: BubbleIcon) -> Option<&'static str> {
         BubbleIcon::Hot => "hot",
         BubbleIcon::Wet => "wet",
         BubbleIcon::Cold => "cold",
+        BubbleIcon::Meteor => "meteor",
     })
 }

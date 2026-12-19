@@ -41,11 +41,11 @@ use crate::{
     wifi_tracker,
 };
 
-/// Save interval used by `save_if_needed`. Deliberately longer than
-/// `wifi_tracker::SCAN_INTERVAL`: each scan is preceded by a save, so while
-/// scans keep running this fallback never fires and the device writes about
-/// once per scan interval rather than twice.
-const SAVE_INTERVAL: Duration = Duration::from_secs(75 * 60);
+/// How often the game saves on its own (`save_if_needed`): before an hourly
+/// scan once this has passed, or on waking from a sleep or nap. A crash or
+/// a flat battery loses at most this much; hibernating, rebooting and
+/// adopting save straight away.
+pub const SAVE_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
 /// Working buffer for one snapshot payload, used for both encode and decode.
 /// `static mut` so it lives in `.bss` rather than on the task stack.

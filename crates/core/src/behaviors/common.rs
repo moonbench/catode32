@@ -260,8 +260,14 @@ pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
         let _ = weights.push(w);
     }
 
+    // How strongly its needs pull it elsewhere decides whether it goes.
     let max_w = weights.iter().copied().fold(0.0_f32, f32::max);
-    let mut p = (0.08 + (max_w - 1.0) * 0.05).min(0.4);
+    let mut p = (0.08 + (max_w - 1.0) * 0.05).min(0.4) + crate::spirit::curiosity::roam_chance(ctx);
+    // Its inner life only sways where (stale rooms, liked rooms,
+    // remembered ones), not how often.
+    for (w, &dest) in weights.iter_mut().zip(options.iter()) {
+        *w *= crate::spirit::curiosity::patrol_weight(ctx, dest);
+    }
     if currently_outdoor && outdoor_bad {
         let floor = if ctx.weather == Weather::Storm { 0.70 } else { 0.45 };
         p = p.max(floor);
