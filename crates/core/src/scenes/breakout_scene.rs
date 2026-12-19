@@ -213,6 +213,10 @@ pub struct BreakoutScene {
     drops: Vec<Falling, MAX_DROPS>,
     shots: Vec<Shot, MAX_SHOTS>,
     score: i32,
+    /// The saved best score (`ctx.breakout_high_score`), raised as games end.
+    best: u32,
+    /// The game just lost set a new best.
+    new_best: bool,
 
     long_hits: u8,
     magnet: u8,
@@ -244,6 +248,8 @@ impl BreakoutScene {
             drops: Vec::new(),
             shots: Vec::new(),
             score: 0,
+            best: 0,
+            new_best: false,
             long_hits: 0,
             magnet: 0,
             barrier: false,
@@ -780,6 +786,7 @@ impl BreakoutScene {
         }
         if self.balls.is_empty() {
             self.state = State::Lose;
+            self.new_best = minigame::record_best(&mut self.best, self.score.max(0) as u32);
         }
     }
 
@@ -853,6 +860,7 @@ impl Scene for BreakoutScene {
         self.session_bricks = 0;
         self.session_paws = 0;
         self.session_won = false;
+        self.best = ctx.breakout_high_score;
         self.reset_game(&mut rng, true);
         ctx.rng = rng;
     }
@@ -927,6 +935,7 @@ impl Scene for BreakoutScene {
         }
 
         ctx.rng = rng;
+        ctx.breakout_high_score = ctx.breakout_high_score.max(self.best);
         None
     }
 
@@ -1005,7 +1014,12 @@ impl Scene for BreakoutScene {
         match self.state {
             State::Ready => renderer.draw_text(t!("A: Start"), Point::new(32, 30)),
             State::Win => renderer.draw_text(t!("WIN!"), Point::new(50, 30)),
-            State::Lose => renderer.draw_text(t!("GAME OVER"), Point::new(34, 30)),
+            State::Lose => {
+                renderer.draw_text(t!("GAME OVER"), Point::new(34, 30));
+                let best = minigame::best_line(self.best, self.new_best);
+                let x = (DISPLAY_W - best.chars().count() as i32 * CHAR_W) / 2;
+                renderer.draw_text(best.as_str(), Point::new(x, 42));
+            }
             State::Playing => {}
         }
     }

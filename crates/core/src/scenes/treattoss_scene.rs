@@ -1240,6 +1240,10 @@ pub struct TreatTossScene {
     best_throw: u32,
     /// Every throw this round added up.
     round_score: u32,
+    /// The saved best round score (`ctx.treattoss_high_score`).
+    best: u32,
+    /// The round just finished set a new best.
+    new_best: bool,
 
     session_throws: u32,
     session_found: u32,
@@ -1294,6 +1298,8 @@ impl TreatTossScene {
             best_x: None,
             best_throw: 0,
             round_score: 0,
+            best: 0,
+            new_best: false,
 
             session_throws: 0,
             session_found: 0,
@@ -1716,6 +1722,7 @@ impl TreatTossScene {
         self.throw_no += 1;
         if self.throw_no >= TREATS {
             self.state = State::RoundOver;
+            self.new_best = minigame::record_best(&mut self.best, self.round_score);
         } else {
             self.state = State::Aim;
             self.ready_throw();
@@ -2069,6 +2076,8 @@ impl TreatTossScene {
         let _ = write!(n, "{}", self.round_score);
         crate::i18n::substitute(&mut text, t!("Score: {n}"), &[("n", n.as_str())]);
         r.draw_text(&text, Point::new(2, 14));
+        let best = minigame::best_line(self.best, self.new_best);
+        r.draw_text(&best, Point::new(SCREEN_W - 6 * best.chars().count() as i32 - 2, 27));
         for (i, s) in self.scores.iter().enumerate() {
             let y = 25 + i as i32 * 7;
             r.draw_sprite(&TREAT, Point::new(4, y + 1), SpriteOpts::default());
@@ -2106,6 +2115,7 @@ impl Scene for TreatTossScene {
         self.session_throws = 0;
         self.session_found = 0;
         self.session_score = 0;
+        self.best = ctx.treattoss_high_score;
         self.menu_active = false;
         self.state = State::Intro;
         self.cam_x = 0.0;
@@ -2189,6 +2199,7 @@ impl Scene for TreatTossScene {
             }
         }
         self.character.pos = Point::new(self.pet_x.round() as i32, self.pet_y.round() as i32);
+        ctx.treattoss_high_score = ctx.treattoss_high_score.max(self.best);
         None
     }
 

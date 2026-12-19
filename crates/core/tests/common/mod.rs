@@ -231,6 +231,18 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
         [b.zoomies_high_score, b.maze_best_time, b.snake_high_score, b.memory_best_score, b.meowltiply_high_score],
         "scores"
     );
+    let more_scores = |c: &GameContext| {
+        [
+            c.cattree_high_score,
+            c.balancing_high_score,
+            c.breakout_high_score,
+            c.pestcontrol_high_score,
+            c.meowteor_high_score,
+            c.herding_best_level,
+            c.treattoss_high_score,
+        ]
+    };
+    assert_eq!(more_scores(a), more_scores(b), "more scores");
     assert_eq!(a.sudokat_difficulty, b.sudokat_difficulty, "sudokat_difficulty");
     assert_eq!(a.sudokat_givens, b.sudokat_givens, "sudokat_givens");
     assert_eq!(a.sudokat_entries, b.sudokat_entries, "sudokat_entries");

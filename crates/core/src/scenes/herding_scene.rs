@@ -110,6 +110,10 @@ pub struct HerdingScene {
     menu_active: bool,
     state: State,
     level: i32,
+    /// The saved highest level cleared (`ctx.herding_best_level`).
+    best: u32,
+    /// The level just cleared set a new best.
+    new_best: bool,
 
     grid: [u8; CELLS],
     /// 1bpp cache of every lit cell (WALL or TRAIL), in the row layout
@@ -145,6 +149,8 @@ impl HerdingScene {
             menu_active: false,
             state: State::Playing,
             level: 1,
+            best: 0,
+            new_best: false,
             grid: [OPEN; CELLS],
             pixels: [0; CELLS / 8],
             filled: 0,
@@ -255,6 +261,7 @@ impl HerdingScene {
         self.state = State::Win;
         self.end_timer = END_PAUSE;
         self.session_levels += 1;
+        self.new_best = minigame::record_best(&mut self.best, self.level.max(0) as u32);
     }
 
     fn handle_input(&mut self, buttons: &mut Buttons) {
@@ -618,6 +625,7 @@ impl Scene for HerdingScene {
         self.session_carved = 0;
         self.session_levels = 0;
         self.level = 1;
+        self.best = ctx.herding_best_level;
         let mut rng = ctx.rng;
         self.start_level(&mut rng);
         ctx.rng = rng;
@@ -675,6 +683,7 @@ impl Scene for HerdingScene {
             self.enemy_progress -= 1.0;
             self.step_enemies();
         }
+        ctx.herding_best_level = ctx.herding_best_level.max(self.best);
 
         None
     }
@@ -687,6 +696,9 @@ impl Scene for HerdingScene {
         let frozen = self.end_timer > 0.0;
         match self.state {
             State::Lose if !frozen => {
+                if self.best > 0 {
+                    draw_centered(renderer, &minigame::best_line(self.best, false), 14);
+                }
                 draw_centered(renderer, t!("A: RETRY"), 27);
                 return;
             }
@@ -697,7 +709,8 @@ impl Scene for HerdingScene {
                 let _ = write!(n, "{}", self.level + 1);
                 let mut next: String<24> = String::new();
                 crate::i18n::substitute(&mut next, t!("Level {n}"), &[("n", n.as_str())]);
-                draw_centered(renderer, t!("YOU WIN!"), 6);
+                let title = if self.new_best { t!("NEW BEST!") } else { t!("YOU WIN!") };
+                draw_centered(renderer, title, 6);
                 draw_centered(renderer, &pct, 19);
                 draw_centered(renderer, &next, 32);
                 draw_centered(renderer, t!("A: START"), 48);

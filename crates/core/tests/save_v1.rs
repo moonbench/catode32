@@ -338,6 +338,14 @@ fn migrates_largest_possible_v0_save() {
     want.accessory_rests_today = 0;
     // ...and littermates: it gets stand-ins on load.
     want.littermates = catode32_core::littermates::stand_ins(want.pet_seed, want.pet_name.as_str());
+    // ...and the later minigame bests.
+    want.cattree_high_score = 0;
+    want.balancing_high_score = 0;
+    want.breakout_high_score = 0;
+    want.pestcontrol_high_score = 0;
+    want.meowteor_high_score = 0;
+    want.herding_best_level = 0;
+    want.treattoss_high_score = 0;
     assert_same_cat(&want, &cat, PLANT_TOL);
 }
 

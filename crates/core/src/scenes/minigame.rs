@@ -3,6 +3,12 @@
 //! Every minigame opens an options menu on Menu 2, from any state, with the
 //! game's restart/reset choices and an Exit row last. Exit leaves for the
 //! room the player was in before they started playing games.
+//!
+//! Games with a saved best show it on their game over screen with
+//! [`best_line`], and raise it with [`record_best`].
+
+use core::fmt::Write as _;
+use heapless::String;
 
 use crate::{
     behaviors::common::is_home_room,
@@ -55,6 +61,28 @@ pub const fn item<A: Copy + 'static>(label: &'static str, action: A) -> MenuItem
 /// The Exit row that ends every minigame's options menu.
 pub const fn exit_item<A: Copy + 'static>(action: A) -> MenuItem<A> {
     item(t!("Exit"), action)
+}
+
+/// Raise a saved best to `score`. True when the score beat it ("NEW BEST!").
+pub fn record_best(best: &mut u32, score: u32) -> bool {
+    let beat = score > *best;
+    if beat {
+        *best = score;
+    }
+    beat
+}
+
+/// "NEW BEST!" when the run just set it, otherwise "Best: n".
+pub fn best_line(best: u32, new_best: bool) -> String<24> {
+    let mut text = String::new();
+    if new_best {
+        let _ = text.push_str(t!("NEW BEST!"));
+    } else {
+        let mut n: String<12> = String::new();
+        let _ = write!(n, "{}", best);
+        crate::i18n::substitute(&mut text, t!("Best: {n}"), &[("n", n.as_str())]);
+    }
+    text
 }
 
 /// Where Exit goes: the home room the player came from. Starting a game

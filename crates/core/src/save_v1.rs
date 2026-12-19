@@ -627,6 +627,13 @@ fn encode_world(ctx: &GameContext, w: &mut Writer) {
         w.i32(ctx.snake_high_score);
         w.i32(ctx.memory_best_score);
         w.i32(ctx.meowltiply_high_score);
+        w.u32(ctx.cattree_high_score);
+        w.u32(ctx.balancing_high_score);
+        w.u32(ctx.breakout_high_score);
+        w.u32(ctx.pestcontrol_high_score);
+        w.u32(ctx.meowteor_high_score);
+        w.u32(ctx.herding_best_level);
+        w.u32(ctx.treattoss_high_score);
     });
     w.field(world::SUDOKAT, |w| {
         w.u8(ctx.sudokat_difficulty);
@@ -1012,6 +1019,13 @@ pub fn decode_world(body: &[u8], ctx: &mut GameContext) {
                 ctx.snake_high_score = r.i32()?;
                 ctx.memory_best_score = r.i32()?;
                 ctx.meowltiply_high_score = r.i32()?;
+                ctx.cattree_high_score = r.u32()?;
+                ctx.balancing_high_score = r.u32()?;
+                ctx.breakout_high_score = r.u32()?;
+                ctx.pestcontrol_high_score = r.u32()?;
+                ctx.meowteor_high_score = r.u32()?;
+                ctx.herding_best_level = r.u32()?;
+                ctx.treattoss_high_score = r.u32()?;
                 Some(())
             })();
         }

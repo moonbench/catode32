@@ -222,6 +222,13 @@ pub fn maxed_context() -> GameContext {
     ctx.snake_high_score = 77;
     ctx.memory_best_score = -1;
     ctx.meowltiply_high_score = 31;
+    ctx.cattree_high_score = 412;
+    ctx.balancing_high_score = 23;
+    ctx.breakout_high_score = 96;
+    ctx.pestcontrol_high_score = 180;
+    ctx.meowteor_high_score = 350;
+    ctx.herding_best_level = 7;
+    ctx.treattoss_high_score = 1_050;
 
     ctx.sudokat_difficulty = 2;
     for i in 0..81 {

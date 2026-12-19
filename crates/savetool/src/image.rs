@@ -187,12 +187,21 @@ impl Inspected {
                 row(
                     "Scores",
                     &format!(
-                        "zoomies {}, maze {}, snake {}, memory {}, meowltiply {}",
+                        "zoomies {}, maze {}, snake {}, memory {}, meowltiply {}, \
+                         cat tree {}, balancing {}, breakout {}, pest control {}, \
+                         meowteor {}, herding level {}, treat toss {}",
                         c.zoomies_high_score,
                         c.maze_best_time,
                         c.snake_high_score,
                         c.memory_best_score,
-                        c.meowltiply_high_score
+                        c.meowltiply_high_score,
+                        c.cattree_high_score,
+                        c.balancing_high_score,
+                        c.breakout_high_score,
+                        c.pestcontrol_high_score,
+                        c.meowteor_high_score,
+                        c.herding_best_level,
+                        c.treattoss_high_score
                     ),
                 );
                 row(

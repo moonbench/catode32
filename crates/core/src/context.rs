@@ -761,6 +761,15 @@ pub struct GameContext {
     pub snake_high_score: i32,
     pub memory_best_score: i32,
     pub meowltiply_high_score: i32,
+    pub cattree_high_score: u32,
+    pub balancing_high_score: u32,
+    pub breakout_high_score: u32,
+    pub pestcontrol_high_score: u32,
+    pub meowteor_high_score: u32,
+    /// Highest Herding level cleared.
+    pub herding_best_level: u32,
+    /// Best Treat Toss round total.
+    pub treattoss_high_score: u32,
     /// Sudokat board in progress, row by row. 0 is blank. An entry is never
     /// set where there is a given. All-zero givens means no board.
     pub sudokat_givens: [u8; 81],
@@ -1099,6 +1108,13 @@ impl GameContext {
             snake_high_score: 0,
             memory_best_score: -1,
             meowltiply_high_score: 0,
+            cattree_high_score: 0,
+            balancing_high_score: 0,
+            breakout_high_score: 0,
+            pestcontrol_high_score: 0,
+            meowteor_high_score: 0,
+            herding_best_level: 0,
+            treattoss_high_score: 0,
             sudokat_givens: [0; 81],
             sudokat_entries: [0; 81],
             sudokat_difficulty: 0,

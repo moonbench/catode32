@@ -315,7 +315,8 @@ pub struct BalancingScene {
     twinkle_timer: f32,
     twinkle_phase: u8,
 
-    session_best: u32,
+    /// The saved best score (`ctx.balancing_high_score`), raised as runs end.
+    best: u32,
     /// Boxes stacked over all finished runs this visit.
     session_total: u32,
 }
@@ -358,7 +359,7 @@ impl BalancingScene {
             twinkle_timer: 0.0,
             twinkle_phase: 0,
 
-            session_best: 0,
+            best: 0,
             session_total: 0,
         }
     }
@@ -510,7 +511,6 @@ impl BalancingScene {
 
         self.rows[self.height as usize % RING] = kept;
         self.height += 1;
-        self.session_best = self.session_best.max(self.score());
         self.spawn_box();
     }
 
@@ -561,21 +561,21 @@ impl BalancingScene {
                 *t += dt;
                 if *t >= POOF_FRAME_DUR * POOF.frames.len() as f32 + RESULT_PAUSE {
                     self.state = State::GameOver;
-                    self.set_result_text();
+                    let score = self.score();
+                    let new_best = minigame::record_best(&mut self.best, score);
+                    self.set_result_text(new_best);
                 }
             }
         }
     }
 
-    fn set_result_text(&mut self) {
+    fn set_result_text(&mut self, new_best: bool) {
         let mut text: String<64> = String::new();
         let mut n: String<8> = String::new();
         let _ = write!(n, "{}", self.score());
         crate::i18n::substitute(&mut text, t!("\n\nScore: {n}"), &[("n", n.as_str())]);
         let _ = text.push('\n');
-        n.clear();
-        let _ = write!(n, "{}", self.session_best);
-        crate::i18n::substitute(&mut text, t!("Best: {n}"), &[("n", n.as_str())]);
+        let _ = text.push_str(&minigame::best_line(self.best, new_best));
         let _ = text.push('\n');
         let _ = text.push_str(t!("A: RETRY"));
         self.result_popup.set_text(text.trim_start_matches('\n'), false, true);
@@ -804,9 +804,10 @@ impl BalancingScene {
         let _ = write!(n, "{}", self.score());
         r.draw_text_small(n.as_str(), Point::new(2, 1));
 
-        if self.session_best > 0 {
+        let best = self.best.max(self.score());
+        if best > 0 {
             n.clear();
-            let _ = write!(n, "{}", self.session_best);
+            let _ = write!(n, "{}", best);
             let mut best: String<24> = String::new();
             crate::i18n::substitute(&mut best, t!("Best: {n}"), &[("n", n.as_str())]);
             let x = DISPLAY_W - 1 - 4 * best.chars().count() as i32;
@@ -859,7 +860,7 @@ fn draw_box(r: &mut Renderer, row: Row, y: i32, solid: bool) {
 
 impl Scene for BalancingScene {
     fn enter(&mut self, ctx: &mut GameContext) {
-        self.session_best = 0;
+        self.best = ctx.balancing_high_score;
         self.session_total = 0;
         let mut rng = ctx.rng;
         self.reset_round(&mut rng);
@@ -908,6 +909,7 @@ impl Scene for BalancingScene {
         self.update_birds(&mut rng, dt);
         self.update_shooting_star(&mut rng, dt);
         ctx.rng = rng;
+        ctx.balancing_high_score = ctx.balancing_high_score.max(self.best);
 
         self.perfect_timer = (self.perfect_timer - dt).max(0.0);
         self.update_chunks(dt);

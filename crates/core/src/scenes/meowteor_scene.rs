@@ -270,6 +270,10 @@ pub struct MeowteorScene {
     rocks: Vec<Rock, MAX_ROCKS>,
     particles: Vec<Particle, MAX_PARTICLES>,
     score: i32,
+    /// The saved best score (`ctx.meowteor_high_score`), raised as games end.
+    best: u32,
+    /// The game just lost set a new best.
+    new_best: bool,
     wave: u32,
     /// Time in the current Intro or Poof state.
     timer: f32,
@@ -298,6 +302,8 @@ impl MeowteorScene {
             rocks: Vec::new(),
             particles: Vec::new(),
             score: 0,
+            best: 0,
+            new_best: false,
             wave: 1,
             timer: 0.0,
             tick: 0,
@@ -572,11 +578,15 @@ impl MeowteorScene {
     }
 
     fn draw_message(renderer: &mut Renderer, text: &str) {
+        Self::draw_message_at(renderer, text, MESSAGE_Y);
+    }
+
+    fn draw_message_at(renderer: &mut Renderer, text: &str, y: i32) {
         let w = text.chars().count() as i32 * CHAR_W;
         let x = (DISPLAY_W - w) / 2;
         // Clear behind the text so rocks don't run through it.
-        renderer.fill_rect_off(Point::new(x - 1, MESSAGE_Y - 1), Size::new((w + 2) as u32, 12));
-        renderer.draw_text(text, Point::new(x, MESSAGE_Y));
+        renderer.fill_rect_off(Point::new(x - 1, y - 1), Size::new((w + 2) as u32, 12));
+        renderer.draw_text(text, Point::new(x, y));
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
@@ -611,6 +621,7 @@ impl Scene for MeowteorScene {
         let mut rng = ctx.rng;
         self.session_rocks = 0;
         self.session_waves = 0;
+        self.best = ctx.meowteor_high_score;
         self.new_game(&mut rng);
         ctx.rng = rng;
     }
@@ -665,6 +676,7 @@ impl Scene for MeowteorScene {
                         self.state = State::Playing;
                     } else {
                         self.state = State::Lose;
+                        self.new_best = minigame::record_best(&mut self.best, self.score.max(0) as u32);
                     }
                 }
             }
@@ -688,6 +700,7 @@ impl Scene for MeowteorScene {
             self.start_wave(&mut rng);
         }
         ctx.rng = rng;
+        ctx.meowteor_high_score = ctx.meowteor_high_score.max(self.best);
 
         None
     }
@@ -760,7 +773,11 @@ impl Scene for MeowteorScene {
                 crate::i18n::substitute(&mut text, t!("Level {n}"), &[("n", n.as_str())]);
                 Self::draw_message(renderer, &text);
             }
-            State::Lose => Self::draw_message(renderer, t!("GAME OVER")),
+            State::Lose => {
+                Self::draw_message(renderer, t!("GAME OVER"));
+                let best = minigame::best_line(self.best, self.new_best);
+                Self::draw_message_at(renderer, &best, MESSAGE_Y + 12);
+            }
             State::Playing | State::Poof => {}
         }
     }

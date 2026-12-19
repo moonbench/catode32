@@ -153,6 +153,10 @@ pub struct PestControlScene {
     fire_timer: f32,
     bunkers: [[u16; BUNKER_H]; BUNKERS],
     score: i32,
+    /// The saved best score (`ctx.pestcontrol_high_score`), raised as games end.
+    best: u32,
+    /// The game just lost set a new best.
+    new_best: bool,
     wave: u32,
     /// Scales the step and fire timings, shrinking each wave.
     pace: f32,
@@ -188,6 +192,8 @@ impl PestControlScene {
             fire_timer: 0.0,
             bunkers: [BUNKER_SHAPE; BUNKERS],
             score: 0,
+            best: 0,
+            new_best: false,
             wave: 1,
             pace: 1.0,
             timer: 0.0,
@@ -500,11 +506,15 @@ impl PestControlScene {
     }
 
     fn draw_message(renderer: &mut Renderer, text: &str) {
+        Self::draw_message_at(renderer, text, MESSAGE_Y);
+    }
+
+    fn draw_message_at(renderer: &mut Renderer, text: &str, y: i32) {
         let w = text.chars().count() as i32 * CHAR_W;
         let x = (DISPLAY_W - w) / 2;
         // Clear behind the text so pests don't run through it.
-        renderer.fill_rect_off(Point::new(x - 1, MESSAGE_Y - 1), Size::new((w + 2) as u32, 12));
-        renderer.draw_text(text, Point::new(x, MESSAGE_Y));
+        renderer.fill_rect_off(Point::new(x - 1, y - 1), Size::new((w + 2) as u32, 12));
+        renderer.draw_text(text, Point::new(x, y));
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
@@ -539,6 +549,7 @@ impl Scene for PestControlScene {
         let mut rng = ctx.rng;
         self.session_pests = 0;
         self.session_waves = 0;
+        self.best = ctx.pestcontrol_high_score;
         self.new_game(&mut rng);
         ctx.rng = rng;
     }
@@ -588,6 +599,7 @@ impl Scene for PestControlScene {
                 self.timer += dt;
                 if self.timer >= POOF_FRAME_DUR * POOF.frames.len() as f32 + POOF_PAUSE {
                     self.state = State::Lose;
+                    self.new_best = minigame::record_best(&mut self.best, self.score.max(0) as u32);
                 }
             }
             _ => {}
@@ -629,6 +641,7 @@ impl Scene for PestControlScene {
             }
         }
         ctx.rng = rng;
+        ctx.pestcontrol_high_score = ctx.pestcontrol_high_score.max(self.best);
 
         None
     }
@@ -711,7 +724,11 @@ impl Scene for PestControlScene {
                 crate::i18n::substitute(&mut text, t!("Level {n}"), &[("n", n.as_str())]);
                 Self::draw_message(renderer, &text);
             }
-            State::Lose => Self::draw_message(renderer, t!("GAME OVER")),
+            State::Lose => {
+                Self::draw_message(renderer, t!("GAME OVER"));
+                let best = minigame::best_line(self.best, self.new_best);
+                Self::draw_message_at(renderer, &best, MESSAGE_Y + 12);
+            }
             State::Playing | State::Poof => {}
         }
     }

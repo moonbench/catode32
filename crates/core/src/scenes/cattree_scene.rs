@@ -427,7 +427,8 @@ pub struct CatTreeScene {
     best_height: f32,
     fish: u32,
     fish_total: u32,
-    session_best: u32,
+    /// The saved best score (`ctx.cattree_high_score`), raised as runs end.
+    best: u32,
     /// Points scored over all finished runs this visit.
     session_total: u32,
     result_popup: Popup,
@@ -478,7 +479,7 @@ impl CatTreeScene {
             best_height: 0.0,
             fish: 0,
             fish_total: 0,
-            session_best: 0,
+            best: 0,
             session_total: 0,
             result_popup: Popup::new(14, 13, 100, 38),
 
@@ -775,7 +776,6 @@ impl CatTreeScene {
 
         self.cam = self.cam.min(self.feet - FOLLOW_Y);
         self.best_height = self.best_height.max(-self.feet);
-        self.session_best = self.session_best.max(self.score());
 
         // Whole body off the bottom of the screen: poof just inside it. The
         // ground or a perch just out of sight can still catch it before then.
@@ -917,20 +917,20 @@ impl CatTreeScene {
             *t += dt;
             if *t >= POOF_FRAME_DUR * POOF.frames.len() as f32 + RESULT_PAUSE {
                 self.state = State::GameOver;
-                self.set_result_text();
+                let score = self.score();
+                let new_best = minigame::record_best(&mut self.best, score);
+                self.set_result_text(new_best);
             }
         }
     }
 
-    fn set_result_text(&mut self) {
+    fn set_result_text(&mut self, new_best: bool) {
         let mut text: String<64> = String::new();
         let mut n: String<8> = String::new();
         let _ = write!(n, "{}", self.score());
         crate::i18n::substitute(&mut text, t!("\n\nScore: {n}"), &[("n", n.as_str())]);
         let _ = text.push('\n');
-        n.clear();
-        let _ = write!(n, "{}", self.session_best);
-        crate::i18n::substitute(&mut text, t!("Best: {n}"), &[("n", n.as_str())]);
+        let _ = text.push_str(&minigame::best_line(self.best, new_best));
         let _ = text.push('\n');
         let _ = text.push_str(t!("A: RETRY"));
         self.result_popup.set_text(text.trim_start_matches('\n'), false, true);
@@ -1287,9 +1287,10 @@ impl CatTreeScene {
         let _ = write!(n, "{}", self.score());
         r.draw_text_small(n.as_str(), Point::new(2, 1));
 
-        if self.session_best > 0 {
+        let best = self.best.max(self.score());
+        if best > 0 {
             n.clear();
-            let _ = write!(n, "{}", self.session_best);
+            let _ = write!(n, "{}", best);
             let mut best: String<24> = String::new();
             crate::i18n::substitute(&mut best, t!("Best: {n}"), &[("n", n.as_str())]);
             let x = DISPLAY_W - 1 - 4 * best.chars().count() as i32;
@@ -1424,7 +1425,7 @@ fn draw_perch(r: &mut Renderer, kind: Kind, x: i32, y: i32, w: i32) {
 
 impl Scene for CatTreeScene {
     fn enter(&mut self, ctx: &mut GameContext) {
-        self.session_best = 0;
+        self.best = ctx.cattree_high_score;
         self.session_total = 0;
         self.fish_total = 0;
         let mut rng = ctx.rng;
@@ -1479,6 +1480,7 @@ impl Scene for CatTreeScene {
         self.update_birds(&mut rng, dt);
         self.update_shooting_star(&mut rng, dt);
         ctx.rng = rng;
+        ctx.cattree_high_score = ctx.cattree_high_score.max(self.best);
 
         self.update_ambient(dt);
         None
