@@ -20,6 +20,17 @@ pub enum EatingSource {
     CaughtSnack,
 }
 
+/// What startled the cat, which colours how it reacts
+/// (see `behaviors::startled`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StartleCause {
+    /// A jump at something, or nothing: real alarm makes an arch likelier.
+    Ordinary,
+    /// A lightning flash: mostly the shocked sit, now and then an arch.
+    Thunder,
+    /// Always the arch (the debug screen; later, a dog).
+    Arch,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -202,7 +213,7 @@ pub enum NextBehavior {
     Hiding,
     Meandering,
     Hearing(Option<&'static str>),
-    Startled,
+    Startled(StartleCause),
     Greeting,
     /// bool: self_initiated (cat chose to play; never rejects its own toy).
     Playing(PlayVariant, bool),
@@ -251,7 +262,7 @@ impl NextBehavior {
             NextBehavior::Hiding => BehaviorId::Hiding,
             NextBehavior::Meandering => BehaviorId::Meandering,
             NextBehavior::Hearing(_) => BehaviorId::Hearing,
-            NextBehavior::Startled => BehaviorId::Startled,
+            NextBehavior::Startled(_) => BehaviorId::Startled,
             NextBehavior::Greeting => BehaviorId::Greeting,
             NextBehavior::Playing(..) => BehaviorId::Playing,
             NextBehavior::Affection(_) => BehaviorId::Affection,
@@ -494,6 +505,15 @@ impl BehaviorManager {
         self.abort_current(ctx);
         self.after_climb = None;
         ctx.spirit.habits.next_by_player = true;
+        self.swap_to(next, ctx, character);
+    }
+
+    /// Break off for something that happened to the cat (thunder), not
+    /// something the player did: like `trigger`, but the habits don't count
+    /// it as the player's doing.
+    pub fn react(&mut self, next: NextBehavior, ctx: &mut GameContext, character: &mut Character) {
+        self.abort_current(ctx);
+        self.after_climb = None;
         self.swap_to(next, ctx, character);
     }
 
@@ -911,7 +931,7 @@ fn wake_greeting(ctx: &mut GameContext) -> Option<NextBehavior> {
     }
     match greeting {
         Some(Greeting::Sulk) => return Some(NextBehavior::Sulking),
-        Some(Greeting::Startle) => return Some(NextBehavior::Startled),
+        Some(Greeting::Startle) => return Some(NextBehavior::Startled(StartleCause::Ordinary)),
         Some(Greeting::Reunion) => return Some(NextBehavior::Vocalizing),
         _ => {}
     }

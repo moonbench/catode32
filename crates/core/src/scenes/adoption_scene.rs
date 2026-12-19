@@ -107,7 +107,9 @@ impl AdoptionScene {
         out.clear();
         for &id in crate::assets::character::ALL_POSES {
             let name = id.name();
-            if name.starts_with("costume_sitting.") || name.starts_with("sitting_back.") {
+            // No portraits of a frightened cat (and leaving the arch out keeps
+            // older cats' portraits, chosen by index, as they were).
+            if name.starts_with("costume_sitting.") || name.starts_with("sitting_back.") || name.starts_with("arch.") {
                 continue;
             }
             let pose = id.data();

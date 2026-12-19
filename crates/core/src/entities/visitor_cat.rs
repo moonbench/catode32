@@ -98,8 +98,9 @@ impl VisitorCat {
         self.mirror_h = mirror;
         self.vx = vx;
         if self.pose_id != pose {
+            let from = self.pose_id.data();
             self.pose_id = pose;
-            self.anim.reseed_for(pose.data());
+            self.anim.switch(from, pose.data());
         }
     }
 

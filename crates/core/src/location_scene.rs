@@ -404,6 +404,10 @@ impl LocationScene {
             rehome_stranded_plants(ctx, scene_id, plant_surfaces, self.environment.world_width);
         }
         self.sky.reseed_stars(world_seed(ctx));
+        // From a copy of the game's RNG: the weather's dice follow a seeded
+        // run (lightning can startle the cat) without shifting the game's.
+        let mut peek = ctx.rng;
+        self.sky.reseed(crate::rand::child_seed(&mut peek));
         // Default walkable strip. Scenes that need tighter bounds (e.g.
         // treehouse's tree trunks, bedroom's bed) overwrite these after
         // calling `base.enter`.
@@ -687,6 +691,8 @@ impl LocationScene {
 
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
+        // Unseen lightning doesn't startle the cat (nor, later, on waking).
+        let _ = self.sky.take_flash();
         if !is_guest(ctx) {
             tick_plants(ctx);
         }
@@ -795,6 +801,13 @@ impl LocationScene {
         // World ticks regardless of menu state.
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
+        // Lightning the player can see may make the cat jump.
+        if let Some(bolt) = self.sky.take_flash() {
+            if crate::behaviors::startled::thunder(ctx, bolt, self.behaviors.current_id()) {
+                let next = NextBehavior::Startled(crate::behavior::StartleCause::Thunder);
+                self.behaviors.react(next, ctx, &mut self.character);
+            }
+        }
         // Advance plants once per in-game hour (catches up if many hours elapsed).
         if !is_guest(ctx) {
             tick_plants(ctx);

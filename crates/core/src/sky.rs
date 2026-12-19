@@ -659,6 +659,9 @@ pub struct SkyRenderer {
     /// Same as `just_spawned_ss` but for balloon / plane spawns.
     /// Tuple is `(event_idx, going_right, y, speed)`.
     just_spawned_se: Option<(u8, bool, i16, f32)>,
+    /// A lightning flash began and hasn't been read by `take_flash` yet:
+    /// `true` for one with a drawn bolt (close by), `false` for flashes only.
+    just_flashed: Option<bool>,
     /// Holiday fireworks (see `crate::holidays`).
     fireworks: crate::fireworks::Fireworks,
 }
@@ -696,6 +699,7 @@ impl SkyRenderer {
             star_seed: STAR_SEED,
             just_spawned_ss: None,
             just_spawned_se: None,
+            just_flashed: None,
             fireworks: crate::fireworks::Fireworks::new(),
         }
     }
@@ -751,6 +755,19 @@ impl SkyRenderer {
         sy: f32,
     ) {
         self.shooting_star = Some(ShootingStarEvent::new(x, y, max_length, sx, sy));
+    }
+
+    /// Seed the weather's dice from the game's RNG. Lightning can startle
+    /// the cat, so a seeded run (the balance sim) needs it to strike the
+    /// same way every time.
+    pub fn reseed(&mut self, seed: u32) {
+        self.rng = seed.max(1);
+    }
+
+    /// Read-and-clear a lightning flash that just began: `Some(true)` for
+    /// one with a bolt, `Some(false)` for flashes only.
+    pub fn take_flash(&mut self) -> Option<bool> {
+        self.just_flashed.take()
     }
 
     /// Read-and-clear the most recent locally-spawned shooting star's
@@ -1020,7 +1037,9 @@ impl SkyRenderer {
             let roll = (xorshift32(&mut self.rng) % 100_000) as f32 / 100_000.0;
             if roll < LIGHTNING_SPAWN_RATE {
                 self.lightning_active = true;
-                if xorshift32(&mut self.rng) % 100 < LIGHTNING_STRIKE_CHANCE_PCT {
+                let bolt = xorshift32(&mut self.rng) % 100 < LIGHTNING_STRIKE_CHANCE_PCT;
+                self.just_flashed = Some(bolt);
+                if bolt {
                     let bg_offset = (self.camera_x as f32 * SKY_PARALLAX_BG) as i32;
                     let strike = LightningStrike::generate(&mut self.rng, bg_offset);
                     // Stays un-inverted while the bolt grows, unless it

@@ -127,7 +127,26 @@ pub struct Pose {
     /// The same for capes, also from `collar_mount`. A cape drapes over the
     /// body, so upright poses pick the sitting drawing here.
     pub cape: NeckFit,
+    /// How the body and tail play. The head and eyes always loop.
+    pub play: Play,
 }
+
+/// How a pose's body and tail frames play.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Play {
+    /// Round and round, from a random frame.
+    Loop,
+    /// Once from the first frame, then hold the last. Every few seconds
+    /// ([`RIPPLE_MIN_S`] to [`RIPPLE_MAX_S`]) the body and tail play again
+    /// from `body_from` / `tail_from`: the puffed-up fur bristling anew.
+    Rise { body_from: u8, tail_from: u8 },
+    /// The frames once backwards, then hold the first: a rise settling.
+    Fall,
+}
+
+/// How long a risen pose holds before its fur ripples again.
+pub const RIPPLE_MIN_S: f32 = 3.0;
+pub const RIPPLE_MAX_S: f32 = 6.0;
 
 /// A pose's adjustment to a head's neck or collar mount. Where the neck
 /// is depends on how head and body meet, which only the pose knows.
@@ -162,6 +181,9 @@ pub struct PoseAnim {
     pub head: f32,
     pub eyes: f32,
     pub tail: f32,
+    /// A risen pose ([`Play::Rise`]): seconds of holding left before the
+    /// fur ripples again.
+    ripple_in: f32,
     rng: u32,
 }
 
@@ -172,6 +194,7 @@ impl PoseAnim {
             head: 0.0,
             eyes: 0.0,
             tail: 0.0,
+            ripple_in: 0.0,
             rng: seed.max(1),
         }
     }
@@ -185,12 +208,19 @@ impl PoseAnim {
         x
     }
 
+    fn random_unit(&mut self) -> f32 {
+        (self.next_u32() & 0xFFFFFF) as f32 / (1u32 << 24) as f32
+    }
+
     fn random_offset(&mut self, total: usize) -> f32 {
         if total == 0 {
             return 0.0;
         }
-        let r = (self.next_u32() & 0xFFFFFF) as f32 / (1u32 << 24) as f32;
-        r * total as f32
+        self.random_unit() * total as f32
+    }
+
+    fn ripple_delay(&mut self) -> f32 {
+        RIPPLE_MIN_S + self.random_unit() * (RIPPLE_MAX_S - RIPPLE_MIN_S)
     }
 
     pub fn reseed_for(&mut self, pose: &Pose) {
@@ -207,22 +237,97 @@ impl PoseAnim {
             }
             None => 0.0,
         };
+        // Rising and settling start from their first frame.
+        if pose.play != Play::Loop {
+            self.body = 0.0;
+            self.tail = 0.0;
+            self.ripple_in = self.ripple_delay();
+        }
+    }
+
+    /// Change from pose `from` to `to`. Between rising and settling poses
+    /// that share a body and tail (the same arch with other eyes), the body
+    /// and tail carry on from the frame shown rather than starting over:
+    /// a new look mid-rise doesn't rise again, and settling comes down from
+    /// wherever the fur is. Anything else starts afresh, as `reseed_for`.
+    pub fn switch(&mut self, from: &Pose, to: &Pose) {
+        let shared = core::ptr::eq(from.body, to.body) && core::ptr::eq(from.tail, to.tail);
+        if !shared || from.play == Play::Loop || to.play == Play::Loop {
+            self.reseed_for(to);
+            return;
+        }
+        let shown = (self.body_frame(from), self.tail_frame(from));
+        let (body, tail, ripple_in) = (self.body, self.tail, self.ripple_in);
+        self.reseed_for(to);
+        let flip = |play: Play| matches!(play, Play::Fall);
+        if flip(from.play) == flip(to.play) {
+            (self.body, self.tail, self.ripple_in) = (body, tail, ripple_in);
+        } else {
+            // Turning round: the timer counts the other way from the frame
+            // on show.
+            self.body = (to.body.sprite.frames.len() - 1 - shown.0) as f32;
+            self.tail = (to.tail.sprite.frames.len() - 1 - shown.1) as f32;
+        }
     }
 
     /// Body frame currently shown for `pose`. Lets behaviors react to a
     /// specific animation beat (e.g. the paw reaching out) even though pose
     /// changes start the animation at a random offset.
     pub fn body_frame(&self, pose: &Pose) -> usize {
-        frame_index(self.body, pose.body.sprite.frames.len(), pose.body.extra_frames)
+        part_frame(self.body, pose.body.sprite.frames.len(), pose.body.extra_frames, pose.play)
+    }
+
+    /// Tail frame currently shown for `pose`.
+    pub fn tail_frame(&self, pose: &Pose) -> usize {
+        part_frame(self.tail, pose.tail.sprite.frames.len(), pose.tail.extra_frames, pose.play)
     }
 
     pub fn update(&mut self, pose: &Pose, dt: f32) {
-        self.body = advance(self.body, pose.body.speed, dt, pose.body.sprite.frames.len(), pose.body.extra_frames);
+        let (body_len, tail_len) = (pose.body.sprite.frames.len(), pose.tail.sprite.frames.len());
+        match pose.play {
+            Play::Loop => {
+                self.body = advance(self.body, pose.body.speed, dt, body_len, pose.body.extra_frames);
+                self.tail = advance(self.tail, pose.tail.speed, dt, tail_len, pose.tail.extra_frames);
+            }
+            Play::Rise { .. } | Play::Fall => {
+                self.body = advance_once(self.body, pose.body.speed, dt, body_len);
+                self.tail = advance_once(self.tail, pose.tail.speed, dt, tail_len);
+            }
+        }
+        if let Play::Rise { body_from, tail_from } = pose.play {
+            let held = self.body >= last_frame(body_len) && self.tail >= last_frame(tail_len);
+            if held {
+                self.ripple_in -= dt;
+                if self.ripple_in <= 0.0 {
+                    self.body = body_from as f32;
+                    self.tail = tail_from as f32;
+                    self.ripple_in = self.ripple_delay();
+                }
+            }
+        }
         self.head = advance(self.head, pose.head.speed, dt, pose.head.sprite.frames.len(), pose.head.extra_frames);
-        self.tail = advance(self.tail, pose.tail.speed, dt, pose.tail.sprite.frames.len(), pose.tail.extra_frames);
         if let Some(eyes) = pose.eyes {
             self.eyes = advance(self.eyes, eyes.speed, dt, eyes.sprite.frames.len(), eyes.extra_frames);
         }
+    }
+}
+
+fn last_frame(frames_len: usize) -> f32 {
+    frames_len.saturating_sub(1) as f32
+}
+
+/// Play through once, stopping on the last frame.
+fn advance_once(timer: f32, speed: f32, dt: f32, frames_len: usize) -> f32 {
+    (timer + dt * speed).min(last_frame(frames_len))
+}
+
+/// The frame shown for a body or tail `timer` under `play`.
+fn part_frame(timer: f32, frames_len: usize, extra: u8, play: Play) -> usize {
+    let last = frames_len.saturating_sub(1);
+    match play {
+        Play::Loop => frame_index(timer, frames_len, extra),
+        Play::Rise { .. } => (timer as usize).min(last),
+        Play::Fall => last - (timer as usize).min(last),
     }
 }
 
@@ -387,9 +492,9 @@ pub fn draw_pose(
     accessory: Option<AccessoryId>,
 ) {
     let layout = pose_layout(pose, pos, mirror_h);
-    let body_frame = frame_index(anim.body, pose.body.sprite.frames.len(), pose.body.extra_frames);
+    let body_frame = anim.body_frame(pose);
     let head_frame = frame_index(anim.head, pose.head.sprite.frames.len(), pose.head.extra_frames);
-    let tail_frame = frame_index(anim.tail, pose.tail.sprite.frames.len(), pose.tail.extra_frames);
+    let tail_frame = anim.tail_frame(pose);
     let eye_frame = pose
         .eyes
         .map(|e| match eye_override {
@@ -462,5 +567,69 @@ pub fn draw_pose(
             Point::new(layout.tail.0 as i32, layout.tail.1 as i32),
             opts(tail_frame),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::character::PoseId;
+
+    fn frames(anim: &PoseAnim, pose: &Pose) -> (usize, usize) {
+        (anim.body_frame(pose), anim.tail_frame(pose))
+    }
+
+    #[test]
+    fn arch_rises_once_ripples_keeps_its_place_and_settles_from_there() {
+        let rise = PoseId::ArchSideSurprised.data();
+        let last = (rise.body.sprite.frames.len() - 1, rise.tail.sprite.frames.len() - 1);
+        let mut anim = PoseAnim::new(7);
+        anim.reseed_for(rise);
+        assert_eq!(frames(&anim, rise), (0, 0));
+
+        // The rise plays through once and holds, short of the earliest ripple.
+        let dt = 0.05;
+        let mut t = 0.0;
+        while t < RIPPLE_MIN_S {
+            anim.update(rise, dt);
+            t += dt;
+        }
+        assert_eq!(frames(&anim, rise), last);
+
+        // Within the longest wait the fur ripples: back to the bristle
+        // frames, never the start of the rise.
+        let Play::Rise { body_from, .. } = rise.play else { panic!("arch rises") };
+        let mut rippled = false;
+        while t < 2.0 * RIPPLE_MAX_S {
+            anim.update(rise, dt);
+            t += dt;
+            let body = anim.body_frame(rise);
+            assert!(body >= body_from as usize);
+            rippled |= body < last.0;
+        }
+        assert!(rippled);
+
+        // Mid-rise, a change of eyes carries on from the frame shown.
+        anim.reseed_for(rise);
+        anim.update(rise, 0.4);
+        let shown = frames(&anim, rise);
+        assert!(shown.0 > 0 && shown.0 < last.0);
+        let angry = PoseId::ArchSideAngry.data();
+        anim.switch(rise, angry);
+        assert_eq!(frames(&anim, angry), shown);
+
+        // Settling comes down from there and holds the first frame.
+        let settle = PoseId::ArchSideSettling.data();
+        anim.switch(angry, settle);
+        assert_eq!(frames(&anim, settle), shown);
+        for _ in 0..40 {
+            anim.update(settle, dt);
+        }
+        assert_eq!(frames(&anim, settle), (0, 0));
+
+        // Anything else starts afresh.
+        anim.switch(settle, PoseId::SittingForwardShocked.data());
+        anim.switch(PoseId::SittingForwardShocked.data(), rise);
+        assert_eq!(frames(&anim, rise), (0, 0));
     }
 }

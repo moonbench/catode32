@@ -67,12 +67,14 @@ impl Character {
         self.mirror_h = crate::rand::rand_bool(rng, 0.5);
     }
 
-    /// Switch to a new pose if it differs from the current one, reseeding the
-    /// animation so the new pose's frames start at a randomized offset.
+    /// Switch to a new pose if it differs from the current one. The new
+    /// pose's frames start at a randomized offset, except where it carries
+    /// on the old one's rise or settle ([`PoseAnim::switch`]).
     pub fn set_pose(&mut self, pose: PoseId) {
         if self.pose_id != pose {
+            let from = self.pose_id.data();
             self.pose_id = pose;
-            self.anim.reseed_for(pose.data());
+            self.anim.switch(from, pose.data());
         }
     }
 

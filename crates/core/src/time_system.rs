@@ -60,6 +60,9 @@ pub const SUMMER_START: u32 = 151;
 pub const FALL_START: u32 = 243;
 /// First day of winter (December 1st), the day after fall's last.
 pub const FALL_END: u32 = 334;
+/// October (days 273 to 303), when startles lean toward the arched,
+/// puffed-up Halloween cat.
+pub const OCTOBER_DAYS: core::ops::Range<u32> = 273..304;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Season {

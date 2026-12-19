@@ -35,6 +35,9 @@ pub struct Affect {
     pub excitement: f32,
     pub alarm: f32,
     pub interest: f32,
+    /// Real seconds until thunder may startle the cat again
+    /// (`behaviors::startled::thunder`).
+    pub thunder_rest: f32,
 }
 
 impl Affect {
@@ -43,6 +46,7 @@ impl Affect {
             excitement: 0.0,
             alarm: 0.0,
             interest: 0.0,
+            thunder_rest: 0.0,
         }
     }
 
@@ -58,6 +62,7 @@ impl Affect {
         fade(&mut self.excitement, real_dt, EXCITEMENT_HALF_LIFE);
         fade(&mut self.alarm, real_dt, ALARM_HALF_LIFE);
         fade(&mut self.interest, real_dt, INTEREST_HALF_LIFE);
+        self.thunder_rest = (self.thunder_rest - real_dt).max(0.0);
     }
 
     pub fn excite(&mut self, amount: f32) {

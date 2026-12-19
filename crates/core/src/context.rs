@@ -1268,6 +1268,14 @@ impl GameContext {
     /// The holidays on where we are right now: the host's on a playdate
     /// (none if its firmware doesn't say), else ours from the calendar.
     /// The debug override wins either way.
+    /// Halloween season: the game calendar's October, or the witch moon
+    /// (which the debug Environment screen can force on).
+    pub fn spooky_season(&self) -> bool {
+        let d = crate::time_system::day_of_year(self.day_number, self.season_offset);
+        crate::time_system::OCTOBER_DAYS.contains(&d)
+            || self.holidays().has(crate::holidays::Holiday::WitchMoon)
+    }
+
     pub fn holidays(&self) -> crate::holidays::Holidays {
         let here = match crate::visit_world::guest(self) {
             Some(g) => g.host_holidays.unwrap_or_default(),

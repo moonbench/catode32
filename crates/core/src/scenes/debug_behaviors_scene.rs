@@ -4,7 +4,7 @@ use crate::t;
 use crate::{
     behavior::{
         AffectionVariant, AttentionVariant, BehaviorId, BehaviorManager, EatingSource, GiftKind,
-        NextBehavior, PlayVariant, TrainingKind,
+        NextBehavior, PlayVariant, StartleCause, TrainingKind,
     },
     assets::holiday::LEAF_PILE_SIZES,
     context::{FoodItem, GameContext, InputSnapshot},
@@ -69,7 +69,8 @@ const ENTRIES: &[Entry] = &[
     Entry { label: "Pawing",              next: NextBehavior::Pawing,                                        target: BehaviorId::Pawing },
     Entry { label: "Sniffing",            next: NextBehavior::Sniffing,                                      target: BehaviorId::Sniffing },
     Entry { label: "Drinking",            next: NextBehavior::Drinking,                                      target: BehaviorId::Drinking },
-    Entry { label: t!("Startled"),          next: NextBehavior::Startled,                                      target: BehaviorId::Startled },
+    Entry { label: t!("Startled"),          next: NextBehavior::Startled(StartleCause::Ordinary),              target: BehaviorId::Startled },
+    Entry { label: "Startled (arch)",     next: NextBehavior::Startled(StartleCause::Arch),                  target: BehaviorId::Startled },
     Entry { label: t!("Observing"),         next: NextBehavior::Observing,                                     target: BehaviorId::Observing },
     Entry { label: t!("Chattering"),        next: NextBehavior::Chattering,                                    target: BehaviorId::Chattering },
     Entry { label: t!("Zoomies"),           next: NextBehavior::Zoomies,                                       target: BehaviorId::Zoomies },

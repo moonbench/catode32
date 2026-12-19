@@ -38,7 +38,7 @@ pub mod vocalizing;
 pub mod zoomies;
 
 use crate::{
-    behavior::{Behavior, BehaviorId, NextBehavior},
+    behavior::{Behavior, BehaviorId, NextBehavior, StartleCause},
     context::GameContext,
     rand,
     scene::SceneId,
@@ -117,7 +117,7 @@ crate::dispatch_enum! {
         Affection(AffectionBehavior)(variant)           = AffectionBehavior::new(variant),
         Attention(AttentionBehavior)(variant)           = AttentionBehavior::new(variant),
         Eating(EatingBehavior)(source)                  = EatingBehavior::new(source),
-        Startled(StartledBehavior)                      = StartledBehavior::new(),
+        Startled(StartledBehavior)(cause)               = StartledBehavior::new(cause),
         Meandering(MeanderingBehavior)                  = MeanderingBehavior::new(),
         GoTo(GoToBehavior)(params)                      = GoToBehavior::new(params),
         Hearing(HearingBehavior)(icon)                  = HearingBehavior::new(icon),
@@ -399,7 +399,7 @@ fn to_next_default(id: BehaviorId) -> NextBehavior {
         BehaviorId::Mischief => NextBehavior::Mischief,
         BehaviorId::Hiding => NextBehavior::Hiding,
         BehaviorId::Lounging => NextBehavior::Lounging,
-        BehaviorId::Startled => NextBehavior::Startled,
+        BehaviorId::Startled => NextBehavior::Startled(StartleCause::Ordinary),
         BehaviorId::Meandering => NextBehavior::Meandering,
         BehaviorId::Idle => NextBehavior::Idle,
         BehaviorId::Chattering => NextBehavior::Chattering,
