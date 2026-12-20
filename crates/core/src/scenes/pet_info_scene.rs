@@ -44,8 +44,13 @@ impl PetInfoScene {
         for &id in ALL_POSES {
             let name = id.name();
             // No portraits of a frightened cat (and leaving the arch out keeps
-            // older cats' portraits, chosen by index, as they were).
-            if name.starts_with("costume_sitting.") || name.starts_with("sitting_back.") || name.starts_with("arch.") {
+            // older cats' portraits, chosen by index, as they were). The
+            // wrapped-tail sits are left out for the same reason.
+            if name.starts_with("costume_sitting.")
+                || name.starts_with("sitting_back.")
+                || name.starts_with("arch.")
+                || name.ends_with("_wrapped")
+            {
                 continue;
             }
             if id.data().eyes.is_some() {

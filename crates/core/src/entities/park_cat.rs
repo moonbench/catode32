@@ -426,8 +426,14 @@ impl ParkCat {
         self.act_len = len;
         self.walker_accum = 0.0;
         self.pose = match act {
-            Act::Idle => self.pick(&[PoseId::SittingSideNeutral, PoseId::SittingForwardContent, PoseId::StandingSideNeutral]),
-            Act::Observe => self.pick(&[PoseId::SittingSideLookingDown, PoseId::LeaningForwardSideNeutral]),
+            Act::Idle => {
+                let p = self.pick(&[PoseId::SittingSideNeutral, PoseId::SittingForwardContent, PoseId::StandingSideNeutral]);
+                common::maybe_wrap_tail(&mut self.rng, p)
+            }
+            Act::Observe => {
+                let p = self.pick(&[PoseId::SittingSideLookingDown, PoseId::LeaningForwardSideNeutral]);
+                common::maybe_wrap_tail(&mut self.rng, p)
+            }
             Act::Lounge => self.pick(&[PoseId::LayingSideNeutral, PoseId::LayingSideHappy]),
             Act::Nap => PoseId::SleepingSideModest,
             Act::SniffGround => self.pick(&[PoseId::LeaningForwardSideSniffing, PoseId::StandingSideSniffing]),

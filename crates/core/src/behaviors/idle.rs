@@ -169,7 +169,12 @@ impl IdleBehavior {
         let weight = Self::look_away_weight(ctx.last_main_scene) as usize;
         // Python excludes the current pose from the candidate list when it's
         // in the pool and the pool has at least 2 entries.
-        let current = self.pose_id;
+        // A wrapped-tail sit counts as its plain pose here.
+        let current = pool
+            .iter()
+            .copied()
+            .find(|p| p.tail_wrapped() == Some(self.pose_id))
+            .unwrap_or(self.pose_id);
         let exclude = pool.len() > 1 && pool.iter().any(|p| *p == current);
         let pool_slots = if exclude { pool.len() - 1 } else { pool.len() };
         // Each weight unit appends both LOOK_AWAY poses.
@@ -200,6 +205,7 @@ impl IdleBehavior {
         } else {
             pool[roll]
         };
+        self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, self.pose_id);
         println!(
             "[idle] scene={:?} weight={} picked={:?}",
             ctx.last_main_scene, weight, self.pose_id

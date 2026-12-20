@@ -140,7 +140,7 @@ impl Behavior for SulkingBehavior {
             self.sulk_duration * 0.7,
         );
         self.bubble_timer = None;
-        self.pose_id = PoseId::SittingSideAloof;
+        self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, PoseId::SittingSideAloof);
     }
 
     fn update(&mut self, _ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {

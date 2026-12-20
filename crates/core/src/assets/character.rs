@@ -1628,6 +1628,38 @@ pub static TAIL_UP_NEUTRAL2: CharPart = CharPart {
     extra_frames: 0,
 };
 
+const TAIL_WRAP_1: &[u8] = b"\x00\x00\xc0\x00\x00\x20\x00\x00\x10\x60\x00\x08\x98\x00\x88\x87\xff\x08\x40\x00\x10\x30\x00\x20\x0f\xff\xc0";
+const TAIL_WRAP_2: &[u8] = b"\x00\x00\xc0\x00\x00\x20\x00\x00\x10\x00\x00\x08\x70\x00\x88\x8f\xff\x08\x80\x00\x10\x40\x00\x20\x3f\xff\xc0";
+const TAIL_WRAP_3: &[u8] = b"\x00\x00\xc0\x00\x00\x20\x00\x00\x10\x00\x00\x08\x00\x00\x88\x7f\xff\x08\x80\x00\x10\x80\x00\x20\x7f\xff\xc0";
+const TAIL_WRAP_FILL_1: &[u8] = b"\x00\x00\xc0\x00\x00\xe0\x00\x00\xf0\x60\x00\xf8\xf8\x00\xf8\xff\xff\xf8\x7f\xff\xf0\x3f\xff\xe0\x0f\xff\xc0";
+const TAIL_WRAP_FILL_2: &[u8] = b"\x00\x00\xc0\x00\x00\xe0\x00\x00\xf0\x00\x00\xf8\x70\x00\xf8\xff\xff\xf8\xff\xff\xf0\x7f\xff\xe0\x3f\xff\xc0";
+const TAIL_WRAP_FILL_3: &[u8] = b"\x00\x00\xc0\x00\x00\xe0\x00\x00\xf0\x00\x00\xf8\x00\x00\xf8\x7f\xff\xf8\xff\xff\xf0\xff\xff\xe0\x7f\xff\xc0";
+
+// Tip flat first, so the extra frames rest there: lift, settle, pause.
+const TAIL_WRAP_FRAMES: &[&[u8]] = &[TAIL_WRAP_3, TAIL_WRAP_2, TAIL_WRAP_1, TAIL_WRAP_2];
+const TAIL_WRAP_FILL_FRAMES: &[&[u8]] = &[
+    TAIL_WRAP_FILL_3,
+    TAIL_WRAP_FILL_2,
+    TAIL_WRAP_FILL_1,
+    TAIL_WRAP_FILL_2,
+];
+
+/// Tail curled down around the front of the feet, made for
+/// `BODY_SIDE_SITTING`. It crosses in front of the body, so poses using it
+/// set `tail_last`. The tip lies flat and lazily flicks every few seconds.
+pub static TAIL_WRAP: CharPart = CharPart {
+    sprite: Sprite {
+        width: 21,
+        height: 9,
+        frames: TAIL_WRAP_FRAMES,
+        fill_frames: Some(TAIL_WRAP_FILL_FRAMES),
+    },
+    anchor_x: 17,
+    anchor_y: 2,
+    speed: 4.0,
+    extra_frames: 16,
+};
+
 pub static POSE_SITTING_SIDE_NEUTRAL: Pose = Pose {
     body: &BODY_SIDE_SITTING,
     head: &HEAD_SIDE_NEUTRAL,
@@ -1719,6 +1751,65 @@ pub static POSE_SITTING_SIDE_LOOKING_DOWN: Pose = Pose {
     eyes: Some(&EYES_SIDE_DOWN),
     head_first: false,
     tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+// The side sits again with the tail wrapped around the feet (`TAIL_WRAP`).
+// See `PoseId::tail_wrapped`.
+
+pub static POSE_SITTING_SIDE_NEUTRAL_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_NEUTRAL),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_HAPPY_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_HAPPY),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_ALOOF_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_ALOOF),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: true,
     head_offset: None,
     neck: NeckFit::Head,
     collar: NeckFit::Shift(-3, 1),
@@ -2779,6 +2870,10 @@ pub enum PoseId {
     ArchSideAnnoyed,
     ArchSideAngry,
     ArchSideSettling,
+    SittingSideNeutralWrapped,
+    SittingSideHappyWrapped,
+    SittingSideAloofWrapped,
+    SittingSideLookingDownWrapped,
 }
 
 impl PoseId {
@@ -2860,6 +2955,10 @@ impl PoseId {
             PoseId::ArchSideAnnoyed => &POSE_ARCH_SIDE_ANNOYED,
             PoseId::ArchSideAngry => &POSE_ARCH_SIDE_ANGRY,
             PoseId::ArchSideSettling => &POSE_ARCH_SIDE_SETTLING,
+            PoseId::SittingSideNeutralWrapped => &POSE_SITTING_SIDE_NEUTRAL_WRAPPED,
+            PoseId::SittingSideHappyWrapped => &POSE_SITTING_SIDE_HAPPY_WRAPPED,
+            PoseId::SittingSideAloofWrapped => &POSE_SITTING_SIDE_ALOOF_WRAPPED,
+            PoseId::SittingSideLookingDownWrapped => &POSE_SITTING_SIDE_LOOKING_DOWN_WRAPPED,
         }
     }
 
@@ -2941,6 +3040,22 @@ impl PoseId {
             PoseId::ArchSideAnnoyed => "arch.side.annoyed",
             PoseId::ArchSideAngry => "arch.side.angry",
             PoseId::ArchSideSettling => "arch.side.settling",
+            PoseId::SittingSideNeutralWrapped => "sitting.side.neutral_wrapped",
+            PoseId::SittingSideHappyWrapped => "sitting.side.happy_wrapped",
+            PoseId::SittingSideAloofWrapped => "sitting.side.aloof_wrapped",
+            PoseId::SittingSideLookingDownWrapped => "sitting.side.looking_down_wrapped",
+        }
+    }
+
+    /// The same side sit with the tail wrapped around the feet, for the
+    /// poses that have one.
+    pub fn tail_wrapped(self) -> Option<PoseId> {
+        match self {
+            PoseId::SittingSideNeutral => Some(PoseId::SittingSideNeutralWrapped),
+            PoseId::SittingSideHappy => Some(PoseId::SittingSideHappyWrapped),
+            PoseId::SittingSideAloof => Some(PoseId::SittingSideAloofWrapped),
+            PoseId::SittingSideLookingDown => Some(PoseId::SittingSideLookingDownWrapped),
+            _ => None,
         }
     }
 }
@@ -3027,4 +3142,9 @@ pub const ALL_POSES: &[PoseId] = &[
     PoseId::ArchSideAnnoyed,
     PoseId::ArchSideAngry,
     PoseId::ArchSideSettling,
+    // Appended so existing vst wire indices stay stable.
+    PoseId::SittingSideNeutralWrapped,
+    PoseId::SittingSideHappyWrapped,
+    PoseId::SittingSideAloofWrapped,
+    PoseId::SittingSideLookingDownWrapped,
 ];

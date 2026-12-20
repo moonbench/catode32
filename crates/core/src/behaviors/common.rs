@@ -86,6 +86,19 @@ pub fn pick_pose(rng: &mut u32, poses: &[PoseId]) -> PoseId {
     poses[idx]
 }
 
+/// Chance that a calm side sit is shown with the tail wrapped around the feet.
+const TAIL_WRAP_CHANCE: f32 = 0.5;
+
+/// `pose`, or sometimes its wrapped-tail variant (`PoseId::tail_wrapped`).
+/// It rolls on top of a pick, so pose pools keep their mix. Only call it
+/// where the cat is settled; poses with no variant come back unchanged.
+pub fn maybe_wrap_tail(rng: &mut u32, pose: PoseId) -> PoseId {
+    match pose.tail_wrapped() {
+        Some(wrapped) if rand::rand_bool(rng, TAIL_WRAP_CHANCE) => wrapped,
+        _ => pose,
+    }
+}
+
 /// Step `character.pos.x` along `dir` (+/-1) at `pixels_per_second` over `dt`,
 /// clamping to scene bounds. Returns true if the walker bounced into a wall.
 pub fn step_walker(
