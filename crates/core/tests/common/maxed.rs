@@ -4,6 +4,7 @@
 
 use catode32_core::{
     assets::accessories::{AccessoryId, ALL_ACCESSORIES},
+    assets::character::PoseId,
     littermates::Littermate,
     assets::plants::{PlantStage, PotKind},
     context::{
@@ -73,6 +74,8 @@ pub fn maxed_context() -> GameContext {
     ctx.pet_seed = 0x0123_4567_89AB_CDEF;
     ctx.pet_name.clear();
     ctx.pet_name.push_str("Señor Mochi").unwrap();
+    // The last pose: the highest pose id.
+    ctx.pet_portrait = Some(PoseId::SittingSideMeowOpen);
     ctx.pet_gender = Some(PetGender::Queen);
     ctx.star_sign = Some(StarSign::Capricorn);
     ctx.fav_weather = Some(FavWeather::Snowy);

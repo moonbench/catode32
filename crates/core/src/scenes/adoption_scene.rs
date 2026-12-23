@@ -106,20 +106,7 @@ impl AdoptionScene {
     fn build_portrait_poses(out: &mut Vec<PoseId, 80>) {
         out.clear();
         for &id in crate::assets::character::ALL_POSES {
-            let name = id.name();
-            // No portraits of a frightened cat (and leaving the arch out keeps
-            // older cats' portraits, chosen by index, as they were). The
-            // wrapped-tail sits are left out for the same reason.
-            if name.starts_with("costume_sitting.")
-                || name.starts_with("sitting_back.")
-                || name.starts_with("arch.")
-                || name.ends_with("_wrapped")
-            {
-                continue;
-            }
-            let pose = id.data();
-            // Every pose has a head, but eyes are optional; require both.
-            if pose.eyes.is_some() {
+            if id.in_portraits() {
                 let _ = out.push(id);
             }
         }
@@ -252,6 +239,8 @@ impl AdoptionScene {
             return;
         };
         ctx.reseed(cand.seed);
+        // The headshot it was picked by stays its portrait for life.
+        ctx.pet_portrait = self.portrait_poses.get(cand.portrait_idx).copied();
         // A fresh inner life, its randomness continuing from the noise it
         // was born of.
         crate::spirit::reset_for_new_pet(ctx);

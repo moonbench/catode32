@@ -876,6 +876,43 @@ pub static EYES_SIDE_NEUTRAL: CharPart = CharPart {
     extra_frames: 20,
 };
 
+// Squeezed shut for a yawn. YAWN_1 sits on `HEAD_SIDE_YAWN1`, YAWN_2 tips
+// back with `HEAD_SIDE_YAWN2`.
+
+const EYES_SIDE_YAWN_1_FRAMES: &[&[u8]] = &[
+    b"\xe0\x00\x10\x00\x03\xc0\x00\x20",
+];
+
+pub static EYES_SIDE_YAWN_1: CharPart = CharPart {
+    sprite: Sprite {
+        width: 11,
+        height: 4,
+        frames: EYES_SIDE_YAWN_1_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 5,
+    anchor_y: 4,
+    speed: 1.0,
+    extra_frames: 0,
+};
+
+const EYES_SIDE_YAWN_2_FRAMES: &[&[u8]] = &[
+    b"\x80\x00\x40\x00\x0c\x00\x03\xc0",
+];
+
+pub static EYES_SIDE_YAWN_2: CharPart = CharPart {
+    sprite: Sprite {
+        width: 10,
+        height: 4,
+        frames: EYES_SIDE_YAWN_2_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 4,
+    anchor_y: 2,
+    speed: 1.0,
+    extra_frames: 0,
+};
+
 const HEAD_BACKSIDE_NEUTRAL_FRAMES: &[&[u8]] = &[
     b"\x00\x80\x80\x00\x00\xc0\xc0\x00\x00\xa0\xa0\x00\x00\x90\x90\x00\x00\x88\x88\x00\x00\x84\x84\x00\x00\x83\xe2\x00\x00\x81\x12\x00\x01\x00\x81\x00\x02\x00\x01\x00\x04\x00\x01\x00\x04\x00\x00\x80\x08\x00\x00\x80\x08\x00\x00\x80\x08\x00\x00\x80\x08\x00\x00\x80\x10\x00\x00\x80\xe0\x00\x01\x00\x20\x00\x01\x00\xe0\x00\x01\x00\x10\x00\x02\x00\x08\x00\x00\x00\x06\x00\x00\x00\x01\xf0\x00\x00",
 ];
@@ -1313,6 +1350,158 @@ pub static HEAD_SIDE_WITCH: CharHead = CharHead {
     ear_mount: None,
     headband_mount: None,
     collar_mount: Some(Mount { x: 15, y: 24, view: AccessoryView::Side }),
+};
+
+// --- Open-mouthed side heads --------------------------------------------------
+// Drawn from the angry head (`HEAD_SIDE_AIRPLANE`): ears back, the back of
+// the head and the throat where they were, only the face moving. On their
+// 31x22 canvas a pixel (x, y) is the angry head's (x + 1, y - 1), so the
+// anchor, eyes and mounts are the angry head's moved by that.
+//
+// On the standing body the back of the neck runs on from where these heads
+// leave off. The sitting body expects the head to draw the nape (as the
+// angry head does), so the sitting copies add it. They sit 5 px further
+// forward than the angry head would put them, the jaw meeting the chest
+// where it starts rather than running across it, and their nape slopes
+// down to where the sitting body's back begins.
+
+const HEAD_SIDE_YAWN1_FRAMES: &[&[u8]] = &[
+    b"\x00\x00\x00\x00\x00\x03\xe0\x00\x00\x0c\x10\x00\x00\xf0\x60\xf8\x01\x00\x3f\x08\x02\x00\x00\x10\x04\x00\x02\x10\x18\x00\x0c\x20\x60\x00\x10\x40\x80\x00\x08\x80\x80\x00\x01\x00\x80\x00\x01\x00\x40\x00\x01\x00\x30\x00\x00\xc0\x08\x00\x00\x00\x04\x00\x00\x00\x04\x00\x00\x00\x04\x00\x00\x00\x08\x00\x00\x00\x10\x00\x00\x00\x08\x0f\xf0\x00\x07\xf0\x00\x00",
+];
+
+const HEAD_SIDE_YAWN1_FILL_FRAMES: &[&[u8]] = &[
+    b"\x00\x00\x00\x00\x00\x03\xe0\x00\x00\x0f\xf0\x00\x00\xff\xe0\xf8\x01\xff\xff\xf8\x03\xff\xff\xf0\x07\xff\xff\xf0\x1f\xff\xff\xe0\x7f\xff\xff\xc0\xff\xff\xff\x80\xff\xff\xff\x00\xff\xff\xff\x00\x7f\xff\xff\x00\x3f\xff\xff\xc0\x0f\xff\xff\x80\x07\xff\xff\x00\x07\xff\xfe\x00\x07\xff\xfe\x00\x0f\xff\xfc\x00\x1f\xff\xf8\x00\x0f\xff\xf0\x00\x07\xf0\x00\x00",
+];
+
+/// Mouth opening, face tilting up: the start and end of a yawn.
+pub static HEAD_SIDE_YAWN1: CharHead = CharHead {
+    sprite: Sprite {
+        width: 31,
+        height: 22,
+        frames: HEAD_SIDE_YAWN1_FRAMES,
+        fill_frames: Some(HEAD_SIDE_YAWN1_FILL_FRAMES),
+    },
+    anchor_x: 21,
+    anchor_y: 18,
+    eye_x: 11,
+    eye_y: 14,
+    speed: 1.0,
+    extra_frames: 0,
+    neck_mount: Some(Mount { x: 16, y: 22, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 25, y: 9, view: AccessoryView::Side }),
+    // On the forehead's outline, which rose as the face tilted up.
+    headband_mount: Some(Mount { x: 2, y: 8, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+};
+
+const HEAD_SIDE_YAWN1_SITTING_FRAMES: &[&[u8]] = &[
+    b"\x00\x00\x00\x00\x00\x03\xe0\x00\x00\x0c\x10\x00\x00\xf0\x60\xf8\x01\x00\x3f\x08\x02\x00\x00\x10\x04\x00\x02\x10\x18\x00\x0c\x20\x60\x00\x10\x40\x80\x00\x08\x80\x80\x00\x01\x00\x80\x00\x01\x00\x40\x00\x01\x00\x30\x00\x00\xc0\x08\x00\x00\x20\x04\x00\x00\x18\x04\x00\x00\x04\x04\x00\x00\x00\x08\x00\x00\x00\x10\x00\x00\x00\x08\x0f\xf0\x00\x07\xf0\x00\x00",
+];
+
+const HEAD_SIDE_YAWN1_SITTING_FILL_FRAMES: &[&[u8]] = &[
+    b"\x00\x00\x00\x00\x00\x03\xe0\x00\x00\x0f\xf0\x00\x00\xff\xe0\xf8\x01\xff\xff\xf8\x03\xff\xff\xf0\x07\xff\xff\xf0\x1f\xff\xff\xe0\x7f\xff\xff\xc0\xff\xff\xff\x80\xff\xff\xff\x00\xff\xff\xff\x00\x7f\xff\xff\x00\x3f\xff\xff\xc0\x0f\xff\xff\xe0\x07\xff\xff\xf8\x07\xff\xff\xfc\x07\xff\xfe\x00\x0f\xff\xfc\x00\x1f\xff\xf8\x00\x0f\xff\xf0\x00\x07\xf0\x00\x00",
+];
+
+/// `HEAD_SIDE_YAWN1` with the nape drawn in, for the sitting body.
+pub static HEAD_SIDE_YAWN1_SITTING: CharHead = CharHead {
+    sprite: Sprite {
+        width: 31,
+        height: 22,
+        frames: HEAD_SIDE_YAWN1_SITTING_FRAMES,
+        fill_frames: Some(HEAD_SIDE_YAWN1_SITTING_FILL_FRAMES),
+    },
+    anchor_x: 26,
+    anchor_y: 18,
+    eye_x: 11,
+    eye_y: 14,
+    speed: 1.0,
+    extra_frames: 0,
+    neck_mount: Some(Mount { x: 16, y: 22, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 25, y: 9, view: AccessoryView::Side }),
+    // On the forehead's outline, which rose as the face tilted up.
+    headband_mount: Some(Mount { x: 2, y: 8, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+};
+
+const HEAD_SIDE_YAWN2_FRAMES: &[&[u8]] = &[
+    b"\x00\x7f\xc0\x00\x01\x80\x3c\x00\x02\x00\x03\x00\x1c\x00\x00\x80\x20\x00\x07\x00\x20\x00\x00\xf0\x20\x00\x02\x0c\x1c\x00\x05\x82\x12\x00\x00\x0c\x01\x00\x00\x30\x00\x80\x00\xc0\x00\x40\x01\x00\x00\x40\x01\x00\x00\x40\x00\xc0\x00\x40\x00\x00\x00\x80\x00\x00\x01\x00\x00\x00\x00\xff\x00\x00\x00\x00\xc0\x00\x00\x00\x20\x00\x00\x00\x10\x00\x00\x00\x00\x00",
+];
+
+const HEAD_SIDE_YAWN2_FILL_FRAMES: &[&[u8]] = &[
+    b"\x00\x7f\xc0\x00\x01\xff\xfc\x00\x03\xff\xff\x00\x1f\xff\xff\x80\x3f\xff\xff\x00\x3f\xff\xff\xf0\x3f\xff\xff\xfc\x1f\xff\xff\xfe\x13\xff\xff\xfc\x01\xff\xff\xf0\x00\xff\xff\xc0\x00\x7f\xff\x00\x00\x7f\xff\x00\x00\x7f\xff\xc0\x00\x7f\xff\x80\x00\xff\xff\x00\x01\xff\xfe\x00\x00\xff\xfe\x00\x00\x00\xfc\x00\x00\x00\x38\x00\x00\x00\x10\x00\x00\x00\x00\x00",
+];
+
+/// The full yawn: head tipped back, jaw wide. Same canvas as YAWN1; the
+/// neck meets the body in the same place.
+pub static HEAD_SIDE_YAWN2: CharHead = CharHead {
+    sprite: Sprite {
+        width: 31,
+        height: 22,
+        frames: HEAD_SIDE_YAWN2_FRAMES,
+        fill_frames: Some(HEAD_SIDE_YAWN2_FILL_FRAMES),
+    },
+    anchor_x: 21,
+    anchor_y: 18,
+    eye_x: 13,
+    eye_y: 5,
+    speed: 1.0,
+    extra_frames: 0,
+    neck_mount: Some(Mount { x: 16, y: 22, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 27, y: 7, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 7, y: 1, view: AccessoryView::SideTilted }),
+    collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+};
+
+const HEAD_SIDE_YAWN2_SITTING_FRAMES: &[&[u8]] = &[
+    b"\x00\x7f\xc0\x00\x01\x80\x3c\x00\x02\x00\x03\x00\x1c\x00\x00\x80\x20\x00\x07\x00\x20\x00\x00\xf0\x20\x00\x02\x0c\x1c\x00\x05\x82\x12\x00\x00\x0c\x01\x00\x00\x30\x00\x80\x00\xc0\x00\x40\x01\x00\x00\x40\x01\x00\x00\x40\x00\xc0\x00\x40\x00\x20\x00\x80\x00\x18\x01\x00\x00\x04\x00\xff\x00\x00\x00\x00\xc0\x00\x00\x00\x20\x00\x00\x00\x10\x00\x00\x00\x00\x00",
+];
+
+const HEAD_SIDE_YAWN2_SITTING_FILL_FRAMES: &[&[u8]] = &[
+    b"\x00\x7f\xc0\x00\x01\xff\xfc\x00\x03\xff\xff\x00\x1f\xff\xff\x80\x3f\xff\xff\x00\x3f\xff\xff\xf0\x3f\xff\xff\xfc\x1f\xff\xff\xfe\x13\xff\xff\xfc\x01\xff\xff\xf0\x00\xff\xff\xc0\x00\x7f\xff\x00\x00\x7f\xff\x00\x00\x7f\xff\xc0\x00\x7f\xff\xe0\x00\xff\xff\xf8\x01\xff\xff\xfc\x00\xff\xfe\x00\x00\x00\xfc\x00\x00\x00\x38\x00\x00\x00\x10\x00\x00\x00\x00\x00",
+];
+
+/// `HEAD_SIDE_YAWN2` with the nape drawn in, for the sitting body.
+pub static HEAD_SIDE_YAWN2_SITTING: CharHead = CharHead {
+    sprite: Sprite {
+        width: 31,
+        height: 22,
+        frames: HEAD_SIDE_YAWN2_SITTING_FRAMES,
+        fill_frames: Some(HEAD_SIDE_YAWN2_SITTING_FILL_FRAMES),
+    },
+    anchor_x: 26,
+    anchor_y: 18,
+    eye_x: 13,
+    eye_y: 5,
+    speed: 1.0,
+    extra_frames: 0,
+    neck_mount: Some(Mount { x: 16, y: 22, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 27, y: 7, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 7, y: 1, view: AccessoryView::SideTilted }),
+    collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+};
+
+/// The angry head's drawing for open eyes (neutral, huge), which hang from
+/// their middle row rather than sitting under a brow as the angry and
+/// annoyed eyes do. Its headband sits higher, clear of them. The shut-mouth
+/// step of side chattering and meowing; the open-mouth step is
+/// `HEAD_SIDE_YAWN1_SITTING`.
+pub static HEAD_SIDE_AIRPLANE_OPEN_EYES: CharHead = CharHead {
+    sprite: Sprite {
+        width: 30,
+        height: 21,
+        frames: HEAD_SIDE_AIRPLANE_FRAMES,
+        fill_frames: Some(HEAD_SIDE_AIRPLANE_FILL_FRAMES),
+    },
+    anchor_x: 22,
+    anchor_y: 17,
+    eye_x: 13,
+    eye_y: 12,
+    speed: 1.0,
+    extra_frames: 0,
+    neck_mount: Some(Mount { x: 17, y: 21, view: AccessoryView::SideAngry }),
+    ear_mount: Some(Mount { x: 26, y: 8, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 6, y: 7, view: AccessoryView::Side }),
+    collar_mount: Some(Mount { x: 18, y: 13, view: AccessoryView::SideAngry }),
 };
 
 const TAIL_ANNOYED_FRAMES: &[&[u8]] = &[
@@ -2792,6 +2981,209 @@ pub static POSE_ARCH_SIDE_SETTLING: Pose = Pose {
     play: Play::Fall,
 };
 
+// --- Yawning, chattering and meowing -----------------------------------------
+// A yawn steps drowsy -> yawn_open -> yawn_wide -> yawn_open -> drowsy
+// (`behaviors::yawning`); side chattering and meowing step between a shut
+// mouth and yawn_open. Steps share the body and tail, so they keep moving
+// throughout (`PoseAnim::switch`). The neck and collar fits are those of
+// the poses whose faces they borrow: looking down for drowsy, the angry
+// poses' for the rest. The open-mouthed sitting heads sit forward of the
+// angry one, so their cape is moved back to where the angry sit's hangs.
+
+/// Eyes lowered, drowsy, before the jaw opens and after it shuts: the
+/// looking-down sit's face.
+pub static POSE_SITTING_SIDE_DROWSY: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_YAWN_OPEN: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_YAWN1_SITTING,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_YAWN_1),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    // The head sits 5 px forward of the angry sit's; the cape doesn't.
+    cape: NeckFit::Drawing(AccessoryView::Sitting, 2, 2),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_YAWN_WIDE: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_YAWN2_SITTING,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_YAWN_2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    // The head sits 5 px forward of the angry sit's; the cape doesn't.
+    cape: NeckFit::Drawing(AccessoryView::Sitting, 2, 2),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_DROWSY_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_YAWN_OPEN_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_YAWN1_SITTING,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_YAWN_1),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    // The head sits 5 px forward of the angry sit's; the cape doesn't.
+    cape: NeckFit::Drawing(AccessoryView::Sitting, 2, 2),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_YAWN_WIDE_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_YAWN2_SITTING,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_YAWN_2),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    // The head sits 5 px forward of the angry sit's; the cape doesn't.
+    cape: NeckFit::Drawing(AccessoryView::Sitting, 2, 2),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_DROWSY: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_YAWN_OPEN: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_YAWN1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_YAWN_1),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_YAWN_WIDE: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_YAWN2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_YAWN_2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+/// Chattering at a bird, wide-eyed, the jaw clicking: this shut, then
+/// `POSE_SITTING_SIDE_CHATTER_OPEN` (`behaviors::chattering`).
+pub static POSE_SITTING_SIDE_CHATTER: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_AIRPLANE_OPEN_EYES,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_HUGE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
+    play: Play::Loop,
+};
+
+/// The chatter's jaw open, eyes squeezed as at the start of a yawn.
+pub static POSE_SITTING_SIDE_CHATTER_OPEN: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_YAWN1_SITTING,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_YAWN_1),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, 2, 2),
+    play: Play::Loop,
+};
+
+/// A side meow, mouth shut between calls. Each call opens it into
+/// `POSE_SITTING_SIDE_MEOW_OPEN` (`behaviors::vocalizing`).
+pub static POSE_SITTING_SIDE_MEOW: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_AIRPLANE_OPEN_EYES,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_NEUTRAL),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
+    play: Play::Loop,
+};
+
+/// A side meow's call: the mouth open, eyes squeezed.
+pub static POSE_SITTING_SIDE_MEOW_OPEN: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_YAWN1_SITTING,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_YAWN_1),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, 2, 2),
+    play: Play::Loop,
+};
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PoseId {
     SittingSideNeutral,
@@ -2874,6 +3266,19 @@ pub enum PoseId {
     SittingSideHappyWrapped,
     SittingSideAloofWrapped,
     SittingSideLookingDownWrapped,
+    SittingSideDrowsy,
+    SittingSideYawnOpen,
+    SittingSideYawnWide,
+    SittingSideDrowsyWrapped,
+    SittingSideYawnOpenWrapped,
+    SittingSideYawnWideWrapped,
+    StandingSideDrowsy,
+    StandingSideYawnOpen,
+    StandingSideYawnWide,
+    SittingSideChatter,
+    SittingSideMeow,
+    SittingSideChatterOpen,
+    SittingSideMeowOpen,
 }
 
 impl PoseId {
@@ -2959,6 +3364,19 @@ impl PoseId {
             PoseId::SittingSideHappyWrapped => &POSE_SITTING_SIDE_HAPPY_WRAPPED,
             PoseId::SittingSideAloofWrapped => &POSE_SITTING_SIDE_ALOOF_WRAPPED,
             PoseId::SittingSideLookingDownWrapped => &POSE_SITTING_SIDE_LOOKING_DOWN_WRAPPED,
+            PoseId::SittingSideDrowsy => &POSE_SITTING_SIDE_DROWSY,
+            PoseId::SittingSideYawnOpen => &POSE_SITTING_SIDE_YAWN_OPEN,
+            PoseId::SittingSideYawnWide => &POSE_SITTING_SIDE_YAWN_WIDE,
+            PoseId::SittingSideDrowsyWrapped => &POSE_SITTING_SIDE_DROWSY_WRAPPED,
+            PoseId::SittingSideYawnOpenWrapped => &POSE_SITTING_SIDE_YAWN_OPEN_WRAPPED,
+            PoseId::SittingSideYawnWideWrapped => &POSE_SITTING_SIDE_YAWN_WIDE_WRAPPED,
+            PoseId::StandingSideDrowsy => &POSE_STANDING_SIDE_DROWSY,
+            PoseId::StandingSideYawnOpen => &POSE_STANDING_SIDE_YAWN_OPEN,
+            PoseId::StandingSideYawnWide => &POSE_STANDING_SIDE_YAWN_WIDE,
+            PoseId::SittingSideChatter => &POSE_SITTING_SIDE_CHATTER,
+            PoseId::SittingSideMeow => &POSE_SITTING_SIDE_MEOW,
+            PoseId::SittingSideChatterOpen => &POSE_SITTING_SIDE_CHATTER_OPEN,
+            PoseId::SittingSideMeowOpen => &POSE_SITTING_SIDE_MEOW_OPEN,
         }
     }
 
@@ -3044,6 +3462,19 @@ impl PoseId {
             PoseId::SittingSideHappyWrapped => "sitting.side.happy_wrapped",
             PoseId::SittingSideAloofWrapped => "sitting.side.aloof_wrapped",
             PoseId::SittingSideLookingDownWrapped => "sitting.side.looking_down_wrapped",
+            PoseId::SittingSideDrowsy => "sitting.side.drowsy",
+            PoseId::SittingSideYawnOpen => "sitting.side.yawn_open",
+            PoseId::SittingSideYawnWide => "sitting.side.yawn_wide",
+            PoseId::SittingSideDrowsyWrapped => "sitting.side.drowsy_wrapped",
+            PoseId::SittingSideYawnOpenWrapped => "sitting.side.yawn_open_wrapped",
+            PoseId::SittingSideYawnWideWrapped => "sitting.side.yawn_wide_wrapped",
+            PoseId::StandingSideDrowsy => "standing.side.drowsy",
+            PoseId::StandingSideYawnOpen => "standing.side.yawn_open",
+            PoseId::StandingSideYawnWide => "standing.side.yawn_wide",
+            PoseId::SittingSideChatter => "sitting.side.chatter",
+            PoseId::SittingSideMeow => "sitting.side.meow",
+            PoseId::SittingSideChatterOpen => "sitting.side.chatter_open",
+            PoseId::SittingSideMeowOpen => "sitting.side.meow_open",
         }
     }
 
@@ -3055,9 +3486,65 @@ impl PoseId {
             PoseId::SittingSideHappy => Some(PoseId::SittingSideHappyWrapped),
             PoseId::SittingSideAloof => Some(PoseId::SittingSideAloofWrapped),
             PoseId::SittingSideLookingDown => Some(PoseId::SittingSideLookingDownWrapped),
+            PoseId::SittingSideDrowsy => Some(PoseId::SittingSideDrowsyWrapped),
+            PoseId::SittingSideYawnOpen => Some(PoseId::SittingSideYawnOpenWrapped),
+            PoseId::SittingSideYawnWide => Some(PoseId::SittingSideYawnWideWrapped),
             _ => None,
         }
     }
+
+    /// Whether a newly adopted cat can get this pose as its portrait. The
+    /// pose a cat gets is saved, so changing this never changes an existing
+    /// cat's portrait. Poses from the arch on aren't in the pool yet;
+    /// costumes and facing away are left out.
+    pub fn in_portraits(self) -> bool {
+        let index = |id: PoseId| ALL_POSES.iter().position(|&p| p == id);
+        let early = match (index(self), index(PoseId::ArchSideSurprised)) {
+            (Some(i), Some(end)) => i < end,
+            _ => false,
+        };
+        let name = self.name();
+        early
+            && !name.starts_with("costume_sitting.")
+            && !name.starts_with("sitting_back.")
+            && self.data().eyes.is_some()
+    }
+}
+
+/// The portrait pool as it stood before portraits were saved, in order.
+/// Saves from then carry only the seed, and their cat's portrait is this
+/// pool indexed by the seed. FROZEN: never edit, or those cats' portraits
+/// change.
+const LEGACY_PORTRAITS: [PoseId; 66] = [
+    PoseId::SittingSideNeutral, PoseId::SittingSideAngry, PoseId::SittingSideHappy,
+    PoseId::SittingSideAloof, PoseId::SittingSideAnnoyed, PoseId::SittingSideLookingDown,
+    PoseId::SittingForwardNeutral, PoseId::SittingForwardSleepy, PoseId::SittingForwardShocked,
+    PoseId::SittingForwardHappy, PoseId::SittingForwardAloof, PoseId::SittingForwardContent,
+    PoseId::SittingSillySideNeutral, PoseId::SittingSillySideAloof, PoseId::SittingSillySideHappy,
+    PoseId::SittingSillySideAngry, PoseId::SittingSillySideAnnoyed,
+    PoseId::SittingLickingSideLickingLeg, PoseId::SittingLickingSideLickingPaw,
+    PoseId::BeggingSideArmUp, PoseId::BeggingSideArmUp2, PoseId::BeggingSideDemanding,
+    PoseId::LayingSideNeutral, PoseId::LayingSideNeutral2, PoseId::LayingSideAnnoyed,
+    PoseId::LayingSideHappy, PoseId::LayingSideAloof, PoseId::LayingSideAngry,
+    PoseId::LayingSideBored, PoseId::LayingSideContent, PoseId::LayingSideBliss,
+    PoseId::LayingSideSulking, PoseId::LayingSideSulking2, PoseId::SleepingSideSploot,
+    PoseId::SleepingSideModest, PoseId::SleepingSideCrossed, PoseId::StandingSideNeutral,
+    PoseId::StandingSideAnnoyed, PoseId::StandingSideSniffing, PoseId::StandingSideHappy,
+    PoseId::StandingSideAloof, PoseId::StandingSideAngry, PoseId::StandingSideNeutralLookingDown,
+    PoseId::StandingSideCrazy, PoseId::LeaningForwardSideNeutral,
+    PoseId::LeaningForwardSideStretch, PoseId::LeaningForwardSideEating,
+    PoseId::LeaningForwardSidePounce, PoseId::LeaningForwardSideCrazy, PoseId::KneadingSideNeutral,
+    PoseId::KneadingSideHappy, PoseId::KneadingSideAngry, PoseId::WalkingSideNeutral,
+    PoseId::WalkingSideDetermined, PoseId::RunningSideNeutral, PoseId::RunningSideAngry,
+    PoseId::RunningSideCrazy, PoseId::YellingForwardLiftAndYell, PoseId::PlayfulForwardWowed,
+    PoseId::PawingSideAngry, PoseId::PawingSideNeutral, PoseId::PawingSideHappy,
+    PoseId::PawingSideHappy2, PoseId::SittingSideSniffing, PoseId::LeaningForwardSideSniffing,
+    PoseId::LeaningForwardSideLapping,
+];
+
+/// The portrait of a cat whose save predates saved portraits.
+pub fn legacy_portrait(seed: u64) -> PoseId {
+    LEGACY_PORTRAITS[((seed >> 40) as usize) % LEGACY_PORTRAITS.len()]
 }
 
 pub const ALL_POSES: &[PoseId] = &[
@@ -3147,4 +3634,18 @@ pub const ALL_POSES: &[PoseId] = &[
     PoseId::SittingSideHappyWrapped,
     PoseId::SittingSideAloofWrapped,
     PoseId::SittingSideLookingDownWrapped,
+    // Appended so existing vst wire indices stay stable.
+    PoseId::SittingSideDrowsy,
+    PoseId::SittingSideYawnOpen,
+    PoseId::SittingSideYawnWide,
+    PoseId::SittingSideDrowsyWrapped,
+    PoseId::SittingSideYawnOpenWrapped,
+    PoseId::SittingSideYawnWideWrapped,
+    PoseId::StandingSideDrowsy,
+    PoseId::StandingSideYawnOpen,
+    PoseId::StandingSideYawnWide,
+    PoseId::SittingSideChatter,
+    PoseId::SittingSideMeow,
+    PoseId::SittingSideChatterOpen,
+    PoseId::SittingSideMeowOpen,
 ];

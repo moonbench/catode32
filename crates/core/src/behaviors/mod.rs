@@ -35,10 +35,11 @@ pub mod sulking;
 pub mod together;
 pub mod training;
 pub mod vocalizing;
+pub mod yawning;
 pub mod zoomies;
 
 use crate::{
-    behavior::{Behavior, BehaviorId, NextBehavior, StartleCause},
+    behavior::{Behavior, BehaviorId, NextBehavior, StartleCause, YawnThen},
     context::GameContext,
     rand,
     scene::SceneId,
@@ -80,6 +81,7 @@ pub use sulking::SulkingBehavior;
 pub use together::TogetherBehavior;
 pub use training::TrainingBehavior;
 pub use vocalizing::VocalizingBehavior;
+pub use yawning::YawningBehavior;
 pub use zoomies::ZoomiesBehavior;
 
 // Enum-dispatched union of every concrete behavior implementation. Eight
@@ -128,6 +130,7 @@ crate::dispatch_enum! {
         Bewitched(BewitchedBehavior)                    = BewitchedBehavior::new(),
         LeafDive(LeafDiveBehavior)                      = LeafDiveBehavior::new(),
         CritterPlay(CritterPlayBehavior)                = CritterPlayBehavior::new(),
+        Yawning(YawningBehavior)(then)                  = YawningBehavior::new(then),
     }
 }
 
@@ -155,6 +158,7 @@ const AUTO_SELECT_NAMES: &[BehaviorId] = &[
     BehaviorId::Lounging,
     BehaviorId::Startled,
     BehaviorId::Drinking,
+    BehaviorId::Yawning,
 ];
 
 pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
@@ -377,6 +381,10 @@ fn print_skip_reason(id: BehaviorId, ctx: &GameContext) {
         BehaviorId::Startled => println!("Skipping startled. Courage: {:6.4}", ctx.courage),
         BehaviorId::Meandering => println!("Skipping meandering. Energy: {:6.4}", ctx.energy),
         BehaviorId::Drinking => println!("Skipping drinking. No water bowl here or on a playdate."),
+        BehaviorId::Yawning => println!(
+            "Skipping yawning. Energy: {:6.4}, hour: {}",
+            ctx.energy, ctx.time_hours
+        ),
         _ => {}
     }
 }
@@ -404,6 +412,7 @@ fn to_next_default(id: BehaviorId) -> NextBehavior {
         BehaviorId::Idle => NextBehavior::Idle,
         BehaviorId::Chattering => NextBehavior::Chattering,
         BehaviorId::Drinking => NextBehavior::Drinking,
+        BehaviorId::Yawning => NextBehavior::Yawning(YawnThen::Auto),
         _ => NextBehavior::Idle,
     }
 }
@@ -431,6 +440,7 @@ fn can_trigger(id: BehaviorId, ctx: &GameContext) -> bool {
         BehaviorId::Meandering => MeanderingBehavior::can_trigger(ctx),
         BehaviorId::Playing => PlayingBehavior::can_trigger(ctx),
         BehaviorId::Drinking => DrinkingBehavior::can_trigger(ctx),
+        BehaviorId::Yawning => YawningBehavior::can_trigger(ctx),
         _ => false,
     }
 }
@@ -490,6 +500,7 @@ fn base_priority(id: BehaviorId, ctx: &GameContext) -> u32 {
         BehaviorId::Startled => StartledBehavior::priority(ctx, &mut rng),
         BehaviorId::Playing => PlayingBehavior::priority(ctx, &mut rng),
         BehaviorId::Drinking => DrinkingBehavior::priority(ctx, &mut rng),
+        BehaviorId::Yawning => YawningBehavior::priority(ctx, &mut rng),
         _ => 100,
     }
 }

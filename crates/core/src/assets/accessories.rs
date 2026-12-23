@@ -529,6 +529,25 @@ pub static HEADBAND_VERT: CharPart = CharPart {
     extra_frames: 0,
 };
 
+/// The wide yawn (`AccessoryView::SideTilted`): the side band tipped back
+/// with the head. Anchor: the forehead end of the band.
+const HEADBAND_TILT_FRAMES: &[&[u8]] = &[
+    b"\x60\x00\x00\xfc\x00\x00\xff\x00\x00\x1f\xe0\x00\x03\xf0\x00\x00\xfc\x00\x00\x3e\x00\x00\x1f\x80\x00\x07\xc0\x00\x01\xf8\x00\x00\xfe\x00\x00\x60\x00\x00\x30\x00\x00\x18\x00\x00\x08",
+];
+
+pub static HEADBAND_TILT: CharPart = CharPart {
+    sprite: Sprite {
+        width: 23,
+        height: 15,
+        frames: HEADBAND_TILT_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 0,
+    anchor_y: 3,
+    speed: 1.0,
+    extra_frames: 0,
+};
+
 pub static HEADBAND: Accessory = Accessory {
     anchor: AccessoryAnchor::Headband,
     variants: &[
@@ -538,6 +557,7 @@ pub static HEADBAND: Accessory = Accessory {
         over(AccessoryView::Back, &HEADBAND_REAR),
         over(AccessoryView::BackSide, &HEADBAND_REAR_SIDE),
         over(AccessoryView::SideFlop, &HEADBAND_VERT),
+        over(AccessoryView::SideTilted, &HEADBAND_TILT),
     ],
     charm: None,
 };
@@ -1493,6 +1513,23 @@ pub static VISOR_SICK: CharPart = CharPart {
     extra_frames: 0,
 };
 
+/// The wide yawn (`AccessoryView::SideTilted`): tipped back with the head,
+/// brim pointing up.
+const VISOR_TILT_FRAMES: &[&[u8]] = &[b"\xe0\x00\x00\x78\xf0\x00\x3f\xf8\x00\x1f\xf8\x00\x0f\xfc\x00\x03\xfe\x00\x00\x7f\x00\x00\x1f\x80\x00\x0f\xc0\x00\x03\xe0\x00\x01\xf0\x00\x00\x78\x00\x00\x1e\x00\x00\x0e"];
+
+pub static VISOR_TILT: CharPart = CharPart {
+    sprite: Sprite {
+        width: 23,
+        height: 14,
+        frames: VISOR_TILT_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 2,
+    anchor_y: 5,
+    speed: 1.0,
+    extra_frames: 0,
+};
+
 pub static VISOR: Accessory = Accessory {
     anchor: AccessoryAnchor::Headband,
     variants: &[
@@ -1502,6 +1539,7 @@ pub static VISOR: Accessory = Accessory {
         over(AccessoryView::Back, &VISOR_REAR),
         over(AccessoryView::BackSide, &VISOR_REAR_SIDE),
         over(AccessoryView::SideFlop, &VISOR_SICK),
+        over(AccessoryView::SideTilted, &VISOR_TILT),
     ],
     charm: None,
 };

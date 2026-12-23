@@ -12,6 +12,10 @@ use crate::{
     ui::bubble::{self, BubbleIcon},
 };
 
+/// The side meow: a call `MEOW_OPEN` s long every `MEOW_EVERY` s.
+const MEOW_EVERY: f32 = 3.0;
+const MEOW_OPEN: f32 = 0.5;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     WindingUp,
@@ -26,6 +30,8 @@ pub struct VocalizingBehavior {
     vocalize_duration: f32,
     settle_duration: f32,
     pose_id: PoseId,
+    /// The side meow, opening its mouth for each call.
+    side: bool,
 }
 
 impl VocalizingBehavior {
@@ -37,6 +43,7 @@ impl VocalizingBehavior {
             vocalize_duration: 10.0,
             settle_duration: 2.0,
             pose_id: PoseId::SittingForwardNeutral,
+            side: false,
         }
     }
 
@@ -128,6 +135,12 @@ impl Behavior for VocalizingBehavior {
         }
     }
     fn pose(&self) -> PoseId {
+        if self.side && self.phase == Phase::Vocalizing {
+            // The first call as the bubble appears, then one every few
+            // seconds.
+            let open = self.phase_timer % MEOW_EVERY < MEOW_OPEN;
+            return if open { PoseId::SittingSideMeowOpen } else { PoseId::SittingSideMeow };
+        }
         self.pose_id
     }
 
@@ -140,20 +153,21 @@ impl Behavior for VocalizingBehavior {
         self.vocalize_duration = rand::rand_range_u32(&mut ctx.rng, 6, 15) as f32;
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 3.0);
         self.pose_id = PoseId::SittingForwardNeutral;
+        self.side = false;
 
         let icon = pick_icon(ctx);
         print_reason(ctx, icon);
         ctx.pending_popup_icon = Some(icon);
     }
 
-    // `ctx` is only used to hand the sound to the radio.
-    #[cfg_attr(not(feature = "wifi"), allow(unused_variables))]
     fn update(&mut self, ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
         match self.phase {
             Phase::WindingUp if self.phase_timer >= self.windup_duration => {
                 self.phase = Phase::Vocalizing;
                 self.phase_timer = 0.0;
+                // Up on its hind legs yelling, or a side sit meowing.
+                self.side = rand::rand_bool(&mut ctx.rng, 0.5);
                 self.pose_id = PoseId::YellingForwardLiftAndYell;
                 // Signal LocationScene: a park cat may answer, and it
                 // broadcasts this to nearby pets if the scene is

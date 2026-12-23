@@ -143,6 +143,7 @@ impl Flash for MemFlash {
 pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     assert_eq!(a.pet_seed, b.pet_seed, "pet_seed");
     assert_eq!(a.pet_name, b.pet_name, "pet_name");
+    assert_eq!(a.portrait(), b.portrait(), "portrait");
     assert_eq!(a.pet_gender, b.pet_gender, "pet_gender");
     assert_eq!(a.star_sign, b.star_sign, "star_sign");
     assert_eq!(a.fav_weather, b.fav_weather, "fav_weather");

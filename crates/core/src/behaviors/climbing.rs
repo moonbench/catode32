@@ -71,6 +71,7 @@ pub fn perch_safe(id: BehaviorId) -> bool {
             | BehaviorId::Training
             | BehaviorId::Climbing
             | BehaviorId::Bewitched
+            | BehaviorId::Yawning
     )
 }
 

@@ -1,6 +1,6 @@
 use crate::{
     assets::character::PoseId,
-    behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
+    behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior, YawnThen},
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
@@ -92,8 +92,12 @@ impl Behavior for StretchingBehavior {
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         let mut rng = ctx.rng;
-        if rand::rand_f32(&mut rng) < 0.2 {
+        let roll = rand::rand_f32(&mut rng);
+        if roll < 0.2 {
             Some(NextBehavior::Kneading)
+        } else if roll < 0.5 && ctx.recent_index(BehaviorId::Yawning).is_none() {
+            // A yawn to finish, unless it yawned just before stretching.
+            Some(NextBehavior::Yawning(YawnThen::Nothing))
         } else {
             None
         }

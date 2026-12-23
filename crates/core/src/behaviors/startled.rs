@@ -94,6 +94,7 @@ pub fn thunder(ctx: &mut GameContext, bolt: bool, current: BehaviorId) -> bool {
             | BehaviorId::Chattering
             | BehaviorId::Vocalizing
             | BehaviorId::Hearing
+            | BehaviorId::Yawning
     );
     if !calm || ctx.spirit.affect.thunder_rest > 0.0 || ctx.sickness >= 8.0 {
         return false;

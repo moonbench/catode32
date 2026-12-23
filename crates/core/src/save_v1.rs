@@ -44,6 +44,7 @@ use heapless::{String, Vec};
 
 use crate::{
     assets::accessories::AccessoryId,
+    assets::character::PoseId,
     assets::plants::{PlantStage, PotKind},
     behavior::BehaviorId,
     littermates::Littermate,
@@ -124,6 +125,10 @@ mod pet {
     /// Moments, in game days (the cat's age): `[faded to day u32][n u8]`
     /// then n `[kind u8][day u16][strength u8]` records.
     pub const SPIRIT_MOMENTS: u8 = 33;
+    /// The portrait pose, by pose id. Absent in saves from before it was
+    /// stored: those cats keep the portrait their seed gave them, from
+    /// [`crate::assets::character::legacy_portrait`].
+    pub const PORTRAIT: u8 = 34;
 }
 
 mod world {
@@ -187,7 +192,43 @@ save_ids! { behavior_id, behavior_from_id, BehaviorId;
     Sulking => 16, Mischief => 17, Hiding => 18, Training => 19, Playing => 20, Affection => 21,
     Attention => 22, Eating => 23, Startled => 24, Meandering => 25, GoTo => 26, Hearing => 27,
     Greeting => 28, Pawing => 29, Sniffing => 30, Climbing => 31, Drinking => 32, Together => 33,
-    Bewitched => 34, LeafDive => 35, CritterPlay => 36,
+    Bewitched => 34, LeafDive => 35, CritterPlay => 36, Yawning => 37,
+}
+
+// Poses, for the saved portrait. The ids match the poses' `ALL_POSES`
+// index (their wire id) as of when this table was made; from then on each
+// list only appends, so they stay equal.
+save_ids! { pose_id, pose_from_id, PoseId;
+    SittingSideNeutral => 0, SittingSideAngry => 1, SittingSideHappy => 2, SittingSideAloof => 3,
+    SittingSideAnnoyed => 4, SittingSideLookingDown => 5, SittingForwardNeutral => 6,
+    SittingForwardSleepy => 7, SittingForwardShocked => 8, SittingForwardHappy => 9,
+    SittingForwardAloof => 10, SittingForwardContent => 11, SittingSillySideNeutral => 12,
+    SittingSillySideAloof => 13, SittingSillySideHappy => 14, SittingSillySideAngry => 15,
+    SittingSillySideAnnoyed => 16, SittingLickingSideLickingLeg => 17,
+    SittingLickingSideLickingPaw => 18, BeggingSideArmUp => 19, BeggingSideArmUp2 => 20,
+    BeggingSideDemanding => 21, LayingSideNeutral => 22, LayingSideNeutral2 => 23,
+    LayingSideAnnoyed => 24, LayingSideHappy => 25, LayingSideAloof => 26, LayingSideAngry => 27,
+    LayingSideBored => 28, LayingSideContent => 29, LayingSideBliss => 30, LayingSideSulking => 31,
+    LayingSideSulking2 => 32, LayingSideSick => 33, SleepingSideSploot => 34,
+    SleepingSideModest => 35, SleepingSideCrossed => 36, StandingSideNeutral => 37,
+    StandingSideAnnoyed => 38, StandingSideSniffing => 39, StandingSideHappy => 40,
+    StandingSideAloof => 41, StandingSideAngry => 42, StandingSideNeutralLookingDown => 43,
+    StandingSideCrazy => 44, LeaningForwardSideNeutral => 45, LeaningForwardSideStretch => 46,
+    LeaningForwardSideEating => 47, LeaningForwardSidePounce => 48, LeaningForwardSideCrazy => 49,
+    KneadingSideNeutral => 50, KneadingSideHappy => 51, KneadingSideAngry => 52,
+    WalkingSideNeutral => 53, WalkingSideDetermined => 54, RunningSideNeutral => 55,
+    RunningSideAngry => 56, RunningSideCrazy => 57, YellingForwardLiftAndYell => 58,
+    PlayfulForwardWowed => 59, CostumeSittingSideWitch => 60, CostumeSittingSideWitchAnnoyed => 61,
+    CostumeSittingSideWitchHappy => 62, SittingBackBackNeutral => 63, SittingBackSideNeutral => 64,
+    PawingSideAngry => 65, PawingSideNeutral => 66, PawingSideHappy => 67, PawingSideHappy2 => 68,
+    SittingSideSniffing => 69, LeaningForwardSideSniffing => 70, LeaningForwardSideLapping => 71,
+    ArchSideSurprised => 72, ArchSideAnnoyed => 73, ArchSideAngry => 74, ArchSideSettling => 75,
+    SittingSideNeutralWrapped => 76, SittingSideHappyWrapped => 77, SittingSideAloofWrapped => 78,
+    SittingSideLookingDownWrapped => 79, SittingSideDrowsy => 80, SittingSideYawnOpen => 81,
+    SittingSideYawnWide => 82, SittingSideDrowsyWrapped => 83, SittingSideYawnOpenWrapped => 84,
+    SittingSideYawnWideWrapped => 85, StandingSideDrowsy => 86, StandingSideYawnOpen => 87,
+    StandingSideYawnWide => 88, SittingSideChatter => 89, SittingSideMeow => 90,
+    SittingSideChatterOpen => 91, SittingSideMeowOpen => 92,
 }
 
 save_ids! { pot_id, pot_from_id, PotKind;
@@ -531,6 +572,7 @@ fn opt<T>(v: Option<T>, f: fn(T) -> u8) -> u8 {
 fn encode_pet(ctx: &GameContext, w: &mut Writer) {
     w.field(pet::SEED, |w| w.u64(ctx.pet_seed));
     w.field(pet::NAME, |w| w.bytes(ctx.pet_name.as_bytes()));
+    w.field(pet::PORTRAIT, |w| w.u8(pose_id(ctx.portrait())));
     w.field(pet::STATS, |w| stats(ctx).iter().for_each(|&s| w.f32(s)));
     w.field(pet::SICKNESS, |w| w.f32(ctx.sickness));
     w.field(pet::COINS, |w| w.i32(ctx.coins));
@@ -886,6 +928,11 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
             let mut name = String::<PET_NAME_MAX>::new();
             push_truncated(&mut name, s);
             ctx.pet_name = name;
+        }
+        pet::PORTRAIT => {
+            if let Some(p) = r.u8().and_then(pose_from_id) {
+                ctx.pet_portrait = Some(p);
+            }
         }
         pet::STATS => {
             for s in stats_mut(ctx) {

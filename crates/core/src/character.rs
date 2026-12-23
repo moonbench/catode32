@@ -33,6 +33,9 @@ pub enum AccessoryView {
     Lay,
     /// Side head with a long jaw (AIRPLANE2): a thinner drawing.
     SideThin,
+    /// Wide yawn (YAWN2): the head tipped far back, so headbands and visors
+    /// tilt with it.
+    SideTilted,
     /// Angry side heads (AIRPLANE, and AIRPLANE2 for neck items): side
     /// drawings, some set higher or lower than on the other side heads.
     SideAngry,
@@ -249,11 +252,35 @@ impl PoseAnim {
     /// that share a body and tail (the same arch with other eyes), the body
     /// and tail carry on from the frame shown rather than starting over:
     /// a new look mid-rise doesn't rise again, and settling comes down from
-    /// wherever the fur is. Anything else starts afresh, as `reseed_for`.
+    /// wherever the fur is. Anything else starts afresh, as `reseed_for`,
+    /// except that looping parts both poses share carry on where they were:
+    /// stepping through a yawn doesn't restart the tail or the blinks. New
+    /// eyes on the same body (only the face changing) start open, at the
+    /// start of their rest, so a jaw clicking open and shut doesn't blink
+    /// each time it shuts.
     pub fn switch(&mut self, from: &Pose, to: &Pose) {
         let shared = core::ptr::eq(from.body, to.body) && core::ptr::eq(from.tail, to.tail);
         if !shared || from.play == Play::Loop || to.play == Play::Loop {
+            let before = (self.body, self.tail, self.head, self.eyes);
             self.reseed_for(to);
+            if from.play == Play::Loop && to.play == Play::Loop {
+                if core::ptr::eq(from.body, to.body) {
+                    self.body = before.0;
+                }
+                if core::ptr::eq(from.tail, to.tail) {
+                    self.tail = before.1;
+                }
+            }
+            if core::ptr::eq(from.head, to.head) {
+                self.head = before.2;
+            }
+            match (from.eyes, to.eyes) {
+                (Some(a), Some(b)) if core::ptr::eq(a, b) => self.eyes = before.3,
+                (_, Some(b)) if core::ptr::eq(from.body, to.body) && to.play == Play::Loop => {
+                    self.eyes = if b.extra_frames > 0 { b.sprite.frames.len() as f32 } else { 0.0 };
+                }
+                _ => {}
+            }
             return;
         }
         let shown = (self.body_frame(from), self.tail_frame(from));
@@ -631,5 +658,28 @@ mod tests {
         anim.switch(settle, PoseId::SittingForwardShocked.data());
         anim.switch(PoseId::SittingForwardShocked.data(), rise);
         assert_eq!(frames(&anim, rise), (0, 0));
+    }
+
+    #[test]
+    fn looping_parts_two_poses_share_keep_their_timing() {
+        // The yawn's steps share the sitting body and tail; the drowsy
+        // lead-in and the looking-down sit share the body, head and eyes.
+        let drowsy = PoseId::SittingSideDrowsy.data();
+        let open = PoseId::SittingSideYawnOpen.data();
+        let down = PoseId::SittingSideLookingDown.data();
+        let mut anim = PoseAnim::new(11);
+        anim.reseed_for(drowsy);
+        anim.update(drowsy, 1.3);
+        let (body, tail) = (anim.body, anim.tail);
+        anim.switch(drowsy, open);
+        assert_eq!((anim.body, anim.tail), (body, tail));
+        anim.switch(open, drowsy);
+        assert_eq!((anim.body, anim.tail), (body, tail));
+        // Back from the squeezed eyes, the drowsy ones open, not blinking.
+        let eyes = drowsy.eyes.unwrap();
+        assert_eq!(anim.eyes, eyes.sprite.frames.len() as f32);
+        let (head, eyes) = (anim.head, anim.eyes);
+        anim.switch(drowsy, down);
+        assert_eq!((anim.body, anim.head, anim.eyes), (body, head, eyes));
     }
 }

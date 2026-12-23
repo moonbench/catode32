@@ -5,11 +5,11 @@
 use core::fmt::Write;
 
 use embedded_graphics::prelude::Point;
-use heapless::{String, Vec};
+use heapless::String;
 use crate::t;
 
 use crate::{
-    assets::character::{PoseId, ALL_POSES},
+    assets::character::PoseId,
     context::{FavWeather, FoodItem, GameContext, ToyVariant},
     input::{Button, Buttons},
     pet_seed::{PetGender, Temperament},
@@ -19,7 +19,6 @@ use crate::{
 };
 
 pub struct PetInfoScene {
-    portrait_poses: Vec<PoseId, 80>,
     portrait: Option<PoseId>,
     page: TextPage,
     /// x offset for lines that sit beside the headshot.
@@ -31,7 +30,6 @@ pub struct PetInfoScene {
 impl PetInfoScene {
     pub fn new() -> Self {
         Self {
-            portrait_poses: Vec::new(),
             portrait: None,
             page: TextPage::new(),
             narrow_x: 0,
@@ -39,35 +37,9 @@ impl PetInfoScene {
         }
     }
 
-    fn build_portrait_poses(out: &mut Vec<PoseId, 80>) {
-        out.clear();
-        for &id in ALL_POSES {
-            let name = id.name();
-            // No portraits of a frightened cat (and leaving the arch out keeps
-            // older cats' portraits, chosen by index, as they were). The
-            // wrapped-tail sits are left out for the same reason.
-            if name.starts_with("costume_sitting.")
-                || name.starts_with("sitting_back.")
-                || name.starts_with("arch.")
-                || name.ends_with("_wrapped")
-            {
-                continue;
-            }
-            if id.data().eyes.is_some() {
-                let _ = out.push(id);
-            }
-        }
-    }
-
     fn build_content(&mut self, ctx: &GameContext) {
         self.page.clear();
-        if self.portrait_poses.is_empty() {
-            return;
-        }
-
-        // Choose portrait pose from the stored seed.
-        let portrait_idx = ((ctx.pet_seed >> 40) as usize) % self.portrait_poses.len();
-        let pose_id = self.portrait_poses[portrait_idx];
+        let pose_id = ctx.portrait();
         self.portrait = Some(pose_id);
         let pose = pose_id.data();
         let head_w = pose.head.sprite.width as i32;
@@ -205,7 +177,6 @@ impl PetInfoScene {
 
 impl Scene for PetInfoScene {
     fn enter(&mut self, ctx: &mut GameContext) {
-        Self::build_portrait_poses(&mut self.portrait_poses);
         self.build_content(ctx);
     }
 

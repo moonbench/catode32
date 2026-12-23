@@ -3,7 +3,7 @@ use crate::t;
 
 use crate::{
     assets::character::PoseId,
-    behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
+    behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior, YawnThen},
     behaviors::common,
     context::{GameContext, StatId},
     entities::character::Character,
@@ -161,8 +161,14 @@ impl Behavior for NappingBehavior {
         BehaviorState::Running
     }
 
-    fn next(&self, _ctx: &GameContext) -> Option<NextBehavior> {
-        Some(NextBehavior::Stretching)
+    fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
+        // Up, a yawn, then a stretch; or straight into the stretch.
+        let mut rng = ctx.rng;
+        if rand::rand_bool(&mut rng, crate::behaviors::yawning::WAKE_YAWN_CHANCE) {
+            Some(NextBehavior::Yawning(YawnThen::Stretch))
+        } else {
+            Some(NextBehavior::Stretching)
+        }
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {

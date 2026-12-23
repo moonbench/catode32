@@ -76,6 +76,8 @@ pub enum BehaviorId {
     LeafDive,
     /// Bat at and chase the critters outside.
     CritterPlay,
+    /// Ears back, jaw wide, eyes squeezed shut.
+    Yawning,
 }
 
 crate::enum_str_method! {
@@ -117,6 +119,7 @@ crate::enum_str_method! {
     Bewitched     => "bewitched",
     LeafDive      => "leaf_dive",
     CritterPlay   => "critter_play",
+    Yawning       => "yawning",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -179,6 +182,17 @@ pub enum TrainingKind {
     Sociability,
 }
 
+/// What a yawn leads into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum YawnThen {
+    /// It chose to yawn (tired, or late): it may go to bed or stretch next.
+    Auto,
+    /// Just woke: a stretch follows.
+    Stretch,
+    /// After a stretch: nothing in particular.
+    Nothing,
+}
+
 #[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GiftKind {
@@ -236,6 +250,8 @@ pub enum NextBehavior {
     LeafDive,
     /// Bat at and chase a critter (see `behaviors::critter_play`).
     CritterPlay,
+    /// A yawn, and what it leads into (see `behaviors::yawning`).
+    Yawning(YawnThen),
 }
 
 impl NextBehavior {
@@ -278,6 +294,7 @@ impl NextBehavior {
             NextBehavior::Bewitched => BehaviorId::Bewitched,
             NextBehavior::LeafDive => BehaviorId::LeafDive,
             NextBehavior::CritterPlay => BehaviorId::CritterPlay,
+            NextBehavior::Yawning(_) => BehaviorId::Yawning,
         }
     }
 }
@@ -355,8 +372,8 @@ pub trait Behavior {
     ) {
     }
 
-    /// Only `playing` uses this. Lets a behavior force a specific eye frame
-    /// (e.g. eye-tracking a toy).
+    /// Lets a behavior force a specific eye frame (eye-tracking a toy,
+    /// a yawn timing the yell's mouth).
     fn eye_frame_override(&self) -> Option<usize> {
         None
     }

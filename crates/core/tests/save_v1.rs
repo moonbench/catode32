@@ -8,6 +8,7 @@ mod common;
 use std::fs;
 
 use catode32_core::{
+    assets::character::legacy_portrait,
     context::{GameContext, SeedKind, ToyVariant},
     led::Led,
     ring::{self, crc16_update, MAX_PAYLOAD},
@@ -359,6 +360,8 @@ fn migrates_largest_possible_v0_save() {
     want.treattoss_high_score = 0;
     // ...and the inner life: a fresh, neutral one.
     want.spirit = Default::default();
+    // ...and a stored portrait: it keeps the one its seed gave it.
+    want.pet_portrait = None;
     assert_same_cat(&want, &cat, PLANT_TOL);
 }
 
@@ -375,6 +378,31 @@ fn without_field(body: &[u8], tag: u8) -> Vec<u8> {
         i = end;
     }
     out
+}
+
+/// Pet-section tag for the portrait pose.
+const PET_PORTRAIT: u8 = 34;
+
+#[test]
+fn save_without_portrait_keeps_the_seeds_portrait() {
+    // Every save from before portraits were stored: the cat keeps the
+    // portrait its seed picked from the pool of the time, and the next save
+    // stores it.
+    let mut ctx = maxed_context();
+    ctx.pet_portrait = None;
+    let payload = encode(&ctx);
+    let pet = save_v1::section(&payload, SECTION_PET).unwrap();
+    let old_pet = without_field(pet, PET_PORTRAIT);
+    assert!(old_pet.len() < pet.len(), "the portrait field was present to remove");
+
+    let mut back = fresh();
+    save_v1::decode_pet(&old_pet, &mut back);
+    assert_eq!(back.pet_portrait, None);
+    assert_eq!(back.portrait(), legacy_portrait(ctx.pet_seed));
+
+    let mut again = fresh();
+    decode(&encode(&back), &mut again);
+    assert_eq!(again.pet_portrait, Some(legacy_portrait(ctx.pet_seed)));
 }
 
 /// World-section tag for the weather station.

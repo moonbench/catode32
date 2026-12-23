@@ -16,6 +16,7 @@ use crate::{
     time_system::{Season, Weather},
 };
 use crate::assets::accessories::{AccessoryId, ACCESSORY_COUNT};
+use crate::assets::character::{legacy_portrait, PoseId};
 
 pub const PET_NAME_MAX: usize = 12;
 
@@ -1015,6 +1016,9 @@ pub struct GameContext {
     // Pet identity, set during the adoption scene from a 64-bit seed.
     pub pet_seed: u64,
     pub pet_name: heapless::String<PET_NAME_MAX>,
+    /// The pose on the pet info page, picked at adoption. `None` for a
+    /// cat from before portraits were saved: see [`Self::portrait`].
+    pub pet_portrait: Option<PoseId>,
     pub pet_gender: Option<PetGender>,
     pub star_sign: Option<StarSign>,
 
@@ -1227,6 +1231,7 @@ impl GameContext {
 
             pet_seed: 0,
             pet_name: heapless::String::new(),
+            pet_portrait: None,
             pet_gender: None,
             star_sign: None,
 
@@ -1360,11 +1365,19 @@ impl GameContext {
         self.recompute_health();
     }
 
+    /// The cat's portrait pose: the one picked at adoption, or for a cat
+    /// adopted before portraits were saved, the one its seed gave it then.
+    pub fn portrait(&self) -> PoseId {
+        self.pet_portrait.unwrap_or_else(|| legacy_portrait(self.pet_seed))
+    }
+
     /// Apply a new pet seed and re-derive every field that depends on it
     /// (gender, star sign, favorites, personality offsets, weather sequence).
+    /// The portrait falls back to the seed's; adoption then sets its own.
     /// Stats, inventory, plants, and name are untouched.
     pub fn reseed(&mut self, new_seed: u64) {
         self.pet_seed = new_seed;
+        self.pet_portrait = None;
         let favs = crate::pet_seed::derive_favorites(new_seed);
         self.pet_gender = Some(favs.pet_gender);
         self.star_sign = Some(favs.star_sign);

@@ -6,11 +6,15 @@ use crate::{
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
     context::{GameContext, StatId},
     entities::character::Character,
+    rand,
     render::Renderer,
 };
 
 const CHATTER_DURATION: f32 = 10.0;
 const SETTLE_DURATION: f32 = 1.0;
+/// The side chatter's jaw: open for `CLICK_OPEN` s of every `CLICK` s.
+const CLICK: f32 = 3.0 / 7.0;
+const CLICK_OPEN: f32 = 1.0 / 7.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -22,6 +26,8 @@ pub struct ChatteringBehavior {
     phase: Phase,
     phase_timer: f32,
     pose_id: PoseId,
+    /// The side chatter, stepping its jaw open and shut.
+    side: bool,
 }
 
 impl ChatteringBehavior {
@@ -30,6 +36,7 @@ impl ChatteringBehavior {
             phase: Phase::Chattering,
             phase_timer: 0.0,
             pose_id: PoseId::SittingSillySideAnnoyed,
+            side: false,
         }
     }
 }
@@ -45,12 +52,18 @@ impl Behavior for ChatteringBehavior {
         }
     }
     fn pose(&self) -> PoseId {
+        if self.side && self.phase == Phase::Chattering {
+            let open = self.phase_timer % CLICK >= CLICK - CLICK_OPEN;
+            return if open { PoseId::SittingSideChatterOpen } else { PoseId::SittingSideChatter };
+        }
         self.pose_id
     }
 
-    fn enter(&mut self, _ctx: &mut GameContext, _: &mut Character) {
+    fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {
         self.phase = Phase::Chattering;
         self.phase_timer = 0.0;
+        // The silly sit, or a side sit with its jaw clicking.
+        self.side = rand::rand_bool(&mut ctx.rng, 0.5);
         self.pose_id = PoseId::SittingSillySideAnnoyed;
     }
 
