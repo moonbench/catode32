@@ -113,7 +113,10 @@ fn they_gather_close_without_overlapping() {
             Activity::Lounge,
             &[LayingSideHappy, LayingSideNeutral, LayingSideNeutral2, LayingSideAloof, KneadingSideNeutral],
         ),
-        (Activity::Nap, &[LayingSideContent, SleepingSideModest, SleepingSideCrossed, SleepingSideSploot]),
+        (
+            Activity::Nap,
+            &[LayingSideContent, SleepingSideModest, SleepingSideCrossed, SleepingSideSploot, SleepingSideCurled],
+        ),
     ];
     for (activity, poses) in uses {
         let spacing = activity.spacing().expect("gathers");

@@ -5,7 +5,7 @@ use crate::{
     entities::character::Character,
     rand,
     scene::SceneId,
-    time_system::Weather,
+    time_system::{Season, Weather},
 };
 
 /// Aggregate `delta` into `bonus` under `stat`, summing with any existing entry
@@ -96,6 +96,36 @@ pub fn maybe_wrap_tail(rng: &mut u32, pose: PoseId) -> PoseId {
     match pose.tail_wrapped() {
         Some(wrapped) if rand::rand_bool(rng, TAIL_WRAP_CHANCE) => wrapped,
         _ => pose,
+    }
+}
+
+/// Odds (against any other sleep pose) of curling up, by season: more when
+/// it's cold, less in the summer heat.
+fn curl_odds(season: Season) -> f32 {
+    match season {
+        Season::Winter => 1.0,
+        Season::Spring | Season::Fall => 0.5,
+        Season::Summer => 0.25,
+    }
+}
+
+/// How much the cat bed raises the odds of curling up.
+const CAT_BED_CURL_ODDS: f32 = 2.0;
+
+/// A sleep pose from `poses`, or sometimes the curled-up sleep instead:
+/// likelier in the cold and in the cat bed. A chance on top of the pick,
+/// so sleeps and naps curl up as often whatever their pools hold. Chance
+/// of curling: winter 50%, spring and fall 33%, summer 20%; in the bed
+/// 67%, 50% and 33%.
+pub fn pick_sleep_pose(ctx: &mut GameContext, poses: &[PoseId]) -> PoseId {
+    let mut odds = curl_odds(ctx.season);
+    if ctx.in_cat_bed {
+        odds *= CAT_BED_CURL_ODDS;
+    }
+    if rand::rand_bool(&mut ctx.rng, odds / (1.0 + odds)) {
+        PoseId::SleepingSideCurled
+    } else {
+        pick_pose(&mut ctx.rng, poses)
     }
 }
 

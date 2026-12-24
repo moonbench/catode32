@@ -131,7 +131,7 @@ impl Behavior for SleepingBehavior {
         self.sleep_duration = rand::rand_range_u32(&mut ctx.rng, lo, hi) as f32;
         self.rest_pending = 0.0;
         self.wake_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 10.0);
-        self.sleep_pose = common::pick_pose(&mut ctx.rng, SLEEP_POSES);
+        self.sleep_pose = common::pick_sleep_pose(ctx, SLEEP_POSES);
         self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, PoseId::SittingSideLookingDown);
     }
 

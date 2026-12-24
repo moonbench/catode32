@@ -228,7 +228,7 @@ save_ids! { pose_id, pose_from_id, PoseId;
     SittingSideYawnWide => 82, SittingSideDrowsyWrapped => 83, SittingSideYawnOpenWrapped => 84,
     SittingSideYawnWideWrapped => 85, StandingSideDrowsy => 86, StandingSideYawnOpen => 87,
     StandingSideYawnWide => 88, SittingSideChatter => 89, SittingSideMeow => 90,
-    SittingSideChatterOpen => 91, SittingSideMeowOpen => 92,
+    SittingSideChatterOpen => 91, SittingSideMeowOpen => 92, SleepingSideCurled => 93,
 }
 
 save_ids! { pot_id, pot_from_id, PotKind;

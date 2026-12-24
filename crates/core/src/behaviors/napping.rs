@@ -116,7 +116,7 @@ impl Behavior for NappingBehavior {
         self.nap_duration = rand::rand_range_u32(&mut ctx.rng, lo, hi) as f32;
         self.rest_pending = 0.0;
         self.wake_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
-        self.nap_pose = common::pick_pose(&mut ctx.rng, NAP_POSES);
+        self.nap_pose = common::pick_sleep_pose(ctx, NAP_POSES);
         self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, PoseId::SittingSideLookingDown);
     }
 

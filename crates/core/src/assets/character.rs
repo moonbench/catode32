@@ -1325,6 +1325,35 @@ pub static HEAD_SIDE_SLEEP3: CharHead = CharHead {
     collar_mount: Some(Mount { x: 25, y: 10, view: AccessoryView::Lay }),
 };
 
+const HEAD_SIDE_CURLED_FRAMES: &[&[u8]] = &[
+    b"\x40\x00\x00\x00\xb0\x00\x00\x00\x8c\x00\x00\x7c\x82\x00\x03\x84\x91\x00\x1c\x08\x4c\xc0\xe0\xc8\x42\x3f\x03\x10\x40\x00\x04\x10\x40\x00\x00\x10\x40\x00\x00\x20\x40\x00\x00\x20\x20\x00\x00\x20\x20\x00\x00\x40\x10\x00\x00\x40\x10\x00\x00\x40\x10\x00\x00\x58\x08\x00\x00\x20\x78\x00\x00\x38\x09\xc0\x03\xe0\x3e\x20\x04\x10\x50\x10\x04\x10\x10\x1c\x04\x10\x1f\xf3\xfb\xe0",
+];
+
+const HEAD_SIDE_CURLED_FILL_FRAMES: &[&[u8]] = &[
+    b"\x40\x00\x00\x00\xf0\x00\x00\x00\xfc\x00\x00\x7c\xfe\x00\x03\xfc\xff\x00\x1f\xf8\x7f\xc0\xff\xf8\x7f\xff\xff\xf0\x7f\xff\xff\xf0\x7f\xff\xff\xf0\x7f\xff\xff\xe0\x7f\xff\xff\xe0\x3f\xff\xff\xe0\x3f\xff\xff\xc0\x1f\xff\xff\xc0\x1f\xff\xff\xc0\x1f\xff\xff\xd8\x0f\xff\xff\xe0\x7f\xff\xff\xf8\x0f\xff\xff\xe0\x3f\xff\xff\xf0\x5f\xff\xff\xf0\x1f\xff\xff\xf0\x1f\xf3\xfb\xe0",
+];
+
+/// Head down on the floor with the paws tucked under the chin, for the
+/// curled-up sleep on `BODY_SIDE_LAYING`.
+pub static HEAD_SIDE_CURLED: CharHead = CharHead {
+    sprite: Sprite {
+        width: 30,
+        height: 23,
+        frames: HEAD_SIDE_CURLED_FRAMES,
+        fill_frames: Some(HEAD_SIDE_CURLED_FILL_FRAMES),
+    },
+    anchor_x: 22,
+    anchor_y: 11,
+    eye_x: 17,
+    eye_y: 16,
+    speed: 1.0,
+    extra_frames: 0,
+    neck_mount: Some(Mount { x: 16, y: 23, view: AccessoryView::Side }),
+    ear_mount: Some(Mount { x: 27, y: 7, view: AccessoryView::Side }),
+    headband_mount: Some(Mount { x: 1, y: 9, view: AccessoryView::FrontFlipped }),
+    collar_mount: Some(Mount { x: 25, y: 10, view: AccessoryView::Lay }),
+};
+
 const HEAD_SIDE_WITCH_FRAMES: &[&[u8]] = &[
     b"\x00\x00\x7f\xf0\x00\x00\x01\xff\xf8\x00\x00\x07\xff\xfc\x00\x00\x0f\xff\xfe\x00\x00\x1f\xff\xfe\x00\x00\x1f\xff\xc2\x00\x00\x3f\xff\xc0\x00\x00\x28\x40\x40\x00\x00\x4b\x40\x20\x00\x00\x4b\x40\x20\x00\x00\x48\x40\x20\x00\x00\x7f\xff\xe0\x00\xff\xff\xff\xff\xf0\x7f\xe0\x00\x7f\xe0\x3f\xc0\x00\x3f\x80\x40\x00\x00\x00\x40\x20\x00\x00\x00\x80\x10\x00\x00\x01\x00\x08\x00\x00\x02\x00\x05\x00\x00\x04\x00\x03\x00\x00\x18\x00\x02\x00\x00\x10\x00\x04\x00\x00\x20\x00\x04\x00\x00\x20\x00\x04\x00\x00\x20\x00\x02\x00\x00\x40\x00\x01\x00\x00\x40\x00\x00\xc0\x00\x40\x00\x00\x3c\x00\x00\x00",
 ];
@@ -1846,6 +1875,22 @@ pub static TAIL_WRAP: CharPart = CharPart {
     anchor_x: 17,
     anchor_y: 2,
     speed: 4.0,
+    extra_frames: 16,
+};
+
+/// `TAIL_WRAP` for the curled-up sleep on `BODY_SIDE_LAYING`, whose tail
+/// point sits lower than the sitting body's. Asleep, the tip flicks about
+/// half as often.
+pub static TAIL_WRAP_CURLED: CharPart = CharPart {
+    sprite: Sprite {
+        width: 21,
+        height: 9,
+        frames: TAIL_WRAP_FRAMES,
+        fill_frames: Some(TAIL_WRAP_FILL_FRAMES),
+    },
+    anchor_x: 17,
+    anchor_y: 5,
+    speed: 2.0,
     extra_frames: 16,
 };
 
@@ -2490,6 +2535,21 @@ pub static POSE_SLEEPING_SIDE_CROSSED: Pose = Pose {
     head_first: false,
     tail_last: false,
     head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+/// Curled up: head down on the paws, tail wrapped round the front.
+pub static POSE_SLEEPING_SIDE_CURLED: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_CURLED,
+    tail: &TAIL_WRAP_CURLED,
+    eyes: Some(&EYES_SHUT),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
     neck: NeckFit::Hidden,
     collar: NeckFit::Head,
     cape: NeckFit::Head,
@@ -3279,6 +3339,7 @@ pub enum PoseId {
     SittingSideMeow,
     SittingSideChatterOpen,
     SittingSideMeowOpen,
+    SleepingSideCurled,
 }
 
 impl PoseId {
@@ -3377,6 +3438,7 @@ impl PoseId {
             PoseId::SittingSideMeow => &POSE_SITTING_SIDE_MEOW,
             PoseId::SittingSideChatterOpen => &POSE_SITTING_SIDE_CHATTER_OPEN,
             PoseId::SittingSideMeowOpen => &POSE_SITTING_SIDE_MEOW_OPEN,
+            PoseId::SleepingSideCurled => &POSE_SLEEPING_SIDE_CURLED,
         }
     }
 
@@ -3475,6 +3537,7 @@ impl PoseId {
             PoseId::SittingSideMeow => "sitting.side.meow",
             PoseId::SittingSideChatterOpen => "sitting.side.chatter_open",
             PoseId::SittingSideMeowOpen => "sitting.side.meow_open",
+            PoseId::SleepingSideCurled => "sleeping.side.curled",
         }
     }
 
@@ -3648,4 +3711,6 @@ pub const ALL_POSES: &[PoseId] = &[
     PoseId::SittingSideMeow,
     PoseId::SittingSideChatterOpen,
     PoseId::SittingSideMeowOpen,
+    // Appended so existing vst wire indices stay stable.
+    PoseId::SleepingSideCurled,
 ];
