@@ -129,6 +129,12 @@ mod pet {
     /// stored: those cats keep the portrait their seed gave them, from
     /// [`crate::assets::character::legacy_portrait`].
     pub const PORTRAIT: u8 = 34;
+    /// The cat's mind (`spirit::mind`): `[hash goal u16][nonces tried
+    /// u32][solved u16][stretches solved u16]`, the current goal's best as
+    /// a record, then the trophies (best per pattern) as a list. A hash
+    /// record is `[bits u8][nonce u32][goal u16]`. Absent means a mind
+    /// that hasn't thought yet.
+    pub const SPIRIT_MIND: u8 = 35;
 }
 
 mod world {
@@ -192,7 +198,8 @@ save_ids! { behavior_id, behavior_from_id, BehaviorId;
     Sulking => 16, Mischief => 17, Hiding => 18, Training => 19, Playing => 20, Affection => 21,
     Attention => 22, Eating => 23, Startled => 24, Meandering => 25, GoTo => 26, Hearing => 27,
     Greeting => 28, Pawing => 29, Sniffing => 30, Climbing => 31, Drinking => 32, Together => 33,
-    Bewitched => 34, LeafDive => 35, CritterPlay => 36, Yawning => 37,
+    Bewitched => 34, LeafDive => 35, CritterPlay => 36, Yawning => 37, StormingOff => 38,
+    Puzzled => 39,
 }
 
 // Poses, for the saved portrait. The ids match the poses' `ALL_POSES`
@@ -742,6 +749,25 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
             });
         }
     });
+    let mind = &ctx.spirit.mind;
+    let hash_record = |w: &mut Writer, rec: &crate::spirit::mind::Record| {
+        w.record(|w| {
+            w.u8(rec.bits);
+            w.u32(rec.nonce);
+            w.u16(rec.goal);
+        });
+    };
+    w.field(pet::SPIRIT_MIND, |w| {
+        w.u16(mind.goal);
+        w.u32(mind.tried);
+        w.u16(mind.solved);
+        w.u16(mind.stretches);
+        hash_record(w, &mind.best);
+        w.u8(mind.trophies.len() as u8);
+        for rec in mind.trophies.iter() {
+            hash_record(w, rec);
+        }
+    });
 }
 
 /// A 0..1 value in 1/255ths.
@@ -1213,6 +1239,35 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
                 let _ = ring.push(Moment { kind, day: day as u32, strength });
             });
             ctx.spirit.moments.ring = ring;
+        }
+        pet::SPIRIT_MIND => {
+            use crate::spirit::mind::{Record, PATTERNS};
+            let hash_record = |mut rec: Reader| match (rec.u8(), rec.u32(), rec.u16()) {
+                (Some(bits), Some(nonce), Some(goal)) => Some(Record { bits, nonce, goal }),
+                _ => None,
+            };
+            let (Some(goal), Some(tried), Some(solved), Some(stretches)) =
+                (r.u16(), r.u32(), r.u16(), r.u16())
+            else {
+                return;
+            };
+            let mind = &mut ctx.spirit.mind;
+            mind.goal = goal;
+            mind.tried = tried;
+            mind.solved = solved;
+            mind.stretches = stretches;
+            let best = r.u8().and_then(|len| r.bytes(len as usize)).map(Reader::new).and_then(hash_record);
+            if let Some(best) = best.filter(|b| b.goal == goal) {
+                mind.best = best;
+            }
+            let mut i = 0;
+            r.records(|rec| {
+                // Patterns this firmware doesn't know are skipped.
+                if let (Some(rec), true) = (hash_record(rec), i < PATTERNS) {
+                    mind.trophies[i] = rec;
+                }
+                i += 1;
+            });
         }
         pet::SPIRIT_PLACE => {
             if let (Some(mean), Some(var)) = (r.f32(), r.f32()) {

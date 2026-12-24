@@ -227,6 +227,7 @@ dependencies = [
  "micromath",
  "serde",
  "serde-json-core",
+ "sha2",
  "smart-leds",
  "static_cell",
  "trouble-host",

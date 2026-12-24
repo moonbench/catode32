@@ -12,6 +12,8 @@
 //!   signal strengths of everything heard. The room's radio weather becomes
 //!   part of what the cat does next.
 //! - **A wake press:** the microsecond the player's touch landed.
+//! - **An insight:** a new best hash the cat found ([`super::mind`]), and
+//!   the nonce that made it.
 //!
 //! Everything folds into the saved pool with [`absorb`], which never loses
 //! entropy it already holds, and the pool reseeds `ctx.rng`. Observably it
@@ -33,6 +35,7 @@ pub enum Source {
     Scan,
     Survey,
     Wake,
+    Insight,
 }
 
 impl Source {
@@ -44,6 +47,7 @@ impl Source {
             Source::Scan => "wifi scan",
             Source::Survey => "ble survey",
             Source::Wake => "wake",
+            Source::Insight => "insight",
         }
     }
 }

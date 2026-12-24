@@ -218,7 +218,7 @@ pub fn maxed_context() -> GameContext {
         }
         ctx.spirit.faded_day = Some(u32::MAX / 86_400);
         use catode32_core::spirit::moments::{Kind, Moment, SLOTS};
-        let kinds = [Kind::Snow, Kind::NewPlace, Kind::FriendMet, Kind::Reunion, Kind::Nursed, Kind::Meteors];
+        let kinds = [Kind::Snow, Kind::NewPlace, Kind::FriendMet, Kind::Reunion, Kind::Nursed, Kind::Meteors, Kind::Eureka];
         let _ = ctx.spirit.moments.ring.push(Moment { kind: Kind::Adopted, day: 48_000, strength: 255 });
         ctx.spirit.moments.rolled = Some(u32::MAX - 1);
         for i in 1..SLOTS {
@@ -227,6 +227,16 @@ pub fn maxed_context() -> GameContext {
                 day: 49_000 + i as u32 * 30,
                 strength: 255 - i as u8,
             });
+        }
+        use catode32_core::spirit::mind::Record;
+        let m = &mut ctx.spirit.mind;
+        m.goal = u16::MAX;
+        m.tried = u32::MAX;
+        m.solved = u16::MAX;
+        m.stretches = u16::MAX - 1;
+        m.best = Record { bits: 19, nonce: u32::MAX - 9, goal: u16::MAX };
+        for (i, r) in m.trophies.iter_mut().enumerate() {
+            *r = Record { bits: 64 - i as u8, nonce: u32::MAX - i as u32, goal: u16::MAX - 4 + i as u16 };
         }
     }
 

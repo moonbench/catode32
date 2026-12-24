@@ -221,6 +221,8 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     assert_eq!(a.spirit.faded_day, b.spirit.faded_day, "spirit faded day");
     assert_eq!(a.spirit.moments.ring, b.spirit.moments.ring, "spirit moments");
     assert_eq!(a.spirit.moments.rolled, b.spirit.moments.rolled, "spirit moments faded to");
+    let mind = |m: &catode32_core::spirit::mind::Mind| (m.goal, m.tried, m.best, m.trophies, m.solved, m.stretches);
+    assert_eq!(mind(&a.spirit.mind), mind(&b.spirit.mind), "spirit mind");
 
     assert_eq!(
         (a.time_hours, a.time_minutes, a.day_number, a.season_offset, a.season, a.moon_phase),

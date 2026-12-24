@@ -36,6 +36,7 @@ std::thread_local! {
     static SOURCE: Cell<Option<&'static str>> = const { Cell::new(None) };
     static INPUT: Cell<Option<InputSnapshot>> = const { Cell::new(None) };
     static TRAINING_SKILL: Cell<Option<f32>> = const { Cell::new(None) };
+    static MIND_STUB: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Install (or with `None`, remove) this thread's stat observer.
@@ -101,4 +102,15 @@ pub fn set_training_skill(skill: Option<f32>) {
 
 pub(crate) fn training_skill() -> Option<f32> {
     TRAINING_SKILL.with(|t| t.get())
+}
+
+/// Skip the cat's real problem solving (`spirit::mind`) on this thread: it
+/// settles each problem with a roll instead, as it does with the screen
+/// off, so the simulator doesn't spend its time hashing.
+pub fn set_mind_stub(stub: bool) {
+    MIND_STUB.with(|m| m.set(stub));
+}
+
+pub(crate) fn mind_stub() -> bool {
+    MIND_STUB.with(|m| m.get())
 }

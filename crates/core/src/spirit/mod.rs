@@ -28,6 +28,8 @@
 //!   and how they lean on behaviour choice ([`affect::priority_scale`]).
 //! - [`mood`]: the hidden inner state: core affect (valence, arousal), a
 //!   slow mood, and the weather of the mind.
+//! - [`mind`]: the problems it really works out while it thinks hard, and
+//!   its lifelong hunt for a better hash.
 //!
 //! Saved in the pet section (`save_v1`, `pet::SPIRIT_*`). A save without
 //! them loads as a fresh, neutral spirit.
@@ -38,6 +40,7 @@ pub mod curiosity;
 pub mod entropy;
 pub mod expect;
 pub mod habits;
+pub mod mind;
 pub mod moments;
 pub mod mood;
 pub mod novelty;
@@ -75,6 +78,8 @@ pub struct Spirit {
     pub habits: habits::Habits,
     /// The moments that stood out. Saved.
     pub moments: moments::Moments,
+    /// What it's thinking about, and its hash records. Records saved.
+    pub mind: mind::Mind,
     /// The real day habits were last faded to. Saved with habits; `None`
     /// until known (then nothing fades for days not lived here). Moments
     /// keep their own, in game days (`moments::Moments::rolled`).
@@ -107,6 +112,7 @@ impl Spirit {
             curiosity: curiosity::Curiosity::new(),
             habits: habits::Habits::new(),
             moments: moments::Moments::new(),
+            mind: mind::Mind::new(),
             faded_day: None,
             seen: novelty::Seen::new(),
             greeting: None,

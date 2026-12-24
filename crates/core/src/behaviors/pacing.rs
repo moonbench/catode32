@@ -101,7 +101,7 @@ impl Behavior for PacingBehavior {
             Phase::Starting if self.phase_timer >= self.start_duration => {
                 self.phase = Phase::Pacing;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::WalkingSideNeutral;
+                self.pose_id = PoseId::WalkingSideDetermined;
             }
             Phase::Pacing => {
                 let x_min = ctx.scene_x_min + 20;
@@ -142,7 +142,7 @@ impl Behavior for PacingBehavior {
                 if self.phase_timer >= self.pace_duration {
                     self.phase = Phase::Stopping;
                     self.phase_timer = 0.0;
-                    self.pose_id = PoseId::SittingSideAloof;
+                    self.pose_id = common::aloof_stop(&mut ctx.rng);
                 }
             }
             Phase::Stopping if self.phase_timer >= self.stop_duration => {

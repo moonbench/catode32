@@ -89,6 +89,8 @@ const ENTRIES: &[Entry] = &[
     Entry { label: "Bewitched",             next: NextBehavior::Bewitched,                                     target: BehaviorId::Bewitched },
     Entry { label: "Critter play",          next: NextBehavior::CritterPlay,                                   target: BehaviorId::CritterPlay },
     Entry { label: "Yawning",               next: NextBehavior::Yawning(YawnThen::Nothing),                    target: BehaviorId::Yawning },
+    Entry { label: "Storming off",          next: NextBehavior::StormingOff,                                   target: BehaviorId::StormingOff },
+    Entry { label: "Puzzled",               next: NextBehavior::Puzzled,                                       target: BehaviorId::Puzzled },
     Entry { label: "Leaf dive",             next: NextBehavior::LeafDive,                                      target: BehaviorId::LeafDive },
     Entry { label: "Train (intel)",         next: NextBehavior::Training(TrainingKind::Intelligence),          target: BehaviorId::Training },
     Entry { label: "Train (behav)",         next: NextBehavior::Training(TrainingKind::Behavior),              target: BehaviorId::Training },

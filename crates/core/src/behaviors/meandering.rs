@@ -134,7 +134,7 @@ impl Behavior for MeanderingBehavior {
                 if self.phase_timer >= self.pace_duration {
                     self.phase = Phase::Stopping;
                     self.phase_timer = 0.0;
-                    self.pose_id = PoseId::SittingSideAloof;
+                    self.pose_id = common::aloof_stop(&mut ctx.rng);
                 }
             }
             Phase::Stopping if self.phase_timer >= self.stop_duration => {

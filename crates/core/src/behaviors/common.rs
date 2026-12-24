@@ -99,6 +99,36 @@ pub fn maybe_wrap_tail(rng: &mut u32, pose: PoseId) -> PoseId {
     }
 }
 
+/// Where a walk ends: sitting down aloof, or staying on its feet.
+pub fn aloof_stop(rng: &mut u32) -> PoseId {
+    if rand::rand_bool(rng, 0.5) {
+        PoseId::StandingSideAloof
+    } else {
+        PoseId::SittingSideAloof
+    }
+}
+
+/// Chance that a cat refusing something while upset stomps off
+/// (`storming_off`) rather than lying down angry where it is.
+const STORM_OFF_CHANCE: f32 = 0.5;
+
+/// How a cat refuses the player (play, petting, a psst...). Returns the
+/// pose to hold, and whether to storm off once the refusal is over. A cat
+/// that's merely not in the mood picks from `calm`; an upset one either
+/// lies down angry or stands annoyed and then storms off. Not when sick,
+/// and not up on the furniture, where there's nowhere to stomp to.
+pub fn refusal(ctx: &mut GameContext, calm: &[PoseId]) -> (PoseId, bool) {
+    let upset = crate::behaviors::idle::mood(ctx) == crate::behaviors::idle::Mood::Upset;
+    if !upset || ctx.sickness >= 2.0 {
+        return (pick_pose(&mut ctx.rng, calm), false);
+    }
+    if ctx.perch.is_none() && rand::rand_bool(&mut ctx.rng, STORM_OFF_CHANCE) {
+        (PoseId::StandingSideAnnoyed, true)
+    } else {
+        (PoseId::LayingSideAngry, false)
+    }
+}
+
 /// Odds (against any other sleep pose) of curling up, by season: more when
 /// it's cold, less in the summer heat.
 fn curl_odds(season: Season) -> f32 {
@@ -370,6 +400,7 @@ pub fn sick_blocks(id: BehaviorId, ctx: &GameContext) -> bool {
             | BehaviorId::Investigating
             | BehaviorId::Pawing
             | BehaviorId::Observing
+            | BehaviorId::Puzzled
             | BehaviorId::Playing
     );
     if mild {
@@ -472,4 +503,34 @@ pub fn apply_rest(ctx: &mut GameContext, rest: &crate::needs::Rest, secs: f32) {
     }
     bonus_scale(&mut bonus, StatId::Energy, energy);
     ctx.apply_stat_changes(&bonus);
+}
+
+/// Whether a curious cat thinks hard about what it's found (the spinner in
+/// place of the question mark, see `ui::thought`). Cleverer cats ponder more.
+pub fn thinks_hard(ctx: &mut GameContext) -> bool {
+    let p = 0.10 + 0.40 * (ctx.intelligence / 100.0).clamp(0.0, 1.0);
+    rand::rand_bool(&mut ctx.rng, p)
+}
+
+/// How long a cat sticks with a problem, as a share (0.25-1) of the time it
+/// has: a focused cat keeps at it to the end, a scattered one gives up a
+/// quarter of the way in.
+pub fn attention_span(ctx: &GameContext) -> f32 {
+    0.25 + 0.75 * (ctx.focus / 100.0).clamp(0.0, 1.0)
+}
+
+/// Seconds a puzzled cat thinks before giving up: about 4 when scattered,
+/// 14 when fully focused, give or take one.
+pub fn puzzle_patience(ctx: &mut GameContext) -> f32 {
+    let base = 4.0 + 10.0 * (ctx.focus / 100.0).clamp(0.0, 1.0);
+    rand::rand_range_f32(&mut ctx.rng, base - 1.0, base + 1.0)
+}
+
+/// Whether a cat thinking hard out of sight (screen off, or the balance
+/// simulator) works it out (a `!` and sparkles) rather than giving up
+/// stumped (a `?`). With the screen on it really tries (`spirit::mind`).
+/// Cleverer cats work it out more often.
+pub fn works_it_out(ctx: &mut GameContext) -> bool {
+    let p = 0.35 + 0.50 * (ctx.intelligence / 100.0).clamp(0.0, 1.0);
+    rand::rand_bool(&mut ctx.rng, p)
 }

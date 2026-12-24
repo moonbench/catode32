@@ -78,6 +78,10 @@ pub enum BehaviorId {
     CritterPlay,
     /// Ears back, jaw wide, eyes squeezed shut.
     Yawning,
+    /// Snub, stomp off, flop down cross: after refusing the player while upset.
+    StormingOff,
+    /// Head tilt, thinking hard (the spinner), then a `!` or a `?`.
+    Puzzled,
 }
 
 crate::enum_str_method! {
@@ -120,6 +124,8 @@ crate::enum_str_method! {
     LeafDive      => "leaf_dive",
     CritterPlay   => "critter_play",
     Yawning       => "yawning",
+    StormingOff   => "storming_off",
+    Puzzled       => "puzzled",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -252,6 +258,10 @@ pub enum NextBehavior {
     CritterPlay,
     /// A yawn, and what it leads into (see `behaviors::yawning`).
     Yawning(YawnThen),
+    /// Stomp off after refusing the player (see `behaviors::storming_off`).
+    StormingOff,
+    /// Think hard about something (see `behaviors::puzzled`).
+    Puzzled,
 }
 
 impl NextBehavior {
@@ -295,6 +305,8 @@ impl NextBehavior {
             NextBehavior::LeafDive => BehaviorId::LeafDive,
             NextBehavior::CritterPlay => BehaviorId::CritterPlay,
             NextBehavior::Yawning(_) => BehaviorId::Yawning,
+            NextBehavior::StormingOff => BehaviorId::StormingOff,
+            NextBehavior::Puzzled => BehaviorId::Puzzled,
         }
     }
 }

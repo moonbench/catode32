@@ -1,15 +1,15 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
-    assets::{
-        character::PoseId,
-        icons::{QUESTION_MARK, QUESTION_MARK_FILL, QUESTION_MARK_H, QUESTION_MARK_W},
-    },
+    assets::character::PoseId,
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
+    behaviors::common,
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
-    render::{Renderer, SpriteOpts},
+    render::Renderer,
+    spirit::mind,
+    ui::thought,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,17 @@ pub struct InvestigatingBehavior {
     sniff_duration: f32,
     react_duration: f32,
     pose_id: PoseId,
+    /// Thinking hard about it (really, see `spirit::mind`): the spinner
+    /// instead of the question mark, ending in a `!` (`solved`) or a `?`
+    /// while it reacts.
+    spinning: bool,
+    solved: bool,
+    /// Seconds it sticks with the problem (its focus), and seconds spent so
+    /// far. Giving up early, it sniffs on under a `?`.
+    patience: f32,
+    thought: f32,
+    /// How it went, once it stops thinking.
+    verdict: Option<bool>,
 }
 
 impl InvestigatingBehavior {
@@ -37,6 +48,11 @@ impl InvestigatingBehavior {
             sniff_duration: 16.0,
             react_duration: 2.0,
             pose_id: PoseId::SittingSideLookingDown,
+            spinning: false,
+            solved: false,
+            patience: 0.0,
+            thought: 0.0,
+            verdict: None,
         }
     }
 
@@ -76,10 +92,26 @@ impl Behavior for InvestigatingBehavior {
         self.sniff_duration = rand::rand_range_f32(&mut ctx.rng, 13.0, 20.0);
         self.react_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 3.0);
         self.pose_id = PoseId::SittingSideLookingDown;
+        self.spinning = common::thinks_hard(ctx);
+        self.solved = false;
+        self.thought = 0.0;
+        self.verdict = None;
+        self.patience =
+            common::attention_span(ctx) * (self.approach_duration + self.sniff_duration);
+        if self.spinning {
+            mind::begin(ctx);
+        }
     }
 
-    fn update(&mut self, _ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
+    fn update(&mut self, ctx: &mut GameContext, character: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
+        if self.spinning && self.phase != Phase::Reacting && self.verdict.is_none() {
+            mind::think(ctx);
+            self.thought += dt;
+            if self.thought >= self.patience {
+                self.verdict = Some(mind::settle(ctx));
+            }
+        }
         match self.phase {
             Phase::Approaching if self.phase_timer >= self.approach_duration => {
                 self.phase = Phase::Sniffing;
@@ -89,7 +121,14 @@ impl Behavior for InvestigatingBehavior {
             Phase::Sniffing if self.phase_timer >= self.sniff_duration => {
                 self.phase = Phase::Reacting;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::SittingSideLookingDown;
+                self.solved =
+                    self.spinning && self.verdict.unwrap_or_else(|| mind::settle(ctx));
+                if self.solved {
+                    self.pose_id = PoseId::SittingSillySideHappy;
+                    character.play_bursts(&mut ctx.rng, 5);
+                } else {
+                    self.pose_id = PoseId::SittingSideLookingDown;
+                }
             }
             Phase::Reacting if self.phase_timer >= self.react_duration => {
                 return BehaviorState::Completed;
@@ -97,6 +136,12 @@ impl Behavior for InvestigatingBehavior {
             _ => {}
         }
         BehaviorState::Running
+    }
+
+    fn exit(&mut self, ctx: &mut GameContext, _completed: bool) {
+        if self.spinning && self.verdict.is_none() {
+            mind::abandon(ctx);
+        }
     }
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
@@ -133,39 +178,27 @@ impl Behavior for InvestigatingBehavior {
         char_screen: Point,
         mirror_h: bool,
     ) {
-        if matches!(self.phase, Phase::Reacting) {
-            return;
+        match (self.phase, self.spinning) {
+            (Phase::Reacting, false) => {}
+            (Phase::Reacting, true) if self.solved => {
+                thought::draw_exclaim(renderer, char_screen, mirror_h, self.phase_timer)
+            }
+            (Phase::Reacting, true) => thought::draw_question(renderer, char_screen, mirror_h),
+            // Gave up before the end: sniffing on, stumped.
+            (_, true) if self.verdict == Some(false) => {
+                thought::draw_question(renderer, char_screen, mirror_h)
+            }
+            (Phase::Approaching, true) => {
+                thought::draw_spinner(renderer, char_screen, mirror_h, self.phase_timer)
+            }
+            // Keeps turning on from where approaching left it.
+            (Phase::Sniffing, true) => thought::draw_spinner(
+                renderer,
+                char_screen,
+                mirror_h,
+                self.approach_duration + self.phase_timer,
+            ),
+            (_, false) => thought::draw_question(renderer, char_screen, mirror_h),
         }
-        let qmark_y = char_screen.y - 42;
-        let qmark_x = if mirror_h {
-            char_screen.x + 18
-        } else {
-            char_screen.x - QUESTION_MARK_W as i32 - 18
-        };
-        let pos = Point::new(qmark_x, qmark_y);
-        // Punch-through fill behind the outline (matches draw_sprite_obj's
-        // fill_frames handling in the Python renderer).
-        renderer.draw_sprite_raw(
-            QUESTION_MARK_FILL,
-            QUESTION_MARK_W,
-            QUESTION_MARK_H,
-            pos,
-            SpriteOpts {
-                transparent: true,
-                transparent_color: true,
-                invert: true,
-                ..Default::default()
-            },
-        );
-        renderer.draw_sprite_raw(
-            QUESTION_MARK,
-            QUESTION_MARK_W,
-            QUESTION_MARK_H,
-            pos,
-            SpriteOpts {
-                transparent: true,
-                ..Default::default()
-            },
-        );
     }
 }

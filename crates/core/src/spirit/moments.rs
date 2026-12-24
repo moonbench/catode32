@@ -16,8 +16,9 @@
 //!   the rest of the year it fades, and the next snow or shower makes it
 //!   fresh again, so there's always another to come.
 //! - **The rest** (a new place learned, a friend met, a long-awaited
-//!   reunion, being nursed through a bad illness) can happen again and
-//!   again; the same kind within four weeks is one moment.
+//!   reunion, being nursed through a bad illness, working something hard
+//!   out) can happen again and again; the same kind within four weeks is
+//!   one moment.
 //!
 //! They surface only through behaviour, never as text: asleep, the cat
 //! sometimes dreams of one (a thought bubble with its icon in place of the
@@ -62,6 +63,9 @@ pub enum Kind {
     Nursed = 6,
     /// A meteor shower, watched from outdoors.
     Meteors = 7,
+    /// Worked something hard out (`spirit::mind`): a stretch problem, or a
+    /// new best hash.
+    Eureka = 8,
 }
 
 impl Kind {
@@ -74,6 +78,7 @@ impl Kind {
             5 => Kind::Reunion,
             6 => Kind::Nursed,
             7 => Kind::Meteors,
+            8 => Kind::Eureka,
             _ => return None,
         })
     }
@@ -86,6 +91,7 @@ impl Kind {
             Kind::FriendMet => BubbleIcon::Lonely,
             Kind::Reunion | Kind::Nursed => BubbleIcon::Heart,
             Kind::Meteors => BubbleIcon::Meteor,
+            Kind::Eureka => BubbleIcon::Idea,
         }
     }
 
@@ -98,6 +104,7 @@ impl Kind {
             Kind::Reunion => "reunion",
             Kind::Nursed => "nursed",
             Kind::Meteors => "meteors",
+            Kind::Eureka => "eureka",
         }
     }
 

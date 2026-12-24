@@ -5,6 +5,7 @@ use micromath::F32Ext;
 use crate::{
     assets::{character::PoseId, items::HAIR_BRUSH},
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
+    behaviors::common,
     character::head_top_y,
     context::{GameContext, StatId},
     entities::character::Character,
@@ -41,6 +42,8 @@ pub struct BeingGroomedBehavior {
     enjoy_duration: f32,
     pose_id: PoseId,
     rejecting: bool,
+    /// Refused while upset: storms off afterwards (`common::refusal`).
+    storm: bool,
 }
 
 impl BeingGroomedBehavior {
@@ -51,6 +54,7 @@ impl BeingGroomedBehavior {
             enjoy_duration: 16.0,
             pose_id: PoseId::LeaningForwardSideNeutral,
             rejecting: false,
+            storm: false,
         }
     }
 
@@ -97,9 +101,7 @@ impl Behavior for BeingGroomedBehavior {
             // Skip straight to "enjoying" so the cat just lays there
             // for the full enjoy_duration without changing pose.
             self.phase = Phase::Enjoying;
-            let i = rand::rand_range_u32(&mut ctx.rng, 0, (REJECTION_POSES.len() as u32) - 1)
-                as usize;
-            self.pose_id = REJECTION_POSES[i];
+            (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
         } else {
             self.phase = Phase::Accepting;
             self.pose_id = PoseId::LeaningForwardSideNeutral;
@@ -144,7 +146,7 @@ impl Behavior for BeingGroomedBehavior {
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         if self.rejecting {
-            return None;
+            return self.storm.then_some(NextBehavior::StormingOff);
         }
         let mut rng = ctx.rng;
         if ctx.cleanliness < 70.0

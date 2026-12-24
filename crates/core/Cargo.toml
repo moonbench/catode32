@@ -190,4 +190,7 @@ micromath = "2"
 smart-leds = { version = "0.4.0", optional = true }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
 serde-json-core = "0.6"
+# SHA-256 for the cat's lifelong hash hunt (`spirit::mind`). Software, no_std;
+# the same version the bootloader crate already pulls in.
+sha2 = { version = "0.11", default-features = false }
 catode32-i18n-macros = { path = "../i18n-macros", default-features = false }

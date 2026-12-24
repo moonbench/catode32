@@ -261,6 +261,8 @@ pub struct PlayingBehavior {
     phase_timer: f32,
     session_timer: f32,
     rejecting: bool,
+    /// Refused while upset: storms off afterwards (`common::refusal`).
+    storm: bool,
     rejection_timeout: f32,
     completed_natural: bool,
     progress_v: f32,
@@ -331,6 +333,7 @@ impl PlayingBehavior {
             phase_timer: 0.0,
             session_timer: 0.0,
             rejecting: false,
+            storm: false,
             rejection_timeout: 15.0,
             completed_natural: false,
             progress_v: 0.0,
@@ -1367,6 +1370,7 @@ impl Behavior for PlayingBehavior {
 
         let chance = Self::rejection_chance(ctx);
         self.rejecting = !self.self_initiated && rand::rand_f32(&mut ctx.rng) < chance;
+        self.storm = false;
 
         match self.variant {
             PlayVariant::Ball => {
@@ -1410,12 +1414,7 @@ impl Behavior for PlayingBehavior {
         }
 
         if self.rejecting {
-            let idx = rand::rand_range_u32(
-                &mut ctx.rng,
-                0,
-                (REJECTION_POSES.len() as u32) - 1,
-            ) as usize;
-            self.pose_id = REJECTION_POSES[idx];
+            (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
             self.rejection_timeout = rand::rand_range_f32(&mut ctx.rng, 10.0, 20.0);
         }
     }
@@ -1462,7 +1461,7 @@ impl Behavior for PlayingBehavior {
 
     fn next(&self, _ctx: &GameContext) -> Option<NextBehavior> {
         if self.rejecting {
-            Some(NextBehavior::Meandering)
+            Some(if self.storm { NextBehavior::StormingOff } else { NextBehavior::Meandering })
         } else {
             None
         }

@@ -937,6 +937,10 @@ pub struct GameContext {
     /// Set by a scene that must not be interrupted by idle sleep, like the
     /// flashlight while it's lit. The screen still dims. Never saved.
     pub keep_awake: bool,
+    /// True while the screen is off and the game runs its sleep steps
+    /// (`SceneManager::sleep_update`). The cat only really works its
+    /// problems out (`spirit::mind`) while the screen is on. Never saved.
+    pub screen_dark: bool,
     /// How the flashlight was left, so it reopens the same way. Kept for
     /// the session only; never saved.
     #[cfg(rgb_led)]
@@ -1200,6 +1204,7 @@ impl GameContext {
             #[cfg(feature = "wifi")]
             wifi_scan_requested: false,
             keep_awake: false,
+            screen_dark: false,
             versus: None,
             peer_activity: false,
             #[cfg(rgb_led)]

@@ -14,13 +14,22 @@ const NEUTRAL_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideNeutral2,
 ];
 
-// Added when all four happy gates are met (fullness, comfort, affection, serenity).
+// A happy cat (`idle::mood`: all four happy gates met, or a bright inner mood).
 // Python: HAPPY_LOUNGE_POSES = NEUTRAL_LOUNGE_POSES + (aloof, happy).
 const HAPPY_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideNeutral,
     PoseId::LayingSideNeutral2,
     PoseId::LayingSideAloof,
     PoseId::LayingSideHappy,
+];
+
+/// An upset cat (`idle::mood`) lies down cross: the neutral lies, plus
+/// annoyed and angry ones.
+const UPSET_LOUNGE: &[PoseId] = &[
+    PoseId::LayingSideNeutral,
+    PoseId::LayingSideNeutral2,
+    PoseId::LayingSideAnnoyed,
+    PoseId::LayingSideAngry,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -89,11 +98,11 @@ impl Behavior for LoungingBehavior {
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 4.0, 10.0);
         self.lounge_duration = rand::rand_range_f32(&mut ctx.rng, 30.0, 120.0);
         self.rouse_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
-        let happy = ctx.fullness >= 50.0
-            && ctx.comfort >= 50.0
-            && ctx.affection >= 60.0
-            && ctx.serenity >= 60.0;
-        let pool = if happy { HAPPY_LOUNGE } else { NEUTRAL_LOUNGE };
+        let pool = match crate::behaviors::idle::mood(ctx) {
+            crate::behaviors::idle::Mood::Happy => HAPPY_LOUNGE,
+            crate::behaviors::idle::Mood::Upset => UPSET_LOUNGE,
+            crate::behaviors::idle::Mood::Neutral => NEUTRAL_LOUNGE,
+        };
         self.lounge_pose = common::pick_pose(&mut ctx.rng, pool);
         self.pose_id = PoseId::KneadingSideNeutral;
     }

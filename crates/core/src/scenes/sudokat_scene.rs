@@ -27,11 +27,11 @@ use crate::{
     ui::tiny_font,
 };
 
-const N: usize = 9;
-const CELLS: usize = N * N;
+pub(crate) const N: usize = 9;
+pub(crate) const CELLS: usize = N * N;
 
 /// One digit per cell, row by row. 0 is blank.
-type Grid = [u8; CELLS];
+pub(crate) type Grid = [u8; CELLS];
 
 /// Bits 1..=9: a row, column or box holding every digit.
 const ALL_DIGITS: u16 = 0x3FE;
@@ -412,12 +412,12 @@ fn draw_arrow(r: &mut Renderer, base_x: i32, cy: i32, dir: i32) {
 // Puzzle logic.
 // ---------------------------------------------------------------------------
 
-fn box_of(i: usize) -> usize {
+pub(crate) fn box_of(i: usize) -> usize {
     (i / 27) * 3 + (i % N) / 3
 }
 
 /// The `k`th cell of unit `u`: rows 0-8, then columns, then boxes.
-fn unit_cell(u: usize, k: usize) -> usize {
+pub(crate) fn unit_cell(u: usize, k: usize) -> usize {
     match u {
         0..=8 => u * N + k,
         9..=17 => k * N + (u - 9),
@@ -429,14 +429,14 @@ fn unit_cell(u: usize, k: usize) -> usize {
 }
 
 /// Which digits each row, column and box already holds.
-struct Masks {
+pub(crate) struct Masks {
     rows: [u16; N],
     cols: [u16; N],
     boxes: [u16; N],
 }
 
 impl Masks {
-    fn of(grid: &Grid) -> Self {
+    pub(crate) fn of(grid: &Grid) -> Self {
         let mut m = Masks { rows: [0; N], cols: [0; N], boxes: [0; N] };
         for i in 0..CELLS {
             if grid[i] != 0 {
@@ -447,18 +447,18 @@ impl Masks {
     }
 
     /// Add or remove digit `d` at cell `i`.
-    fn toggle(&mut self, i: usize, d: u8) {
+    pub(crate) fn toggle(&mut self, i: usize, d: u8) {
         let bit = 1 << d;
         self.rows[i / N] ^= bit;
         self.cols[i % N] ^= bit;
         self.boxes[box_of(i)] ^= bit;
     }
 
-    fn candidates(&self, i: usize) -> u16 {
+    pub(crate) fn candidates(&self, i: usize) -> u16 {
         !(self.rows[i / N] | self.cols[i % N] | self.boxes[box_of(i)]) & ALL_DIGITS
     }
 
-    fn unit(&self, u: usize) -> u16 {
+    pub(crate) fn unit(&self, u: usize) -> u16 {
         match u {
             0..=8 => self.rows[u],
             9..=17 => self.cols[u - 9],
@@ -511,7 +511,7 @@ fn shuffle(items: &mut [u8], rng: &mut u32) {
 }
 
 /// Complete `grid` with a random solution, trying digits in shuffled order.
-fn fill(grid: &mut Grid, m: &mut Masks, rng: &mut u32) -> bool {
+pub(crate) fn fill(grid: &mut Grid, m: &mut Masks, rng: &mut u32) -> bool {
     let Some((i, cands)) = best_blank(grid, m) else {
         return true;
     };

@@ -40,6 +40,8 @@ const WET: &[u8] = b"\x08\x00\x1c\x00\x3e\x00\x3e\x00\x7f\x00\x6f\x00\x55\x00\x2
 /// A shooting star: a sparkling head low left, its trail up to the right.
 const METEOR: &[u8] = b"\x00\x80\x01\x00\x02\x00\x04\x00\x28\x00\x70\x00\xf8\x00\x70\x00\x20\x00";
 const COLD: &[u8] = b"\x1c\x00\xc9\x80\xeb\x80\x3e\x00\x08\x00\x3e\x00\xeb\x80\xc9\x80\x1c\x00";
+/// A light bulb: an idea, something worked out. Placeholder art.
+const IDEA: &[u8] = b"\x3e\x00\x7f\x00\xff\x80\xff\x80\x7f\x00\x3e\x00\x1c\x00\x00\x00\x1c\x00";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BubbleIcon {
@@ -57,6 +59,7 @@ pub enum BubbleIcon {
     Wet,
     Cold,
     Meteor,
+    Idea,
 }
 
 impl BubbleIcon {
@@ -76,6 +79,7 @@ impl BubbleIcon {
             BubbleIcon::Wet => WET,
             BubbleIcon::Cold => COLD,
             BubbleIcon::Meteor => METEOR,
+            BubbleIcon::Idea => IDEA,
         }
     }
 
@@ -97,6 +101,7 @@ impl BubbleIcon {
             "wet" => BubbleIcon::Wet,
             "cold" => BubbleIcon::Cold,
             "meteor" => BubbleIcon::Meteor,
+            "idea" => BubbleIcon::Idea,
             _ => return None,
         })
     }

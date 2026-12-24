@@ -19,7 +19,7 @@ use crate::{
 
 /// FONT_6X10 line height.
 const ROW_HEIGHT: i32 = 10;
-const PAGES: usize = 7;
+const PAGES: usize = 8;
 
 type Line = String<24>;
 
@@ -237,6 +237,30 @@ fn moments_page(ctx: &GameContext, lines: &mut [Line; 6]) {
     }
 }
 
+fn mind_page(ctx: &GameContext, lines: &mut [Line; 6]) {
+    let m = &ctx.spirit.mind;
+    let pat = crate::spirit::mind::pattern(m.goal).1;
+    let _ = write!(lines[0], "Goal {} {} best {}b", m.goal, pat, m.best.bits);
+    let _ = write!(lines[1], "Nonce {:08x}", m.best.nonce);
+    let _ = write!(lines[2], "Tried {}", m.tried);
+    let _ = write!(lines[3], "Trophies");
+    for r in m.trophies.iter() {
+        let _ = write!(lines[3], " {}", r.bits);
+    }
+    let _ = write!(lines[4], "Solved {} stretch {}", m.solved, m.stretches);
+    match (m.current(), m.last) {
+        (Some((kind, level, ran)), _) => {
+            let _ = write!(lines[5], "Now {} L{} {}", kind.label(), level, if ran { "real" } else { "-" });
+        }
+        (None, Some((kind, level, solved))) => {
+            let _ = write!(lines[5], "Last {} L{} {}", kind.label(), level, if solved { "!" } else { "?" });
+        }
+        (None, None) => {
+            let _ = write!(lines[5], "Now -");
+        }
+    }
+}
+
 /// 2^x without `std`, for one debug readout.
 fn libm_exp2(x: f32) -> f32 {
     #[cfg(not(feature = "desktop"))]
@@ -275,7 +299,8 @@ impl Scene for DebugSpiritScene {
             3 => mood_page(ctx, &mut lines),
             4 => curiosity_page(ctx, &mut lines),
             5 => habits_page(ctx, &mut lines),
-            _ => moments_page(ctx, &mut lines),
+            6 => moments_page(ctx, &mut lines),
+            _ => mind_page(ctx, &mut lines),
         }
         for (row, line) in lines.iter().enumerate() {
             renderer.draw_text(line.as_str(), Point::new(1, row as i32 * ROW_HEIGHT));

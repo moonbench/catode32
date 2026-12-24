@@ -49,6 +49,8 @@ pub struct AttentionBehavior {
     phase_timer: f32,
     pose_id: PoseId,
     rejected: bool,
+    /// Refused while upset: storms off afterwards (`common::refusal`).
+    storm: bool,
 }
 
 impl AttentionBehavior {
@@ -59,6 +61,7 @@ impl AttentionBehavior {
             phase_timer: 0.0,
             pose_id: PoseId::SittingSillySideNeutral,
             rejected: false,
+            storm: false,
         }
     }
 
@@ -102,11 +105,10 @@ impl Behavior for AttentionBehavior {
         self.rejected = matches!(self.variant, AttentionVariant::Psst)
             && rand::rand_f32(&mut ctx.rng) < Self::rejection_chance(ctx);
         self.phase_timer = 0.0;
+        self.storm = false;
         if self.rejected {
             self.phase = Phase::Rejecting;
-            let i =
-                rand::rand_range_u32(&mut ctx.rng, 0, (REJECTION_POSES.len() as u32) - 1) as usize;
-            self.pose_id = REJECTION_POSES[i];
+            (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
         } else {
             self.phase = Phase::Noticing;
             self.pose_id = PoseId::SittingSillySideNeutral;
@@ -145,7 +147,7 @@ impl Behavior for AttentionBehavior {
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         if self.rejected {
-            return Some(NextBehavior::Meandering);
+            return Some(if self.storm { NextBehavior::StormingOff } else { NextBehavior::Meandering });
         }
         if matches!(self.variant, AttentionVariant::PointBird) {
             let chance = 0.25 * ((ctx.playfulness + ctx.curiosity) / 100.0);

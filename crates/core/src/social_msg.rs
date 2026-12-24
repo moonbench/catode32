@@ -234,6 +234,7 @@ wire_enum_default! {
     Wet        => 11,
     Cold       => 12,
     Meteor     => 13,
+    Idea       => 14,
 }
 
 /// Encode a vocalize frame: `[v, o, c, ' ', icon_byte]`.
@@ -483,6 +484,8 @@ wire_enum_option! {
     LeafDive      => 35,
     CritterPlay   => 36,
     Yawning       => 37,
+    StormingOff   => 38,
+    Puzzled       => 39,
 }
 
 /// Encode a `venv` frame.

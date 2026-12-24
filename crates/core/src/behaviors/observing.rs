@@ -1,3 +1,5 @@
+use embedded_graphics::prelude::Point;
+
 use crate::{
     assets::character::PoseId,
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
@@ -5,6 +7,9 @@ use crate::{
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
+    render::Renderer,
+    spirit::mind,
+    ui::thought,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -21,6 +26,16 @@ pub struct ObservingBehavior {
     watch_duration: f32,
     lose_interest_duration: f32,
     pose_id: PoseId,
+    /// Thinking hard about what it's watching (really, see
+    /// `spirit::mind`): the spinner while it watches, then a `!` (`solved`)
+    /// or a `?` as it loses interest.
+    spinning: bool,
+    solved: bool,
+    /// Seconds of watching it sticks with the problem (its focus). Giving
+    /// up early, it watches on under a `?`.
+    patience: f32,
+    /// How it went, once it stops thinking.
+    verdict: Option<bool>,
 }
 
 impl ObservingBehavior {
@@ -32,6 +47,10 @@ impl ObservingBehavior {
             watch_duration: 22.0,
             lose_interest_duration: 4.0,
             pose_id: PoseId::SittingSideLookingDown,
+            spinning: false,
+            solved: false,
+            patience: 0.0,
+            verdict: None,
         }
     }
 
@@ -67,10 +86,23 @@ impl Behavior for ObservingBehavior {
         self.watch_duration = rand::rand_range_f32(&mut ctx.rng, 15.0, 30.0);
         self.lose_interest_duration = rand::rand_range_f32(&mut ctx.rng, 2.0, 6.0);
         self.pose_id = PoseId::SittingSideLookingDown;
+        self.spinning = common::thinks_hard(ctx);
+        self.solved = false;
+        self.verdict = None;
+        self.patience = common::attention_span(ctx) * self.watch_duration;
+        if self.spinning {
+            mind::begin(ctx);
+        }
     }
 
-    fn update(&mut self, _ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
+    fn update(&mut self, ctx: &mut GameContext, character: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
+        if self.spinning && self.phase == Phase::Watching && self.verdict.is_none() {
+            mind::think(ctx);
+            if self.phase_timer >= self.patience {
+                self.verdict = Some(mind::settle(ctx));
+            }
+        }
         match self.phase {
             Phase::Noticing if self.phase_timer >= self.notice_duration => {
                 self.phase = Phase::Watching;
@@ -80,7 +112,14 @@ impl Behavior for ObservingBehavior {
             Phase::Watching if self.phase_timer >= self.watch_duration => {
                 self.phase = Phase::LosingInterest;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::SittingSillySideNeutral;
+                self.solved =
+                    self.spinning && self.verdict.unwrap_or_else(|| mind::settle(ctx));
+                if self.solved {
+                    self.pose_id = PoseId::SittingSillySideHappy;
+                    character.play_bursts(&mut ctx.rng, 5);
+                } else {
+                    self.pose_id = PoseId::SittingSillySideNeutral;
+                }
             }
             Phase::LosingInterest if self.phase_timer >= self.lose_interest_duration => {
                 return BehaviorState::Completed;
@@ -88,6 +127,12 @@ impl Behavior for ObservingBehavior {
             _ => {}
         }
         BehaviorState::Running
+    }
+
+    fn exit(&mut self, ctx: &mut GameContext, _completed: bool) {
+        if self.spinning && self.verdict.is_none() {
+            mind::abandon(ctx);
+        }
     }
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
@@ -118,5 +163,25 @@ impl Behavior for ObservingBehavior {
             e.1 *= progress;
         }
         ctx.apply_stat_changes(&bonus);
+    }
+
+    fn draw(&self, renderer: &mut Renderer, _ctx: &GameContext, char_screen: Point, mirror_h: bool) {
+        if !self.spinning {
+            return;
+        }
+        match self.phase {
+            Phase::Noticing => {}
+            // Gave up before the end: watching on, stumped.
+            Phase::Watching if self.verdict == Some(false) => {
+                thought::draw_question(renderer, char_screen, mirror_h)
+            }
+            Phase::Watching => {
+                thought::draw_spinner(renderer, char_screen, mirror_h, self.phase_timer)
+            }
+            Phase::LosingInterest if self.solved => {
+                thought::draw_exclaim(renderer, char_screen, mirror_h, self.phase_timer)
+            }
+            Phase::LosingInterest => thought::draw_question(renderer, char_screen, mirror_h),
+        }
     }
 }

@@ -325,6 +325,8 @@ fn new_buttons() -> Buttons {
 impl Sim {
     pub fn new(setup: &WorldSetup) -> Self {
         sim_hooks::set_log_quiet(true);
+        // The cat's real problem solving would only burn laptop time here.
+        sim_hooks::set_mind_stub(true);
         let mut ctx = GameContext::new(Led::new());
         ctx.season_offset = setup.season_offset;
         ctx.reseed(setup.seed);
@@ -748,6 +750,7 @@ impl Drop for Sim {
         sim_hooks::set_care_observer(None);
         sim_hooks::set_input_override(None);
         sim_hooks::set_training_skill(None);
+        sim_hooks::set_mind_stub(false);
         sim_hooks::set_source(None);
     }
 }

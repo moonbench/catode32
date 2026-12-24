@@ -33,6 +33,7 @@ const HAPPY: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
     // extras
     PoseId::StandingSideHappy,
+    PoseId::StandingSideAloof,
     PoseId::SittingForwardAloof,
     PoseId::SittingForwardHappy,
     PoseId::SittingSideHappy,

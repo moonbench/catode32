@@ -7,7 +7,8 @@ use crate::{
         character::PoseId,
         items::{HAND, HAND_SCRATCH, HAND_SCRATCH_FPS},
     },
-    behavior::{AffectionVariant, Behavior, BehaviorId, BehaviorState},
+    behavior::{AffectionVariant, Behavior, BehaviorId, BehaviorState, NextBehavior},
+    behaviors::common,
     character::head_top_y,
     context::{GameContext, StatId},
     entities::character::Character,
@@ -57,6 +58,8 @@ pub struct AffectionBehavior {
     duration: f32,
     pose_id: PoseId,
     rejecting: bool,
+    /// Refused while upset: storms off afterwards (`common::refusal`).
+    storm: bool,
     sick: bool,
     show_bubble: bool,
 }
@@ -70,6 +73,7 @@ impl AffectionBehavior {
             duration: 5.0,
             pose_id: PoseId::SittingSideHappy,
             rejecting: false,
+            storm: false,
             sick: false,
             show_bubble: false,
         }
@@ -113,11 +117,10 @@ impl Behavior for AffectionBehavior {
         self.rejecting = rand::rand_f32(&mut ctx.rng) < chance;
         self.sick = ctx.sickness >= 2.0;
 
+        self.storm = false;
         if self.rejecting {
             self.show_bubble = false;
-            let i = rand::rand_range_u32(&mut ctx.rng, 0, (REJECTION_POSES.len() as u32) - 1)
-                as usize;
-            self.pose_id = REJECTION_POSES[i];
+            (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
         } else if self.sick {
             self.show_bubble = true;
             let i = rand::rand_range_u32(&mut ctx.rng, 0, (SICK_POSES.len() as u32) - 1) as usize;
@@ -141,6 +144,10 @@ impl Behavior for AffectionBehavior {
         } else {
             BehaviorState::Running
         }
+    }
+
+    fn next(&self, _ctx: &GameContext) -> Option<NextBehavior> {
+        (self.rejecting && self.storm).then_some(NextBehavior::StormingOff)
     }
 
     fn exit(&mut self, ctx: &mut GameContext, completed: bool) {

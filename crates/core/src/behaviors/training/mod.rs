@@ -213,6 +213,8 @@ pub struct TrainingBehavior {
     cooldown_duration: f32,
     pose_id: PoseId,
     rejected: bool,
+    /// Refused while upset: storms off afterwards (`common::refusal`).
+    storm: bool,
     /// The player stopped the session with B.
     quit: bool,
     game: Game,
@@ -233,6 +235,7 @@ impl TrainingBehavior {
             cooldown_duration: 3.0,
             pose_id: PoseId::StandingSideNeutral,
             rejected: false,
+            storm: false,
             quit: false,
             game: Game::new(kind),
             rounds_done: 0,
@@ -327,6 +330,7 @@ impl Behavior for TrainingBehavior {
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {
         let p = rejection_chance(ctx);
         self.rejected = rand::rand_f32(&mut ctx.rng) < p;
+        self.storm = false;
         self.phase_timer = 0.0;
         self.cooldown_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
         self.quit = false;
@@ -337,9 +341,7 @@ impl Behavior for TrainingBehavior {
 
         if self.rejected {
             self.phase = Phase::Rejecting;
-            let i = rand::rand_range_u32(&mut ctx.rng, 0, (REJECTION_POSES.len() as u32) - 1)
-                as usize;
-            self.pose_id = REJECTION_POSES[i];
+            (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
             return;
         }
 
@@ -419,7 +421,7 @@ impl Behavior for TrainingBehavior {
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         if self.rejected {
-            return Some(NextBehavior::Meandering);
+            return Some(if self.storm { NextBehavior::StormingOff } else { NextBehavior::Meandering });
         }
         if self.quit {
             return None;

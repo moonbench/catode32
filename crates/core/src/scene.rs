@@ -560,12 +560,14 @@ impl SceneManager {
     /// transition. Any other requested swap (menu, minigames) is dropped.
     pub fn sleep_update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) {
         self.suspended.tick(dt);
+        ctx.screen_dark = true;
         if let Some(next) = self.current.as_scene_mut().update(ctx, buttons, dt) {
             if crate::behaviors::common::is_home_room(next) && next != self.current_id {
                 println!("[Sleep] Pet moved to {:?}", next);
                 self.swap_to(ctx, next);
             }
         }
+        ctx.screen_dark = false;
     }
 
     /// Forward a "wind down" signal to the current scene's active behavior.

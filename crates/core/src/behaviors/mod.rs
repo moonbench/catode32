@@ -26,10 +26,12 @@ pub mod observing;
 pub mod pacing;
 pub mod pawing;
 pub mod playing;
+pub mod puzzled;
 pub mod self_grooming;
 pub mod sleeping;
 pub mod sniffing;
 pub mod startled;
+pub mod storming_off;
 pub mod stretching;
 pub mod sulking;
 pub mod together;
@@ -73,9 +75,11 @@ pub use napping::NappingBehavior;
 pub use observing::ObservingBehavior;
 pub use pacing::PacingBehavior;
 pub use playing::PlayingBehavior;
+pub use puzzled::PuzzledBehavior;
 pub use self_grooming::SelfGroomingBehavior;
 pub use sleeping::SleepingBehavior;
 pub use startled::StartledBehavior;
+pub use storming_off::StormingOffBehavior;
 pub use stretching::StretchingBehavior;
 pub use sulking::SulkingBehavior;
 pub use together::TogetherBehavior;
@@ -131,6 +135,8 @@ crate::dispatch_enum! {
         LeafDive(LeafDiveBehavior)                      = LeafDiveBehavior::new(),
         CritterPlay(CritterPlayBehavior)                = CritterPlayBehavior::new(),
         Yawning(YawningBehavior)(then)                  = YawningBehavior::new(then),
+        StormingOff(StormingOffBehavior)                = StormingOffBehavior::new(),
+        Puzzled(PuzzledBehavior)                        = PuzzledBehavior::new(),
     }
 }
 
@@ -159,6 +165,7 @@ const AUTO_SELECT_NAMES: &[BehaviorId] = &[
     BehaviorId::Startled,
     BehaviorId::Drinking,
     BehaviorId::Yawning,
+    BehaviorId::Puzzled,
 ];
 
 pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
@@ -381,6 +388,10 @@ fn print_skip_reason(id: BehaviorId, ctx: &GameContext) {
         BehaviorId::Startled => println!("Skipping startled. Courage: {:6.4}", ctx.courage),
         BehaviorId::Meandering => println!("Skipping meandering. Energy: {:6.4}", ctx.energy),
         BehaviorId::Drinking => println!("Skipping drinking. No water bowl here or on a playdate."),
+        BehaviorId::Puzzled => println!(
+            "Skipping puzzled. Curiosity: {:6.4}, focus: {:6.4}",
+            ctx.curiosity, ctx.focus
+        ),
         BehaviorId::Yawning => println!(
             "Skipping yawning. Energy: {:6.4}, hour: {}",
             ctx.energy, ctx.time_hours
@@ -413,6 +424,7 @@ fn to_next_default(id: BehaviorId) -> NextBehavior {
         BehaviorId::Chattering => NextBehavior::Chattering,
         BehaviorId::Drinking => NextBehavior::Drinking,
         BehaviorId::Yawning => NextBehavior::Yawning(YawnThen::Auto),
+        BehaviorId::Puzzled => NextBehavior::Puzzled,
         _ => NextBehavior::Idle,
     }
 }
@@ -441,6 +453,7 @@ fn can_trigger(id: BehaviorId, ctx: &GameContext) -> bool {
         BehaviorId::Playing => PlayingBehavior::can_trigger(ctx),
         BehaviorId::Drinking => DrinkingBehavior::can_trigger(ctx),
         BehaviorId::Yawning => YawningBehavior::can_trigger(ctx),
+        BehaviorId::Puzzled => PuzzledBehavior::can_trigger(ctx),
         _ => false,
     }
 }
@@ -501,6 +514,7 @@ fn base_priority(id: BehaviorId, ctx: &GameContext) -> u32 {
         BehaviorId::Playing => PlayingBehavior::priority(ctx, &mut rng),
         BehaviorId::Drinking => DrinkingBehavior::priority(ctx, &mut rng),
         BehaviorId::Yawning => YawningBehavior::priority(ctx, &mut rng),
+        BehaviorId::Puzzled => PuzzledBehavior::priority(ctx, &mut rng),
         _ => 100,
     }
 }

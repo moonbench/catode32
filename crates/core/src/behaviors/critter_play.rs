@@ -239,7 +239,7 @@ impl Behavior for CritterPlayBehavior {
 
     fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
         ctx.last_critter_play_minute = Some(ctx.game_minute());
-        self.go(Phase::Stalk, PoseId::WalkingSideNeutral);
+        self.go(Phase::Stalk, PoseId::WalkingSideDetermined);
         self.hits = 0;
         self.elapsed = 0.0;
         self.waited = 0.0;
@@ -314,7 +314,7 @@ impl Behavior for CritterPlayBehavior {
                 };
                 if (s.x - character.pos.x).abs() > STANDOFF + 8 {
                     // It's drifted off: creep after it.
-                    self.go(Phase::Stalk, PoseId::WalkingSideNeutral);
+                    self.go(Phase::Stalk, PoseId::WalkingSideDetermined);
                 } else if self.timer >= CROUCH_SECS && s.height <= REACH_HEIGHT {
                     let pose = pawing::paw_pose(ctx, true);
                     self.last_paw_frame = None;
