@@ -1328,6 +1328,20 @@ impl GameContext {
         }
     }
 
+    /// How far through its cycle the moon in the sky is right now (0 new,
+    /// 0.5 full), which says where it is: it rises later each day. Goes by
+    /// the phase shown (so the debug override and a playdate's host moon
+    /// move it too), how many days into that phase the host is on a
+    /// playdate (if its firmware says), else ours, and the hour.
+    pub fn moon_age(&self) -> f32 {
+        use crate::time_system::{moon_age_at, MOON_PHASE_DAYS};
+        let day_in_phase = crate::visit_world::guest(self)
+            .and_then(|g| g.host_moon_day)
+            .map_or(self.day_number % MOON_PHASE_DAYS, u32::from);
+        let hours = self.time_hours as f32 + self.time_minutes as f32 / 60.0;
+        moon_age_at(self.moon_phase, day_in_phase, hours)
+    }
+
     /// Work the season out from the day count again, as the clock does at
     /// midnight. Run after a load so a save from before the seasons moved
     /// to the calendar months shows the right one straight away.

@@ -49,8 +49,8 @@ use crate::{
     },
     t,
     time_system::{
-        day_of_year, moon_phase_for_day, witch_moon, Season, FALL_END, FALL_START, FULL_MOON, MOON_CYCLE_DAYS,
-        SPRING_START, SUMMER_START,
+        day_of_year, moon_age, moon_phase_for_day, witch_moon, Season, FALL_END, FALL_START, FULL_MOON,
+        MOON_CYCLE_DAYS, MOON_PHASE_DAYS, SPRING_START, SUMMER_START,
     },
     weather_system::WeatherSystem,
     ui::{
@@ -124,7 +124,7 @@ const PHASE_NAMES: [&str; 8] = [
     t!("Waning crescent"),
 ];
 /// Days in each of the moon's phases.
-const PHASE_DAYS: u32 = 6;
+const PHASE_DAYS: u32 = MOON_PHASE_DAYS;
 /// The night a full moon is fullest, from its first.
 const FULLEST: u32 = PHASE_DAYS / 2;
 const CRATERS: usize = 9;
@@ -193,14 +193,6 @@ fn craters(seed: u64) -> [Crater; CRATERS] {
         let (a, d) = (2.0 * PI * f(), (1.0 - r) * f().sqrt());
         Crater { u: d * a.cos(), v: d * a.sin(), r, sea }
     })
-}
-
-/// The moon's age at `hours` into `day`, as a share of its cycle: 0 new,
-/// 0.5 full. Each of the eight phases `moon_phase_for_day` names is
-/// centred on its eighth.
-fn moon_age(day: u32, hours: f32) -> f32 {
-    let d = (day % MOON_CYCLE_DAYS) as f32 + hours / 24.0;
-    ((d + 9.0) % MOON_CYCLE_DAYS as f32) / MOON_CYCLE_DAYS as f32
 }
 
 /// Whether a full moon begins on `day`.

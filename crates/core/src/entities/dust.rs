@@ -289,9 +289,9 @@ mod tests {
     const WH: i32 = 22;
     const FLOOR: i32 = 60;
 
-    fn beam_at(hours: f32, phase: u8, weather: Weather) -> DustBeam {
+    fn beam_at(hours: f32, moon_age: f32, weather: Weather) -> DustBeam {
         let mut d = DustBeam::new(WX, WY, WW, WH, FLOOR, 0xC0FFEE);
-        d.set_light(sky_light(hours, phase, weather));
+        d.set_light(sky_light(hours, moon_age, weather));
         d.fill();
         d
     }
@@ -306,7 +306,7 @@ mod tests {
 
     #[test]
     fn morning_beam_falls_to_the_right() {
-        let d = beam_at(8.0, 0, Weather::Clear);
+        let d = beam_at(8.0, 0.0, Weather::Clear);
         let (lo, hi) = floor_span(&d);
         let centre = WX + WW / 2;
         assert!((lo + hi) / 2 > centre, "floor span {lo}..{hi}");
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn evening_beam_falls_to_the_left() {
-        let d = beam_at(16.0, 0, Weather::Clear);
+        let d = beam_at(16.0, 0.0, Weather::Clear);
         let (lo, hi) = floor_span(&d);
         let centre = WX + WW / 2;
         assert!((lo + hi) / 2 < centre, "floor span {lo}..{hi}");
@@ -322,14 +322,14 @@ mod tests {
 
     #[test]
     fn beam_fans_out_wider_than_the_window() {
-        let d = beam_at(12.0, 0, Weather::Clear);
+        let d = beam_at(12.0, 0.0, Weather::Clear);
         let (lo, hi) = floor_span(&d);
         assert!(hi - lo > WW, "floor span {lo}..{hi}");
     }
 
     #[test]
     fn wall_beside_the_window_is_not_lit() {
-        let d = beam_at(8.0, 0, Weather::Clear);
+        let d = beam_at(8.0, 0.0, Weather::Clear);
         // Light heads right, so the wall left of the window stays dark.
         assert!(!d.contains((WX - 3) as f32, (WY + WH / 2) as f32));
         assert!(!d.contains((WX + WW / 2) as f32, (WY - 2) as f32));
@@ -337,14 +337,14 @@ mod tests {
 
     #[test]
     fn dark_skies_have_no_dust() {
-        assert_eq!(beam_at(23.0, 0, Weather::Clear).len(), 0);
-        assert_eq!(beam_at(12.0, 4, Weather::Storm).len(), 0);
+        assert_eq!(beam_at(23.0, 0.0, Weather::Clear).len(), 0);
+        assert_eq!(beam_at(12.0, 0.5, Weather::Storm).len(), 0);
     }
 
     #[test]
     fn full_moon_has_less_dust_than_clear_noon() {
-        let moon = beam_at(23.0, 4, Weather::Clear);
-        let noon = beam_at(12.0, 4, Weather::Clear);
+        let moon = beam_at(23.0, 0.5, Weather::Clear);
+        let noon = beam_at(12.0, 0.5, Weather::Clear);
         assert!(moon.len() > 0);
         assert!(moon.len() < noon.len());
         assert_eq!(noon.len(), MAX_DUST);
@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn motes_stay_lit_and_count_holds() {
-        let mut d = beam_at(9.5, 0, Weather::Clear);
+        let mut d = beam_at(9.5, 0.0, Weather::Clear);
         for _ in 0..3000 {
             d.update(1.0 / 30.0);
             assert!(d.len() <= d.target());
@@ -366,9 +366,9 @@ mod tests {
 
     #[test]
     fn clouds_thin_out_the_dust() {
-        let mut d = beam_at(12.0, 0, Weather::Clear);
+        let mut d = beam_at(12.0, 0.0, Weather::Clear);
         assert_eq!(d.len(), MAX_DUST);
-        d.set_light(sky_light(12.0, 0, Weather::Overcast));
+        d.set_light(sky_light(12.0, 0.0, Weather::Overcast));
         for _ in 0..1800 {
             d.update(1.0 / 30.0);
         }

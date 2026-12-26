@@ -496,7 +496,9 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
     buf[5] = env.minute;
     buf[6] = weather_to_wire(env.weather);
     buf[7] = season_to_wire(env.season);
-    buf[8] = env.moon_phase;
+    // The phase in the low bits, then one more than the days into it, so
+    // zero (from an older host) means it didn't say.
+    buf[8] = env.moon_phase % 8 | env.moon_day.map_or(0, |d| (d.min(MOON_DAY_MAX) + 1) << 3);
     buf[9] = env.temperature as u8;
     buf[10] = env.meteor_shower as u8 | (env.station_owned as u8) << 1 | (env.station_damaged as u8) << 2;
     buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
@@ -507,6 +509,9 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
     buf[15..17].copy_from_slice(&env.year.to_le_bytes());
     buf
 }
+
+/// Most days into a moon phase a `venv` moon byte carries.
+const MOON_DAY_MAX: u8 = crate::time_system::MOON_PHASE_DAYS as u8 - 1;
 
 /// Set in a `venv`'s holiday byte when the host sent its holidays.
 /// [`crate::holidays::Holiday`] uses the low bits.
@@ -524,7 +529,8 @@ pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
         minute: data[5],
         weather: weather_from_wire(data[6]),
         season: season_from_wire(data[7]),
-        moon_phase: data[8],
+        moon_phase: data[8] & 7,
+        moon_day: (data[8] >> 3).checked_sub(1).filter(|&d| d <= MOON_DAY_MAX),
         temperature: data[9] as i8,
         meteor_shower: data[10] & 1 != 0,
         station_owned: data[10] & 2 != 0,

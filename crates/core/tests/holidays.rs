@@ -221,6 +221,7 @@ fn host_env(holidays: Option<Holidays>, year: u16) -> HostEnv {
         weather: Weather::Snow,
         season: Season::Winter,
         moon_phase: 1,
+        moon_day: None,
         temperature: -4,
         meteor_shower: false,
         station_owned: false,

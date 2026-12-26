@@ -223,7 +223,8 @@ impl Scene for TreehouseScene {
         self.draw_platform_mid(renderer);
         let mg = self.base.environment.camera_offset(Layer::Midground);
         if crate::scenes::starmap_scene::telescope_here(ctx) {
-            draw_telescope(renderer, TELESCOPE_MID_X - mg, ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0);
+            let hours = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
+            draw_telescope(renderer, TELESCOPE_MID_X - mg, hours, ctx.moon_age());
         }
         draw_icicles(renderer, ctx.temperature, -mg, 0, ICICLES);
         if ctx.holidays().has(Holiday::WinterFest) {
@@ -247,10 +248,11 @@ impl Scene for TreehouseScene {
 }
 
 /// The telescope on its tripod, the tripod's middle at screen x `mid`.
-/// While the moon is rising on the left (the first half of its arc) the
-/// tube points up that way; the rest of the time, up to the right.
-fn draw_telescope(renderer: &mut Renderer, mid: i32, hours: f32) {
-    let left = (0.0..0.5).contains(&crate::sky::moon_arc(hours));
+/// While the moon (`moon_age` through its cycle) is rising on the left (the
+/// first half of its arc) the tube points up that way; the rest of the
+/// time, up to the right.
+fn draw_telescope(renderer: &mut Renderer, mid: i32, hours: f32, moon_age: f32) {
+    let left = (0.0..0.5).contains(&crate::sky::moon_arc(hours, moon_age));
     let tripod_x = mid - TRIPOD.width as i32 / 2;
     let top = TELESCOPE_FEET_Y + 1 - TRIPOD.height as i32 - TRIPOD_UNDER_TUBE.1;
     let tube_x = if left {

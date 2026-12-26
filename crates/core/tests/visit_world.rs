@@ -38,6 +38,7 @@ fn host_env(room: SceneId) -> HostEnv {
         weather: Weather::Storm,
         season: Season::Winter,
         moon_phase: 5,
+        moon_day: Some(4),
         temperature: -3,
         meteor_shower: true,
         station_owned: true,

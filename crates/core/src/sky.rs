@@ -19,8 +19,10 @@ const SUN_X_END: f32 = 180.0;
 const SUN_Y_HORIZON: f32 = 14.0;
 const SUN_Y_PEAK: f32 = 2.0;
 
-const MOON_RISE: f32 = 17.0;
-const MOON_SET: f32 = 29.0;
+/// The sun is highest midway through its day.
+const SUN_NOON: f32 = (SUN_RISE + SUN_SET) / 2.0;
+/// Hours the moon is up each time it rises.
+const MOON_UP_HOURS: f32 = 12.0;
 const MOON_X_START: f32 = -20.0;
 const MOON_X_END: f32 = 180.0;
 const MOON_Y_HORIZON: f32 = 14.0;
@@ -1158,7 +1160,7 @@ impl SkyRenderer {
         if time_cat.show_stars() {
             self.draw_stars(renderer, ctx, bg_offset);
         }
-        self.draw_moon(renderer, ctx.moon_phase, hours_f, bg_offset);
+        self.draw_moon(renderer, ctx.moon_phase, ctx.moon_age(), hours_f, bg_offset);
         self.draw_sun(renderer, hours_f, bg_offset, ctx.temperature);
         if let Some(ss) = &self.shooting_star {
             ss.draw(renderer);
@@ -1252,6 +1254,7 @@ impl SkyRenderer {
         &self,
         renderer: &mut Renderer,
         moon_phase: u8,
+        moon_age: f32,
         hours_f: f32,
         camera_offset: i32,
     ) {
@@ -1260,7 +1263,7 @@ impl SkyRenderer {
             .copied()
             .flatten();
 
-        let t = moon_arc(hours_f);
+        let t = moon_arc(hours_f, moon_age);
         let x = (MOON_X_START + t * (MOON_X_END - MOON_X_START)) as i32;
         let y = (MOON_Y_HORIZON - (MOON_Y_HORIZON - MOON_Y_PEAK) * 4.0 * t * (1.0 - t)) as i32;
 
@@ -1368,31 +1371,39 @@ fn weather_light(weather: Weather) -> f32 {
     }
 }
 
-/// Fraction of the moon's disc that's lit for a 0-7 phase (0 new, 4 full).
-fn moon_illumination(moon_phase: u8) -> f32 {
-    let a = (moon_phase % 8) as f32 * core::f32::consts::PI / 4.0;
-    (1.0 - a.cos()) / 2.0
+/// Fraction of the moon's disc that's lit at `moon_age` (0 new, 0.5 full).
+fn moon_illumination(moon_age: f32) -> f32 {
+    (1.0 - (2.0 * core::f32::consts::PI * moon_age).cos()) / 2.0
 }
 
-/// How far along its arc across the sky the moon is at `hours_f` (0..24):
-/// 0 as it rises on the left, 0.5 at its height, 1 as it sets on the
-/// right; past 1 while it's down.
-pub(crate) fn moon_arc(hours_f: f32) -> f32 {
-    let mh = if hours_f >= MOON_RISE { hours_f } else { hours_f + 24.0 };
-    (mh - MOON_RISE) / (MOON_SET - MOON_RISE)
+/// How far along its arc across the sky the moon is at `hours_f` (0..24)
+/// when it's `moon_age` through its cycle (0 new, 0.5 full): 0 as it rises
+/// on the left, 0.5 at its height, 1 as it sets on the right; past 1 while
+/// it's down.
+///
+/// It's highest `moon_age` of a day after the sun, as the star map's
+/// orrery has it: a new moon goes over with the sun, a first quarter at
+/// sunset, a full moon at midnight and a last quarter at dawn. So it rises
+/// a little later every day.
+pub(crate) fn moon_arc(hours_f: f32, moon_age: f32) -> f32 {
+    let rise = SUN_NOON + moon_age * 24.0 - MOON_UP_HOURS / 2.0;
+    let since = (hours_f - rise) % 24.0;
+    let since = if since < 0.0 { since + 24.0 } else { since };
+    since / MOON_UP_HOURS
 }
 
-/// The light from whichever body is up at `hours_f` (0..24). The sun wins
-/// in the evening overlap where both arcs are in the sky.
-pub fn sky_light(hours_f: f32, moon_phase: u8, weather: Weather) -> Option<SkyLight> {
+/// The light from whichever body is up at `hours_f` (0..24), with the moon
+/// `moon_age` through its cycle (0 new, 0.5 full). The sun wins while it's
+/// up, even with the moon in the sky too.
+pub fn sky_light(hours_f: f32, moon_age: f32, weather: Weather) -> Option<SkyLight> {
     let (t, base) = if (SUN_RISE..SUN_SET).contains(&hours_f) {
         ((hours_f - SUN_RISE) / (SUN_SET - SUN_RISE), 1.0)
     } else {
-        let t = moon_arc(hours_f);
+        let t = moon_arc(hours_f, moon_age);
         if !(0.0..=1.0).contains(&t) {
             return None;
         }
-        (t, MOON_LIGHT * moon_illumination(moon_phase))
+        (t, MOON_LIGHT * moon_illumination(moon_age))
     };
     let elevation = 4.0 * t * (1.0 - t);
     let strength = base * (0.35 + 0.65 * elevation) * weather_light(weather);
@@ -1409,7 +1420,7 @@ pub fn sky_light(hours_f: f32, moon_phase: u8, weather: Weather) -> Option<SkyLi
 /// `sky_light` for the current game time.
 pub fn sky_light_now(ctx: &GameContext) -> Option<SkyLight> {
     let hours_f = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
-    sky_light(hours_f, ctx.moon_phase, ctx.weather)
+    sky_light(hours_f, ctx.moon_age(), ctx.weather)
 }
 
 #[cfg(test)]
@@ -1418,8 +1429,8 @@ mod light_tests {
 
     #[test]
     fn morning_sun_shines_right_and_evening_left() {
-        let am = sky_light(8.0, 0, Weather::Clear).unwrap();
-        let pm = sky_light(16.0, 0, Weather::Clear).unwrap();
+        let am = sky_light(8.0, 0.0, Weather::Clear).unwrap();
+        let pm = sky_light(16.0, 0.0, Weather::Clear).unwrap();
         assert!(am.dir_x > 0.0);
         assert!(pm.dir_x < 0.0);
         assert!((am.dir_x + pm.dir_x).abs() < 1e-4);
@@ -1427,8 +1438,8 @@ mod light_tests {
 
     #[test]
     fn noon_is_brightest_and_overhead() {
-        let noon = sky_light(12.0, 0, Weather::Clear).unwrap();
-        let am = sky_light(7.0, 0, Weather::Clear).unwrap();
+        let noon = sky_light(12.0, 0.0, Weather::Clear).unwrap();
+        let am = sky_light(7.0, 0.0, Weather::Clear).unwrap();
         assert!(noon.dir_x.abs() < 0.01);
         assert!(noon.elevation > 0.99);
         assert!(noon.strength > am.strength);
@@ -1436,26 +1447,44 @@ mod light_tests {
 
     #[test]
     fn new_moon_and_storms_are_dark() {
-        assert!(sky_light(23.0, 0, Weather::Clear).is_none());
-        assert!(sky_light(12.0, 4, Weather::Storm).is_none());
+        assert!(sky_light(23.0, 0.0, Weather::Clear).is_none());
+        assert!(sky_light(12.0, 0.5, Weather::Storm).is_none());
     }
 
     #[test]
     fn full_moon_is_dimmer_than_sun_and_brighter_than_crescent() {
-        let full = sky_light(23.0, 4, Weather::Clear).unwrap();
-        let cres = sky_light(23.0, 1, Weather::Clear).unwrap();
-        let sun = sky_light(12.0, 4, Weather::Clear).unwrap();
+        let full = sky_light(23.0, 0.5, Weather::Clear).unwrap();
+        let sun = sky_light(12.0, 0.5, Weather::Clear).unwrap();
         assert!(full.strength < sun.strength);
-        assert!(cres.strength < full.strength);
+        // A crescent is never up that late, so compare the discs.
+        assert!(moon_illumination(0.125) < moon_illumination(0.5));
     }
 
     #[test]
     fn clouds_dim_the_light() {
-        let clear = sky_light(12.0, 0, Weather::Clear).unwrap();
-        let cloudy = sky_light(12.0, 0, Weather::Cloudy).unwrap();
-        let overcast = sky_light(12.0, 0, Weather::Overcast).unwrap();
+        let clear = sky_light(12.0, 0.0, Weather::Clear).unwrap();
+        let cloudy = sky_light(12.0, 0.0, Weather::Cloudy).unwrap();
+        let overcast = sky_light(12.0, 0.0, Weather::Overcast).unwrap();
         assert!(cloudy.strength < clear.strength);
         assert!(overcast.strength < cloudy.strength);
+    }
+
+    /// The moon is highest its age's share of a day after the sun (as the
+    /// star map has it), and rises a little later each day without
+    /// jumping at midnight.
+    #[test]
+    fn the_moon_rises_later_through_its_cycle() {
+        for (age, highest) in [(0.0, 12.0), (0.25, 18.0), (0.5, 0.0), (0.75, 6.0)] {
+            assert!((moon_arc(highest, age) - 0.5).abs() < 1e-4, "age {age}");
+        }
+        use crate::time_system::moon_age;
+        for day in 0..96 {
+            let before = moon_arc(23.99, moon_age(day, 23.99));
+            let after = moon_arc(0.0, moon_age(day + 1, 0.0));
+            // The arc wraps from 2 (down) to 0 (rising).
+            let d = (after - before).abs();
+            assert!(d < 0.01 || (2.0 - d).abs() < 0.01, "day {day}: {before} -> {after}");
+        }
     }
 }
 

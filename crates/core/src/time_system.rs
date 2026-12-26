@@ -10,14 +10,37 @@ pub const MOON_PHASES: [&str; 8] = [
     "New", "Wax Cres", "1st Qtr", "Wax Gib", "Full", "Wan Gib", "3rd Qtr", "Wan Cres",
 ];
 
+/// Days each of the eight phases lasts.
+pub const MOON_PHASE_DAYS: u32 = 6;
+
 /// Index into [`MOON_PHASES`] for an in-game day. Each phase lasts 6 days,
 /// so a whole cycle is 48 days.
 pub fn moon_phase_for_day(day: u32) -> u8 {
-    ((day / 6 + 2) % 8) as u8
+    ((day / MOON_PHASE_DAYS + 2) % 8) as u8
 }
 
 /// Days from one full moon to the next.
 pub const MOON_CYCLE_DAYS: u32 = 48;
+
+/// The moon's age at `hours` into `day`, as a share of its cycle: 0 new,
+/// 0.5 full. Each of the eight phases `moon_phase_for_day` names is
+/// centred on its eighth.
+pub fn moon_age(day: u32, hours: f32) -> f32 {
+    moon_age_at(moon_phase_for_day(day), day % MOON_PHASE_DAYS, hours)
+}
+
+/// The moon's age (0 new, 0.5 full) `day_in_phase` days and `hours` into
+/// `phase`: the phase's eighth of the cycle, run through evenly over its
+/// days.
+pub fn moon_age_at(phase: u8, day_in_phase: u32, hours: f32) -> f32 {
+    let into = (day_in_phase as f32 + hours / 24.0) / MOON_PHASE_DAYS as f32;
+    let age = ((phase % 8) as f32 + into - 0.5) / 8.0;
+    if age < 0.0 {
+        age + 1.0
+    } else {
+        age
+    }
+}
 
 /// The `MOON_PHASES` index of the full moon.
 pub const FULL_MOON: u8 = 4;
@@ -43,7 +66,7 @@ pub fn witch_moon(day_number: u32, season_offset: u16) -> bool {
     if moon_phase_for_day(day_number) != FULL_MOON {
         return false;
     }
-    let start = day_number - day_number % 6;
+    let start = day_number - day_number % MOON_PHASE_DAYS;
     let d = day_of_year(start, season_offset);
     (FALL_END - MOON_CYCLE_DAYS..FALL_END).contains(&d)
 }

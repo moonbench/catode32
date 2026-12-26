@@ -75,6 +75,9 @@ pub struct HostEnv {
     pub weather: Weather,
     pub season: Season,
     pub moon_phase: u8,
+    /// Days into its moon phase the host is (`None` if its firmware
+    /// doesn't say), so the moon rises where it does there.
+    pub moon_day: Option<u8>,
     pub temperature: i8,
     pub meteor_shower: bool,
     pub station_owned: bool,
@@ -100,6 +103,7 @@ impl HostEnv {
             weather: ctx.weather,
             season: ctx.season,
             moon_phase: ctx.moon_phase,
+            moon_day: Some((ctx.day_number % crate::time_system::MOON_PHASE_DAYS) as u8),
             temperature: ctx.temperature.clamp(i8::MIN as f32, i8::MAX as f32) as i8,
             meteor_shower: ctx.meteor_shower_timer > 0.0,
             station_owned: ctx.weather_station.owned,
@@ -133,6 +137,7 @@ impl HostEnv {
             };
             guest.host_holidays = self.holidays;
             guest.host_year = self.year as u32;
+            guest.host_moon_day = self.moon_day;
         }
     }
 }
@@ -303,6 +308,9 @@ pub struct GuestWorld {
     pub host_holidays: Option<crate::holidays::Holidays>,
     /// The host's in-game year (low 16 bits).
     pub host_year: u32,
+    /// Days into its moon phase the host is (`None` until it says, or if
+    /// its firmware doesn't).
+    pub host_moon_day: Option<u8>,
     /// Seconds until we may ask the host for its room again.
     pub ask_cooldown: f32,
 }
@@ -334,6 +342,7 @@ pub fn begin_guest(ctx: &mut GameContext) {
             plants: HostPlants::default(),
             host_holidays: None,
             host_year: 0,
+            host_moon_day: None,
             ask_cooldown: 0.0,
         });
     }

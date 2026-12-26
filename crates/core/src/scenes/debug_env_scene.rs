@@ -6,7 +6,7 @@ use crate::{
     input::Buttons,
     render::Renderer,
     scene::{Scene, SceneId},
-    time_system::{Season, Weather, MOON_PHASES},
+    time_system::{moon_phase_for_day, Season, Weather, MOON_PHASES},
     ui::settings::{SettingItem, SettingValue, Settings, SettingsResult},
 };
 
@@ -145,8 +145,17 @@ impl DebugEnvScene {
     }
 
     fn apply_values(&self, ctx: &mut GameContext) {
+        // What the screen opened with: a row left alone doesn't overwrite
+        // what a new day brings.
+        let (old_season, old_moon) = (ctx.season, ctx.moon_phase);
         if let Some(SettingValue::Int { value, .. }) = self.settings.value(DAY_IDX) {
-            ctx.day_number = (*value).max(0) as u32;
+            let day = (*value).max(0) as u32;
+            if day != ctx.day_number {
+                // The day's own moon and season, as the clock does at midnight.
+                ctx.day_number = day;
+                ctx.moon_phase = moon_phase_for_day(day);
+                ctx.sync_season();
+            }
         }
         if let Some(SettingValue::Int { value, .. }) = self.settings.value(HOUR_IDX) {
             ctx.time_hours = (*value).clamp(0, 23) as u8;
@@ -155,10 +164,14 @@ impl DebugEnvScene {
             ctx.time_minutes = (*value).clamp(0, 59) as u8;
         }
         if let Some(SettingValue::Choice { index, .. }) = self.settings.value(SEASON_IDX) {
-            ctx.season = season_from_index(*index);
+            if season_from_index(*index) != old_season {
+                ctx.season = season_from_index(*index);
+            }
         }
         if let Some(SettingValue::Choice { index, .. }) = self.settings.value(MOON_IDX) {
-            ctx.moon_phase = (*index).min(MOON_PHASES.len() - 1) as u8;
+            if *index != old_moon as usize {
+                ctx.moon_phase = (*index).min(MOON_PHASES.len() - 1) as u8;
+            }
         }
         if let Some(SettingValue::Choice { index, .. }) = self.settings.value(WEATHER_IDX) {
             ctx.weather = weather_from_index(*index);
