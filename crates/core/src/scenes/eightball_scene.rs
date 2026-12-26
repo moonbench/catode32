@@ -102,9 +102,6 @@ const REVEAL_SECS: f32 = 0.7;
 /// Seconds the close-up stays before pulling back to the cat.
 const CLOSE_UP_SECS: f32 = 4.0;
 
-/// 4x4 ordered-dither thresholds, 0..16.
-const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-
 #[derive(Clone, Copy, PartialEq)]
 enum State {
     Idle,
@@ -214,7 +211,7 @@ impl EightBallScene {
         if level < 16 {
             for y in (32 - WIN_B)..=(32 + WIN_B) {
                 for x in (64 - WIN_A)..=(64 + WIN_A) {
-                    if BAYER[(y & 3) as usize][(x & 3) as usize] >= level && inside_window(x, y) {
+                    if !crate::ui::dither::lit(x, y, level) && inside_window(x, y) {
                         r.draw_pixel(Point::new(x, y), false);
                     }
                 }

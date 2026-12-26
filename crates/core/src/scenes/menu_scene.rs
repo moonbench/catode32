@@ -68,6 +68,12 @@ const MINIGAMES: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Game of Life"), icon: Some(icons::LIFE), submenu: None, action: Some(Go(SceneId::Life)), confirm: None, confirm_on_vacation: END_VAC },
 ];
 
+/// Every minigame's menu icon (the crystal ball shows one as a game to
+/// play together).
+pub(crate) fn minigame_icons() -> impl Iterator<Item = &'static [u8]> {
+    MINIGAMES.iter().filter_map(|m| m.icon)
+}
+
 const TOOLS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Calculator"),    icon: Some(icons::CALCULATOR), submenu: None, action: Some(Go(SceneId::Calculator)),   confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Unit Converter"), icon: Some(icons::CONVERT),  submenu: None, action: Some(Go(SceneId::Converter)),    confirm: None, confirm_on_vacation: END_VAC },

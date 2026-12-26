@@ -58,7 +58,7 @@ const PLANT_SURFACES: &[PlantSurface] = &[
 ];
 
 /// Wide enough to pan the couch fully into view at the far right.
-const WORLD_WIDTH: i32 = 388;
+pub(crate) const WORLD_WIDTH: i32 = 388;
 const CHAR_WORLD_X: i32 = 100;
 const CHAR_WORLD_Y: i32 = 64;
 

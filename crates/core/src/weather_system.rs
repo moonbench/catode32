@@ -230,7 +230,17 @@ impl WeatherSystem {
     /// duration.
     pub fn get_forecast(&self, ctx: &GameContext, hours: u32) -> Vec<ForecastEntry, FORECAST_MAX_ENTRIES> {
         let mut out: Vec<ForecastEntry, FORECAST_MAX_ENTRIES> = Vec::new();
+        self.walk_forecast(ctx, hours, |e| out.push(e).is_ok() && !out.is_full());
+        out
+    }
 
+    /// Run the forecast forward, handing each spell to `f` in order (the
+    /// current weather and what's left of it first), until at least `hours`
+    /// are covered or `f` returns false. Nothing is kept, so it can look as
+    /// far ahead as asked. Like the real chain from here on, except that
+    /// today's season and temperature are held fixed: the further ahead,
+    /// the more the real weather can part from it.
+    pub fn walk_forecast(&self, ctx: &GameContext, hours: u32, mut f: impl FnMut(ForecastEntry) -> bool) {
         let mut current = ctx.weather;
         let mut step = ctx.weather_step;
         let season = ctx.season;
@@ -238,11 +248,13 @@ impl WeatherSystem {
         let remaining = ctx.weather_timer.max(0.0);
         let mut shower_timer = ctx.meteor_shower_timer.max(0.0);
 
-        let _ = out.push(ForecastEntry {
+        if !f(ForecastEntry {
             weather: current,
             duration_minutes: remaining as u32,
             meteor_shower: shower_timer > 0.0,
-        });
+        }) {
+            return;
+        }
 
         let mut total_minutes = remaining;
         let target_minutes = (hours * 60) as f32;
@@ -250,14 +262,14 @@ impl WeatherSystem {
         // Consume the shower timer over the current weather's remaining window.
         shower_timer = (shower_timer - remaining).max(0.0);
 
-        while total_minutes < target_minutes && !out.is_full() {
+        while total_minutes < target_minutes {
             let (shower_start, shower_dur) = compute_meteor_shower(step, season);
             if shower_start {
                 shower_timer = shower_timer.max(shower_dur as f32);
             }
             let (next_weather, duration) =
                 compute_transition(step, current, season, temperature);
-            let _ = out.push(ForecastEntry {
+            let more = f(ForecastEntry {
                 weather: next_weather,
                 duration_minutes: duration,
                 meteor_shower: shower_timer > 0.0,
@@ -266,8 +278,9 @@ impl WeatherSystem {
             current = next_weather;
             step = step.wrapping_add(1);
             shower_timer = (shower_timer - duration as f32).max(0.0);
+            if !more {
+                break;
+            }
         }
-
-        out
     }
 }

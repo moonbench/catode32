@@ -12,6 +12,7 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::store_scene::StoreSection,
     temperature_system::get_temperature,
+    scenes::thermograph::Thermograph,
     ui::wrap::{wrap, SMALL_CHAR_W},
     time_system::Weather,
     weather_system::{ForecastEntry, WeatherSystem, FORECAST_MAX_ENTRIES},
@@ -21,8 +22,6 @@ const COL_W: i32 = 26;
 const LABEL_Y: i32 = 13;
 const ICON_Y: i32 = 25;
 const ICON_X_OFF: i32 = (COL_W - 15) / 2;
-const METEOR_Y: i32 = 43;
-const METEOR_X_OFF: i32 = (COL_W - 13) / 2;
 const NUM_SLOTS: usize = 24;
 const INTERVAL_H: u32 = 3;
 const VIS_COLS: usize = (128 / COL_W) as usize;
@@ -39,11 +38,17 @@ const MSG_LINE_H: i32 = 7;
 const MSG_MAX_LINES: usize = 3;
 const FOOTER_Y: i32 = 54;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Face {
+    Icons,
+    /// The thermograph: daily highs and lows.
+    Chart,
+}
+
 #[derive(Clone, Copy)]
 struct Slot {
     hour: u8,
     weather: Weather,
-    shower: bool,
     temp_c: f32,
 }
 
@@ -53,6 +58,8 @@ pub struct ForecastScene {
     scroll: usize,
     /// No working weather station: show only the current conditions.
     locked: bool,
+    face: Face,
+    chart: Thermograph,
 }
 
 impl ForecastScene {
@@ -62,6 +69,8 @@ impl ForecastScene {
             cursor: 0,
             scroll: 0,
             locked: false,
+            face: Face::Icons,
+            chart: Thermograph::new(),
         }
     }
 
@@ -112,14 +121,17 @@ fn fmt_hour(h: u8, out: &mut String<4>) {
     }
 }
 
-fn fmt_temp(temp: f32, out: &mut String<6>) {
-    out.clear();
-    let rounded = if temp >= 0.0 {
+fn round_temp(temp: f32) -> i32 {
+    if temp >= 0.0 {
         (temp + 0.5) as i32
     } else {
         -((-temp + 0.5) as i32)
-    };
-    let _ = write!(out, "{}C", rounded);
+    }
+}
+
+fn fmt_temp(temp: f32, out: &mut String<6>) {
+    out.clear();
+    let _ = write!(out, "{}C", round_temp(temp));
 }
 
 fn day_icon(weather: Weather) -> &'static [u8] {
@@ -176,16 +188,12 @@ fn build_slots(
 
         let mut cumul: i32 = 0;
         let mut weather = forecast.first().map(|e| e.weather).unwrap_or(Weather::Clear);
-        let mut shower = false;
 
         for entry in forecast {
             let next_cumul = cumul + entry.duration_minutes as i32;
             if next_cumul > eff_start && cumul < slot_end {
                 if cumul <= eff_start {
                     weather = entry.weather;
-                }
-                if entry.meteor_shower {
-                    shower = true;
                 }
             }
             cumul = next_cumul;
@@ -204,7 +212,6 @@ fn build_slots(
         let _ = slots.push(Slot {
             hour: slot_hour,
             weather,
-            shower,
             temp_c: temp,
         });
     }
@@ -215,6 +222,7 @@ impl Scene for ForecastScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.cursor = 0;
         self.scroll = 0;
+        self.face = Face::Icons;
         self.locked = !ctx.weather_station.working();
         if self.locked {
             self.slots.clear();
@@ -233,6 +241,7 @@ impl Scene for ForecastScene {
             ctx.season_offset,
             pet_seed,
         );
+        self.chart = Thermograph::build(ctx);
     }
 
     fn update(
@@ -247,6 +256,23 @@ impl Scene for ForecastScene {
                 return Some(SceneId::Store);
             }
             if buttons.was_just_pressed(Button::B) {
+                return Some(ctx.last_main_scene);
+            }
+            return None;
+        }
+        if buttons.was_just_pressed(Button::Menu2) {
+            self.face = match self.face {
+                Face::Icons => Face::Chart,
+                Face::Chart => Face::Icons,
+            };
+            return None;
+        }
+        if self.face == Face::Chart {
+            if buttons.was_just_pressed(Button::Left) {
+                self.chart.left();
+            } else if buttons.was_just_pressed(Button::Right) {
+                self.chart.right();
+            } else if buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::B) {
                 return Some(ctx.last_main_scene);
             }
             return None;
@@ -274,6 +300,10 @@ impl Scene for ForecastScene {
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
         if self.locked {
             self.draw_locked(ctx, renderer);
+            return;
+        }
+        if self.face == Face::Chart {
+            self.chart.draw(renderer);
             return;
         }
         if self.slots.is_empty() {
@@ -304,21 +334,6 @@ impl Scene for ForecastScene {
                 Point::new(col_x + ICON_X_OFF, ICON_Y),
                 SpriteOpts::default(),
             );
-
-            let is_night = slot.hour >= 20 || slot.hour < 6;
-            let sky_clear = matches!(
-                slot.weather,
-                Weather::Clear | Weather::Cloudy | Weather::Windy
-            );
-            if slot.shower && is_night && sky_clear {
-                renderer.draw_sprite_raw(
-                    icons::METEOR_SHOWER,
-                    13,
-                    13,
-                    Point::new(col_x + METEOR_X_OFF, METEOR_Y),
-                    SpriteOpts::default(),
-                );
-            }
         }
 
         // Highlight rectangle around the cursor column.

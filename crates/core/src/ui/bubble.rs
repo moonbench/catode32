@@ -63,7 +63,7 @@ pub enum BubbleIcon {
 }
 
 impl BubbleIcon {
-    fn data(self) -> &'static [u8] {
+    pub(crate) fn data(self) -> &'static [u8] {
         match self {
             BubbleIcon::Heart => HEART,
             BubbleIcon::Question => QUESTION,

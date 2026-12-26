@@ -124,9 +124,14 @@ fn power_loss_at_every_byte_never_loses_the_last_save() {
         f.budget = None; // power back on
 
         let (seq, back) = newest_payload(&mut f).expect("a save must survive");
+        let whole = (seq, &back) == (good_seq + 1, &next);
         if ok {
             assert_eq!((seq, &back), (good_seq + 1, &next), "budget {budget}");
-        } else {
+        } else if !whole {
+            // Cut short, the previous save stays newest. Unless all the
+            // write had left to program was 0xFF, which erased flash
+            // already holds (a header whose last CRC byte is 0xFF): then
+            // the new save is whole on the flash, and that's newest.
             assert_eq!((seq, &back), (good_seq, &good), "budget {budget}: previous save lost");
         }
 

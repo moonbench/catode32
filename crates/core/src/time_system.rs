@@ -208,6 +208,7 @@ impl TimeSystem {
                 ctx.weather,
                 ctx.pet_seed as u32,
             );
+            ctx.temp_history.record(ctx.day_number, ctx.temperature);
         }
 
         self.weather_system.update(mins_to_add, ctx);

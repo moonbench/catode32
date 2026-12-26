@@ -97,6 +97,10 @@ pub enum LocationAction {
     GoToStore(crate::scenes::store_scene::StoreSection),
     /// Open the vet (for medicine).
     GoToVet,
+    /// Look through the treehouse telescope: the star map.
+    Stargaze,
+    /// Look into the crystal ball on the bedroom dresser.
+    Gaze,
     Gardening(GardeningAction),
     /// Put an accessory on the cat, or take it off with `None`.
     Wear(Option<AccessoryId>),
@@ -441,6 +445,12 @@ fn build_page(
             }
             if !is_vacation {
                 push_item(items, t!("Wardrobe"), Some(icons::CAT), None, Some(Page::Wardrobe), None);
+            }
+            if current_scene == Some(SceneId::Treehouse) && crate::scenes::starmap_scene::telescope_here(ctx) {
+                push_item(items, t!("Telescope"), Some(icons::TELESCOPE), Some(LocationAction::Stargaze), None, None);
+            }
+            if current_scene == Some(SceneId::Bedroom) && crate::scenes::crystalball_scene::ball_here(ctx) {
+                push_item(items, t!("Crystal ball"), Some(icons::CRYSTAL_BALL), Some(LocationAction::Gaze), None, None);
             }
         }
         Page::Wardrobe => {

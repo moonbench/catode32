@@ -1128,6 +1128,8 @@ impl LocationScene {
                 return Some(SceneId::Store);
             }
             LocationAction::GoToVet => return Some(SceneId::Vet),
+            LocationAction::Stargaze => return Some(SceneId::StarMap),
+            LocationAction::Gaze => return Some(SceneId::CrystalBall),
             LocationAction::Wear(id) => {
                 if ctx.wear_accessory(id) && id.is_some() {
                     self.character.play_bursts(&mut ctx.rng, 6);

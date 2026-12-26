@@ -23,7 +23,7 @@ const PLANT_SURFACES: &[PlantSurface] = &[
 
 /// Wide enough that the bin past the end of the counter scrolls into view
 /// on the background layer, which pans across world x 0..203.
-const WORLD_WIDTH: i32 = 384;
+pub(crate) const WORLD_WIDTH: i32 = 384;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 

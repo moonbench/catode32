@@ -26,9 +26,11 @@ const TEMP_IDX: usize = 6;
 const STATION_IDX: usize = 7;
 const HOLIDAY_IDX: usize = 8;
 const SNOW_IDX: usize = 9;
+const TELESCOPE_IDX: usize = 10;
 
 /// The Snow row: how deep it looks outside, the real depth or a fixed one.
 const SNOWS: &[&str] = &["Auto", "0%", "25%", "50%", "100%"];
+const NO_YES: &[&str] = &["No", "Yes"];
 const SNOW_DEPTHS: [f32; 4] = [0.0, 0.25, 0.5, 1.0];
 
 fn snow_to_index(o: Option<f32>) -> usize {
@@ -137,6 +139,7 @@ impl DebugEnvScene {
             SettingItem::choice(t!("Station"), station_to_index(ctx), STATION_STATES),
             SettingItem::choice("Holiday", holiday_to_index(ctx.holiday_override), HOLIDAYS),
             SettingItem::choice("Snow", snow_to_index(ctx.snow_override), SNOWS),
+            SettingItem::choice("Telescope", ctx.telescope as usize, NO_YES),
         ];
         self.settings.open(&items);
     }
@@ -168,6 +171,9 @@ impl DebugEnvScene {
         }
         if let Some(SettingValue::Choice { index, .. }) = self.settings.value(SNOW_IDX) {
             ctx.snow_override = index.checked_sub(1).and_then(|i| SNOW_DEPTHS.get(i).copied());
+        }
+        if let Some(SettingValue::Choice { index, .. }) = self.settings.value(TELESCOPE_IDX) {
+            ctx.telescope = *index == 1;
         }
         if let Some(SettingValue::Choice { index, .. }) = self.settings.value(STATION_IDX) {
             // Only touch the station when the row was changed, so its age

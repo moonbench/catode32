@@ -37,6 +37,10 @@ pub mod eightball_scene;
 #[cfg(rgb_led)]
 pub mod flashlight_scene;
 pub mod forecast_scene;
+pub mod crystalball_scene;
+pub mod genome_scene;
+pub mod starmap_scene;
+pub mod thermograph;
 pub mod garage_scene;
 pub mod hanjie_scene;
 pub mod herding_scene;
@@ -171,6 +175,9 @@ use travel_scene::TravelScene;
 use stats_scene::StatsScene;
 use store_scene::StoreScene;
 use vet_scene::VetScene;
+use crystalball_scene::CrystalBallScene;
+use genome_scene::GenomeScene;
+use starmap_scene::StarMapScene;
 use sudokat_scene::SudokatScene;
 use sunnyspot_scene::SunnySpotScene;
 use tictactoe_scene::TicTacToeScene;
@@ -299,5 +306,8 @@ crate::dispatch_enum! {
         Remote(RemoteScene)                       = RemoteScene::new(),
         Converter(ConverterScene)                 = ConverterScene::new(),
         Vet(VetScene)                             = VetScene::new(),
+        Genome(GenomeScene)                       = GenomeScene::new(),
+        StarMap(StarMapScene)                     = StarMapScene::new(),
+        CrystalBall(CrystalBallScene)             = CrystalBallScene::new(),
     }
 }

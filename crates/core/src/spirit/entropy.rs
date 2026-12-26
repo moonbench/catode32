@@ -52,6 +52,42 @@ impl Source {
     }
 }
 
+/// How many stirs [`StirLog`] keeps.
+pub const LOG: usize = 8;
+
+/// The pool after each of the last few stirs, and what stirred it (RAM
+/// only, for the debug page).
+#[derive(Clone, Copy, Debug)]
+pub struct StirLog {
+    pools: [u64; LOG],
+    sources: [Source; LOG],
+    len: u8,
+    /// Where the next one goes.
+    next: u8,
+}
+
+impl StirLog {
+    pub const fn new() -> Self {
+        Self { pools: [0; LOG], sources: [Source::None; LOG], len: 0, next: 0 }
+    }
+
+    fn push(&mut self, pool: u64, source: Source) {
+        let i = self.next as usize;
+        self.pools[i] = pool;
+        self.sources[i] = source;
+        self.next = ((i + 1) % LOG) as u8;
+        self.len = (self.len + 1).min(LOG as u8);
+    }
+
+    /// The pool after each stir and what stirred it, newest first.
+    pub fn newest_first(&self) -> impl Iterator<Item = (u64, Source)> + '_ {
+        (1..=self.len as usize).map(move |k| {
+            let i = (self.next as usize + LOG - k) % LOG;
+            (self.pools[i], self.sources[i])
+        })
+    }
+}
+
 /// Fold `words` into the pool, then reseed `ctx.rng` from it. The old
 /// `ctx.rng` goes into the pool first, so nothing it held is lost.
 pub fn stir(ctx: &mut GameContext, source: Source, words: &[u32]) {
@@ -64,6 +100,7 @@ pub fn stir(ctx: &mut GameContext, source: Source, words: &[u32]) {
     ctx.rng = fold(pool);
     ctx.spirit.stirs = ctx.spirit.stirs.wrapping_add(1);
     ctx.spirit.last_stir = source;
+    ctx.spirit.stir_log.push(pool, source);
 }
 
 /// A nonzero 32-bit seed from the pool.

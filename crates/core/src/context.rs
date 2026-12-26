@@ -799,6 +799,15 @@ pub struct GameContext {
     /// [`crate::weather_system`]).
     pub snow_depth: f32,
     pub weather_station: crate::weather_station::WeatherStation,
+    /// Each day's high and low for the last two weeks, for the
+    /// thermograph (see [`crate::temp_history`]).
+    pub temp_history: crate::temp_history::TempHistory,
+    /// A telescope stands in the treehouse (bought at the store), opening
+    /// the star map.
+    pub telescope: bool,
+    /// A crystal ball stands on the bedroom dresser (bought at the store),
+    /// opening a look into the cat's inner life.
+    pub crystal_ball: bool,
 
     pub last_main_scene: SceneId,
     /// Store section a link asked the store to open on (runtime only, not
@@ -1150,6 +1159,9 @@ impl GameContext {
                 damaged: false,
                 installed_day: 0,
             },
+            temp_history: crate::temp_history::TempHistory::new(),
+            telescope: false,
+            crystal_ball: false,
 
             last_main_scene: SceneId::Inside,
             store_section: None,

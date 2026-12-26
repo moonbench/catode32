@@ -245,7 +245,7 @@ fn toy_label(toy: Option<ToyVariant>) -> &'static str {
     }
 }
 
-fn location_label(loc: Option<SceneId>) -> &'static str {
+pub(crate) fn location_label(loc: Option<SceneId>) -> &'static str {
     match loc {
         Some(SceneId::Inside) => t!("Living Room"),
         Some(SceneId::Bedroom) => t!("Bedroom"),
@@ -257,7 +257,7 @@ fn location_label(loc: Option<SceneId>) -> &'static str {
     }
 }
 
-fn weather_label(w: Option<FavWeather>) -> &'static str {
+pub(crate) fn weather_label(w: Option<FavWeather>) -> &'static str {
     match w {
         None => "?",
         Some(FavWeather::Sunny) => t!("sunny"),

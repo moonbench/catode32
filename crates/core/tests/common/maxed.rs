@@ -344,5 +344,14 @@ pub fn maxed_context() -> GameContext {
     ctx.weather_station.owned = true;
     ctx.weather_station.damaged = true;
     ctx.weather_station.installed_day = u32::MAX;
+    // Two full weeks of highs and lows, one day unrecorded, on a day
+    // number that takes the longest varint.
+    ctx.temp_history = catode32_core::temp_history::TempHistory::restore(
+        u32::MAX / 2,
+        (35, -5),
+        (0..catode32_core::temp_history::HISTORY_DAYS as i8).map(|i| if i == 5 { None } else { Some((20 + i, -i)) }),
+    );
+    ctx.telescope = true;
+    ctx.crystal_ball = true;
     ctx
 }

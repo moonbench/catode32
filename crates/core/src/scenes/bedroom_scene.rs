@@ -5,7 +5,7 @@ use crate::{
     entities::window_rain::Glass,
     assets::furniture::{
         draw_bed, draw_cat_bed_rim, draw_dresser, BASKET, BED_H, BED_MATTRESS_Y, CABINET_H, CABINET_W,
-        CAT_BED_RIM_WIDTH,
+        CAT_BED_RIM_WIDTH, CRYSTAL_BALL,
     },
     behaviors::climbing::Perch,
     context::GameContext,
@@ -14,8 +14,10 @@ use crate::{
     input::Buttons,
     location_scene::{draw_window_cutout, LocationScene},
     plant_system::PlantLayer,
-    render::Renderer,
+    rand::{child_seed, rand_range_f32},
+    render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
+    scenes::crystalball_scene::ball_here,
 };
 
 // The dresser stands on the left in the midground, with the laundry basket
@@ -26,7 +28,7 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 60, layer: PlantLayer::Midground,  x_min: DRESSER_X + CABINET_W + 3, x_max: BED_WORLD_X - 18 },
     // Top of the headboard.
     PlantSurface { y_snap: BED_Y, layer: PlantLayer::Midground,  x_min: BED_WORLD_X + 76, x_max: BED_WORLD_X + 80 },
-    // Top of the dresser.
+    // Top of the dresser (plants may stand in front of the crystal ball).
     PlantSurface { y_snap: DRESSER_Y, layer: PlantLayer::Midground, x_min: 2, x_max: 52 },
     // Right of the basket, under the window.
     PlantSurface { y_snap: BACKGROUND_FLOOR, layer: PlantLayer::Background, x_min: 104, x_max: 160 },
@@ -34,7 +36,7 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 29, layer: PlantLayer::Background, x_min: WINDOW_WORLD_X - 5, x_max: WINDOW_WORLD_X + 50 },
 ];
 
-const WORLD_WIDTH: i32 = 384;
+pub(crate) const WORLD_WIDTH: i32 = 384;
 const CHAR_WORLD_X: i32 = 164;
 const CHAR_WORLD_Y: i32 = 64;
 /// The bed stands at the right end of the midground, which pans across
@@ -59,11 +61,20 @@ const BASKET_WORLD_X: i32 = 50;
 const DRESSER_X: i32 = 0;
 const CABINET_FLOOR: i32 = 62;
 const DRESSER_Y: i32 = CABINET_FLOOR - CABINET_H;
+/// The crystal ball, once bought, stands in the middle of the dresser's top.
+const BALL_CENTER_X: i32 = DRESSER_X + CABINET_W / 2;
 // Window cutout at the right end of the back wall, the same size and
 // height as the living room's. Fully panned right it's above the bed.
 const WINDOW_WORLD_X: i32 = 112;
 const WINDOW_Y: i32 = -10;
 const WINDOW_W: i32 = 56;
+
+/// The star-field x the crystal ball's night starts from: the sky out of
+/// this window, widened to the whole screen. (The window shows the same
+/// patch wherever the camera is, as it scrolls with the sky.)
+pub(crate) fn ball_sky_left(day: u32) -> i32 {
+    crate::sky::star_window_left(day, 0) + WINDOW_WORLD_X + WINDOW_W / 2 - 64
+}
 const WINDOW_H: i32 = 36;
 /// The mattress's top edge, between the footboard and the pillow.
 const PERCHES: &[Perch] = &[Perch {
@@ -73,15 +84,50 @@ const PERCHES: &[Perch] = &[Perch {
     top_y: BED_Y + BED_MATTRESS_Y + 1,
 }];
 
+/// Each frame of the crystal ball's sparkle shows this long.
+const BALL_SPARKLE_FRAME_SECS: f32 = 0.15;
+/// Between sparkles it rests on its first frame for this long.
+const BALL_REST_SECS: (f32, f32) = (6.0, 20.0);
+
+/// The crystal ball resting on its first frame, now and then playing
+/// through the others (a sparkle) and resting again.
+struct BallSparkle {
+    rng: u32,
+    /// Seconds until it next sparkles, or, below zero, how far into it.
+    t: f32,
+}
+
+impl BallSparkle {
+    fn rest(&mut self) {
+        self.t = rand_range_f32(&mut self.rng, BALL_REST_SECS.0, BALL_REST_SECS.1);
+    }
+
+    fn update(&mut self, dt: f32) {
+        self.t -= dt;
+        if self.frame() >= CRYSTAL_BALL.frames.len() {
+            self.rest();
+        }
+    }
+
+    fn frame(&self) -> usize {
+        if self.t > 0.0 {
+            0
+        } else {
+            1 + (-self.t / BALL_SPARKLE_FRAME_SECS) as usize
+        }
+    }
+}
+
 pub struct BedroomScene {
     base: LocationScene,
+    ball: BallSparkle,
 }
 
 impl BedroomScene {
     pub fn new() -> Self {
         let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
         base.visit_anchor_x = CHAR_WORLD_X;
-        Self { base }
+        Self { base, ball: BallSparkle { rng: 1, t: BALL_REST_SECS.0 } }
     }
 
     fn draw_bed(&self, renderer: &mut Renderer) {
@@ -119,6 +165,10 @@ impl Scene for BedroomScene {
             BACKGROUND_FLOOR - BASKET.height as i32,
             false,
         );
+        // From a copy of the game's dice, so the ball doesn't shift them.
+        let mut peek = ctx.rng;
+        self.ball.rng = child_seed(&mut peek);
+        self.ball.rest();
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
@@ -133,6 +183,7 @@ impl Scene for BedroomScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        self.ball.update(dt);
         self.base.update(ctx, buttons, dt)
     }
 
@@ -161,6 +212,12 @@ impl Scene for BedroomScene {
         // wipe anything placed on it.
         let mg_offset = self.base.environment.camera_offset(Layer::Midground);
         draw_dresser(renderer, DRESSER_X - mg_offset, DRESSER_Y);
+        if ball_here(ctx) {
+            let x = BALL_CENTER_X - CRYSTAL_BALL.width as i32 / 2 - mg_offset;
+            let y = DRESSER_Y - CRYSTAL_BALL.height as i32;
+            let opts = SpriteOpts { frame: self.ball.frame(), ..SpriteOpts::default() };
+            renderer.draw_sprite(&CRYSTAL_BALL, Point::new(x, y), opts);
+        }
         self.draw_bed(renderer);
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.base.draw_plants(ctx, renderer, PlantLayer::Midground);

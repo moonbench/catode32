@@ -1,6 +1,7 @@
 pub mod bubble;
 pub mod burst;
 pub mod confirm;
+pub mod dither;
 pub mod keyboard;
 pub mod list_nav;
 pub mod location_menu;

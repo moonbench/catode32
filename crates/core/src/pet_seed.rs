@@ -256,6 +256,8 @@ pub fn next_expanded(state: &mut u64) -> u64 {
 
 /// Returns five `(courage, loyalty, mischievousness, curiosity, sociability)`
 /// offsets (mischief is applied negated, to manners) in roughly `[-TRAIT_MAGNITUDE, +TRAIT_MAGNITUDE]`, mean-centered.
+/// Drawn from the whole genome (its halves folded together), as temperament
+/// is in real cats: no one stretch of bases decides it.
 pub fn derive_trait_offsets(seed: u64) -> [i32; PERSONALITY_TRAITS] {
     let mut state = ((seed ^ (seed >> 32)) & 0xFFFF_FFFF) as u32;
     if state == 0 {
@@ -289,34 +291,30 @@ pub struct DerivedFavorites {
     pub least_fav_location: SceneId,
 }
 
-/// Uses the upper 32 bits of `seed` as the xorshift starting state, keeping
-/// derivation independent from `derive_trait_offsets` (which uses the lower).
+/// Who the cat is and what it likes, each gene read from its own stretch
+/// of the genome ([`Gene::bases`]). Saved at adoption, so changing this
+/// (or growing a list) only ever affects cats adopted afterwards.
 pub fn derive_favorites(seed: u64) -> DerivedFavorites {
-    let mut state = ((seed >> 32) & 0xFFFF_FFFF) as u32;
-    if state == 0 {
-        state = 1;
-    }
-    let mut next = || xorshift32(&mut state);
-
-    let gender = if next() % 2 == 0 {
+    let gender = if read(seed, Gene::Gender) % 2 == 0 {
         PetGender::Tom
     } else {
         PetGender::Queen
     };
-    let fav_weather = fav_weather_from_index(next());
+    let fav_weather = fav_weather_from_index(read(seed, Gene::Weather));
+    let star_sign = StarSign::from_index(read(seed, Gene::StarSign));
 
-    fn pick_two<T: Copy, const N: usize>(items: &[T; N], next: &mut impl FnMut() -> u32) -> (T, T) {
+    /// A favourite and a least favourite, never the same.
+    fn pick_two<T: Copy, const N: usize>(items: &[T; N], v: u32) -> (T, T) {
         let n = N as u32;
-        let fi = next() % n;
-        let li = (fi + 1 + next() % (n - 1)) % n;
+        let fi = v % n;
+        let li = (fi + 1 + (v / n) % (n - 1)) % n;
         (items[fi as usize], items[li as usize])
     }
 
-    let star_sign = StarSign::from_index(next());
-    let (fav_meal, least_fav_meal) = pick_two(&MEALS, &mut next);
-    let (fav_snack, least_fav_snack) = pick_two(&SNACKS, &mut next);
-    let (fav_toy, least_fav_toy) = pick_two(&TOY_VARIANTS, &mut next);
-    let (fav_location, least_fav_location) = pick_two(&LOCATIONS, &mut next);
+    let (fav_meal, least_fav_meal) = pick_two(&MEALS, read(seed, Gene::Meal));
+    let (fav_snack, least_fav_snack) = pick_two(&SNACKS, read(seed, Gene::Snack));
+    let (fav_toy, least_fav_toy) = pick_two(&TOY_VARIANTS, read(seed, Gene::Toy));
+    let (fav_location, least_fav_location) = pick_two(&LOCATIONS, read(seed, Gene::Room));
 
     DerivedFavorites {
         pet_gender: gender,
@@ -331,4 +329,72 @@ pub fn derive_favorites(seed: u64) -> DerivedFavorites {
         fav_location,
         least_fav_location,
     }
+}
+
+/// The genome as 32 bases, read from the top bit down, two bits each.
+pub const BASES: usize = 32;
+
+/// Something the genome decides at birth, from its own stretch of bases.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Gene {
+    Gender,
+    StarSign,
+    Weather,
+    Meal,
+    Snack,
+    Toy,
+    Room,
+}
+
+impl Gene {
+    pub const ALL: [Gene; 7] = [
+        Gene::Gender,
+        Gene::StarSign,
+        Gene::Weather,
+        Gene::Meal,
+        Gene::Snack,
+        Gene::Toy,
+        Gene::Room,
+    ];
+
+    /// The stretch this gene is read from: `(first base, how many)`.
+    /// Neighbours share a base or two, as overlapping genes do. Each is
+    /// wide enough for its list to grow to dozens (meals and snacks to
+    /// hundreds) and still come out near even.
+    pub const fn bases(self) -> (usize, usize) {
+        match self {
+            Gene::Gender => (0, 1),
+            Gene::StarSign => (1, 5),
+            Gene::Weather => (5, 4),
+            Gene::Meal => (9, 8),
+            Gene::Snack => (15, 7),
+            Gene::Toy => (22, 6),
+            Gene::Room => (26, 6),
+        }
+    }
+
+    /// The genome's bits in this gene's stretch.
+    pub const fn mask(self) -> u64 {
+        let (first, count) = self.bases();
+        let bits = 2 * count as u32;
+        ((1u64 << bits) - 1) << (64 - 2 * (first + count) as u32)
+    }
+}
+
+/// Gene `g`'s stretch of `seed`, stirred so every base in it counts. Each
+/// stirring step is a bijection on the stretch's bits, so its readings
+/// stay distinct and spread over the gene's choices as evenly as division
+/// allows (a one-base gender is exactly half and half).
+fn read(seed: u64, g: Gene) -> u32 {
+    let (first, count) = g.bases();
+    let bits = 2 * count as u32;
+    let m = (1u32 << bits) - 1;
+    let mut v = (seed >> (64 - 2 * (first + count) as u32)) as u32 & m;
+    let salt = (g as u32 + 1).wrapping_mul(0x9E37_79B9);
+    for k in 0..2 {
+        v ^= salt.rotate_left(11 * k) & m;
+        v = v.wrapping_mul(0x2C1B_3C6D) & m;
+        v ^= v >> (bits / 2);
+    }
+    v
 }

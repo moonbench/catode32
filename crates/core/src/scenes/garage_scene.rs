@@ -28,7 +28,7 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: BENCH_TOP_Y, layer: PlantLayer::Background, x_min: BENCH_X_START + 2, x_max: BENCH_X_END - 14 },
 ];
 
-const WORLD_WIDTH: i32 = 256;
+pub(crate) const WORLD_WIDTH: i32 = 256;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 

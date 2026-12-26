@@ -311,6 +311,29 @@ pub static MOON: Sprite = Sprite {
     fill_frames: Some(MOON_FILL_FRAMES),
 };
 
+/// The moon's phase at a glance, one frame per phase in `MOON_PHASES`
+/// order (new, waxing crescent, ... waning crescent): lit on the right
+/// while waxing. 8x8.
+const MOON_MINI_FRAMES: &[&[u8]] = &[
+    b"\x3c\x42\x81\x81\x81\x81\x42\x3c",
+    b"\x3c\x46\x87\x83\x83\x87\x46\x3c",
+    b"\x3c\x4e\x8f\x8f\x8f\x8f\x4e\x3c",
+    b"\x3c\x5e\x9f\xbf\xbf\x9f\x5e\x3c",
+    b"\x3c\x7e\xff\xff\xff\xff\x7e\x3c",
+    b"\x3c\x7a\xf9\xfd\xfd\xf9\x7a\x3c",
+    b"\x3c\x72\xf1\xf1\xf1\xf1\x72\x3c",
+    b"\x3c\x62\xe1\xc1\xc1\xe1\x62\x3c",
+];
+
+const MOON_MINI_FILL_FRAMES: &[&[u8]] = &[b"\x3c\x7e\xff\xff\xff\xff\x7e\x3c"];
+
+pub static MOON_MINI: Sprite = Sprite {
+    width: 8,
+    height: 8,
+    frames: MOON_MINI_FRAMES,
+    fill_frames: Some(MOON_MINI_FILL_FRAMES),
+};
+
 // ----- Vacation scene sprites --------------------------------------------
 
 const BUSH_FRAMES: &[&[u8]] = &[

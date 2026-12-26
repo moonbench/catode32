@@ -152,6 +152,14 @@ mod world {
     pub const BLE_FAMILIAR: u8 = 12;
     pub const BLE_RECENT: u8 = 13;
     pub const SNOW: u8 = 14;
+    /// The thermograph's history: today's day number and its high and low
+    /// so far, then the 14 days before it, oldest first, as (high, low)
+    /// i8 pairs (`NO_TEMP` high: no record).
+    pub const TEMP_HISTORY: u8 = 15;
+    /// Household extras as flag bits: bit 0, the treehouse telescope;
+    /// bit 1, the crystal ball on the bedroom dresser. Written only when
+    /// one is owned.
+    pub const EXTRAS: u8 = 16;
 }
 
 /// "None" for optional enum ids.
@@ -843,7 +851,25 @@ fn encode_world(ctx: &GameContext, w: &mut Writer) {
         w.u8(pack_bits(&[st.owned, st.damaged]));
         w.u32(st.installed_day);
     });
+    if let Some(((today, (hi, lo)), past)) = ctx.temp_history.parts() {
+        w.field(world::TEMP_HISTORY, |w| {
+            w.varint(today);
+            w.u8(hi as u8);
+            w.u8(lo as u8);
+            for hl in past {
+                let (hi, lo) = hl.unwrap_or((NO_TEMP, NO_TEMP));
+                w.u8(hi as u8);
+                w.u8(lo as u8);
+            }
+        });
+    }
+    if ctx.telescope || ctx.crystal_ball {
+        w.field(world::EXTRAS, |w| w.u8(pack_bits(&[ctx.telescope, ctx.crystal_ball])));
+    }
 }
+
+/// A day in the temperature history with no record.
+const NO_TEMP: i8 = i8::MIN;
 
 fn encode_plant(p: &Plant, w: &mut Writer) {
     w.varint(p.id);
@@ -1394,6 +1420,28 @@ pub fn decode_world(body: &[u8], ctx: &mut GameContext) {
                 ctx.weather_station.installed_day = r.u32()?;
                 Some(())
             })();
+        }
+        world::TEMP_HISTORY => {
+            let _ = (|| {
+                use crate::temp_history::{TempHistory, HISTORY_DAYS};
+                let today = r.varint()?;
+                let so_far = (r.u8()? as i8, r.u8()? as i8);
+                let mut past = [None; HISTORY_DAYS];
+                for day in past.iter_mut() {
+                    let (hi, lo) = (r.u8()? as i8, r.u8()? as i8);
+                    if hi != NO_TEMP {
+                        *day = Some((hi, lo));
+                    }
+                }
+                ctx.temp_history = TempHistory::restore(today, so_far, past.into_iter());
+                Some(())
+            })();
+        }
+        world::EXTRAS => {
+            if let Some(flags) = r.u8() {
+                ctx.telescope = bit(flags, 0);
+                ctx.crystal_ball = bit(flags, 1);
+            }
         }
         _ => {}
     });

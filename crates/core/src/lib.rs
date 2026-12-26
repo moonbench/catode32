@@ -94,6 +94,7 @@ pub mod sim_hooks;
 pub mod sleep_manager;
 pub mod spirit;
 pub mod storage;
+pub mod temp_history;
 pub mod temperature_system;
 pub mod together;
 pub mod time_system;

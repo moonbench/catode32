@@ -32,6 +32,10 @@ pub enum StoreAction {
     /// What this does depends on the station's state; it's resolved when
     /// picked (see `resolve_action`).
     BuyStation(StationDeal),
+    /// The treehouse telescope, once.
+    BuyTelescope,
+    /// The crystal ball for the bedroom dresser, once.
+    BuyCrystalBall,
     Leave,
 }
 
@@ -46,6 +50,8 @@ const SEEDS_PER_PACK: u8 = 3;
 const FERTILIZER_COST: u8 = 25;
 pub const STATION_COST: u8 = 80;
 pub const STATION_REPAIR_COST: u8 = 40;
+pub const TELESCOPE_COST: u8 = 90;
+pub const CRYSTAL_BALL_COST: u8 = 100;
 
 const MENU_WIDTH: i32 = 60;
 const ART_PANEL_X: i32 = 64;
@@ -167,6 +173,11 @@ const GARDEN: &[MenuItem<StoreAction>] = &[
     },
 ];
 
+const HOME: &[MenuItem<StoreAction>] = &[
+    MenuItem { label: t!("Telescope"), icon: None, submenu: None, action: Some(StoreAction::BuyTelescope), confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Crystal"), icon: None, submenu: None, action: Some(StoreAction::BuyCrystalBall), confirm: None, confirm_on_vacation: None },
+];
+
 const TRIPS: &[MenuItem<StoreAction>] = &[
     MenuItem {
         label: t!("Park"),
@@ -208,6 +219,7 @@ const ROOT: &[MenuItem<StoreAction>] = &[
     MenuItem { label: t!("Toys"),    icon: None, submenu: Some(TOYS),    action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Wardrobe"), icon: None, submenu: Some(WARDROBE), action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Garden"),  icon: None, submenu: Some(GARDEN),  action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Home"),    icon: None, submenu: Some(HOME),    action: None, confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Trips"),   icon: None, submenu: Some(TRIPS),   action: None, confirm: None, confirm_on_vacation: None },
     MenuItem {
         label: t!("Exit"),
@@ -404,7 +416,8 @@ impl StoreScene {
     }
 
     /// Turn a picked action into what it should do now, or a message to show
-    /// instead. Only the weather station depends on state.
+    /// instead. Only the weather station, the telescope, the crystal ball
+    /// and accessories depend on state.
     fn resolve_action(ctx: &GameContext, action: StoreAction) -> Result<StoreAction, &'static str> {
         match action {
             StoreAction::BuyStation(_) => {
@@ -417,6 +430,8 @@ impl StoreScene {
                     Err(t!("Already owned!"))
                 }
             }
+            StoreAction::BuyTelescope if ctx.telescope => Err(t!("Already owned!")),
+            StoreAction::BuyCrystalBall if ctx.crystal_ball => Err(t!("Already owned!")),
             StoreAction::BuyAccessory(id) | StoreAction::RepairAccessory(id) => {
                 match ctx.find_accessory(id) {
                     None => Ok(StoreAction::BuyAccessory(id)),
@@ -435,6 +450,16 @@ impl StoreScene {
         let mut buf: heapless::String<48> = heapless::String::new();
         match action {
             StoreAction::Leave => return None,
+            StoreAction::BuyTelescope => {
+                let mut cost_b: heapless::String<8> = heapless::String::new();
+                let _ = write!(cost_b, "{}", TELESCOPE_COST);
+                substitute(&mut buf, t!("{item}: {cost}c"), &[("item", t!("Telescope")), ("cost", cost_b.as_str())]);
+            }
+            StoreAction::BuyCrystalBall => {
+                let mut cost_b: heapless::String<8> = heapless::String::new();
+                let _ = write!(cost_b, "{}", CRYSTAL_BALL_COST);
+                substitute(&mut buf, t!("{item}: {cost}c"), &[("item", t!("Crystal ball")), ("cost", cost_b.as_str())]);
+            }
             StoreAction::BuyFood(item, cost) => {
                 let mut uses_b: heapless::String<8> = heapless::String::new();
                 let mut cost_b: heapless::String<8> = heapless::String::new();
@@ -575,6 +600,30 @@ impl StoreScene {
         match action {
             StoreAction::Leave => return Some(ctx.last_main_scene),
 
+            StoreAction::BuyTelescope => match Self::resolve_action(ctx, action) {
+                Err(msg) => self.set_popup(msg),
+                Ok(_) => {
+                    if Self::try_spend(ctx, TELESCOPE_COST) {
+                        ctx.telescope = true;
+                        self.set_popup(t!("Telescope placed in the treehouse!"));
+                    } else {
+                        self.set_popup(t!("Can't afford!"));
+                    }
+                }
+            },
+
+            StoreAction::BuyCrystalBall => match Self::resolve_action(ctx, action) {
+                Err(msg) => self.set_popup(msg),
+                Ok(_) => {
+                    if Self::try_spend(ctx, CRYSTAL_BALL_COST) {
+                        ctx.crystal_ball = true;
+                        self.set_popup(t!("Crystal ball in the bedroom!"));
+                    } else {
+                        self.set_popup(t!("Can't afford!"));
+                    }
+                }
+            },
+
             StoreAction::BuyFood(item, cost) => {
                 if Self::try_spend(ctx, cost) {
                     ctx.add_food_stock(item, FOOD_USES);
@@ -675,7 +724,7 @@ impl StoreScene {
                     Ok(StoreAction::BuyStation(StationDeal::Buy)) => {
                         if Self::try_spend(ctx, STATION_COST) {
                             ctx.weather_station.install(day);
-                            self.set_popup_with_item(t!("{item} bought!"), t!("Weather Station"));
+                            self.set_popup(t!("Weather station now outside!"));
                         } else {
                             self.set_popup(t!("Can't afford!"));
                         }

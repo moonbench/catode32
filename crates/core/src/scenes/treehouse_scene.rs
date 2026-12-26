@@ -3,7 +3,7 @@ use embedded_graphics::prelude::{Point, Size};
 use crate::{
     cold::{draw_icicles, Icicle},
     assets::{
-        furniture::{draw_cat_bed_rim, CAT_BED_RIM_WIDTH},
+        furniture::{draw_cat_bed_rim, CAT_BED_RIM_WIDTH, TELESCOPE, TRIPOD, TRIPOD_UNDER_TUBE},
         holiday::{PUMPKIN_LARGE_LOOK, PUMPKIN_SMALL_LOOK, PUMPKIN_TALL_LOOK},
         nature::COBWEB,
     },
@@ -25,13 +25,26 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 59, layer: PlantLayer::Midground,  x_min: 0, x_max: 0 },
 ];
 
-const WORLD_WIDTH: i32 = 256;
+pub(crate) const WORLD_WIDTH: i32 = 256;
 const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 const CAT_BED_WORLD_X: i32 = 130;
 const COBWEB_WORLD_X: i32 = 156;
 /// Where a spider's strand hangs, just left of the cobweb.
 const SPIDER_WORLD_X: i32 = COBWEB_WORLD_X - 3;
+/// Midground x of the telescope's tripod's middle: on the back of the
+/// platform, in view on arrival but not behind the cat, clear of the bed
+/// and the cobweb.
+const TELESCOPE_MID_X: i32 = 104;
+/// The camera that sets the telescope mid-screen: its eyepiece shows the
+/// sky above it there.
+pub(crate) fn telescope_camera_x() -> i32 {
+    ((TELESCOPE_MID_X - 64) as f32 / crate::environment::PARALLAX[Layer::Midground as usize]) as i32
+}
+/// Its feet stand just above the back platform's top line (row 57).
+const TELESCOPE_FEET_Y: i32 = 56;
+/// How far the tube reaches from the tripod's middle, either way.
+const TELESCOPE_REACH: i32 = TRIPOD_UNDER_TUBE.0 + TRIPOD.width as i32 / 2;
 
 /// Where holiday decorations stand: on the platform, clear of the trunks
 /// at either end.
@@ -50,6 +63,9 @@ static HOLIDAY_DECOR: RoomDecor = RoomDecor {
     blockers: &[
         Blocker { layer: PlantLayer::Foreground, y_snap: DECOR_FLOORS[0].y_snap, x0: CAT_BED_WORLD_X - 2, x1: CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH + 2 },
         Blocker { layer: PlantLayer::Midground, y_snap: DECOR_FLOORS[1].y_snap, x0: TRUNK_RIGHT_EDGE, x1: TRUNK_RIGHT_EDGE + 10 },
+        // The telescope's spot, owned or not, so decorations don't move
+        // when one is bought.
+        Blocker { layer: PlantLayer::Midground, y_snap: DECOR_FLOORS[1].y_snap, x0: TELESCOPE_MID_X - TELESCOPE_REACH - 2, x1: TELESCOPE_MID_X + TELESCOPE_REACH + 3 },
     ],
     sets: &[HolidayDecorSet {
         holiday: Holiday::WitchMoon,
@@ -206,6 +222,9 @@ impl Scene for TreehouseScene {
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.draw_platform_mid(renderer);
         let mg = self.base.environment.camera_offset(Layer::Midground);
+        if crate::scenes::starmap_scene::telescope_here(ctx) {
+            draw_telescope(renderer, TELESCOPE_MID_X - mg, ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0);
+        }
         draw_icicles(renderer, ctx.temperature, -mg, 0, ICICLES);
         if ctx.holidays().has(Holiday::WinterFest) {
             // Two swags of lights between the trunks, up in the branches.
@@ -225,4 +244,21 @@ impl Scene for TreehouseScene {
         draw_cat_bed_rim(renderer, CAT_BED_WORLD_X - fg_offset);
         self.base.draw_overlay(ctx, renderer);
     }
+}
+
+/// The telescope on its tripod, the tripod's middle at screen x `mid`.
+/// While the moon is rising on the left (the first half of its arc) the
+/// tube points up that way; the rest of the time, up to the right.
+fn draw_telescope(renderer: &mut Renderer, mid: i32, hours: f32) {
+    let left = (0.0..0.5).contains(&crate::sky::moon_arc(hours));
+    let tripod_x = mid - TRIPOD.width as i32 / 2;
+    let top = TELESCOPE_FEET_Y + 1 - TRIPOD.height as i32 - TRIPOD_UNDER_TUBE.1;
+    let tube_x = if left {
+        // Mirrored about the tripod's middle column.
+        tripod_x + TRIPOD.width as i32 + TRIPOD_UNDER_TUBE.0 - TELESCOPE.width as i32
+    } else {
+        tripod_x - TRIPOD_UNDER_TUBE.0
+    };
+    renderer.draw_sprite(&TELESCOPE, Point::new(tube_x, top), SpriteOpts { mirror_h: left, ..Default::default() });
+    renderer.draw_sprite(&TRIPOD, Point::new(tripod_x, top + TRIPOD_UNDER_TUBE.1), SpriteOpts::default());
 }

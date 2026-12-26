@@ -27,9 +27,9 @@ const MOON_Y_HORIZON: f32 = 14.0;
 const MOON_Y_PEAK: f32 = 3.0;
 
 const STAR_SEED: u32 = 42;
-const STAR_COUNT: usize = 50;
-const STAR_FIELD_WIDTH: i32 = 256;
-const STAR_FIELD_HEIGHT: i32 = 50;
+pub(crate) const STAR_COUNT: usize = 50;
+pub(crate) const STAR_FIELD_WIDTH: i32 = 256;
+pub(crate) const STAR_FIELD_HEIGHT: i32 = 50;
 const TWINKLE_RATIO_PERCENT: u32 = 20;
 const TWINKLE_CYCLE_LENGTH: u8 = 12;
 const TWINKLE_LARGE_PHASE: u8 = 10;
@@ -106,7 +106,7 @@ const STRIKE_MAX_DRIFT: i32 = 14;
 /// Horizontal screen margin for a bolt's starting point.
 const STRIKE_START_MARGIN: i32 = 16;
 
-const MOON_PHASE_FRAMES: [Option<u8>; 8] = [
+pub(crate) const MOON_PHASE_FRAMES: [Option<u8>; 8] = [
     None,    // New
     Some(0), // Wax Cres
     Some(1), // 1st Qtr
@@ -201,7 +201,7 @@ fn weather_cloud_config(weather: Weather) -> (u8, u8, f32) {
     }
 }
 
-fn meteor_weather_ok(weather: Weather) -> bool {
+pub(crate) fn meteor_weather_ok(weather: Weather) -> bool {
     matches!(weather, Weather::Clear | Weather::Cloudy | Weather::Windy)
 }
 
@@ -492,14 +492,84 @@ impl SkyEventEntity {
 }
 
 #[derive(Clone, Copy)]
-struct Star {
-    x: i16,
-    y: i16,
-    twinkles: bool,
+pub(crate) struct Star {
+    pub(crate) x: i16,
+    pub(crate) y: i16,
+    pub(crate) twinkles: bool,
     phase_offset: u8,
 }
 
-fn generate_stars(seed: u32) -> [Star; STAR_COUNT] {
+impl Star {
+    /// The night sky's star at (x, y): a dot, which a twinkler swells into a
+    /// dash and then a plus at its own turn in the twinkle cycle.
+    pub(crate) fn draw(&self, renderer: &mut Renderer, x: i32, y: i32, twinkle_phase: u8) {
+        renderer.draw_pixel(Point::new(x, y), true);
+        if !self.twinkles {
+            return;
+        }
+        let phase = (twinkle_phase + self.phase_offset) % TWINKLE_CYCLE_LENGTH;
+        if phase == TWINKLE_LARGE_PHASE || TWINKLE_SMALL_PHASES.contains(&phase) {
+            renderer.draw_pixel(Point::new(x - 1, y), true);
+            renderer.draw_pixel(Point::new(x + 1, y), true);
+        }
+        if phase == TWINKLE_LARGE_PHASE {
+            renderer.draw_pixel(Point::new(x, y - 1), true);
+            renderer.draw_pixel(Point::new(x, y + 1), true);
+        }
+    }
+}
+
+/// The twinkle cycle's step after `secs` of watching, at the sky's pace.
+pub(crate) fn twinkle_phase_at(secs: f32) -> u8 {
+    ((secs / TWINKLE_PERIOD) as u32 % TWINKLE_CYCLE_LENGTH as u32) as u8
+}
+
+/// Where `star` lands on a whole screen of the cat's sky from field x
+/// `left`: across at 1:1, spread down all 64 rows.
+pub(crate) fn star_on_screen(star: &Star, left: i32) -> (i32, i32) {
+    let x = (star.x as i32 - left).rem_euclid(STAR_FIELD_WIDTH);
+    (x, (star.y as i32 * 64 + STAR_FIELD_HEIGHT / 2) / STAR_FIELD_HEIGHT)
+}
+
+/// The cat's own sky on a whole screen from field x `left`, twinkling at
+/// `twinkle_phase`: every star in view that `show` lets through.
+pub(crate) fn draw_screen_stars(
+    renderer: &mut Renderer,
+    stars: &[Star],
+    left: i32,
+    twinkle_phase: u8,
+    show: impl Fn(i32, i32) -> bool,
+) {
+    for star in stars {
+        let (x, y) = star_on_screen(star, left);
+        if x < DISPLAY_WIDTH && show(x, y) {
+            star.draw(renderer, x, y, twinkle_phase);
+        }
+    }
+}
+
+/// How far the year has carried the stars along: 60 px over a year.
+fn season_star_drift(day: u32) -> i32 {
+    ((day % 365) as f32 / 365.0 * 60.0) as i32
+}
+
+/// The star-field x at the left edge of a scene's sky with its camera at
+/// `camera_x` (leaving out the slow drift during one visit).
+pub(crate) fn star_window_left(day: u32, camera_x: i32) -> i32 {
+    (camera_x as f32 * SKY_PARALLAX_BG) as i32 - season_star_drift(day)
+}
+
+/// The star field seed for a pet: each pet has a sky of its own.
+pub(crate) fn star_seed(pet_seed: u64) -> u32 {
+    let folded = ((pet_seed ^ (pet_seed >> 32)) & 0xFFFF_FFFF) as u32;
+    if folded == 0 {
+        STAR_SEED
+    } else {
+        folded
+    }
+}
+
+pub(crate) fn generate_stars(seed: u32) -> [Star; STAR_COUNT] {
     let mut state = seed.max(1);
     let mut stars = [Star { x: 0, y: 0, twinkles: false, phase_offset: 0 }; STAR_COUNT];
     for slot in &mut stars {
@@ -707,8 +777,7 @@ impl SkyRenderer {
     /// Regenerate the star field from a pet seed so each pet has a unique but
     /// stable starscape.
     pub fn reseed_stars(&mut self, pet_seed: u64) {
-        let folded = ((pet_seed ^ (pet_seed >> 32)) & 0xFFFF_FFFF) as u32;
-        let s = if folded == 0 { STAR_SEED } else { folded };
+        let s = star_seed(pet_seed);
         if s == self.star_seed {
             return;
         }
@@ -1159,8 +1228,7 @@ impl SkyRenderer {
     fn star_offset(&self, ctx: &GameContext) -> i32 {
         // Drift 20px per game-hour and 60px per game-year.
         let time_offset = ((self.elapsed_time % 3600.0) / 3600.0 * 20.0) as i32;
-        let season_offset = ((ctx.day_number % 365) as f32 / 365.0 * 60.0) as i32;
-        time_offset + season_offset
+        time_offset + season_star_drift(ctx.day_number)
     }
 
     fn draw_stars(&self, renderer: &mut Renderer, ctx: &GameContext, camera_offset: i32) {
@@ -1176,24 +1244,7 @@ impl SkyRenderer {
                 continue;
             }
 
-            if star.twinkles {
-                let phase = (self.twinkle_phase + star.phase_offset) % TWINKLE_CYCLE_LENGTH;
-                if phase == TWINKLE_LARGE_PHASE {
-                    renderer.draw_pixel(Point::new(screen_x, screen_y), true);
-                    renderer.draw_pixel(Point::new(screen_x - 1, screen_y), true);
-                    renderer.draw_pixel(Point::new(screen_x + 1, screen_y), true);
-                    renderer.draw_pixel(Point::new(screen_x, screen_y - 1), true);
-                    renderer.draw_pixel(Point::new(screen_x, screen_y + 1), true);
-                } else if TWINKLE_SMALL_PHASES.contains(&phase) {
-                    renderer.draw_pixel(Point::new(screen_x, screen_y), true);
-                    renderer.draw_pixel(Point::new(screen_x - 1, screen_y), true);
-                    renderer.draw_pixel(Point::new(screen_x + 1, screen_y), true);
-                } else {
-                    renderer.draw_pixel(Point::new(screen_x, screen_y), true);
-                }
-            } else {
-                renderer.draw_pixel(Point::new(screen_x, screen_y), true);
-            }
+            star.draw(renderer, screen_x, screen_y, self.twinkle_phase);
         }
     }
 
@@ -1209,8 +1260,7 @@ impl SkyRenderer {
             .copied()
             .flatten();
 
-        let mh = if hours_f >= MOON_RISE { hours_f } else { hours_f + 24.0 };
-        let t = (mh - MOON_RISE) / (MOON_SET - MOON_RISE);
+        let t = moon_arc(hours_f);
         let x = (MOON_X_START + t * (MOON_X_END - MOON_X_START)) as i32;
         let y = (MOON_Y_HORIZON - (MOON_Y_HORIZON - MOON_Y_PEAK) * 4.0 * t * (1.0 - t)) as i32;
 
@@ -1324,14 +1374,21 @@ fn moon_illumination(moon_phase: u8) -> f32 {
     (1.0 - a.cos()) / 2.0
 }
 
+/// How far along its arc across the sky the moon is at `hours_f` (0..24):
+/// 0 as it rises on the left, 0.5 at its height, 1 as it sets on the
+/// right; past 1 while it's down.
+pub(crate) fn moon_arc(hours_f: f32) -> f32 {
+    let mh = if hours_f >= MOON_RISE { hours_f } else { hours_f + 24.0 };
+    (mh - MOON_RISE) / (MOON_SET - MOON_RISE)
+}
+
 /// The light from whichever body is up at `hours_f` (0..24). The sun wins
 /// in the evening overlap where both arcs are in the sky.
 pub fn sky_light(hours_f: f32, moon_phase: u8, weather: Weather) -> Option<SkyLight> {
     let (t, base) = if (SUN_RISE..SUN_SET).contains(&hours_f) {
         ((hours_f - SUN_RISE) / (SUN_SET - SUN_RISE), 1.0)
     } else {
-        let mh = if hours_f >= MOON_RISE { hours_f } else { hours_f + 24.0 };
-        let t = (mh - MOON_RISE) / (MOON_SET - MOON_RISE);
+        let t = moon_arc(hours_f);
         if !(0.0..=1.0).contains(&t) {
             return None;
         }

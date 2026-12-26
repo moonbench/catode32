@@ -111,8 +111,10 @@ fn maxed_snapshot_fits_in_one_sector() {
     // (3,085 -> 3,210 B), then from 3,300 for the inner life's visit
     // rhythm, things seen and place sense (3,257 -> 3,332 B), then from
     // 3,400 for its habits, likings, favourite spots and moments
-    // (to 3,520 B).
-    assert!(maxed.len() < 3_600, "maxed snapshot grew to {} bytes", maxed.len());
+    // (to 3,520 B), then from 3,600 for the thermograph's two weeks of
+    // daily highs and lows and the telescope (3,583 -> 3,625 B, still 57
+    // ring slots).
+    assert!(maxed.len() < 3_650, "maxed snapshot grew to {} bytes", maxed.len());
 }
 
 #[test]
@@ -336,6 +338,9 @@ fn migrates_largest_possible_v0_save() {
     // ...and ferns.
     want.seeds[SeedKind::Fern as usize] = 0;
     want.weather_station = Default::default();
+    want.temp_history = Default::default();
+    want.telescope = false;
+    want.crystal_ball = false;
     want.snow_depth = 0.0;
     want.ble_familiar.clear();
     want.ble_recent.clear();

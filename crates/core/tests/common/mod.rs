@@ -236,6 +236,9 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
         "weather floats"
     );
     assert_eq!(a.weather_step, b.weather_step, "weather_step");
+    assert_eq!(a.temp_history, b.temp_history, "temp_history");
+    assert_eq!(a.telescope, b.telescope, "telescope");
+    assert_eq!(a.crystal_ball, b.crystal_ball, "crystal_ball");
 
     assert_eq!(a.plants.len(), b.plants.len(), "plant count");
     for (i, (p, q)) in a.plants.iter().zip(b.plants.iter()).enumerate() {

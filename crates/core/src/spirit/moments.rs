@@ -141,6 +141,8 @@ pub struct Moments {
     pub dreams: u32,
     /// Clock seconds of the last dream (RAM only).
     last_dream: Option<u32>,
+    /// What it dreamt of last (RAM only; the crystal ball).
+    dreamt: Option<Kind>,
     /// Game day the ring was last faded to. Saved; `None` until known.
     pub rolled: Option<u32>,
 }
@@ -154,8 +156,14 @@ impl Moments {
             was_visiting: false,
             dreams: 0,
             last_dream: None,
+            dreamt: None,
             rolled: None,
         }
+    }
+
+    /// What it dreamt of, if it was within `secs` of clock time `now`.
+    pub fn dreamt_within(&self, now: u32, secs: u32) -> Option<Kind> {
+        self.last_dream.filter(|&t| now.saturating_sub(t) < secs).and(self.dreamt)
     }
 
     pub fn has(&self, kind: Kind) -> bool {
@@ -363,6 +371,7 @@ pub fn dream(ctx: &mut GameContext) -> Option<BubbleIcon> {
     mo.dreams += 1;
     mo.last_dream = Some(now);
     let kind = mo.ring[pick].kind;
+    mo.dreamt = Some(kind);
     println!("[Spirit] Dreaming of {}", kind.label());
     Some(kind.icon())
 }

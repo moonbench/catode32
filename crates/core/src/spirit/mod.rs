@@ -62,6 +62,8 @@ pub struct Spirit {
     pub stirs: u32,
     /// What last stirred it, for the debug page.
     pub last_stir: entropy::Source,
+    /// The pool after each of the last few stirs (RAM only, debug page).
+    pub stir_log: entropy::StirLog,
     /// Clock reading at the last RTC mark (RAM only).
     marked_at: u32,
     /// Short-lived feelings (RAM only).
@@ -104,6 +106,7 @@ impl Spirit {
             pool: 0,
             stirs: 0,
             last_stir: entropy::Source::None,
+            stir_log: entropy::StirLog::new(),
             marked_at: 0,
             affect: affect::Affect::new(),
             mood: mood::Mood::new(),

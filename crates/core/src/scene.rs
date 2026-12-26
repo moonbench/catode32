@@ -107,6 +107,9 @@ pub enum SceneId {
     Remote,
     Converter,
     Vet,
+    Genome,
+    StarMap,
+    CrystalBall,
 }
 
 impl SceneId {
@@ -208,6 +211,9 @@ impl SceneId {
         SceneId::Remote,
         SceneId::Converter,
         SceneId::Vet,
+        SceneId::Genome,
+        SceneId::StarMap,
+        SceneId::CrystalBall,
     ];
 
     pub fn to_u8(self) -> u8 {

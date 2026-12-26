@@ -40,6 +40,8 @@ pub enum VetAction {
     BuyVaccine(u8),
     Service(ServiceKind, u8),
     Rename(u8),
+    /// The genome lab: free to look at.
+    Genome,
     Leave,
 }
 
@@ -87,6 +89,7 @@ const ROOT: &[MenuItem<VetAction>] = &[
     MenuItem { label: t!("store_medicine"), icon: None, submenu: None, action: Some(VetAction::BuyMedicine(MEDICINE_COST)), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Vaccine"), icon: None, submenu: None, action: Some(VetAction::BuyVaccine(VACCINE_COST)), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Service"), icon: None, submenu: Some(SERVICES), action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem { label: t!("Genome"), icon: None, submenu: None, action: Some(VetAction::Genome), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Rename"), icon: None, submenu: None, action: Some(VetAction::Rename(RENAME_COST)), confirm: None, confirm_on_vacation: None },
     MenuItem { label: t!("Exit"), icon: None, submenu: None, action: Some(VetAction::Leave), confirm: None, confirm_on_vacation: None },
 ];
@@ -170,7 +173,7 @@ impl VetScene {
             VetAction::BuyVaccine(cost) => (t!("{item}: {cost}c"), t!("Vaccine"), cost),
             VetAction::Service(kind, cost) => (t!("{item}: {cost}c"), service_label(kind), cost),
             VetAction::Rename(cost) => (t!("Rename to {item}: {cost}c"), self.pending_name.as_str(), cost),
-            VetAction::Leave => return buf,
+            VetAction::Leave | VetAction::Genome => return buf,
         };
         let mut cost_b: String<8> = String::new();
         let _ = write!(cost_b, "{}", cost);
@@ -192,6 +195,7 @@ impl VetScene {
         }
         match action {
             VetAction::Leave => return Some(ctx.last_main_scene),
+            VetAction::Genome => return Some(SceneId::Genome),
             // Today's checkup is paid for: read the report again for free.
             VetAction::Checkup(_) if !checkup::due(ctx) => self.show_report(ctx, false),
             // Pay once there's a new name to pay for.
@@ -233,7 +237,7 @@ impl VetScene {
             | VetAction::BuyVaccine(c)
             | VetAction::Service(_, c)
             | VetAction::Rename(c) => c,
-            VetAction::Leave => return,
+            VetAction::Leave | VetAction::Genome => return,
         };
         if !Self::try_spend(ctx, cost) {
             self.set_popup(t!("Can't afford!"));
@@ -266,7 +270,7 @@ impl VetScene {
                 substitute(&mut buf, t!("Hello, {name}!"), &[("name", ctx.pet_name.as_str())]);
                 self.set_popup(buf.as_str());
             }
-            VetAction::Leave => {}
+            VetAction::Leave | VetAction::Genome => {}
         }
     }
 

@@ -119,6 +119,29 @@ pub fn at(day_number: u32, season_offset: u16, hour: u8) -> Holidays {
     set
 }
 
+/// The holidays falling on in-game day `day_number` at any hour: New Year
+/// on both New Year's Eve and New Year's Day, Midsummer on all three of
+/// its days. For calendars, where a day is the smallest step.
+pub fn on_day(day_number: u32, season_offset: u16) -> Holidays {
+    let d = day_of_year(day_number, season_offset);
+    let set = at(day_number, season_offset, MIDSUMMER_HOURS.start);
+    if d == NEW_YEARS_EVE || d == 0 {
+        return set.with(Holiday::NewYear);
+    }
+    set
+}
+
+crate::enum_str_method! {
+    /// Translated display label for UI rendering.
+    Holiday::label;
+    WitchMoon   => crate::t!("Witch moon"),
+    FallLeaves  => crate::t!("Fall leaves"),
+    SpringBloom => crate::t!("Spring bloom"),
+    WinterFest  => crate::t!("Winter fest"),
+    NewYear     => crate::t!("New Year"),
+    Midsummer   => crate::t!("Midsummer"),
+}
+
 /// The debug Environment screen's holiday setting (runtime only, never
 /// saved).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
