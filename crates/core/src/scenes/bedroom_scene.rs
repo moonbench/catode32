@@ -18,8 +18,8 @@ use crate::{
     rand::{child_seed, rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    scenes::crystalball_scene::ball_here,
     ui::burst::{BurstEffect, DEFAULT_STYLE},
+    visit_world::shown_crystal_ball,
 };
 
 // The dresser stands on the left in the midground, with the laundry basket
@@ -200,7 +200,7 @@ impl Scene for BedroomScene {
     ) -> Option<SceneId> {
         self.ball.update(dt);
         self.aura.update(dt);
-        if ball_here(ctx) && ctx.holidays().has(Holiday::Eclipse) {
+        if shown_crystal_ball(ctx) && ctx.holidays().has(Holiday::Eclipse) {
             self.aura_in -= dt;
             if self.aura_in <= 0.0 {
                 let rng = &mut self.ball.rng;
@@ -238,7 +238,7 @@ impl Scene for BedroomScene {
         // wipe anything placed on it.
         let mg_offset = self.base.environment.camera_offset(Layer::Midground);
         draw_dresser(renderer, DRESSER_X - mg_offset, DRESSER_Y);
-        if ball_here(ctx) {
+        if shown_crystal_ball(ctx) {
             let x = BALL_CENTER_X - CRYSTAL_BALL.width as i32 / 2 - mg_offset;
             let y = DRESSER_Y - CRYSTAL_BALL.height as i32;
             let opts = SpriteOpts { frame: self.ball.frame(), ..SpriteOpts::default() };

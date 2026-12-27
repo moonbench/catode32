@@ -79,7 +79,7 @@ pub const TAG_VBEH: [u8; 4] = *b"vbeh";
 /// the guest shows instead of its own (see [`crate::visit_world`]). Body:
 /// u8 hour, u8 minute, u8 weather, u8 season, u8 moon phase, i8
 /// temperature, u8 flags (meteor shower, station owned, station
-/// damaged), u8 room (see [`scene_id_to_wire`]; 0xFF for none), u16-LE
+/// damaged, telescope owned, crystal ball owned), u8 room (see [`scene_id_to_wire`]; 0xFF for none), u16-LE
 /// plants hash of that room.
 pub const TAG_VENV: [u8; 4] = *b"venv";
 pub const VENV_BODY_LEN: usize = 13;
@@ -502,7 +502,11 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
         | env.moon_day.map_or(0, |d| (d.min(MOON_DAY_MAX) + 1) << 3)
         | eclipse_to_wire(env.eclipse) << 6;
     buf[9] = env.temperature as u8;
-    buf[10] = env.meteor_shower as u8 | (env.station_owned as u8) << 1 | (env.station_damaged as u8) << 2;
+    buf[10] = env.meteor_shower as u8
+        | (env.station_owned as u8) << 1
+        | (env.station_damaged as u8) << 2
+        | (env.telescope_owned as u8) << 3
+        | (env.crystal_ball_owned as u8) << 4;
     buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
     buf[12..14].copy_from_slice(&env.plants_hash.to_le_bytes());
     // Holidays: a flag that they're there (so an all-clear set still
@@ -558,6 +562,8 @@ pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
         meteor_shower: data[10] & 1 != 0,
         station_owned: data[10] & 2 != 0,
         station_damaged: data[10] & 4 != 0,
+        telescope_owned: data[10] & 8 != 0,
+        crystal_ball_owned: data[10] & 16 != 0,
         room: scene_id_from_wire(data[11]),
         plants_hash: u16::from_le_bytes([data[12], data[13]]),
         holidays,
@@ -784,7 +790,9 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
 ///
 /// `venv` later grew again, to carry the host's holidays and year, without
 /// a bump: older pets read only the bytes they know, and a guest shows no
-/// holidays for a host that doesn't send them.
+/// holidays for a host that doesn't send them. Its flags byte later gained
+/// the host's telescope and crystal ball the same way: older hosts leave
+/// those bits clear (the guest shows neither), older guests never look.
 pub const PLAYDATE_PROTOCOL: u8 = 3;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;

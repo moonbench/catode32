@@ -258,6 +258,8 @@ fn host_env(holidays: Option<Holidays>, year: u16) -> HostEnv {
         meteor_shower: false,
         station_owned: false,
         station_damaged: false,
+        telescope_owned: false,
+        crystal_ball_owned: false,
         room: Some(SceneId::Inside),
         plants_hash: 7,
         holidays,

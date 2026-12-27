@@ -59,9 +59,8 @@ use crate::{
     },
 };
 
-/// Whether a telescope stands in the treehouse here: our own, and not
-/// while visiting someone else's place (whether they have one isn't
-/// known).
+/// Whether we can look through a telescope here: our own, and not while
+/// visiting (a host's is only shown; see `visit_world::shown_telescope`).
 pub fn telescope_here(ctx: &GameContext) -> bool {
     ctx.telescope && !crate::visit_world::is_guest(ctx)
 }

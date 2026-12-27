@@ -75,8 +75,8 @@ use crate::{
     },
 };
 
-/// Whether our crystal ball stands on the dresser here: not while visiting
-/// someone else's place.
+/// Whether we can look into a crystal ball here: our own, and not while
+/// visiting (a host's is only shown; see `visit_world::shown_crystal_ball`).
 pub fn ball_here(ctx: &GameContext) -> bool {
     ctx.crystal_ball && !crate::visit_world::is_guest(ctx)
 }

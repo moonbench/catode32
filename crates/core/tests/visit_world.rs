@@ -44,6 +44,8 @@ fn host_env(room: SceneId) -> HostEnv {
         meteor_shower: true,
         station_owned: true,
         station_damaged: true,
+        telescope_owned: true,
+        crystal_ball_owned: true,
         room: Some(room),
         plants_hash: 0x1234,
         holidays: None,
@@ -90,8 +92,10 @@ fn the_guest_shows_the_hosts_place() {
     assert!(ctx.meteor_shower_timer > 0.0);
     let station = visit_world::shown_station(&ctx);
     assert!(station.owned && station.damaged);
-    // Its own station is untouched.
+    assert!(visit_world::shown_telescope(&ctx) && visit_world::shown_crystal_ball(&ctx));
+    // Its own station, telescope and ball are untouched.
     assert!(!ctx.weather_station.owned);
+    assert!(!ctx.telescope && !ctx.crystal_ball);
 }
 
 #[test]

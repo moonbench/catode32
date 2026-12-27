@@ -224,6 +224,8 @@ fn the_host_env_frame_still_reads_as_v0_23s() {
         meteor_shower: false,
         station_owned: true,
         station_damaged: false,
+        telescope_owned: false,
+        crystal_ball_owned: false,
         room: Some(SceneId::Kitchen),
         plants_hash: 9,
         holidays: None,

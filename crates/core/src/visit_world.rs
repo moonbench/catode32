@@ -1,7 +1,8 @@
 //! A playdate is the invitee (the guest) visiting the inviter's (the
 //! host's) place: while it lasts the guest shows the host's time of day,
-//! weather, season, moon and sky, its weather station, the plants in each
-//! of its rooms, and the fridge and stars its pet seed lays out.
+//! weather, season, moon and sky, its weather station, telescope and
+//! crystal ball (to look at, not to use), the plants in each of its rooms,
+//! and the fridge and stars its pet seed lays out.
 //!
 //! The guest's own home carries on underneath. Each frame the clock and
 //! weather advance on the guest's own values ([`advance_home`]), saves
@@ -85,6 +86,10 @@ pub struct HostEnv {
     pub meteor_shower: bool,
     pub station_owned: bool,
     pub station_damaged: bool,
+    /// Whether a telescope stands in the host's treehouse, and a crystal
+    /// ball on its dresser (both clear from firmware older than them).
+    pub telescope_owned: bool,
+    pub crystal_ball_owned: bool,
     /// The room the host is in, if it's one a guest can be in.
     pub room: Option<SceneId>,
     /// [`plants_hash`] of that room.
@@ -112,6 +117,8 @@ impl HostEnv {
             meteor_shower: ctx.meteor_shower_timer > 0.0,
             station_owned: ctx.weather_station.owned,
             station_damaged: ctx.weather_station.damaged,
+            telescope_owned: ctx.telescope,
+            crystal_ball_owned: ctx.crystal_ball,
             room: Some(room),
             plants_hash: plants_hash(ctx, room),
             holidays: Some(ctx.holidays()),
@@ -139,6 +146,8 @@ impl HostEnv {
                 damaged: self.station_damaged,
                 installed_day: 0,
             };
+            guest.host_telescope = self.telescope_owned;
+            guest.host_crystal_ball = self.crystal_ball_owned;
             guest.host_holidays = self.holidays;
             guest.host_year = self.year as u32;
             guest.host_moon_day = self.moon_day;
@@ -307,6 +316,10 @@ pub struct GuestWorld {
     pub host_seed: Option<u64>,
     /// The host's weather station, as drawn Outside.
     pub station: WeatherStation,
+    /// The host's telescope and crystal ball, as drawn in its treehouse
+    /// and bedroom (only to look at: the guest can't use them).
+    pub host_telescope: bool,
+    pub host_crystal_ball: bool,
     pub plants: HostPlants,
     /// The holidays on at the host's place (`None` until it says, or if
     /// its firmware doesn't).
@@ -346,6 +359,8 @@ pub fn begin_guest(ctx: &mut GameContext) {
             home_room,
             host_seed: None,
             station,
+            host_telescope: false,
+            host_crystal_ball: false,
             plants: HostPlants::default(),
             host_holidays: None,
             host_year: 0,
@@ -403,4 +418,14 @@ pub fn world_seed(ctx: &GameContext) -> u64 {
 /// The weather station where we are.
 pub fn shown_station(ctx: &GameContext) -> WeatherStation {
     guest(ctx).map(|g| g.station).unwrap_or(ctx.weather_station)
+}
+
+/// Whether a telescope stands in the treehouse where we are.
+pub fn shown_telescope(ctx: &GameContext) -> bool {
+    guest(ctx).map_or(ctx.telescope, |g| g.host_telescope)
+}
+
+/// Whether a crystal ball stands on the dresser where we are.
+pub fn shown_crystal_ball(ctx: &GameContext) -> bool {
+    guest(ctx).map_or(ctx.crystal_ball, |g| g.host_crystal_ball)
 }

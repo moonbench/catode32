@@ -222,7 +222,7 @@ impl Scene for TreehouseScene {
         self.base.environment.draw_layer(renderer, Layer::Midground);
         self.draw_platform_mid(renderer);
         let mg = self.base.environment.camera_offset(Layer::Midground);
-        if crate::scenes::starmap_scene::telescope_here(ctx) {
+        if crate::visit_world::shown_telescope(ctx) {
             let hours = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
             draw_telescope(renderer, TELESCOPE_MID_X - mg, hours, ctx.moon_age());
         }
