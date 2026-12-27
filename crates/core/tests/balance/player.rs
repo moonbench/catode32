@@ -199,6 +199,8 @@ pub struct Routine {
     pub stop_feeding_after: Option<f64>,
     /// Give medicine on any visit while sickness is at or over 2.
     pub responsive_medicine: bool,
+    /// Empty the litterbox on any visit once it smells.
+    pub empties_litterbox: bool,
     pub bursts: Vec<Burst>,
 }
 
@@ -339,6 +341,9 @@ impl Routine {
     fn visit(&self, sim: &mut Sim) {
         if self.responsive_medicine && sim.ctx.sickness >= 2.0 && !sim.ctx.medicine_pending {
             sim.act(Action::Medicine);
+        }
+        if self.empties_litterbox && sim.ctx.litterbox.smelly() {
+            sim.act(Action::CleanLitterbox);
         }
     }
 

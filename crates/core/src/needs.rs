@@ -183,6 +183,42 @@ pub fn exposure_sick_scale(vaccinated: bool) -> f32 {
     }
 }
 
+// --- Litterbox -------------------------------------------------------------------
+
+/// What a neglected litterbox does to the cat, on top of everything else.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LitterboxNeglect {
+    /// Lost per real hour, awake or asleep.
+    pub comfort_per_hour: f32,
+    pub cleanliness_per_hour: f32,
+    /// Sickness gained per real minute awake.
+    pub sick_per_min: f32,
+}
+
+/// Sharing the bathroom with a smelly litterbox.
+const SMELLY_BATHROOM: LitterboxNeglect =
+    LitterboxNeglect { comfort_per_hour: 6.0, cleanliness_per_hour: 3.0, sick_per_min: 0.0 };
+/// Any other room at home once it's full.
+const FULL_ELSEWHERE: LitterboxNeglect =
+    LitterboxNeglect { comfort_per_hour: 2.0, cleanliness_per_hour: 1.5, sick_per_min: FULL_SICK_PER_MIN };
+/// Half as fast as starving. Sleep still heals it.
+const FULL_SICK_PER_MIN: f32 = 0.004;
+
+/// How the litterbox bothers the cat where it is now. Not away from home.
+pub fn litterbox_neglect(ctx: &crate::context::GameContext) -> LitterboxNeglect {
+    if ctx.on_vacation || crate::visit_world::is_guest(ctx) {
+        return LitterboxNeglect::default();
+    }
+    let full = ctx.litterbox.full();
+    if ctx.last_main_scene == crate::scene::SceneId::Bathroom && ctx.litterbox.smelly() {
+        LitterboxNeglect { sick_per_min: if full { FULL_SICK_PER_MIN } else { 0.0 }, ..SMELLY_BATHROOM }
+    } else if full {
+        FULL_ELSEWHERE
+    } else {
+        LitterboxNeglect::default()
+    }
+}
+
 // --- Rest -------------------------------------------------------------------------
 
 /// How one kind of rest restores the cat, per real minute asleep. Durations
@@ -270,4 +306,5 @@ pub const REST_STEP_SECS: f32 = 5.0;
 pub struct Pending {
     pub fullness: f32,
     pub cleanliness: f32,
+    pub comfort: f32,
 }

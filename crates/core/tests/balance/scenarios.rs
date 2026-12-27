@@ -118,6 +118,7 @@ pub fn routine_care() -> Routine {
             Rule::daily(&[8.5], vec![Action::WaterPlants]),
         ],
         responsive_medicine: true,
+        empties_litterbox: true,
         ..Default::default()
     }
 }
@@ -141,6 +142,7 @@ pub fn devoted_care() -> Routine {
             Rule::daily(&[8.5], vec![Action::WaterPlants]),
         ],
         responsive_medicine: true,
+        empties_litterbox: true,
         ..Default::default()
     }
 }
@@ -160,6 +162,7 @@ pub fn office_worker() -> Routine {
         ],
         skip_day_chance: 0.05,
         responsive_medicine: true,
+        empties_litterbox: true,
         ..Default::default()
     }
 }
@@ -178,6 +181,7 @@ pub fn student() -> Routine {
         ],
         skip_day_chance: 0.05,
         responsive_medicine: true,
+        empties_litterbox: true,
         ..Default::default()
     }
 }
@@ -195,6 +199,7 @@ pub fn weekend_player() -> Routine {
             Rule::daily(&[9.5], vec![Action::WaterPlants]).on(Days::Weekends),
         ],
         responsive_medicine: true,
+        empties_litterbox: true,
         ..Default::default()
     }
 }
@@ -210,6 +215,7 @@ pub fn cadence(feed_h: f64, care_h: f64, play_h: f64) -> Routine {
             Rule::daily(&[8.5], vec![Action::WaterPlants]),
         ],
         responsive_medicine: true,
+        empties_litterbox: true,
         ..Default::default()
     }
 }
@@ -412,6 +418,16 @@ pub fn catalog(n: f64) -> Vec<Scenario> {
         "Routine, but the starter plants are never watered.",
         n,
         dry_plants,
+    ));
+
+    let mut dirty_litter = routine_care();
+    dirty_litter.empties_litterbox = false;
+    v.push(Scenario::new(
+        "dirty_litter",
+        "Routine · litterbox never emptied",
+        "Routine, but the litterbox is never emptied.",
+        n,
+        dirty_litter,
     ));
 
     let mut summer = Scenario::new(

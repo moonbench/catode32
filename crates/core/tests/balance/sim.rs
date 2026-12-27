@@ -174,6 +174,7 @@ pub enum Action {
     Train(TrainingKind),
     Medicine,
     WaterPlants,
+    CleanLitterbox,
     Minigame(crate::minigames::Minigame, crate::minigames::Perf),
     VetGroom,
     VetTrain,
@@ -190,6 +191,7 @@ impl Action {
             Action::Train(_) | Action::VetTrain => "train",
             Action::Medicine => "medicine",
             Action::WaterPlants => "plants",
+            Action::CleanLitterbox => "litterbox",
             Action::Minigame(..) => "minigame",
         }
     }
@@ -205,6 +207,7 @@ impl Action {
             Action::Train(_) => "player:train",
             Action::Medicine => "player:medicine",
             Action::WaterPlants => "player:plants",
+            Action::CleanLitterbox => "player:litterbox",
             Action::Minigame(g, _) => g.source(),
             Action::VetGroom => "vet:groom",
             Action::VetTrain => "vet:train",
@@ -220,6 +223,7 @@ impl Action {
             Action::Train(k) => format!("train {:?}", k).to_lowercase(),
             Action::Medicine => "medicine".into(),
             Action::WaterPlants => "water plants".into(),
+            Action::CleanLitterbox => "clean litterbox".into(),
             Action::Minigame(g, p) => format!("{} ({:?})", g.name(), p).to_lowercase(),
             Action::VetGroom => "spa groom".into(),
             Action::VetTrain => "pro training".into(),
@@ -307,6 +311,7 @@ pub const ROOMS: &[(SceneId, &str)] = &[
     (SceneId::Outside, "outside"),
     (SceneId::Treehouse, "treehouse"),
     (SceneId::Garage, "garage"),
+    (SceneId::Bathroom, "bathroom"),
 ];
 
 fn new_buttons() -> Buttons {
@@ -618,6 +623,7 @@ impl Sim {
                     room.apply_menu_action(&mut self.ctx, LocationAction::Medicine);
                 }
             }
+            Action::CleanLitterbox => self.ctx.litterbox.empty(),
             Action::WaterPlants => {
                 for p in self.ctx.plants.iter_mut() {
                     plant_system::water_plant(p);

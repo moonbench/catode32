@@ -46,6 +46,7 @@ fn host_env(room: SceneId) -> HostEnv {
         station_damaged: true,
         telescope_owned: true,
         crystal_ball_owned: true,
+        litterbox_smelly: true,
         room: Some(room),
         plants_hash: 0x1234,
         holidays: None,
@@ -96,6 +97,7 @@ fn the_guest_shows_the_hosts_place() {
     // Its own station, telescope and ball are untouched.
     assert!(!ctx.weather_station.owned);
     assert!(!ctx.telescope && !ctx.crystal_ball);
+    assert!(visit_world::shown_litterbox_smelly(&ctx) && !ctx.litterbox.smelly());
 }
 
 #[test]

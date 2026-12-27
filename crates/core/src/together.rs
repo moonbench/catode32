@@ -147,6 +147,7 @@ pub fn busy(id: BehaviorId) -> bool {
         BehaviorId::Greeting
             | BehaviorId::Eating
             | BehaviorId::Drinking
+            | BehaviorId::Litterbox
             | BehaviorId::Playing
             | BehaviorId::Training
             | BehaviorId::Affection

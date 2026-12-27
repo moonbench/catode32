@@ -160,6 +160,10 @@ mod world {
     /// bit 1, the crystal ball on the bedroom dresser. Written only when
     /// one is owned.
     pub const EXTRAS: u8 = 16;
+    /// The litterbox: `[uses u8][game hour next needed u32]`. Fixed layout,
+    /// grows at the end. Absent means clean, with the next use not worked
+    /// out yet.
+    pub const LITTERBOX: u8 = 17;
 }
 
 /// "None" for optional enum ids.
@@ -207,7 +211,7 @@ save_ids! { behavior_id, behavior_from_id, BehaviorId;
     Attention => 22, Eating => 23, Startled => 24, Meandering => 25, GoTo => 26, Hearing => 27,
     Greeting => 28, Pawing => 29, Sniffing => 30, Climbing => 31, Drinking => 32, Together => 33,
     Bewitched => 34, LeafDive => 35, CritterPlay => 36, Yawning => 37, StormingOff => 38,
-    Puzzled => 39,
+    Puzzled => 39, Litterbox => 40,
 }
 
 // Poses, for the saved portrait. The ids match the poses' `ALL_POSES`
@@ -296,6 +300,7 @@ pub(crate) fn scene_id(s: SceneId) -> u8 {
         SceneId::Kitchen => 3,
         SceneId::Treehouse => 4,
         SceneId::Garage => 5,
+        SceneId::Bathroom => 6,
         // Inside, and anything that isn't a room.
         _ => 0,
     }
@@ -309,6 +314,7 @@ pub(crate) fn scene_from_id(v: u8) -> Option<SceneId> {
         3 => SceneId::Kitchen,
         4 => SceneId::Treehouse,
         5 => SceneId::Garage,
+        6 => SceneId::Bathroom,
         _ => return None,
     })
 }
@@ -861,6 +867,12 @@ fn encode_world(ctx: &GameContext, w: &mut Writer) {
                 w.u8(hi as u8);
                 w.u8(lo as u8);
             }
+        });
+    }
+    if ctx.litterbox != Default::default() {
+        w.field(world::LITTERBOX, |w| {
+            w.u8(ctx.litterbox.uses);
+            w.u32(ctx.litterbox.due_at);
         });
     }
     if ctx.telescope || ctx.crystal_ball {
@@ -1436,6 +1448,12 @@ pub fn decode_world(body: &[u8], ctx: &mut GameContext) {
                 ctx.temp_history = TempHistory::restore(today, so_far, past.into_iter());
                 Some(())
             })();
+        }
+        world::LITTERBOX => {
+            if let Some(uses) = r.u8() {
+                ctx.litterbox.uses = uses.min(crate::litterbox::FULL_USES);
+                ctx.litterbox.due_at = r.u32().unwrap_or(0);
+            }
         }
         world::EXTRAS => {
             if let Some(flags) = r.u8() {

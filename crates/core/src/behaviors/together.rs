@@ -396,7 +396,7 @@ impl Behavior for TogetherBehavior {
         let rng = (self.part.plan().seed as u32).wrapping_mul(2_654_435_761) ^ ctx.rng;
         self.cut = false;
         ctx.together.stop = false;
-        let rooms = common::neighbor_rooms(ctx.last_main_scene);
+        let rooms = common::neighbor_rooms(ctx, ctx.last_main_scene);
         self.part.start(rng, ctx.energy, rooms, ctx.together.partner, character);
     }
 

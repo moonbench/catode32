@@ -28,10 +28,10 @@ use crate::save_v1::{behavior_id, food_id, toy_id};
 use crate::scene::SceneId;
 
 /// Slots by behaviour save id (`save_v1::behavior_id`), with room to grow.
-pub const SLOTS: usize = 40;
+pub const SLOTS: usize = 48;
 pub const TOYS: usize = 8;
 pub const FOODS: usize = 24;
-pub const ROOMS: usize = 6;
+pub const ROOMS: usize = 7;
 
 /// How far one episode moves an affinity, per unit of advantage.
 const AFFINITY_RATE: f32 = 0.05;
@@ -215,6 +215,7 @@ pub fn end(ctx: &mut GameContext, id: BehaviorId, subject: Option<Subject>, comp
     let now_felt = super::mood::valence(ctx);
     let player_was_here = ctx.spirit.visits.last_seen > ep.since;
     let room = room_slot(ctx.last_main_scene);
+    let in_bathroom = ctx.last_main_scene == SceneId::Bathroom;
     // Up on the furniture isn't a spot on the floor it can walk to.
     let x = x.filter(|_| ctx.perch.is_none());
     let h = &mut ctx.spirit.habits;
@@ -256,7 +257,10 @@ pub fn end(ctx: &mut GameContext, id: BehaviorId, subject: Option<Subject>, comp
     }
     if is_rest(id) {
         if let Some(r) = room {
-            like(&mut h.rooms[r]);
+            // The bathroom never becomes a favourite.
+            if !in_bathroom {
+                like(&mut h.rooms[r]);
+            }
             if let (true, Some(x)) = (completed && adv > -0.05, x) {
                 h.spots[r].learn(x as f32, (0.5 + 2.0 * adv).clamp(0.2, 1.0));
             }

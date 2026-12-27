@@ -48,6 +48,11 @@ fn surface_x_max(surf: &PlantSurface, world_width: i32) -> i32 {
     (DISPLAY_WIDTH as f32 * (1.0 - p) + world_width as f32 * p) as i32
 }
 
+/// Whether two surfaces are parts of one floor or row of shelves.
+fn same_level(a: &PlantSurface, b: &PlantSurface) -> bool {
+    a.layer == b.layer && a.y_snap == b.y_snap
+}
+
 /// Whether `x` on `layer` at `y_snap` is somewhere `surfaces` allows a plant.
 fn on_a_surface(surfaces: &[PlantSurface], world_width: i32, layer: PlantLayer, x: i32, y_snap: i32) -> bool {
     surfaces.iter().any(|s| {
@@ -213,18 +218,12 @@ impl PlacementMode {
         if self.surfaces.is_empty() {
             return;
         }
-        let start_idx = self.surfaces.len() - 1; // foreground floor
-        let surf = self.surfaces[start_idx];
-        let x_min = surf.x_min;
-        let x_max = surface_x_max(&surf, env.world_width);
-        let cursor = (env.camera_x + DISPLAY_WIDTH / 2).clamp(x_min, x_max);
-
         self.active = true;
         self.kind = kind;
-        self.surface_idx = start_idx;
-        self.cursor_x = cursor;
         self.bounce_t = 0.0;
         self.world_width = env.world_width;
+        // The foreground floor, in the middle of the screen.
+        self.go_to_level(self.surfaces.len() - 1, env.camera_x + DISPLAY_WIDTH / 2);
     }
 
     pub fn cancel(&mut self) {
@@ -294,16 +293,27 @@ impl PlacementMode {
             let surf = self.surfaces[self.surface_idx];
             let x_min = surf.x_min;
             let x_max = surface_x_max(&surf, self.world_width);
-            self.cursor_x = (self.cursor_x + dx).clamp(x_min, x_max);
+            let x = (self.cursor_x + dx).clamp(x_min, x_max);
+            if x != self.cursor_x {
+                self.cursor_x = x;
+            } else {
+                self.hop_gap(dx);
+            }
             self.follow_camera(env);
         }
 
         // Up / down switch surfaces, keeping screen-x stable across parallax.
-        let n = self.surfaces.len();
-        if buttons.was_just_pressed(Button::Up) && self.surface_idx > 0 {
-            self.switch_surface(self.surface_idx - 1, env.camera_x);
-        } else if buttons.was_just_pressed(Button::Down) && self.surface_idx + 1 < n {
-            self.switch_surface(self.surface_idx + 1, env.camera_x);
+        let here = self.surfaces[self.surface_idx];
+        if buttons.was_just_pressed(Button::Up) {
+            let above = self.surfaces[..self.surface_idx].iter().rposition(|s| !same_level(s, &here));
+            if let Some(i) = above {
+                self.switch_surface(i, env.camera_x);
+            }
+        } else if buttons.was_just_pressed(Button::Down) {
+            let below = self.surfaces[self.surface_idx..].iter().position(|s| !same_level(s, &here));
+            if let Some(i) = below {
+                self.switch_surface(self.surface_idx + i, env.camera_x);
+            }
         }
 
         PlacementResult::Continue
@@ -326,13 +336,39 @@ impl PlacementMode {
     fn switch_surface(&mut self, new_idx: usize, camera_x: i32) {
         let old = self.surfaces[self.surface_idx];
         let old_p = old.layer.parallax();
-        self.surface_idx = new_idx;
-        let new_surf = self.surfaces[new_idx];
-        let new_p = new_surf.layer.parallax();
-        self.cursor_x = self.cursor_x + (camera_x as f32 * (new_p - old_p)) as i32;
-        let x_min = new_surf.x_min;
-        let x_max = surface_x_max(&new_surf, self.world_width);
-        self.cursor_x = self.cursor_x.clamp(x_min, x_max);
+        let new_p = self.surfaces[new_idx].layer.parallax();
+        self.go_to_level(new_idx, self.cursor_x + (camera_x as f32 * (new_p - old_p)) as i32);
+    }
+
+    /// Put the cursor as near `x` as it can be on the surface at `idx`, or
+    /// on another one level with it (a floor with a gap in it).
+    fn go_to_level(&mut self, idx: usize, x: i32) {
+        let level = self.surfaces[idx];
+        let mut best = i32::MAX;
+        for (i, s) in self.surfaces.iter().enumerate().filter(|(_, s)| same_level(s, &level)) {
+            let on = x.clamp(s.x_min, surface_x_max(s, self.world_width));
+            if (on - x).abs() < best {
+                best = (on - x).abs();
+                self.surface_idx = i;
+                self.cursor_x = on;
+            }
+        }
+    }
+
+    /// At the end of a surface: over to the next one along at this level, if
+    /// there is one, in the direction of `dx`.
+    fn hop_gap(&mut self, dx: i32) {
+        let (from, here) = (self.cursor_x, self.surfaces[self.surface_idx]);
+        let mut best = i32::MAX;
+        for (i, s) in self.surfaces.iter().enumerate().filter(|(_, s)| same_level(s, &here)) {
+            let x = if dx > 0 { s.x_min } else { surface_x_max(s, self.world_width) };
+            let gap = (x - from) * dx.signum();
+            if gap > 0 && gap < best {
+                best = gap;
+                self.surface_idx = i;
+                self.cursor_x = x;
+            }
+        }
     }
 
     pub fn draw(&self, renderer: &mut Renderer, env: &Environment) {

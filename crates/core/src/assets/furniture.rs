@@ -211,11 +211,15 @@ const FAUCET_FRAMES: &[&[u8]] = &[
     b"\x1f\x80\x00\x20\x40\x00\x40\x20\x00\x8e\x20\x00\x91\x20\x00\x91\x20\x00\xf1\x20\x00\x01\x20\x00\x01\x20\x00\x01\x20\x00\x01\x20\x00\x01\x20\x00\xf1\x23\xc0\x91\x22\x40\x91\x22\x40\x91\x22\x40",
 ];
 
+const FAUCET_FILL_FRAMES: &[&[u8]] = &[
+    b"\x1f\x80\x00\x3f\xc0\x00\x7f\xe0\x00\xff\xe0\x00\xf1\xe0\x00\xf1\xe0\x00\xf1\xe0\x00\x01\xe0\x00\x01\xe0\x00\x01\xe0\x00\x01\xe0\x00\x01\xe0\x00\xf1\xe3\xc0\xf1\xe3\xc0\xf1\xe3\xc0\xf1\xe3\xc0",
+];
+
 pub static FAUCET: Sprite = Sprite {
     width: 18,
     height: 16,
     frames: FAUCET_FRAMES,
-    fill_frames: None,
+    fill_frames: Some(FAUCET_FILL_FRAMES),
 };
 
 const STREET_LAMP_FRAMES: &[&[u8]] = &[
@@ -684,3 +688,11 @@ pub static CRYSTAL_BALL: Sprite = Sprite {
     frames: CRYSTAL_BALL_FRAMES,
     fill_frames: Some(CRYSTAL_BALL_FILL_FRAMES),
 };
+
+/// The big cat picture in its frame (23x22), its top-left at (x, y).
+pub fn draw_cat_portrait(renderer: &mut Renderer, x: i32, y: i32) {
+    use crate::assets::minigame_character::CAT_AVATAR1;
+    let size = Size::new(CAT_AVATAR1.width as u32 + 4, CAT_AVATAR1.height as u32 + 4);
+    renderer.draw_rect(Point::new(x, y), size, false);
+    renderer.draw_sprite(&CAT_AVATAR1, Point::new(x + 2, y + 2), SpriteOpts::default());
+}

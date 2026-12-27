@@ -486,6 +486,7 @@ wire_enum_option! {
     Yawning       => 37,
     StormingOff   => 38,
     Puzzled       => 39,
+    Litterbox     => 40,
 }
 
 /// Encode a `venv` frame.
@@ -506,7 +507,8 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
         | (env.station_owned as u8) << 1
         | (env.station_damaged as u8) << 2
         | (env.telescope_owned as u8) << 3
-        | (env.crystal_ball_owned as u8) << 4;
+        | (env.crystal_ball_owned as u8) << 4
+        | (env.litterbox_smelly as u8) << 5;
     buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
     buf[12..14].copy_from_slice(&env.plants_hash.to_le_bytes());
     // Holidays: a flag that they're there (so an all-clear set still
@@ -564,6 +566,7 @@ pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
         station_damaged: data[10] & 4 != 0,
         telescope_owned: data[10] & 8 != 0,
         crystal_ball_owned: data[10] & 16 != 0,
+        litterbox_smelly: data[10] & 32 != 0,
         room: scene_id_from_wire(data[11]),
         plants_hash: u16::from_le_bytes([data[12], data[13]]),
         holidays,
@@ -757,6 +760,7 @@ wire_enum_subset_option! {
     VacationForest   => 7,
     VacationAquarium => 8,
     VacationBeach    => 9,
+    Bathroom         => 10,
 }
 
 pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
@@ -787,15 +791,21 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
 ///    `vgq `; see [`crate::versus`]), offered only to a pet at 3 or later,
 ///    and `ver ` also goes over the link as a visit starts. Still plays
 ///    with 1 and 2, which never see an invite.
+/// 4. There's a bathroom. Still plays with the rest, which don't know the
+///    room: with one of them, the pets don't wander there or invite each
+///    other in (their pet would stay behind).
 ///
 /// `venv` later grew again, to carry the host's holidays and year, without
 /// a bump: older pets read only the bytes they know, and a guest shows no
 /// holidays for a host that doesn't send them. Its flags byte later gained
 /// the host's telescope and crystal ball the same way: older hosts leave
 /// those bits clear (the guest shows neither), older guests never look.
-pub const PLAYDATE_PROTOCOL: u8 = 3;
+/// So too whether the host's litterbox smells.
+pub const PLAYDATE_PROTOCOL: u8 = 4;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;
+/// The first protocol that knows the bathroom.
+pub const BATHROOM_PROTOCOL: u8 = 4;
 /// The oldest protocol we can still play with. Raise it, noting why
 /// above, when a change leaves older pets unable to play with this one;
 /// they're then told they need an update.

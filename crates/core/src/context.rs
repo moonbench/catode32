@@ -166,6 +166,11 @@ impl VisitState {
     pub fn versus(&self) -> bool {
         self.peer_protocol >= crate::social_msg::VERSUS_PROTOCOL
     }
+
+    /// The other pet's firmware has a bathroom to follow us into.
+    pub fn knows_bathroom(&self) -> bool {
+        self.peer_protocol >= crate::social_msg::BATHROOM_PROTOCOL
+    }
 }
 
 /// Minutes in one in-game day.
@@ -808,6 +813,9 @@ pub struct GameContext {
     /// A crystal ball stands on the bedroom dresser (bought at the store),
     /// opening a look into the cat's inner life.
     pub crystal_ball: bool,
+    /// The bathroom's litterbox: how used it is, and when the cat next
+    /// needs it.
+    pub litterbox: crate::litterbox::Litterbox,
 
     pub last_main_scene: SceneId,
     /// Store section a link asked the store to open on (runtime only, not
@@ -864,6 +872,10 @@ pub struct GameContext {
     /// The water bowl's center, when the scene has one: the layer it's
     /// drawn in and its x in that layer's world.
     pub water_bowl: Option<(crate::environment::Layer, i32)>,
+    /// The middle of the scene's litterbox, on the cat's floor.
+    pub litterbox_x: Option<i32>,
+    /// The cat is in the litterbox, so the box is drawn over its feet.
+    pub in_litterbox: bool,
     pub in_cat_bed: bool,
     /// Furniture in this scene the cat can hop up onto (couch, bed).
     pub perches: &'static [crate::behaviors::climbing::Perch],
@@ -1162,6 +1174,7 @@ impl GameContext {
             temp_history: crate::temp_history::TempHistory::new(),
             telescope: false,
             crystal_ball: false,
+            litterbox: Default::default(),
 
             last_main_scene: SceneId::Inside,
             store_section: None,
@@ -1187,6 +1200,8 @@ impl GameContext {
             critter_poke: None,
             critter_held: None,
             water_bowl: None,
+            litterbox_x: None,
+            in_litterbox: false,
             in_cat_bed: false,
             perches: &[],
             perch: None,

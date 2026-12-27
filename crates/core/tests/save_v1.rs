@@ -16,7 +16,7 @@ use catode32_core::{
     save_v1::{self, SECTION_PET, SECTION_WORLD},
     storage,
 };
-use common::{assert_same_cat, fixture, maxed::maxed_context, CwdGuard, MemFlash};
+use common::{assert_same_cat, fixture, maxed::{maxed_context, ROOMS}, CwdGuard, MemFlash};
 
 /// Largest rounding error on plant water (0.25 h) or fertilizer (0.5).
 const PLANT_TOL: f32 = 0.5;
@@ -341,6 +341,11 @@ fn migrates_largest_possible_v0_save() {
     want.temp_history = Default::default();
     want.telescope = false;
     want.crystal_ball = false;
+    // ...and the bathroom, the last of the rooms its plants are spread over.
+    for (i, p) in want.plants.iter_mut().enumerate() {
+        p.scene = ROOMS[i % (ROOMS.len() - 1)];
+    }
+    want.litterbox = Default::default();
     want.snow_depth = 0.0;
     want.ble_familiar.clear();
     want.ble_recent.clear();

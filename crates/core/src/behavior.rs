@@ -82,6 +82,8 @@ pub enum BehaviorId {
     StormingOff,
     /// Head tilt, thinking hard (the spinner), then a `!` or a `?`.
     Puzzled,
+    /// Hop in the litterbox, sit a while, hop out.
+    Litterbox,
 }
 
 crate::enum_str_method! {
@@ -126,6 +128,7 @@ crate::enum_str_method! {
     Yawning       => "yawning",
     StormingOff   => "storming_off",
     Puzzled       => "puzzled",
+    Litterbox     => "litterbox",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -262,6 +265,8 @@ pub enum NextBehavior {
     StormingOff,
     /// Think hard about something (see `behaviors::puzzled`).
     Puzzled,
+    /// Use the litterbox (see `behaviors::litterbox`).
+    Litterbox,
 }
 
 impl NextBehavior {
@@ -307,6 +312,7 @@ impl NextBehavior {
             NextBehavior::Yawning(_) => BehaviorId::Yawning,
             NextBehavior::StormingOff => BehaviorId::StormingOff,
             NextBehavior::Puzzled => BehaviorId::Puzzled,
+            NextBehavior::Litterbox => BehaviorId::Litterbox,
         }
     }
 }
@@ -494,6 +500,7 @@ impl BehaviorManager {
             }
             per_min += STARVING_SICK_PER_MIN * hunger * mult;
         }
+        per_min += litterbox_neglect(ctx).sick_per_min;
         if per_min <= 0.0 {
             return;
         }
@@ -507,19 +514,23 @@ impl BehaviorManager {
         }
     }
 
-    /// Steady fullness and cleanliness drain over real time, awake or asleep.
+    /// Steady fullness and cleanliness drain over real time, awake or asleep
+    /// (and comfort, near a neglected litterbox).
     fn metabolize(&mut self, ctx: &mut GameContext, dt: f32) {
         use crate::needs::*;
         use crate::context::StatId;
+        let smell = litterbox_neglect(ctx);
         let m = &mut self.metabolism;
+        m.comfort += smell.comfort_per_hour * dt / 3600.0;
         m.fullness += FULLNESS_PER_HOUR * dt / 3600.0;
-        m.cleanliness += CLEANLINESS_PER_HOUR * dt / 3600.0;
-        if m.fullness < METABOLISM_STEP && m.cleanliness < METABOLISM_STEP {
+        m.cleanliness += (CLEANLINESS_PER_HOUR + smell.cleanliness_per_hour) * dt / 3600.0;
+        if m.fullness.max(m.cleanliness).max(m.comfort) < METABOLISM_STEP {
             return;
         }
         let changes = [
             (StatId::Fullness, -core::mem::take(&mut m.fullness)),
             (StatId::Cleanliness, -core::mem::take(&mut m.cleanliness)),
+            (StatId::Comfort, -core::mem::take(&mut m.comfort)),
         ];
         ctx.apply_stat_changes_from(&changes, StatSource::Body);
     }
@@ -731,6 +742,7 @@ impl BehaviorManager {
     ) {
         ctx.in_cat_bed = false;
         character.draw_y_offset = 0;
+        let next = crate::behaviors::common::sleep_elsewhere(next, ctx);
         // Just walked here for this: settle where the walk ended.
         if core::mem::take(&mut self.arrived) {
             return self.start_next(next, ctx, character);

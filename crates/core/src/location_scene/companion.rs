@@ -576,7 +576,7 @@ impl LocationScene {
             friendship,
             playfulness: ctx.playfulness,
             energy: ctx.energy,
-            can_invite: !crate::behaviors::common::neighbor_rooms(self.scene_id).is_empty(),
+            can_invite: !crate::behaviors::common::neighbor_rooms(ctx, self.scene_id).is_empty(),
         };
         let pick = crate::together::pick(&mood, friendship >= FAMILIAR_THRESHOLD, &mut ctx.rng);
         let plan = crate::together::Plan::for_role(&pick, true);

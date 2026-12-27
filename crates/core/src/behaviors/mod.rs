@@ -18,6 +18,7 @@ pub mod idle;
 pub mod investigating;
 pub mod kneading;
 pub mod leaf_dive;
+pub mod litterbox;
 pub mod lounging;
 pub mod meandering;
 pub mod mischief;
@@ -68,6 +69,7 @@ pub use investigating::InvestigatingBehavior;
 pub use pawing::PawingBehavior;
 pub use sniffing::SniffingBehavior;
 pub use kneading::KneadingBehavior;
+pub use litterbox::LitterboxBehavior;
 pub use lounging::LoungingBehavior;
 pub use meandering::MeanderingBehavior;
 pub use mischief::MischiefBehavior;
@@ -137,6 +139,7 @@ crate::dispatch_enum! {
         Yawning(YawningBehavior)(then)                  = YawningBehavior::new(then),
         StormingOff(StormingOffBehavior)                = StormingOffBehavior::new(),
         Puzzled(PuzzledBehavior)                        = PuzzledBehavior::new(),
+        Litterbox(LitterboxBehavior)                    = LitterboxBehavior::new(),
     }
 }
 
@@ -171,6 +174,11 @@ const AUTO_SELECT_NAMES: &[BehaviorId] = &[
 pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     // Getting out of the rain beats everything else.
     if let Some(next) = common::shelter_exit(ctx) {
+        return next;
+    }
+
+    // When it needs to go, it goes.
+    if let Some(next) = litterbox::errand(ctx) {
         return next;
     }
 

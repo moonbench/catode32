@@ -223,22 +223,30 @@ pub fn distance_to(character: &Character, target_x: i32) -> i32 {
     (character.pos.x - target_x).abs()
 }
 
-/// Scene transition table for auto scene-exit selection.
+/// Scene transition table for auto scene-exit selection. Where the bathroom
+/// is an option it comes last (see `neighbor_rooms`).
 fn transitions_for(scene: SceneId) -> &'static [SceneId] {
     match scene {
-        SceneId::Inside => &[SceneId::Bedroom, SceneId::Kitchen, SceneId::Outside, SceneId::Garage],
-        SceneId::Bedroom => &[SceneId::Inside, SceneId::Kitchen],
+        SceneId::Inside => &[SceneId::Bedroom, SceneId::Kitchen, SceneId::Outside, SceneId::Garage, SceneId::Bathroom],
+        SceneId::Bedroom => &[SceneId::Inside, SceneId::Kitchen, SceneId::Bathroom],
         SceneId::Kitchen => &[SceneId::Inside, SceneId::Bedroom],
         SceneId::Outside => &[SceneId::Inside, SceneId::Treehouse, SceneId::Garage],
         SceneId::Treehouse => &[SceneId::Outside],
         SceneId::Garage => &[SceneId::Inside, SceneId::Outside],
+        SceneId::Bathroom => &[SceneId::Inside, SceneId::Bedroom],
         _ => &[],
     }
 }
 
-/// The rooms a pet can walk to from `scene` (none on vacation).
-pub fn neighbor_rooms(scene: SceneId) -> &'static [SceneId] {
-    transitions_for(scene)
+/// The rooms a pet can walk to from `scene` (none on vacation). Not the
+/// bathroom on a playdate with a pet whose firmware doesn't have one: it
+/// would be left behind.
+pub fn neighbor_rooms(ctx: &GameContext, scene: SceneId) -> &'static [SceneId] {
+    let rooms = transitions_for(scene);
+    match rooms.split_last() {
+        Some((SceneId::Bathroom, rest)) if ctx.visit.as_ref().is_some_and(|v| !v.knows_bathroom()) => rest,
+        _ => rooms,
+    }
 }
 
 /// A room the pet lives in and wanders between on its own.
@@ -285,13 +293,31 @@ pub fn shelter_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     }))
 }
 
+/// The bathroom is no place to sleep: a cat about to goes to the bedroom.
+pub fn sleep_elsewhere(next: NextBehavior, ctx: &mut GameContext) -> NextBehavior {
+    if ctx.last_main_scene != SceneId::Bathroom
+        || !matches!(next.id(), BehaviorId::Sleeping | BehaviorId::Napping)
+    {
+        return next;
+    }
+    println!("Too sleepy for the bathroom -> Bedroom");
+    // A nap agreed on with a visitor isn't happening here after all.
+    ctx.together.nap_here = false;
+    NextBehavior::GoTo(crate::behavior::GoToParams {
+        target_x: ctx.scene_x_min,
+        speed: 12.0,
+        pending_scene: Some(SceneId::Bedroom),
+        then: None,
+    })
+}
+
 pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     // Pet stays put on vacation. The player explicitly chooses "Go home".
     if ctx.on_vacation {
         return None;
     }
     let current = ctx.last_main_scene;
-    let options = transitions_for(current);
+    let options = neighbor_rooms(ctx, current);
     if options.is_empty() {
         return None;
     }
@@ -304,7 +330,7 @@ pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     let currently_outdoor = is_outdoor(current);
 
     // Per-destination weights.
-    let mut weights: heapless::Vec<f32, 4> = heapless::Vec::new();
+    let mut weights: heapless::Vec<f32, 8> = heapless::Vec::new();
     for &dest in options {
         let mut w = 1.0_f32;
         if dest == SceneId::Kitchen {
@@ -313,6 +339,10 @@ pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
         if dest == SceneId::Garage {
             // Not somewhere to settle; mostly a curious cat's detour.
             w = 0.6 + (ctx.curiosity - 50.0).max(0.0) * 0.02;
+        }
+        if dest == SceneId::Bathroom {
+            // It goes there when it needs to; otherwise just passing by.
+            w = if ctx.litterbox.smelly() { 0.1 } else { 0.4 };
         }
         if dest == SceneId::Bedroom {
             w += (50.0 - ctx.comfort).max(0.0) * 0.02;

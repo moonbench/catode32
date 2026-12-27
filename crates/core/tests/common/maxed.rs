@@ -20,13 +20,14 @@ use catode32_core::{
     time_system::{Season, Weather},
 };
 
-const ROOMS: [SceneId; 6] = [
+pub const ROOMS: [SceneId; 7] = [
     SceneId::Inside,
     SceneId::Outside,
     SceneId::Bedroom,
     SceneId::Kitchen,
     SceneId::Treehouse,
     SceneId::Garage,
+    SceneId::Bathroom,
 ];
 
 const STAGES: [PlantStage; 18] = [
@@ -208,7 +209,7 @@ pub fn maxed_context() -> GameContext {
         // ring of moments.
         let h = &mut ctx.spirit.habits;
         for (i, a) in h.affinity.iter_mut().enumerate() {
-            *a = (i as f32 * 6.0 - 117.0) / 127.0;
+            *a = (i as f32 * 5.0 - 117.0) / 127.0;
         }
         for (i, v) in h.toys.iter_mut().chain(h.food.iter_mut()).chain(h.rooms.iter_mut()).enumerate() {
             *v = (120.0 - i as f32 * 6.0) / 127.0;
@@ -353,5 +354,6 @@ pub fn maxed_context() -> GameContext {
     );
     ctx.telescope = true;
     ctx.crystal_ball = true;
+    ctx.litterbox = catode32_core::litterbox::Litterbox { uses: 13, due_at: 54_321 };
     ctx
 }

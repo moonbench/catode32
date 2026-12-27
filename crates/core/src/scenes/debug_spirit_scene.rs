@@ -468,16 +468,17 @@ fn draw_mood_map(ctx: &GameContext, r: &mut Renderer) {
 }
 
 /// Room labels and widths, by room save id.
-const ROOMS: [(&str, i32); 6] = [
+const ROOMS: [(&str, i32); 7] = [
     ("Ins", crate::scenes::inside_scene::WORLD_WIDTH),
     ("Out", crate::scenes::outside_scene::WORLD_WIDTH),
     ("Bed", crate::scenes::bedroom_scene::WORLD_WIDTH),
     ("Kit", crate::scenes::kitchen_scene::WORLD_WIDTH),
     ("Tre", crate::scenes::treehouse_scene::WORLD_WIDTH),
     ("Gar", crate::scenes::garage_scene::WORLD_WIDTH),
+    ("Bth", crate::scenes::bathroom_scene::WORLD_WIDTH),
 ];
 const STRIP_X: i32 = 18;
-const STRIP_H: i32 = 10;
+const STRIP_H: i32 = 9;
 /// Height of a spot fully learned.
 const SPOT_PEAK: f32 = 8.0;
 
@@ -489,7 +490,7 @@ fn draw_spots(ctx: &GameContext, r: &mut Renderer) {
     let here = crate::save_v1::scene_id(ctx.last_main_scene) as usize;
     let span = (128 - STRIP_X) as f32;
     for (i, &(label, width)) in ROOMS.iter().enumerate() {
-        let base = 3 + i as i32 * STRIP_H + STRIP_H - 2;
+        let base = 1 + i as i32 * STRIP_H + STRIP_H - 2;
         if i == here {
             r.draw_text_small(">", Point::new(0, base - 5));
         }

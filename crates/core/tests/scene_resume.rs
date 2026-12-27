@@ -97,6 +97,10 @@ fn a_cat_on_the_couch_is_still_on_it() {
         if ctx.perch.is_some() && behavior(&mut manager).0 != BehaviorId::Climbing {
             break;
         }
+        // It may choose to hop straight back down.
+        if ctx.perch.is_none() && behavior(&mut manager).0 != BehaviorId::Climbing {
+            trigger(&mut manager, &mut ctx, NextBehavior::Climbing(true));
+        }
         manager.update(&mut ctx, &mut b, DT);
     }
     assert!(ctx.perch.is_some(), "never got onto the couch");

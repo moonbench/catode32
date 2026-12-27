@@ -31,6 +31,7 @@ const IDX_SEED: usize = 2;
 const IDX_RESET_PLANTS: usize = 3;
 const IDX_RESET_STATS: usize = 4;
 const IDX_FACTORY_RESET: usize = 5;
+const IDX_LITTERBOX: usize = 6;
 
 const COINS_MIN: i32 = 0;
 const COINS_MAX: i32 = 99_999;
@@ -87,6 +88,7 @@ impl DebugContextScene {
             SettingItem::action(t!("Reset Plants")),
             SettingItem::action(t!("Reset stats")),
             SettingItem::action(t!("Delete Context")),
+            SettingItem::int("Litterbox", ctx.litterbox.uses as i32, 0, crate::litterbox::FULL_USES as i32, 1),
         ];
         self.settings.open(&items);
         self.mode = Mode::Settings;
@@ -115,18 +117,21 @@ impl DebugContextScene {
         }
     }
 
-    fn apply_coins_from_settings(&self, ctx: &mut GameContext) {
+    fn apply_edits_from_settings(&self, ctx: &mut GameContext) {
         if let Some(SettingValue::Int { value, .. }) = self.settings.value(IDX_COINS) {
             ctx.coins = *value;
+        }
+        if let Some(SettingValue::Int { value, .. }) = self.settings.value(IDX_LITTERBOX) {
+            ctx.litterbox.uses = *value as u8;
         }
     }
 
     fn run_action(&mut self, ctx: &mut GameContext, idx: usize) {
         match idx {
             IDX_SAVE => {
-                // Apply any pending coins edit before persisting so the
+                // Apply any pending edits before persisting so the
                 // displayed value matches what gets written.
-                self.apply_coins_from_settings(ctx);
+                self.apply_edits_from_settings(ctx);
                 let ok = save::save(ctx);
                 let msg = if ok { "Saved" } else { "Save failed" };
                 self.notice.set_text(msg, false, true);
@@ -186,7 +191,7 @@ impl Scene for DebugContextScene {
             Mode::Settings => match self.settings.handle_input(buttons) {
                 SettingsResult::Continue => None,
                 SettingsResult::Closed => {
-                    self.apply_coins_from_settings(ctx);
+                    self.apply_edits_from_settings(ctx);
                     Some(ctx.last_main_scene)
                 }
                 SettingsResult::Activated(i) => {

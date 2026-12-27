@@ -101,6 +101,8 @@ pub enum LocationAction {
     Stargaze,
     /// Look into the crystal ball on the bedroom dresser.
     Gaze,
+    /// Empty the bathroom's litterbox.
+    CleanLitterbox,
     Gardening(GardeningAction),
     /// Put an accessory on the cat, or take it off with `None`.
     Wear(Option<AccessoryId>),
@@ -394,6 +396,7 @@ fn scene_label(s: SceneId) -> &'static str {
         SceneId::Kitchen => t!("To Kitchen"),
         SceneId::Treehouse => t!("To Treehouse"),
         SceneId::Garage => t!("To Garage"),
+        SceneId::Bathroom => t!("To Bathroom"),
         _ => "To ???",
     }
 }
@@ -413,6 +416,7 @@ const PLANTABLE_SCENES: &[SceneId] = &[
     SceneId::Kitchen,
     SceneId::Treehouse,
     SceneId::Garage,
+    SceneId::Bathroom,
 ];
 
 fn build_page(
@@ -451,6 +455,13 @@ fn build_page(
             }
             if current_scene == Some(SceneId::Bedroom) && crate::scenes::crystalball_scene::ball_here(ctx) {
                 push_item(items, t!("Crystal ball"), Some(icons::CRYSTAL_BALL), Some(LocationAction::Gaze), None, None);
+            }
+            // Not a guest's job.
+            if current_scene == Some(SceneId::Bathroom)
+                && ctx.litterbox.uses > 0
+                && !crate::visit_world::is_guest(ctx)
+            {
+                push_item(items, t!("Clean litterbox"), Some(icons::CLEANLINESS), Some(LocationAction::CleanLitterbox), None, None);
             }
         }
         Page::Wardrobe => {
