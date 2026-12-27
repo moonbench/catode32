@@ -322,6 +322,11 @@ pub trait Scene {
     }
 }
 
+/// Screen-off time (game seconds) on a non-room screen before the player is
+/// taken back to the cat's room. The cat only lives in rooms, so a device
+/// put down in a minigame would otherwise freeze it while the days go by.
+pub const DARK_EXIT_SECS: f32 = 600.0;
+
 pub struct SceneManager {
     current: ActiveScene,
     current_id: SceneId,
@@ -339,6 +344,8 @@ pub struct SceneManager {
     /// non-room scene, put back if they return to that room soon enough.
     /// RAM only: lost on reset and never saved.
     suspended: SuspendedPet,
+    /// Game seconds stepped with the screen off since it was last on.
+    dark_for: f32,
 }
 
 impl SceneManager {
@@ -371,6 +378,7 @@ impl SceneManager {
             addr_of_mut!((*p).overlay).write(None);
             addr_of_mut!((*p).overlay_pending_close).write(false);
             addr_of_mut!((*p).suspended).write(SuspendedPet::new());
+            addr_of_mut!((*p).dark_for).write(0.0);
             let manager = slot.assume_init_mut();
             manager.current.as_scene_mut().enter(ctx);
             manager
@@ -388,6 +396,7 @@ impl SceneManager {
             overlay: _,
             overlay_pending_close: _,
             suspended: _,
+            dark_for: _,
         } = self;
     }
 
@@ -440,6 +449,7 @@ impl SceneManager {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        self.dark_for = 0.0;
         self.suspended.tick(dt);
         if let Some(overlay) = self.overlay.as_mut() {
             // Underlying scene keeps ticking (timers, animations, behaviors)
@@ -566,6 +576,9 @@ impl SceneManager {
     /// keeps living while the screen is dark, so its own moves between home
     /// rooms (wandering, sheltering from rain) are applied at once with no
     /// transition. Any other requested swap (menu, minigames) is dropped.
+    ///
+    /// The cat stands still while the player is on any other screen, so
+    /// after [`DARK_EXIT_SECS`] this leaves for its room, as Exit would.
     pub fn sleep_update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) {
         self.suspended.tick(dt);
         ctx.screen_dark = true;
@@ -574,6 +587,15 @@ impl SceneManager {
                 println!("[Sleep] Pet moved to {:?}", next);
                 self.swap_to(ctx, next);
             }
+        }
+        self.dark_for += dt;
+        if self.dark_for >= DARK_EXIT_SECS
+            && !self.current_id.is_room()
+            && self.current_id.allows_global_menu()
+        {
+            let room = crate::scenes::minigame::exit_scene(ctx);
+            println!("[Sleep] Left on {:?}; back to {:?}", self.current_id, room);
+            self.swap_to(ctx, room);
         }
         ctx.screen_dark = false;
     }

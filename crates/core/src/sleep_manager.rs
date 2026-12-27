@@ -8,6 +8,9 @@
 //!   - Keep simulating while invisible so needs/time advance: the game is
 //!     stepped at a fixed `SLEEP_STEP_MS`, but in batches that run once per
 //!     `SLEEP_SIM_INTERVAL` (see "Power" below).
+//!   - Left on a screen that isn't a room (a minigame, the store), go back
+//!     to the cat's room after `scene::DARK_EXIT_SECS`, as the cat only
+//!     lives in rooms.
 //!   - Any button press wakes the device; the wake press is consumed so it
 //!     does not register as a game action.
 //!   - On wake, set `ctx.pending_wake_greeting` so the pet greets the
