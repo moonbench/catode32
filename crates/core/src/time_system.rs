@@ -71,6 +71,45 @@ pub fn witch_moon(day_number: u32, season_offset: u16) -> bool {
     (FALL_END - MOON_CYCLE_DAYS..FALL_END).contains(&d)
 }
 
+/// The moon crossing the sun: a bite out of it, or all of it covered.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Eclipse {
+    /// Part of the sun covered: a small bite, or (`deep`) a big one.
+    Partial { deep: bool },
+    Total,
+}
+
+/// Which day of a new moon an eclipse falls on (0 is its first). The new
+/// moon overtakes the sun once each of its days, a few hours later every
+/// day; on this one it's in the early afternoon.
+pub const ECLIPSE_DAY_IN_PHASE: u32 = 3;
+
+/// The days of the year (0 is New Year's Day) a total eclipse falls in:
+/// as long as a moon cycle, so there's exactly one a year. Late spring,
+/// clear of the other holidays.
+pub const ECLIPSE_SEASON: core::ops::Range<u32> = SUMMER_START - MOON_CYCLE_DAYS..SUMMER_START;
+
+/// The eclipse on in-game day `day_number`, if any. Once a year the new
+/// moon's path runs right through the sun (see [`ECLIPSE_SEASON`]); the
+/// new moon before it grazes the sun, and the one after takes a bigger
+/// bite. Every other new moon passes below the sun.
+pub fn eclipse_on(day_number: u32, season_offset: u16) -> Option<Eclipse> {
+    let total = |d: u32| {
+        moon_phase_for_day(d) == 0
+            && d % MOON_PHASE_DAYS == ECLIPSE_DAY_IN_PHASE
+            && ECLIPSE_SEASON.contains(&day_of_year(d, season_offset))
+    };
+    if total(day_number) {
+        Some(Eclipse::Total)
+    } else if total(day_number + MOON_CYCLE_DAYS) {
+        Some(Eclipse::Partial { deep: false })
+    } else if day_number.checked_sub(MOON_CYCLE_DAYS).is_some_and(total) {
+        Some(Eclipse::Partial { deep: true })
+    } else {
+        None
+    }
+}
+
 // The seasons follow the calendar months, with day 0 as January 1st:
 // winter is December to February, spring March to May, summer June to
 // August and fall September to November. Each is the first day of the

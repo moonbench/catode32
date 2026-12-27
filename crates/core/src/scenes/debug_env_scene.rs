@@ -42,7 +42,7 @@ fn snow_to_index(o: Option<f32>) -> usize {
 
 /// The Holiday row: the calendar's, none, or one forced on.
 const HOLIDAYS: &[&str] = &[
-    "Auto", "None", "Witch moon", "Leaves", "Bloom", "Winter fest", "New Year", "Midsummer",
+    "Auto", "None", "Witch moon", "Leaves", "Bloom", "Winter fest", "New Year", "Midsummer", "Eclipse",
 ];
 
 fn holiday_to_index(o: HolidayOverride) -> usize {

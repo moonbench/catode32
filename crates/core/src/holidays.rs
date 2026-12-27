@@ -15,13 +15,16 @@
 //!   1am.
 //! - **Midsummer**: fireworks from 9 to 11pm on the three nights at the
 //!   height of summer.
+//! - **Eclipse**: the day the new moon crosses the sun ([`eclipse_on`]):
+//!   one total eclipse a year in late spring, with a partial one on the new
+//!   moon either side. The crystal ball sparkles all day.
 //!
 //! Pure, so it's tested on the host. [`GameContext::holidays`] adds the
 //! debug override and, on a playdate, shows the host's instead.
 //!
 //! [`GameContext::holidays`]: crate::context::GameContext::holidays
 
-use crate::time_system::{day_of_year, witch_moon, FALL_START, SPRING_START, SUMMER_START};
+use crate::time_system::{day_of_year, eclipse_on, witch_moon, FALL_START, SPRING_START, SUMMER_START};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -32,16 +35,18 @@ pub enum Holiday {
     WinterFest = 3,
     NewYear = 4,
     Midsummer = 5,
+    Eclipse = 6,
 }
 
 impl Holiday {
-    pub const ALL: [Holiday; 6] = [
+    pub const ALL: [Holiday; 7] = [
         Holiday::WitchMoon,
         Holiday::FallLeaves,
         Holiday::SpringBloom,
         Holiday::WinterFest,
         Holiday::NewYear,
         Holiday::Midsummer,
+        Holiday::Eclipse,
     ];
 
     fn bit(self) -> u8 {
@@ -116,6 +121,9 @@ pub fn at(day_number: u32, season_offset: u16, hour: u8) -> Holidays {
     if MIDSUMMER_DAYS.contains(&d) && MIDSUMMER_HOURS.contains(&hour) {
         set = set.with(Holiday::Midsummer);
     }
+    if eclipse_on(day_number, season_offset).is_some() {
+        set = set.with(Holiday::Eclipse);
+    }
     set
 }
 
@@ -140,6 +148,7 @@ crate::enum_str_method! {
     WinterFest  => crate::t!("Winter fest"),
     NewYear     => crate::t!("New Year"),
     Midsummer   => crate::t!("Midsummer"),
+    Eclipse     => crate::t!("Eclipse"),
 }
 
 /// The debug Environment screen's holiday setting (runtime only, never

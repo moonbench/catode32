@@ -11,13 +11,15 @@ use crate::{
     context::GameContext,
     environment::Layer,
     gardening_ui::PlantSurface,
+    holidays::Holiday,
     input::Buttons,
     location_scene::{draw_window_cutout, LocationScene},
     plant_system::PlantLayer,
-    rand::{child_seed, rand_range_f32},
+    rand::{child_seed, rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
     scenes::crystalball_scene::ball_here,
+    ui::burst::{BurstEffect, DEFAULT_STYLE},
 };
 
 // The dresser stands on the left in the midground, with the laundry basket
@@ -89,6 +91,10 @@ const BALL_SPARKLE_FRAME_SECS: f32 = 0.15;
 /// Between sparkles it rests on its first frame for this long.
 const BALL_REST_SECS: (f32, f32) = (6.0, 20.0);
 
+/// On an eclipse day, seconds between bursts of sparkles around the
+/// crystal ball.
+const ECLIPSE_SPARKLE_SECS: (f32, f32) = (2.0, 4.0);
+
 /// The crystal ball resting on its first frame, now and then playing
 /// through the others (a sparkle) and resting again.
 struct BallSparkle {
@@ -121,13 +127,22 @@ impl BallSparkle {
 pub struct BedroomScene {
     base: LocationScene,
     ball: BallSparkle,
+    /// Sparkles around the crystal ball on an eclipse day.
+    aura: BurstEffect,
+    /// Seconds until the next burst of them.
+    aura_in: f32,
 }
 
 impl BedroomScene {
     pub fn new() -> Self {
         let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
         base.visit_anchor_x = CHAR_WORLD_X;
-        Self { base, ball: BallSparkle { rng: 1, t: BALL_REST_SECS.0 } }
+        Self {
+            base,
+            ball: BallSparkle { rng: 1, t: BALL_REST_SECS.0 },
+            aura: BurstEffect::new(),
+            aura_in: 0.0,
+        }
     }
 
     fn draw_bed(&self, renderer: &mut Renderer) {
@@ -184,6 +199,17 @@ impl Scene for BedroomScene {
         dt: f32,
     ) -> Option<SceneId> {
         self.ball.update(dt);
+        self.aura.update(dt);
+        if ball_here(ctx) && ctx.holidays().has(Holiday::Eclipse) {
+            self.aura_in -= dt;
+            if self.aura_in <= 0.0 {
+                let rng = &mut self.ball.rng;
+                self.aura_in = rand_range_f32(rng, ECLIPSE_SPARKLE_SECS.0, ECLIPSE_SPARKLE_SECS.1);
+                let n = rand_range_u32(rng, 3, 4) as usize;
+                // Around the ball and over it, not down into the dresser.
+                self.aura.trigger_with(rng, n, DEFAULT_STYLE, -14.0, 14.0, -16.0, 2.0, 0.3);
+            }
+        }
         self.base.update(ctx, buttons, dt)
     }
 
@@ -217,6 +243,8 @@ impl Scene for BedroomScene {
             let y = DRESSER_Y - CRYSTAL_BALL.height as i32;
             let opts = SpriteOpts { frame: self.ball.frame(), ..SpriteOpts::default() };
             renderer.draw_sprite(&CRYSTAL_BALL, Point::new(x, y), opts);
+            let middle = Point::new(BALL_CENTER_X - mg_offset, DRESSER_Y - CRYSTAL_BALL.height as i32 / 2);
+            self.aura.draw(renderer, middle);
         }
         self.draw_bed(renderer);
         self.base.environment.draw_layer(renderer, Layer::Midground);

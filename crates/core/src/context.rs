@@ -1342,6 +1342,26 @@ impl GameContext {
         moon_age_at(self.moon_phase, day_in_phase, hours)
     }
 
+    /// The eclipse on today where we are: the host's on a playdate (none
+    /// if its firmware doesn't say), else the debug override's (forcing
+    /// the eclipse holiday makes it total), else the calendar's.
+    pub fn eclipse(&self) -> Option<crate::time_system::Eclipse> {
+        use crate::holidays::{Holiday, HolidayOverride};
+        if let Some(g) = crate::visit_world::guest(self) {
+            return g.host_eclipse;
+        }
+        match self.holiday_override {
+            HolidayOverride::Auto => crate::time_system::eclipse_on(self.day_number, self.season_offset),
+            HolidayOverride::Force(Holiday::Eclipse) => Some(crate::time_system::Eclipse::Total),
+            HolidayOverride::Force(_) | HolidayOverride::Off => None,
+        }
+    }
+
+    /// The moon is covering some of the sun right now.
+    pub fn eclipse_happening(&self) -> bool {
+        crate::sky::sun_cover(self).is_some()
+    }
+
     /// Work the season out from the day count again, as the clock does at
     /// midnight. Run after a load so a save from before the seasons moved
     /// to the calendar months shows the right one straight away.

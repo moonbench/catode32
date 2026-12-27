@@ -23,7 +23,7 @@ use crate::{
     context::PET_NAME_MAX,
     scene::SceneId,
     save_v1,
-    time_system::{Season, Weather},
+    time_system::{Eclipse, Season, Weather},
     ui::bubble::BubbleIcon,
     together::{Activity, Pick},
     visit_world::{HostEnv, PlantChunk, ShownPlant},
@@ -497,8 +497,10 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
     buf[6] = weather_to_wire(env.weather);
     buf[7] = season_to_wire(env.season);
     // The phase in the low bits, then one more than the days into it, so
-    // zero (from an older host) means it didn't say.
-    buf[8] = env.moon_phase % 8 | env.moon_day.map_or(0, |d| (d.min(MOON_DAY_MAX) + 1) << 3);
+    // zero (from an older host) means it didn't say, then the eclipse.
+    buf[8] = env.moon_phase % 8
+        | env.moon_day.map_or(0, |d| (d.min(MOON_DAY_MAX) + 1) << 3)
+        | eclipse_to_wire(env.eclipse) << 6;
     buf[9] = env.temperature as u8;
     buf[10] = env.meteor_shower as u8 | (env.station_owned as u8) << 1 | (env.station_damaged as u8) << 2;
     buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
@@ -512,6 +514,26 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
 
 /// Most days into a moon phase a `venv` moon byte carries.
 const MOON_DAY_MAX: u8 = crate::time_system::MOON_PHASE_DAYS as u8 - 1;
+
+/// An eclipse as the top two bits of a `venv` moon byte: 0 none (as older
+/// hosts send), 1 a small bite, 2 a big one, 3 total.
+fn eclipse_to_wire(e: Option<Eclipse>) -> u8 {
+    match e {
+        None => 0,
+        Some(Eclipse::Partial { deep: false }) => 1,
+        Some(Eclipse::Partial { deep: true }) => 2,
+        Some(Eclipse::Total) => 3,
+    }
+}
+
+fn eclipse_from_wire(b: u8) -> Option<Eclipse> {
+    match b & 3 {
+        1 => Some(Eclipse::Partial { deep: false }),
+        2 => Some(Eclipse::Partial { deep: true }),
+        3 => Some(Eclipse::Total),
+        _ => None,
+    }
+}
 
 /// Set in a `venv`'s holiday byte when the host sent its holidays.
 /// [`crate::holidays::Holiday`] uses the low bits.
@@ -530,7 +552,8 @@ pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
         weather: weather_from_wire(data[6]),
         season: season_from_wire(data[7]),
         moon_phase: data[8] & 7,
-        moon_day: (data[8] >> 3).checked_sub(1).filter(|&d| d <= MOON_DAY_MAX),
+        moon_day: ((data[8] >> 3) & 7).checked_sub(1).filter(|&d| d <= MOON_DAY_MAX),
+        eclipse: eclipse_from_wire(data[8] >> 6),
         temperature: data[9] as i8,
         meteor_shower: data[10] & 1 != 0,
         station_owned: data[10] & 2 != 0,

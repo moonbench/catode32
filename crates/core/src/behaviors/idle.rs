@@ -308,7 +308,8 @@ pub fn idle_bonus(ctx: &mut GameContext, progress: f32) {
     {
         common::bonus_add(&mut bonus, StatId::Comfort, -5.0);
     }
-    if ctx.meteor_shower_happening() {
+    // A meteor shower or an eclipse: the sky putting on a show.
+    if ctx.meteor_shower_happening() || ctx.eclipse_happening() {
         common::bonus_add(&mut bonus, StatId::Serenity, 0.5);
         common::bonus_add(&mut bonus, StatId::Fulfillment, 0.3);
         common::bonus_add(&mut bonus, StatId::Comfort, 0.5);

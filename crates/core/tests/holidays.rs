@@ -129,6 +129,37 @@ fn the_witch_moon_is_a_holiday_too() {
     }
 }
 
+/// Once a year a total eclipse, with a small partial one the new moon
+/// before and a bigger one the new moon after, each on the same day of its
+/// new moon; and the eclipse holiday on exactly those days.
+#[test]
+fn a_total_eclipse_comes_once_a_year_between_two_partial_ones() {
+    use catode32_core::time_system::{
+        eclipse_on, moon_phase_for_day, Eclipse, ECLIPSE_DAY_IN_PHASE, MOON_CYCLE_DAYS, MOON_PHASE_DAYS,
+    };
+    for offset in [0u16, 66, 120, 300] {
+        let mut totals_by_year = std::collections::BTreeMap::new();
+        for day in 0..DAYS {
+            let e = eclipse_on(day, offset);
+            assert_eq!(holidays::at(day, offset, 12).has(Holiday::Eclipse), e.is_some(), "offset {offset} day {day}");
+            let Some(e) = e else { continue };
+            assert_eq!(moon_phase_for_day(day), 0, "offset {offset} day {day}");
+            assert_eq!(day % MOON_PHASE_DAYS, ECLIPSE_DAY_IN_PHASE);
+            if e == Eclipse::Total {
+                *totals_by_year.entry(year(day, offset)).or_insert(0) += 1;
+                if day >= MOON_CYCLE_DAYS {
+                    assert_eq!(eclipse_on(day - MOON_CYCLE_DAYS, offset), Some(Eclipse::Partial { deep: false }));
+                }
+                assert_eq!(eclipse_on(day + MOON_CYCLE_DAYS, offset), Some(Eclipse::Partial { deep: true }));
+            }
+        }
+        // Every whole year in the ten.
+        for y in year(0, offset) + 1..year(DAYS - 1, offset) {
+            assert_eq!(totals_by_year.get(&y), Some(&1), "offset {offset} year {y}");
+        }
+    }
+}
+
 #[test]
 fn new_year_fireworks_see_the_year_out() {
     for offset in 0..365u16 {
@@ -222,6 +253,7 @@ fn host_env(holidays: Option<Holidays>, year: u16) -> HostEnv {
         season: Season::Winter,
         moon_phase: 1,
         moon_day: None,
+        eclipse: None,
         temperature: -4,
         meteor_shower: false,
         station_owned: false,

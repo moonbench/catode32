@@ -219,6 +219,7 @@ fn the_host_env_frame_still_reads_as_v0_23s() {
         season: Season::Winter,
         moon_phase: 3,
         moon_day: Some(5),
+        eclipse: Some(catode32_core::time_system::Eclipse::Total),
         temperature: -5,
         meteor_shower: false,
         station_owned: true,
@@ -236,6 +237,6 @@ fn the_host_env_frame_still_reads_as_v0_23s() {
     assert_eq!(weather_from_wire(frame[6]), Weather::Snow);
     assert_eq!(season_from_wire(frame[7]), Season::Winter);
     // Every release that reads the moon byte takes its phase modulo 8, so
-    // the days into the phase above it go unnoticed there.
+    // the days into the phase and the eclipse above it go unnoticed there.
     assert_eq!(frame[8] % 8, 3);
 }

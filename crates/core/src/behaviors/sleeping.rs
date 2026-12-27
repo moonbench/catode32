@@ -253,7 +253,8 @@ impl Behavior for SleepingBehavior {
             common::bonus_add(&mut bonus, StatId::Serenity, -2.0);
             common::bonus_scale(&mut bonus, StatId::Comfort, 0.85);
         }
-        if ctx.meteor_shower_happening() {
+        // A meteor shower or an eclipse: the sky putting on a show.
+        if ctx.meteor_shower_happening() || ctx.eclipse_happening() {
             common::bonus_add(&mut bonus, StatId::Serenity, 3.0);
             common::bonus_add(&mut bonus, StatId::Fulfillment, 1.5);
         }

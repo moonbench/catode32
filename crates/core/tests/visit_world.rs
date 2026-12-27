@@ -39,6 +39,7 @@ fn host_env(room: SceneId) -> HostEnv {
         season: Season::Winter,
         moon_phase: 5,
         moon_day: Some(4),
+        eclipse: Some(catode32_core::time_system::Eclipse::Partial { deep: true }),
         temperature: -3,
         meteor_shower: true,
         station_owned: true,

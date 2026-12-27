@@ -49,8 +49,8 @@ use crate::{
     },
     t,
     time_system::{
-        day_of_year, moon_age, moon_phase_for_day, witch_moon, Season, FALL_END, FALL_START, FULL_MOON,
-        MOON_CYCLE_DAYS, MOON_PHASE_DAYS, SPRING_START, SUMMER_START,
+        day_of_year, eclipse_on, moon_age, moon_phase_for_day, witch_moon, Eclipse, Season, ECLIPSE_DAY_IN_PHASE,
+        FALL_END, FALL_START, FULL_MOON, MOON_CYCLE_DAYS, MOON_PHASE_DAYS, SPRING_START, SUMMER_START,
     },
     weather_system::WeatherSystem,
     ui::{
@@ -227,6 +227,18 @@ fn witch_moon_from(day: u32, season_offset: u16) -> Option<u32> {
     None
 }
 
+/// The days of the eclipses in the year from `day` on, first to last.
+fn eclipses_from(day: u32, season_offset: u16) -> impl Iterator<Item = u32> {
+    // Eclipses fall on one day of each new moon: find the next, then
+    // step a moon cycle at a time.
+    let first = (day..day + MOON_CYCLE_DAYS)
+        .find(|&d| moon_phase_for_day(d) == 0 && d % MOON_PHASE_DAYS == ECLIPSE_DAY_IN_PHASE)
+        .unwrap_or(day);
+    (first..day + YEAR_DAYS as u32)
+        .step_by(MOON_CYCLE_DAYS as usize)
+        .filter(move |&d| eclipse_on(d, season_offset).is_some())
+}
+
 /// Tonight, in days from today: the night that's on if it's still dark
 /// after midnight (it began yesterday evening, -1), else this evening's.
 fn tonight(ctx: &GameContext) -> i32 {
@@ -368,7 +380,8 @@ fn ring(r: &mut Renderer, c: Point) {
 /// When in the year `h` falls, in days from New Year: from the start of
 /// its first day to the end of its last, running on past the year's end
 /// when it crosses New Year. The witch moon's is this year's (or the next,
-/// once it's gone by), counting from `day`.
+/// once it's gone by), counting from `day`. Eclipses come a few a year, so
+/// they're ringed one by one ([`eclipses_from`]) instead.
 fn holiday_span(h: Holiday, day: u32, season_offset: u16) -> Option<(u32, u32)> {
     let year = YEAR_DAYS as u32;
     Some(match h {
@@ -381,6 +394,7 @@ fn holiday_span(h: Holiday, day: u32, season_offset: u16) -> Option<(u32, u32)> 
         Holiday::WinterFest => (WINTER_FEST_FROM, year + WINTER_FEST_UNTIL + 1),
         Holiday::NewYear => (NEW_YEARS_EVE, year + 1),
         Holiday::Midsummer => (MIDSUMMER_DAYS.start, MIDSUMMER_DAYS.end),
+        Holiday::Eclipse => return None,
     })
 }
 
@@ -388,6 +402,7 @@ fn holiday_span(h: Holiday, day: u32, season_offset: u16) -> Option<(u32, u32)> 
 fn holiday_on(day: u32, season_offset: u16) -> Option<Holiday> {
     let on = holidays::on_day(day, season_offset);
     [
+        Holiday::Eclipse,
         Holiday::NewYear,
         Holiday::Midsummer,
         Holiday::WitchMoon,
@@ -442,12 +457,17 @@ impl StarMapScene {
             r.draw_line(pt(x - nx, y - ny), pt(x + nx, y + ny));
         }
 
-        // A ring in the middle of each holiday.
+        // A ring in the middle of each holiday...
         for h in Holiday::ALL {
             if let Some((from, until)) = holiday_span(h, day, ctx.season_offset) {
                 let (x, y) = orbit_point((from + until) as f32 / 2.0 / YEAR_DAYS);
                 ring(r, pt(x, y));
             }
+        }
+        // ...and on each eclipse in the year ahead.
+        for d in eclipses_from(day, ctx.season_offset) {
+            let (x, y) = orbit_point((day_of_year(d, ctx.season_offset) as f32 + 0.5) / YEAR_DAYS);
+            ring(r, pt(x, y));
         }
 
         // The sun, its rays turning slowly.
@@ -490,7 +510,11 @@ impl StarMapScene {
         let season = Season::for_day(day, ctx.season_offset).label();
         r.draw_text_small(season, Point::new(0, 58));
         if let Some(h) = holiday_on(day, ctx.season_offset) {
-            let name = h.label();
+            let name = match eclipse_on(day, ctx.season_offset) {
+                Some(Eclipse::Total) if h == Holiday::Eclipse => t!("Total eclipse"),
+                Some(Eclipse::Partial { .. }) if h == Holiday::Eclipse => t!("Partial eclipse"),
+                _ => h.label(),
+            };
             let w = name.chars().count() as i32 * SMALL_CHAR_W;
             r.draw_text_small(name, Point::new(128 - w, 58));
         }

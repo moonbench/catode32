@@ -9,7 +9,7 @@ use crate::{
     context::GameContext,
     rand::xorshift32,
     render::{Renderer, Sprite, SpriteOpts},
-    time_system::{Season, Weather},
+    time_system::{Eclipse, Season, Weather},
 };
 
 const SUN_RISE: f32 = 5.0;
@@ -23,10 +23,34 @@ const SUN_Y_PEAK: f32 = 2.0;
 const SUN_NOON: f32 = (SUN_RISE + SUN_SET) / 2.0;
 /// Hours the moon is up each time it rises.
 const MOON_UP_HOURS: f32 = 12.0;
+
 const MOON_X_START: f32 = -20.0;
 const MOON_X_END: f32 = 180.0;
 const MOON_Y_HORIZON: f32 = 14.0;
 const MOON_Y_PEAK: f32 = 3.0;
+
+/// How far below its usual path the new moon goes, unless it's eclipsing
+/// the sun. At this scale the new moon spends days drifting past the sun,
+/// so it has to pass well under it: clear of even the sun's rays. Nobody
+/// sees it go by, as a new moon is invisible.
+const MISS_DROP: f32 = 18.0;
+/// How far below the sun's middle the new moon passes in a partial
+/// eclipse: a small bite, and a big one.
+const SHALLOW_PARTIAL_DROP: f32 = 10.0;
+const DEEP_PARTIAL_DROP: f32 = 5.0;
+/// Halfway across the sun and moon sprites: their middles.
+const SUN_HALF: f32 = 8.5;
+const MOON_HALF: f32 = 8.0;
+/// The moon's disc, and the sun's solid core inside its rays.
+const MOON_RADIUS: f32 = 8.0;
+const SUN_CORE_RADIUS: f32 = 6.5;
+/// The most the two middles can be apart with the core still all covered.
+const TOTALITY_PX: f32 = MOON_RADIUS - SUN_CORE_RADIUS;
+/// The corona in a total eclipse: a ring hugging the moon's disc, and rays
+/// from this far out, a short and a long one in turn.
+const CORONA_RAY_FROM: f32 = 11.0;
+const CORONA_RAY_SHORT: f32 = 13.0;
+const CORONA_RAY_LONG: f32 = 14.0;
 
 const STAR_SEED: u32 = 42;
 pub(crate) const STAR_COUNT: usize = 50;
@@ -1157,11 +1181,19 @@ impl SkyRenderer {
         let time_cat = TimeCategory::from_hour(ctx.time_hours);
         let bg_offset = (camera_x as f32 * SKY_PARALLAX_BG) as i32;
 
-        if time_cat.show_stars() {
+        // The stars come out at night, and while the sun is all covered.
+        let totality = sun_cover(ctx) == Some(SunCover::Whole);
+        if time_cat.show_stars() || totality {
             self.draw_stars(renderer, ctx, bg_offset);
         }
-        self.draw_moon(renderer, ctx.moon_phase, ctx.moon_age(), hours_f, bg_offset);
+        // The moon goes in front of the sun, so it can eclipse it.
         self.draw_sun(renderer, hours_f, bg_offset, ctx.temperature);
+        let (moon_age, drop) = (ctx.moon_age(), moon_drop(ctx.moon_phase, ctx.eclipse()));
+        self.draw_moon(renderer, ctx.moon_phase, moon_age, drop, hours_f, bg_offset);
+        if totality {
+            let (x, y) = moon_pos(hours_f, moon_age, drop);
+            self.draw_corona(renderer, x as i32 - bg_offset, y as i32);
+        }
         if let Some(ss) = &self.shooting_star {
             ss.draw(renderer);
         }
@@ -1255,6 +1287,7 @@ impl SkyRenderer {
         renderer: &mut Renderer,
         moon_phase: u8,
         moon_age: f32,
+        drop: f32,
         hours_f: f32,
         camera_offset: i32,
     ) {
@@ -1263,9 +1296,8 @@ impl SkyRenderer {
             .copied()
             .flatten();
 
-        let t = moon_arc(hours_f, moon_age);
-        let x = (MOON_X_START + t * (MOON_X_END - MOON_X_START)) as i32;
-        let y = (MOON_Y_HORIZON - (MOON_Y_HORIZON - MOON_Y_PEAK) * 4.0 * t * (1.0 - t)) as i32;
+        let (x, y) = moon_pos(hours_f, moon_age, drop);
+        let (x, y) = (x as i32, y as i32);
 
         let screen_x = x - camera_offset;
         if screen_x + MOON.width as i32 <= 0 || screen_x >= DISPLAY_WIDTH {
@@ -1284,7 +1316,8 @@ impl SkyRenderer {
             ),
             None => {
                 // New phase: the disc is invisible, but its silhouette still
-                // occludes the stars behind it. Draw the fill mask only.
+                // hides what's behind it: stars, or in an eclipse the sun.
+                // Draw the fill mask only.
                 if let Some(fill_frames) = MOON.fill_frames {
                     renderer.draw_sprite_raw(
                         fill_frames[0],
@@ -1303,10 +1336,35 @@ impl SkyRenderer {
         }
     }
 
+    /// The sun's corona while the moon covers all of it (the moon's sprite
+    /// at `x`, `y` on screen): a ring hugging the moon's disc, which hides the
+    /// whole sun sprite, and rays, a short and a long one in turn, swapping
+    /// with the sun's animation.
+    fn draw_corona(&self, renderer: &mut Renderer, x: i32, y: i32) {
+        // The disc's pixels run 0..16 each way, so its middle is between two.
+        let (cx, cy) = (x as f32 + MOON_HALF - 0.5, y as f32 + MOON_HALF - 0.5);
+        let reach = MOON_RADIUS as i32 + 2;
+        for py in y - 2..y + 2 * reach {
+            for px in x - 2..x + 2 * reach {
+                let (dx, dy) = (px as f32 - cx, py as f32 - cy);
+                let d2 = dx * dx + dy * dy;
+                if d2 > MOON_RADIUS * MOON_RADIUS && d2 <= (MOON_RADIUS + 1.0) * (MOON_RADIUS + 1.0) {
+                    renderer.draw_pixel(Point::new(px, py), true);
+                }
+            }
+        }
+        for k in 0..8 {
+            let a = k as f32 * core::f32::consts::PI / 4.0;
+            let (c, s) = (a.cos(), a.sin());
+            let to = if (k + self.sun_anim_frame) % 2 == 0 { CORONA_RAY_LONG } else { CORONA_RAY_SHORT };
+            let at = |r: f32| Point::new((cx + c * r).round() as i32, (cy + s * r).round() as i32);
+            renderer.draw_line(at(CORONA_RAY_FROM), at(to));
+        }
+    }
+
     fn draw_sun(&self, renderer: &mut Renderer, hours_f: f32, camera_offset: i32, temperature: f32) {
-        let t = (hours_f - SUN_RISE) / (SUN_SET - SUN_RISE);
-        let x = (SUN_X_START + t * (SUN_X_END - SUN_X_START)) as i32;
-        let y = (SUN_Y_HORIZON - (SUN_Y_HORIZON - SUN_Y_PEAK) * 4.0 * t * (1.0 - t)) as i32;
+        let (x, y) = sun_pos(hours_f);
+        let (x, y) = (x as i32, y as i32);
 
         let sprite: &Sprite = if temperature > 30.0 { &SUN_HOT } else { &SUN };
         let screen_x = x - camera_offset;
@@ -1390,6 +1448,75 @@ pub(crate) fn moon_arc(hours_f: f32, moon_age: f32) -> f32 {
     let since = (hours_f - rise) % 24.0;
     let since = if since < 0.0 { since + 24.0 } else { since };
     since / MOON_UP_HOURS
+}
+
+/// Where the sun's sprite goes (its top left, in the sky's background
+/// coordinates) at `hours_f`: on its arc from rising on the left to
+/// setting on the right.
+fn sun_pos(hours_f: f32) -> (f32, f32) {
+    let t = (hours_f - SUN_RISE) / (SUN_SET - SUN_RISE);
+    let y = SUN_Y_HORIZON - (SUN_Y_HORIZON - SUN_Y_PEAK) * 4.0 * t * (1.0 - t);
+    (SUN_X_START + t * (SUN_X_END - SUN_X_START), y)
+}
+
+/// Where the moon's sprite goes (its top left) at `hours_f`, `moon_age`
+/// through its cycle and `drop` pixels below its usual path.
+fn moon_pos(hours_f: f32, moon_age: f32, drop: f32) -> (f32, f32) {
+    let t = moon_arc(hours_f, moon_age);
+    let y = MOON_Y_HORIZON - (MOON_Y_HORIZON - MOON_Y_PEAK) * 4.0 * t * (1.0 - t) + drop;
+    (MOON_X_START + t * (MOON_X_END - MOON_X_START), y)
+}
+
+/// How far below its usual path the moon goes while it shows `moon_phase`,
+/// with `eclipse` on today. Only the new moon ever moves off it: right
+/// through the sun in a total eclipse, a little under it in a partial one,
+/// and well under it the rest of the time. Today's eclipse only changes at
+/// midnight, when the new moon is down, so it never jumps in the sky.
+fn moon_drop(moon_phase: u8, eclipse: Option<Eclipse>) -> f32 {
+    if moon_phase != 0 {
+        return 0.0;
+    }
+    match eclipse {
+        Some(Eclipse::Total) => 0.0,
+        Some(Eclipse::Partial { deep: true }) => DEEP_PARTIAL_DROP,
+        Some(Eclipse::Partial { deep: false }) => SHALLOW_PARTIAL_DROP,
+        None => MISS_DROP,
+    }
+}
+
+/// How much of the sun the moon is covering.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SunCover {
+    /// A bite out of it.
+    Part,
+    /// All its core, leaving only the rays.
+    Whole,
+}
+
+/// How much of the sun the moon covers at `hours_f`, if any, while it
+/// shows `moon_phase`, `moon_age` through its cycle, with `eclipse` on.
+fn sun_cover_at(hours_f: f32, moon_phase: u8, moon_age: f32, eclipse: Option<Eclipse>) -> Option<SunCover> {
+    if !(SUN_RISE..SUN_SET).contains(&hours_f) || !(0.0..=1.0).contains(&moon_arc(hours_f, moon_age)) {
+        return None;
+    }
+    let (sx, sy) = sun_pos(hours_f);
+    let (mx, my) = moon_pos(hours_f, moon_age, moon_drop(moon_phase, eclipse));
+    let (dx, dy) = (sx + SUN_HALF - mx - MOON_HALF, sy + SUN_HALF - my - MOON_HALF);
+    let d2 = dx * dx + dy * dy;
+    let reach = MOON_RADIUS + SUN_CORE_RADIUS;
+    if d2 <= TOTALITY_PX * TOTALITY_PX {
+        Some(SunCover::Whole)
+    } else if d2 < reach * reach {
+        Some(SunCover::Part)
+    } else {
+        None
+    }
+}
+
+/// How much of the sun the moon is covering right now, if any.
+pub fn sun_cover(ctx: &GameContext) -> Option<SunCover> {
+    let hours_f = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
+    sun_cover_at(hours_f, ctx.moon_phase, ctx.moon_age(), ctx.eclipse())
 }
 
 /// The light from whichever body is up at `hours_f` (0..24), with the moon
@@ -1485,6 +1612,53 @@ mod light_tests {
             let d = (after - before).abs();
             assert!(d < 0.01 || (2.0 - d).abs() < 0.01, "day {day}: {before} -> {after}");
         }
+    }
+
+    /// The new moon covers the whole sun's core at some point on a total
+    /// eclipse day, only part of it on a partial day, and on any other new
+    /// moon day passes clear of it, rays and all.
+    #[test]
+    fn the_new_moon_only_crosses_the_sun_in_an_eclipse() {
+        use crate::time_system::{eclipse_on, moon_age, moon_phase_for_day};
+        let mut seen = [false; 3];
+        for day in 0..365 * 3 {
+            if moon_phase_for_day(day) != 0 {
+                continue;
+            }
+            let eclipse = eclipse_on(day, 66);
+            let mut most = None;
+            let mut nearest = f32::MAX;
+            for step in 0..24 * 12 {
+                let h = step as f32 / 12.0;
+                let age = moon_age(day, h);
+                let cover = sun_cover_at(h, 0, age, eclipse);
+                if cover == Some(SunCover::Whole) || most.is_none() {
+                    most = cover.or(most);
+                }
+                if (SUN_RISE..SUN_SET).contains(&h) && (0.0..=1.0).contains(&moon_arc(h, age)) {
+                    let (sx, sy) = sun_pos(h);
+                    let (mx, my) = moon_pos(h, age, moon_drop(0, eclipse));
+                    let (dx, dy) = (sx + SUN_HALF - mx - MOON_HALF, sy + SUN_HALF - my - MOON_HALF);
+                    nearest = nearest.min((dx * dx + dy * dy).sqrt());
+                }
+            }
+            match eclipse {
+                Some(Eclipse::Total) => {
+                    assert_eq!(most, Some(SunCover::Whole), "day {day}");
+                    seen[0] = true;
+                }
+                Some(Eclipse::Partial { .. }) => {
+                    assert_eq!(most, Some(SunCover::Part), "day {day}");
+                    seen[1] = true;
+                }
+                // Clear of the sun's rays too (moon radius plus 8.5).
+                None => {
+                    assert!(nearest > MOON_RADIUS + SUN_HALF, "day {day}: {nearest}");
+                    seen[2] = true;
+                }
+            }
+        }
+        assert_eq!(seen, [true; 3]);
     }
 }
 
