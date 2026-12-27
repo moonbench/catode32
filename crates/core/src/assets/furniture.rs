@@ -30,9 +30,15 @@ fn draw_cabinet(renderer: &mut Renderer, x: i32, y: i32) {
     let rect = |r: &mut Renderer, x0: i32, y0: i32, rw: i32, rh: i32| {
         r.draw_rect(Point::new(x + x0, y + y0), Size::new(rw as u32, rh as u32), true);
     };
-    // Masked, so anything further back hides behind.
-    renderer.fill_rect_off(Point::new(x + 1, y), Size::new(w as u32 - 2, CABINET_BASE_Y as u32));
-    renderer.fill_rect_off(Point::new(x, y + CABINET_BASE_Y), Size::new(w as u32, 5));
+    // Masked, so anything further back hides behind, with a 1px gap all
+    // round: the cap, the sides, then the base and its wider foot.
+    let mask = |r: &mut Renderer, x0: i32, y0: i32, rw: i32, rh: i32| {
+        r.fill_rect_off(Point::new(x + x0, y + y0), Size::new(rw as u32, rh as u32));
+    };
+    mask(renderer, 0, -1, w, 5);
+    mask(renderer, 1, 4, w - 2, CABINET_BASE_Y - 4);
+    mask(renderer, 0, CABINET_BASE_Y, w, 5);
+    mask(renderer, -1, CABINET_BASE_Y + 2, w + 2, 3);
     // Cap, overhanging the sides by a pixel with a bracket underneath.
     rect(renderer, 1, 0, w - 2, 2);
     rect(renderer, 1, 2, 3, 1);
@@ -95,11 +101,15 @@ const PILLOW_FRAMES: &[&[u8]] = &[
     b"\x0f\xff\xfc\x00\x30\x00\x03\x00\x40\x00\x00\x80\x80\x00\x00\x40\x80\x00\x00\x40\xa8\x00\x0a\xc0\x55\x00\x55\x80\x3f\xff\xff\x00",
 ];
 
+const PILLOW_FILL_FRAMES: &[&[u8]] = &[
+    b"\x0f\xff\xfc\x00\x3f\xff\xff\x00\x7f\xff\xff\x80\xff\xff\xff\xc0\xff\xff\xff\xc0\xff\xff\xff\xc0\x7f\xff\xff\x80\x3f\xff\xff\x00",
+];
+
 pub static PILLOW: Sprite = Sprite {
     width: 26,
     height: 8,
     frames: PILLOW_FRAMES,
-    fill_frames: None,
+    fill_frames: Some(PILLOW_FILL_FRAMES),
 };
 
 /// The bedroom bed, side on: footboard post, mattress on a side rail, and a
@@ -126,8 +136,6 @@ pub fn draw_bed(renderer: &mut Renderer, x: i32, y: i32, flip: bool) {
     mask(renderer, 0, 14, 6, 34);
     mask(renderer, 5, 18, 76, 17);
     mask(renderer, BED_HEAD_X, 0, 10, 48);
-    mask(renderer, BED_PILLOW_X, 10, 23, 8);
-    mask(renderer, 76, 12, 2, 6);
     let p = |dx: i32, dy: i32, w: i32| Point::new(fx(dx, w), y + dy);
     // Footboard
     draw_rounded_outline(renderer, p(0, 14, BED_FOOT_W), Size::new(BED_FOOT_W as u32, 34));
@@ -183,7 +191,12 @@ pub fn draw_floor_lamp(renderer: &mut Renderer, x: i32, floor_y: i32) {
     line(renderer, -3, -1, 3, -1);
     // Stem
     renderer.draw_rect(Point::new(x - 1, floor_y - 43), Size::new(3, 42), true);
-    // Shade
+    // Shade, masked so anything further back hides behind it. The mask's
+    // half width rounds down, so it never pokes out past the sloped sides.
+    for row in 0..=12 {
+        let half = 5 + 7 * row / 12;
+        renderer.fill_rect_off(Point::new(x - half, floor_y - 55 + row), Size::new(2 * half as u32 + 1, 1));
+    }
     line(renderer, -12, -43, 12, -43);
     line(renderer, -5, -55, 5, -55);
     line(renderer, -12, -43, -5, -55);

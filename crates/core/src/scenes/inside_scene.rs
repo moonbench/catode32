@@ -4,6 +4,7 @@ use crate::{
     cold::draw_window_cold,
     entities::window_rain::Glass,
     assets::{
+        art::{draw_framed_art, draw_thin_framed_art, ART_CAT1, ART_CAT2},
         furniture::{
             draw_bookshelf, draw_couch, draw_floor_lamp, draw_rug, CABINET_H, CABINET_W, COUCH_H, COUCH_SEAT_Y,
         },
@@ -25,8 +26,8 @@ use crate::{
     scene::{Scene, SceneId},
 };
 
-// The window and clock hang on the back wall (background layer); the
-// bookshelf, couch and lamp stand in front of it (midground).
+// The window, clock and cat pictures hang on the back wall (background
+// layer); the bookshelf, couch and lamp stand in front of it (midground).
 const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: 63, layer: PlantLayer::Foreground, x_min: 62,  x_max: WORLD_WIDTH - 10 },
     // Top of the bookshelf, right of the box.
@@ -57,8 +58,9 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     },
 ];
 
-/// Wide enough to pan the couch fully into view at the far right.
-pub(crate) const WORLD_WIDTH: i32 = 388;
+/// Wide enough that at the far right the picture on the back wall shows
+/// clear of the couch, with the lamp just overlapping it.
+pub(crate) const WORLD_WIDTH: i32 = 440;
 const CHAR_WORLD_X: i32 = 100;
 const CHAR_WORLD_Y: i32 = 64;
 
@@ -73,6 +75,16 @@ const WINDOW_H: i32 = 36;
 /// bookshelf's right edge (69) and the window frame (100) by a few pixels;
 /// panning right only slides the bookshelf further away.
 const CLOCK_WORLD_X: i32 = 75;
+
+/// Framed cat picture (background layer), right of the window and clear of
+/// its winter lights. The couch covers its lower part until you pan to the
+/// right end of the room.
+const ART_WORLD_X: i32 = 170;
+const ART_Y: i32 = 2;
+/// Framed moon cat picture (background layer), just left of the clock. The
+/// bookshelf hides all but its top until you pan right a bit.
+const MOON_ART_WORLD_X: i32 = 38;
+const MOON_ART_Y: i32 = 2;
 
 // Each layer stands on its own floor line, higher up the further back it
 // is (the same lines plants snap to), so the depth reads as you pan.
@@ -92,7 +104,7 @@ const BOX_X: i32 = BOOKSHELF_X + 2;
 const COUCH_WORLD_X: i32 = 170;
 const COUCH_Y: i32 = MIDGROUND_FLOOR - COUCH_H;
 /// Floor lamp beside the couch, at the right end of the room.
-const LAMP_WORLD_X: i32 = 268;
+const LAMP_WORLD_X: i32 = 290;
 /// Rug on the cat's floor, just right of where the room opens. Wider and
 /// flatter than Treat Toss's: its two rows fill the screen's bottom two,
 /// where the cat's feet are, and the fringe that would hang below the
@@ -264,10 +276,12 @@ impl Scene for InsideScene {
         }
         self.base.draw_sky(renderer, ctx);
         self.draw_window(ctx, renderer);
-        // Clock before the back floor's plants, so a tall one stands in
-        // front of it.
+        // Clock and pictures before the back floor's plants, so a tall one
+        // stands in front of them.
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         self.clock.draw(renderer, bg_offset);
+        draw_thin_framed_art(renderer, &ART_CAT2, MOON_ART_WORLD_X - bg_offset, MOON_ART_Y);
+        draw_framed_art(renderer, &ART_CAT1, ART_WORLD_X - bg_offset, ART_Y);
         if ctx.holidays().has(Holiday::WinterFest) {
             // Lights around the window: down both sides of its frame, and
             // swagged across the top.

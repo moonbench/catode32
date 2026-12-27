@@ -3,6 +3,7 @@ use embedded_graphics::prelude::Point;
 use crate::{
     cold::draw_window_cold,
     entities::window_rain::Glass,
+    assets::art::{draw_thin_framed_art, ART_CAT3},
     assets::furniture::{
         draw_bed, draw_cat_bed_rim, draw_cat_portrait, draw_dresser, BASKET, BED_H, BED_MATTRESS_Y, CABINET_H, CABINET_W,
         CAT_BED_RIM_WIDTH, CRYSTAL_BALL,
@@ -57,9 +58,14 @@ const CAT_BED_WORLD_X: i32 = 218;
 const WALK_X_MAX: i32 = CAT_BED_WORLD_X + 57;
 /// Laundry basket at the back of the room, just right of the dresser.
 const BASKET_WORLD_X: i32 = 50;
-/// The framed cat portrait, on the wall between the dresser and the window.
-const PORTRAIT_X: i32 = 74;
+/// The framed cat portrait, on the wall above the laundry basket. The
+/// dresser covers part of it until you pan right a bit.
+const PORTRAIT_X: i32 = 52;
 const PORTRAIT_Y: i32 = 3;
+/// The tall picture of a cat from behind, between the portrait and the
+/// window.
+const ART_X: i32 = 82;
+const ART_Y: i32 = 2;
 /// Dresser at the left end of the room (midground layer). It stands a
 /// little lower than the midground floor (not down on the cat's) so
 /// there's more room above it to see plants on its top.
@@ -237,6 +243,7 @@ impl Scene for BedroomScene {
         self.draw_window(ctx, renderer);
         let bg_offset = self.base.environment.camera_offset(Layer::Background);
         draw_cat_portrait(renderer, PORTRAIT_X - bg_offset, PORTRAIT_Y);
+        draw_thin_framed_art(renderer, &ART_CAT3, ART_X - bg_offset, ART_Y);
         self.base.environment.draw_layer(renderer, Layer::Background);
         self.base.draw_plants(ctx, renderer, PlantLayer::Background);
         // Dresser and bed before the midground layer so their masks don't

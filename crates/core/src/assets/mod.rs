@@ -1,4 +1,5 @@
 pub mod accessories;
+pub mod art;
 pub mod bathroom;
 pub mod character;
 pub mod effects;
