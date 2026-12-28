@@ -649,8 +649,8 @@ impl Game {
     /// Save, then go into deep sleep for good: the player's "power off".
     /// No game time passes while hibernating (nothing runs and there is no
     /// wall clock), and any wake button boots the device into the saved
-    /// game. Ends a playdate first. Skips the save when the last one is
-    /// under a game day old. Returns if the save failed (after telling the
+    /// game. Ends a playdate first. Skips the save when nothing the
+    /// player would miss has changed since the last one. Returns if the save failed (after telling the
     /// player) or the player pressed B during the countdown.
     #[cfg(deep_wake)]
     fn enter_hibernate(&mut self) {
@@ -659,10 +659,10 @@ impl Game {
         #[cfg(feature = "ble")]
         crate::social_link::suspend_for_sleep(&mut self.context);
         self.scene_manager.flush_suspended(&mut self.context);
-        // A save under a game day old is kept as is: the changes since are
-        // small, and repeated hibernating shouldn't wear the flash.
-        if save::saved_within_game_day(&self.context) {
-            println!("[Power] Saved within the last game day; not saving again");
+        // With only stats and the like changed, the last save is kept as
+        // is: repeated hibernating shouldn't wear the flash.
+        if !save::needed_before_hibernate(&mut self.context) {
+            println!("[Power] Nothing new since the last save; not saving again");
         } else if !save::save(&mut self.context) {
             println!("[Power] Save failed, not hibernating");
             crate::hibernate::message(&mut self.renderer, t!("Couldn't save. Not hibernating."));

@@ -36,6 +36,7 @@ use crate::{
     ring,
     save_v1::{self, SECTION_PET, SECTION_WORLD},
     scene::SceneId,
+    save_marks::SaveMarks,
     storage::{self, LegacyRef, Partition},
     time_system::{Season, Weather},
     wifi_tracker,
@@ -43,8 +44,9 @@ use crate::{
 
 /// How often the game saves on its own (`save_if_needed`): before an hourly
 /// scan once this has passed, or on waking from a sleep or nap. A crash or
-/// a flat battery loses at most this much; hibernating, rebooting and
-/// adopting save straight away.
+/// a flat battery loses at most this much; rebooting and adopting save
+/// straight away, and so does hibernating when there's something new to keep
+/// (see [`needed_before_hibernate`]).
 pub const SAVE_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
 
 /// Working buffer for one snapshot payload, used for both encode and decode.
@@ -142,7 +144,7 @@ pub fn save(ctx: &mut GameContext) -> bool {
     let written = crate::visit_world::with_home(ctx, |ctx| {
         let ok = write_snapshot(&mut flash, &scan, ctx);
         if ok {
-            ctx.last_save_game_minute = Some(ctx.game_minute());
+            mark_saved(ctx);
         }
         ok
     });
@@ -156,11 +158,26 @@ pub fn save(ctx: &mut GameContext) -> bool {
     }
 }
 
-/// True when the newest save (or the load) is less than one in-game day
-/// old. Hibernation skips its save then: the few stat changes since are
-/// not worth the flash write.
-pub fn saved_within_game_day(ctx: &GameContext) -> bool {
-    within_game_day(ctx.last_save_game_minute, ctx.game_minute())
+/// Note what the save just written (or loaded) holds, for
+/// [`needed_before_hibernate`]. Call with our own world in place.
+fn mark_saved(ctx: &mut GameContext) {
+    ctx.last_save_game_minute = Some(ctx.game_minute());
+    ctx.last_save_marks = Some(SaveMarks::capture(ctx));
+}
+
+/// Whether hibernating should save first: the player has something new
+/// since the last save (or load), or that was a game day or more ago.
+/// Otherwise only stats and the like have moved, which isn't worth the
+/// flash write.
+pub fn needed_before_hibernate(ctx: &mut GameContext) -> bool {
+    // Our own world, not a playdate host's, as `save` would write.
+    crate::visit_world::with_home(ctx, |ctx| {
+        let changed = match &ctx.last_save_marks {
+            Some(marks) => marks.worth_saving(&SaveMarks::capture(ctx)),
+            None => true,
+        };
+        changed || !within_game_day(ctx.last_save_game_minute, ctx.game_minute())
+    })
 }
 
 fn within_game_day(saved: Option<u32>, now: u32) -> bool {
@@ -352,7 +369,7 @@ fn finish_load(ctx: &mut GameContext) {
     ctx.starving_secs = 0.0;
     ctx.recompute_health();
     ctx.last_save_time = Some(Instant::now());
-    ctx.last_save_game_minute = Some(ctx.game_minute());
+    mark_saved(ctx);
     // Time speed can only be changed from the Debug menu. A cat sped up on
     // a debug build would otherwise stay sped up with no way back.
     #[cfg(not(debug_menu))]
@@ -1005,7 +1022,7 @@ mod tests {
     /// during boot. Keep the v0 parse struct small (sizes here are for the
     /// 64-bit host; the 32-bit firmware's are smaller still).
     #[test]
-    fn hibernate_skips_save_only_within_a_game_day() {
+    fn save_counts_as_recent_only_within_a_game_day() {
         let day = crate::context::MINUTES_PER_GAME_DAY;
         assert!(!within_game_day(None, 500), "never saved");
         assert!(within_game_day(Some(500), 500));

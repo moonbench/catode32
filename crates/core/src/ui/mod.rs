@@ -5,6 +5,7 @@ pub mod dither;
 pub mod keyboard;
 pub mod list_nav;
 pub mod location_menu;
+pub mod long_confirm;
 pub mod menu;
 pub mod popup;
 pub mod repeat;

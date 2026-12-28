@@ -83,6 +83,7 @@ pub mod render;
 #[cfg(not(feature = "desktop"))]
 pub mod oled;
 pub mod save;
+pub mod save_marks;
 pub mod save_v1;
 pub mod scene;
 pub mod scenes;

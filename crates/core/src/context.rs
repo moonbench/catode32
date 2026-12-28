@@ -1075,9 +1075,13 @@ pub struct GameContext {
     /// save (or load, which also stamps this). Drives `save::save_if_needed`.
     pub last_save_time: Option<Instant>,
     /// Our own world's in-game time ([`Self::game_minute`]) at the most
-    /// recent successful save or load. `None` until then. Lets hibernation
-    /// skip a save when the last one is recent.
+    /// recent successful save or load. `None` until then. Has
+    /// hibernation save again when the last one is old.
     pub last_save_game_minute: Option<u32>,
+    /// What the player had at the most recent successful save or load.
+    /// `None` until then. Lets hibernation skip a save when nothing they'd
+    /// miss has changed.
+    pub last_save_marks: Option<crate::save_marks::SaveMarks>,
 }
 
 impl GameContext {
@@ -1288,6 +1292,7 @@ impl GameContext {
 
             last_save_time: None,
             last_save_game_minute: None,
+            last_save_marks: None,
         }
     }
 

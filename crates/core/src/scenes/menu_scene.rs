@@ -9,6 +9,8 @@ use crate::{
     scenes::store_scene::StoreSection,
     ui::menu::{Menu, MenuItem, MenuResult},
 };
+#[cfg(deep_wake)]
+use crate::ui::{confirm::ConfirmResult, long_confirm::LongConfirm};
 
 /// What a big-menu row does: switch scene, open the store (optionally on
 /// a given section), or hibernate.
@@ -132,8 +134,25 @@ const DEBUG: &[MenuItem<MenuAction>] = &[
 // `deep_wake` in `build.rs`); never on desktop.
 #[cfg(deep_wake)]
 const POWER: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Hibernate"), icon: Some(icons::POWER), submenu: None, action: Some(MenuAction::Hibernate), confirm: Some(t!("Hibernate? Time stops for your cat.")), confirm_on_vacation: Some(t!("Hibernate? This ends the vacation.")) },
+    MenuItem { label: t!("Hibernate"), icon: Some(icons::POWER), submenu: None, action: Some(MenuAction::Hibernate), confirm: None, confirm_on_vacation: None },
 ];
+
+/// Open the Hibernate prompt. People took it for the way to put the device
+/// down, so it says what it's really for and has to be read to the end.
+#[cfg(deep_wake)]
+fn ask_hibernate(prompt: &mut LongConfirm, on_vacation: bool) {
+    prompt.open(
+        [
+            Some(t!("Hang on. Are you sure you want to hibernate?")),
+            Some(t!("Hibernation is only meant for rare, long breaks (several days, or weeks), when you aren't able to take care of the cat. It will cause time to stop and some progress may be lost.")),
+            Some(t!("You probably don't need to hibernate. For normal days, just set the device down. It will go into low-power mode by itself and your cat will carry on as normal.")),
+            on_vacation.then_some(t!("This ends the vacation.")),
+            Some(t!("Do you actually want to hibernate now?")),
+        ]
+        .into_iter()
+        .flatten(),
+    );
+}
 
 // Debug only exists in builds made with `CATODE32_DEBUG=1` (see
 // `build.rs`). Social is compiled out without `ble`. Power only with
@@ -159,8 +178,7 @@ const BIG_MENU: &[MenuItem<MenuAction>] = &[
 /// Seconds between battery readings while the Power submenu is open.
 #[cfg(all(deep_wake, battery_adc))]
 const BATTERY_REFRESH_S: f32 = 1.0;
-/// Top of the battery line: FONT_6X10 at the bottom of the 64px screen,
-/// below the Hibernate confirm box (which ends at y 52).
+/// Top of the battery line: FONT_6X10 at the bottom of the 64px screen.
 #[cfg(all(deep_wake, battery_adc))]
 const BATTERY_Y: i32 = 53;
 
@@ -170,6 +188,9 @@ pub struct MenuScene {
     /// root). `SceneManager` reads this to close the overlay without firing
     /// a scene swap, so the player goes back to whatever was under the menu.
     dismissed: bool,
+    /// The Hibernate prompt, over the menu while open.
+    #[cfg(deep_wake)]
+    hibernate_prompt: LongConfirm,
     /// Battery voltage shown under Hibernate while the Power submenu is
     /// open. `None` outside it, or while the radio is on.
     #[cfg(all(deep_wake, battery_adc))]
@@ -185,6 +206,8 @@ impl MenuScene {
         Self {
             menu: Menu::new(BIG_MENU),
             dismissed: false,
+            #[cfg(deep_wake)]
+            hibernate_prompt: LongConfirm::new(),
             #[cfg(all(deep_wake, battery_adc))]
             battery_mv: None,
             #[cfg(all(deep_wake, battery_adc))]
@@ -244,6 +267,16 @@ impl Scene for MenuScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
+        #[cfg(deep_wake)]
+        if self.hibernate_prompt.is_open() {
+            if self.hibernate_prompt.handle_input(buttons, dt) == ConfirmResult::Confirmed {
+                // Close the menu without a scene swap; `Game` picks the
+                // request up after this frame and fades out first.
+                ctx.pending_power = Some(crate::context::PowerAction::Hibernate);
+                self.dismissed = true;
+            }
+            return None;
+        }
         let next = match self.menu.handle_input(buttons, ctx.on_vacation) {
             MenuResult::Continue => None,
             MenuResult::Closed => {
@@ -257,10 +290,7 @@ impl Scene for MenuScene {
             }
             #[cfg(deep_wake)]
             MenuResult::Action(MenuAction::Hibernate) => {
-                // Close the menu without a scene swap; `Game` picks the
-                // request up after this frame and fades out first.
-                ctx.pending_power = Some(crate::context::PowerAction::Hibernate);
-                self.dismissed = true;
+                ask_hibernate(&mut self.hibernate_prompt, ctx.on_vacation);
                 None
             }
         };
@@ -269,6 +299,11 @@ impl Scene for MenuScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
+        #[cfg(deep_wake)]
+        if self.hibernate_prompt.is_open() {
+            self.hibernate_prompt.draw(renderer);
+            return;
+        }
         self.menu.draw(renderer);
         #[cfg(all(deep_wake, battery_adc))]
         self.draw_battery(renderer);
