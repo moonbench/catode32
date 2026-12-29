@@ -471,7 +471,9 @@ fn spawn_snow_particle(rng: &mut u32, world_width: i32, random_y: bool) -> SnowP
     }
 }
 
-struct SkyEventEntity {
+/// A balloon or plane crossing the sky, in background-parallax world
+/// coordinates (like the sun and moon), which every room shares.
+pub(crate) struct SkyEventEntity {
     sprite: &'static Sprite,
     x: f32,
     y: i16,
@@ -483,7 +485,8 @@ struct SkyEventEntity {
 }
 
 impl SkyEventEntity {
-    fn update(&mut self, dt: f32) {
+    /// Move it along; false once it has left the sky.
+    pub(crate) fn update(&mut self, dt: f32) -> bool {
         if self.going_right {
             self.x += self.speed * dt;
             if self.x > (self.world_width + self.sprite.width as i32 + 20) as f32 {
@@ -495,6 +498,7 @@ impl SkyEventEntity {
                 self.active = false;
             }
         }
+        self.active
     }
 
     fn mirror(&self) -> bool {
@@ -936,6 +940,24 @@ impl SkyRenderer {
         self.just_spawned_se.take()
     }
 
+    /// Take the balloon or plane out of this sky, to carry it over to the
+    /// next room's (see `SceneManager::swap_to`).
+    pub(crate) fn take_sky_event(&mut self) -> Option<SkyEventEntity> {
+        self.sky_event.take()
+    }
+
+    /// Carry on a balloon or plane from another room's sky. Not a new
+    /// spawn, so a playdate isn't told about it again.
+    pub(crate) fn resume_sky_event(&mut self, mut event: SkyEventEntity) {
+        event.world_width = self.world_width;
+        self.sky_event = Some(event);
+    }
+
+    /// Where the balloon or plane is, if one is out.
+    pub fn sky_event_x(&self) -> Option<f32> {
+        self.sky_event.as_ref().map(|e| e.x)
+    }
+
     fn meteor_rate(&self, ctx: &GameContext) -> f32 {
         if !meteor_weather_ok(ctx.weather) {
             return 0.0;
@@ -1012,8 +1034,7 @@ impl SkyRenderer {
             }
         }
         if let Some(se) = self.sky_event.as_mut() {
-            se.update(dt);
-            if !se.active {
+            if !se.update(dt) {
                 self.sky_event = None;
             }
         }

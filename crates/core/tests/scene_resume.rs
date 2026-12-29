@@ -184,3 +184,30 @@ fn every_room_is_a_location_scene() {
         assert!(!screen.is_room(), "{:?}", screen);
     }
 }
+
+#[test]
+fn a_balloon_is_still_there_from_the_next_room() {
+    let (mut ctx, mut manager, mut b) = setup(SceneId::Inside);
+    manager.location_mut().unwrap().sky.spawn_sky_event_from_packet(0, true, 10, 4.0);
+    for _ in 0..100 {
+        manager.update(&mut ctx, &mut b, DT);
+    }
+    let balloon = |m: &mut SceneManager| m.location_mut().unwrap().sky.sky_event_x();
+    let seen = balloon(&mut manager).unwrap();
+
+    manager.swap_to(&mut ctx, SceneId::Outside);
+    assert_eq!(balloon(&mut manager), Some(seen));
+
+    // It keeps going while the player looks at something else.
+    manager.swap_to(&mut ctx, SceneId::Stats);
+    for _ in 0..50 {
+        manager.update(&mut ctx, &mut b, DT);
+    }
+    manager.swap_to(&mut ctx, SceneId::Inside);
+    let later = balloon(&mut manager).unwrap();
+    assert!((later - seen - 20.0).abs() < 0.1, "{seen} -> {later}");
+
+    // Another place has another sky.
+    manager.swap_to(&mut ctx, SceneId::VacationBeach);
+    assert_eq!(balloon(&mut manager), None);
+}

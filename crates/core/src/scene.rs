@@ -355,6 +355,29 @@ pub struct SceneManager {
     suspended: SuspendedPet,
     /// Game seconds stepped with the screen off since it was last on.
     dark_for: f32,
+    /// The balloon or plane from the last room's sky, while the player is
+    /// between rooms. RAM only.
+    held_sky_event: Option<HeldSkyEvent>,
+}
+
+/// A balloon or plane on its way from one room's sky to the next.
+struct HeldSkyEvent {
+    event: crate::sky::SkyEventEntity,
+    /// The room it was seen from.
+    scene: SceneId,
+    /// Whether a playdate was on.
+    visiting: bool,
+}
+
+impl HeldSkyEvent {
+    /// Whether `scene` looks out on the same sky: the rooms at home share
+    /// one, and each vacation spot has its own. A playdate starting or
+    /// ending changes it too, so the two pets don't see different things.
+    fn seen_from(&self, scene: SceneId, ctx: &GameContext) -> bool {
+        let home = crate::behaviors::common::is_home_room;
+        self.visiting == ctx.visit.is_some()
+            && (self.scene == scene || (home(self.scene) && home(scene)))
+    }
 }
 
 impl SceneManager {
@@ -388,6 +411,7 @@ impl SceneManager {
             addr_of_mut!((*p).overlay_pending_close).write(false);
             addr_of_mut!((*p).suspended).write(SuspendedPet::new());
             addr_of_mut!((*p).dark_for).write(0.0);
+            addr_of_mut!((*p).held_sky_event).write(None);
             let manager = slot.assume_init_mut();
             log!(Scene, "starting in {:?}", start);
             manager.current.as_scene_mut().enter(ctx);
@@ -407,6 +431,7 @@ impl SceneManager {
             overlay_pending_close: _,
             suspended: _,
             dark_for: _,
+            held_sky_event: _,
         } = self;
     }
 
@@ -461,6 +486,7 @@ impl SceneManager {
     ) -> Option<SceneId> {
         self.dark_for = 0.0;
         self.suspended.tick(dt);
+        self.tick_held_sky_event(dt);
         if let Some(overlay) = self.overlay.as_mut() {
             // Underlying scene keeps ticking (timers, animations, behaviors)
             // but doesn't receive input or get to request scene swaps.
@@ -546,6 +572,11 @@ impl SceneManager {
             }
         }
         let from = self.current_id;
+        if let Some(room) = self.current.as_scene_mut().location_mut() {
+            let visiting = ctx.visit.is_some();
+            self.held_sky_event =
+                room.sky.take_sky_event().map(|event| HeldSkyEvent { event, scene: from, visiting });
+        }
         self.current.as_scene_mut().exit(ctx);
         if minigame::ALL.contains(&from) {
             log!(Game, "{:?} closed", from);
@@ -561,12 +592,24 @@ impl SceneManager {
         self.replace_current(next);
         crate::spirit::brain::on_scene(ctx, next);
         self.current.as_scene_mut().enter(ctx);
+        if let Some(room) = self.current.as_scene_mut().location_mut() {
+            if let Some(held) = self.held_sky_event.take().filter(|h| h.seen_from(next, ctx)) {
+                room.sky.resume_sky_event(held.event);
+            }
+        }
         if self.suspended.scene() == Some(next) {
             if let Some(room) = self.current.as_scene_mut().location_mut() {
                 room.resume_from(ctx, &mut self.suspended);
             }
         } else if self.current.as_scene_mut().location_mut().is_some() {
             log!(Cat, "{}", ctx.current_behavior_name.unwrap_or("nothing"));
+        }
+    }
+
+    /// A balloon or plane keeps going while no room is showing it.
+    fn tick_held_sky_event(&mut self, dt: f32) {
+        if self.held_sky_event.as_mut().is_some_and(|held| !held.event.update(dt)) {
+            self.held_sky_event = None;
         }
     }
 
@@ -607,6 +650,7 @@ impl SceneManager {
     /// after [`DARK_EXIT_SECS`] this leaves for its room, as Exit would.
     pub fn sleep_update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) {
         self.suspended.tick(dt);
+        self.tick_held_sky_event(dt);
         ctx.screen_dark = true;
         if let Some(next) = self.current.as_scene_mut().update(ctx, buttons, dt) {
             if crate::behaviors::common::is_home_room(next) && next != self.current_id {
