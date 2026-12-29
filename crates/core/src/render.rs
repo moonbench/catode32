@@ -220,8 +220,8 @@ impl Renderer {
         self.draw_line_color(start, end, true);
     }
 
-    /// Draw a line in either ON (`on=true`) or OFF (`on=false`). Used by the
-    /// feather render to carve gaps into the otherwise-solid quill outline.
+    /// Draw a line in either ON (`on=true`) or OFF (`on=false`), e.g. to
+    /// carve gaps into an already-lit shape.
     pub fn draw_line_color(&mut self, start: Point, end: Point, on: bool) {
         let color = if on { BinaryColor::On } else { BinaryColor::Off };
         Line::new(start, end)

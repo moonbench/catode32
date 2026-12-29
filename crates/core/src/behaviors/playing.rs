@@ -120,7 +120,6 @@ const STRING_ANCHOR_Y: i32 = -70;
 const STRING_POUNCE_DELAY_MIN: f32 = 2.0;
 const STRING_POUNCE_DELAY_MAX: f32 = 8.0;
 const FEATHER_SEGMENTS: usize = 8;
-const FEATHER_WIDTH: f32 = 2.0;
 
 // Feather ball: a plain masked circle with a short feathery tail.
 const FBALL_RADIUS: i32 = 5;
@@ -196,6 +195,11 @@ const PAW_DURATION_MAX: f32 = 2.5;
 const PAW_NUDGE: f32 = 35.0;
 /// How far a swipe knocks a dangling string/feather tip, in px.
 const PAW_TIP_NUDGE: f32 = 3.0;
+
+/// Rounds a rope node to its nearest pixel.
+fn round_pt(x: f32, y: f32) -> Point {
+    Point::new((x + 0.5).floor() as i32, (y + 0.5).floor() as i32)
+}
 
 fn in_paw_reach(offset_x: f32) -> bool {
     (PAW_REACH_MIN..=PAW_REACH_MAX).contains(&offset_x.abs())
@@ -965,7 +969,12 @@ impl PlayingBehavior {
         self.refresh_screen_xy(ctx, character);
         let char_x = self.play_char_x;
         let char_y = self.play_char_y;
-        let floor_y = char_y;
+        // The feather is wider than the string, so its centre line rides higher.
+        let floor_y = if matches!(self.variant, PlayVariant::Feather) {
+            char_y - FEATHER_RADIUS as f32
+        } else {
+            char_y
+        };
         let anchor_sy = char_y + STRING_ANCHOR_Y as f32;
 
         if self.str_needs_init {
@@ -1631,19 +1640,8 @@ impl PlayingBehavior {
         self.draw_simple_toy(renderer, char_y, &YARN_BALL, BALL_Y_OFFSET, frame, false);
     }
 
-    fn draw_feather_ball(&self, renderer: &mut Renderer) {
-        if !self.in_visible_phase() || self.str_needs_init {
-            return;
-        }
-        let n = self.str_node_count;
-        let node = |i: usize| (self.str_px[i], self.str_py[i]);
-        let pt = |x: f32, y: f32| Point::new((x + 0.5).floor() as i32, (y + 0.5).floor() as i32);
-
-        // Plain stem from the rim to the first feather.
-        let (sx, sy) = node(0);
-        let (fx, fy) = node(1);
-        renderer.draw_line(pt(sx, sy), pt(fx, fy));
-
+    /// Draws the rope from `first_node` to its tip as a feather.
+    fn draw_feather(&self, renderer: &mut Renderer, first_node: usize) {
         // Feathers on every other pixel of the rasterised tail. Each stamp is
         // snapped onto the x+y-even lattice; a diamond only lights pixels of
         // its centre's parity, so the overlapping feathers always form a clean
@@ -1651,10 +1649,10 @@ impl PlayingBehavior {
         // tail moves instead of shimmering.
         let mut count = 0usize;
         let mut last: Option<Point> = None;
-        for i in 1..(n - 1) {
-            let (ax, ay) = node(i);
-            let (bx, by) = node(i + 1);
-            for p in Line::new(pt(ax, ay), pt(bx, by)).points() {
+        for i in first_node..(self.str_node_count - 1) {
+            let a = round_pt(self.str_px[i], self.str_py[i]);
+            let b = round_pt(self.str_px[i + 1], self.str_py[i + 1]);
+            for p in Line::new(a, b).points() {
                 // Joints are shared by both segments; count them once.
                 if last == Some(p) {
                     continue;
@@ -1670,10 +1668,24 @@ impl PlayingBehavior {
                 }
             }
         }
+    }
+
+    fn draw_feather_ball(&self, renderer: &mut Renderer) {
+        if !self.in_visible_phase() || self.str_needs_init {
+            return;
+        }
+
+        // Plain stem from the rim to the first feather.
+        renderer.draw_line(
+            round_pt(self.str_px[0], self.str_py[0]),
+            round_pt(self.str_px[1], self.str_py[1]),
+        );
+
+        self.draw_feather(renderer, 1);
 
         // Ball on top: black disc masks any tail behind it, then the outline.
         let (cx, cy) = self.fball_center();
-        let c = pt(cx, cy);
+        let c = round_pt(cx, cy);
         renderer.draw_circle_filled_color(c, FBALL_RADIUS, false);
         renderer.draw_circle_outline(c, FBALL_RADIUS);
     }
@@ -1720,19 +1732,15 @@ impl PlayingBehavior {
         }
         let n = self.str_node_count;
         if matches!(self.variant, PlayVariant::Feather) {
-            for i in 0..(n - 2) {
+            // The last two segments are the feather, so it bends in the middle.
+            let feather_start = n - 3;
+            for i in 0..feather_start {
                 renderer.draw_line(
-                    Point::new(self.str_px[i] as i32, self.str_py[i] as i32),
-                    Point::new(self.str_px[i + 1] as i32, self.str_py[i + 1] as i32),
+                    round_pt(self.str_px[i], self.str_py[i]),
+                    round_pt(self.str_px[i + 1], self.str_py[i + 1]),
                 );
             }
-            self.draw_feather_tip(
-                renderer,
-                self.str_px[n - 2],
-                self.str_py[n - 2],
-                self.str_px[n - 1],
-                self.str_py[n - 1],
-            );
+            self.draw_feather(renderer, feather_start);
         } else {
             for i in 0..(n - 1) {
                 renderer.draw_line(
@@ -1744,57 +1752,6 @@ impl PlayingBehavior {
             let ty = self.str_py[n - 1] as i32;
             renderer.draw_circle_filled(Point::new(tx, ty), 1);
         }
-    }
-
-    fn draw_feather_tip(
-        &self,
-        renderer: &mut Renderer,
-        base_x: f32,
-        base_y: f32,
-        tip_x: f32,
-        tip_y: f32,
-    ) {
-        let ddx = tip_x - base_x;
-        let ddy = tip_y - base_y;
-        let mag = (ddx * ddx + ddy * ddy).sqrt();
-        if mag < 0.001 {
-            return;
-        }
-        let fx = ddx / mag;
-        let fy = ddy / mag;
-        let nx = fy;
-        let ny = -fx;
-
-        let l = mag;
-        let w = FEATHER_WIDTH;
-
-        let p = |fl: f32, wl: f32| {
-            Point::new(
-                (base_x + fx * fl + nx * wl) as i32,
-                (base_y + fy * fl + ny * wl) as i32,
-            )
-        };
-
-        let a = p(0.0, 0.0);
-        let b = p(l, 0.0);
-        let c = p(l * 1.036, w * 0.33);
-        let d = p(l * 0.964, w);
-        let e = p(l * 0.321, w);
-        let f = p(l * 0.214, 0.0);
-        let g = p(l * 0.321, w * 0.33);
-        let h = p(l * 0.964, w * 0.33);
-        let ii = p(l * 0.357, w * 0.67);
-        let jj = p(l * 0.929, w * 0.67);
-
-        // Erase three internal lines to carve detail.
-        renderer.draw_line_color(f, g, false);
-        renderer.draw_line_color(g, h, false);
-        renderer.draw_line_color(ii, jj, false);
-        // Outline edges.
-        renderer.draw_line(a, b);
-        renderer.draw_line(c, d);
-        renderer.draw_line(d, e);
-        renderer.draw_line(e, f);
     }
 
     fn draw_bubbles(&self, renderer: &mut Renderer) {
