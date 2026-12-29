@@ -14,14 +14,19 @@
 //! - **A wake press:** the microsecond the player's touch landed.
 //! - **An insight:** a new best hash the cat found ([`super::mind`]), and
 //!   the nonce that made it.
+//! - **A spark:** a thought firing hard ([`super::brain`]), as the pattern of
+//!   everything on its mind. Not new randomness, strictly: it all follows
+//!   from the dice and the cat's life so far. It mixes what the cat has
+//!   lived through into what it does next.
 //!
 //! Everything folds into the saved pool with [`absorb`], which never loses
 //! entropy it already holds, and the pool reseeds `ctx.rng`. Observably it
 //! makes no difference which RNG drives the cat; the point is that its
 //! choices are never fully decided by its past.
 //!
-//! Only firmware and the desktop game loop stir. The balance simulator never
-//! reaches a stir point, so its runs stay reproducible.
+//! Only firmware and the desktop game loop stir in the real world. The
+//! balance simulator only ever reaches sparks, which follow from its seed,
+//! so its runs stay reproducible.
 
 use crate::context::GameContext;
 use crate::pet_seed::absorb;
@@ -36,6 +41,7 @@ pub enum Source {
     Survey,
     Wake,
     Insight,
+    Spark,
 }
 
 impl Source {
@@ -48,6 +54,7 @@ impl Source {
             Source::Survey => "ble survey",
             Source::Wake => "wake",
             Source::Insight => "insight",
+            Source::Spark => "spark",
         }
     }
 }
@@ -72,6 +79,13 @@ impl StirLog {
     }
 
     fn push(&mut self, pool: u64, source: Source) {
+        // Sparks come often: a run of them shares a row, so they don't
+        // push the rest out.
+        let last = self.newest_first().next().map(|(_, s)| s);
+        if source == Source::Spark && last == Some(Source::Spark) {
+            self.next = ((self.next as usize + LOG - 1) % LOG) as u8;
+            self.len -= 1;
+        }
         let i = self.next as usize;
         self.pools[i] = pool;
         self.sources[i] = source;

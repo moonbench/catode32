@@ -33,9 +33,13 @@ fn setup() -> (GameContext, Character, BehaviorManager) {
 
 /// Tick until the nap is partway through its main phase.
 fn nap_until_partway(ctx: &mut GameContext, character: &mut Character, mgr: &mut BehaviorManager) {
+    nap_until(0.3, ctx, character, mgr);
+}
+
+fn nap_until(progress: f32, ctx: &mut GameContext, character: &mut Character, mgr: &mut BehaviorManager) {
     for _ in 0..10_000 {
         assert_eq!(mgr.current_id(), BehaviorId::Napping);
-        if mgr.current_progress() > 0.3 {
+        if mgr.current_progress() > progress {
             return;
         }
         mgr.update(ctx, character, DT);
@@ -62,7 +66,9 @@ fn curve_trails_linear_and_hits_the_ends() {
 #[test]
 fn napping_restores_energy_while_asleep() {
     let (mut ctx, mut character, mut mgr) = setup();
-    nap_until_partway(&mut ctx, &mut character, &mut mgr);
+    // Rest is credited a step at a time: far enough in for one, however
+    // short a nap was rolled.
+    nap_until(0.9, &mut ctx, &mut character, &mut mgr);
     assert!(ctx.energy > 20.0);
 }
 

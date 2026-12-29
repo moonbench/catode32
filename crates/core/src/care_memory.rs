@@ -475,6 +475,7 @@ pub fn take_care(
     if changes.iter().any(|&(_, d)| d > 0.0) {
         // It feels the care too, less so when it's more of the same.
         crate::spirit::mood::on_care(ctx, kind, fresh);
+        crate::spirit::brain::on_care(ctx, kind, fresh);
     }
     let mut rest = heapless::Vec::new();
     let mut cared = false;

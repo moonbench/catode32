@@ -138,6 +138,7 @@ pub fn first_encounter(ctx: &mut GameContext) -> Option<NextBehavior> {
     seen.toys |= have.toys;
     seen.accessories |= have.accessories;
     ctx.spirit.affect.interest(0.4);
+    ctx.spirit.brain.matters(0.5);
 
     let id = if ctx.curiosity >= 40.0 { BehaviorId::Investigating } else { BehaviorId::Sniffing };
     if crate::behaviors::common::sick_blocks(id, ctx) {

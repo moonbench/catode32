@@ -187,6 +187,7 @@ fn is_rest(id: BehaviorId) -> bool {
 
 /// A behaviour started.
 pub fn begin(ctx: &mut GameContext, id: BehaviorId) {
+    super::brain::on_behavior(ctx, id);
     let felt = super::mood::valence(ctx);
     let since = ctx.spirit.clock.secs();
     let h = &mut ctx.spirit.habits;
@@ -211,6 +212,13 @@ pub fn end(ctx: &mut GameContext, id: BehaviorId, subject: Option<Subject>, comp
     // On a playdate it's someone else's home and someone else's toys.
     if ctx.visit.is_some() {
         return;
+    }
+    match subject {
+        Some(Subject::Toy(t)) => ctx.spirit.brain.light(super::senses::toy(t)),
+        Some(Subject::Food(f)) => ctx.spirit.brain.light(super::senses::food(f)),
+        // Playing with nothing in particular is the player's hand.
+        None if id == BehaviorId::Playing => ctx.spirit.brain.light(super::senses::Sense::GroundToy),
+        None => {}
     }
     let now_felt = super::mood::valence(ctx);
     let player_was_here = ctx.spirit.visits.last_seen > ep.since;

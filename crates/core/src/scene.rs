@@ -536,6 +536,7 @@ impl SceneManager {
         }
         self.current.as_scene_mut().exit(ctx);
         self.replace_current(next);
+        crate::spirit::brain::on_scene(ctx, next);
         self.current.as_scene_mut().enter(ctx);
         if self.suspended.scene() == Some(next) {
             if let Some(room) = self.current.as_scene_mut().location_mut() {

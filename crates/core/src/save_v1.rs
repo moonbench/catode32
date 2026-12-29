@@ -135,6 +135,11 @@ mod pet {
     /// record is `[bits u8][nonce u32][goal u16]`. Absent means a mind
     /// that hasn't thought yet.
     pub const SPIRIT_MIND: u8 = 35;
+    /// The cat's brain (`spirit::brain`): `[layout u8 = 1]`, then per cell
+    /// five links `[sense id: low 6 bits, weight: high 2]` and `[feeling:
+    /// low 4 bits, 7 being neutral; strength: high 4]`. Absent means still
+    /// as wired by its genome.
+    pub const SPIRIT_BRAIN: u8 = 36;
 }
 
 mod world {
@@ -782,6 +787,25 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
             hash_record(w, rec);
         }
     });
+    if ctx.spirit.brain.ready {
+        w.field(pet::SPIRIT_BRAIN, |w| {
+            w.u8(BRAIN_LAYOUT);
+            for c in ctx.spirit.brain.cells.iter() {
+                for (&to, &weight) in c.to.iter().zip(c.weight.iter()) {
+                    // 63 is no sense: a link that never took.
+                    w.u8(to.min(63) | level(weight, 3) << 6);
+                }
+                w.u8(level((c.feeling + 1.0) / 2.0, 14) | level(c.strength, 15) << 4);
+            }
+        });
+    }
+}
+
+const BRAIN_LAYOUT: u8 = 1;
+
+/// A 0..1 value as one of `top + 1` levels.
+fn level(v: f32, top: u8) -> u8 {
+    (v.clamp(0.0, 1.0) * top as f32 + 0.5) as u8
 }
 
 /// A 0..1 value in 1/255ths.
@@ -1306,6 +1330,29 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
                 }
                 i += 1;
             });
+        }
+        pet::SPIRIT_BRAIN => {
+            use crate::spirit::{brain::{Brain, NO_SENSE}, senses::Sense};
+            if r.u8() != Some(BRAIN_LAYOUT) {
+                return;
+            }
+            let mut brain = Brain::new();
+            for c in brain.cells.iter_mut() {
+                for k in 0..c.to.len() {
+                    let Some(b) = r.u8() else { return };
+                    let id = b & 63;
+                    // One this firmware doesn't know, or a repeat, is an
+                    // empty link: it finds something else in time.
+                    let known = Sense::from_id(id).is_some() && !c.to.contains(&id);
+                    c.to[k] = if known { id } else { NO_SENSE };
+                    c.weight[k] = if known { (b >> 6) as f32 / 3.0 } else { 0.0 };
+                }
+                let Some(b) = r.u8() else { return };
+                c.feeling = ((b & 15) as f32 / 7.0 - 1.0).min(1.0);
+                c.strength = (b >> 4) as f32 / 15.0;
+            }
+            brain.wake();
+            ctx.spirit.brain = brain;
         }
         pet::SPIRIT_PLACE => {
             if let (Some(mean), Some(var)) = (r.f32(), r.f32()) {

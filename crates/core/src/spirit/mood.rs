@@ -7,7 +7,8 @@
 //! - **Core affect**, fast (minutes): *valence* (−1 unpleasant .. +1
 //!   pleasant) and *arousal* (0 drowsy .. 1 keyed up). Valence drifts
 //!   toward how the cat's life is going right now (its needs, the weather
-//!   against its favourite, company on a playdate, its mood) and is nudged
+//!   against its favourite, company on a playdate, its mood, what's on its
+//!   mind) and is nudged
 //!   by care. Arousal drifts toward its energy and playfulness, and sinks
 //!   while it sleeps. The surprise feelings ([`super::affect`]) ride on
 //!   top: excitement lifts both, alarm darkens valence and lifts arousal.
@@ -106,7 +107,7 @@ fn condition(ctx: &GameContext) -> f32 {
     (needs - 0.08 * ctx.sickness).clamp(-1.0, 1.0)
 }
 
-fn asleep(ctx: &GameContext) -> bool {
+pub(crate) fn asleep(ctx: &GameContext) -> bool {
     matches!(ctx.current_behavior_name, Some("sleeping") | Some("napping"))
 }
 
@@ -122,6 +123,8 @@ fn valence_target(ctx: &GameContext) -> f32 {
     if ctx.visit.is_some() {
         t += (ctx.sociability - 45.0) / 300.0;
     }
+    // What's on its mind.
+    t += super::brain::mood_pull(ctx);
     t.clamp(-1.0, 1.0)
 }
 

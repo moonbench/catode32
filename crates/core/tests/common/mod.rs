@@ -223,6 +223,17 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     assert_eq!(a.spirit.moments.rolled, b.spirit.moments.rolled, "spirit moments faded to");
     let mind = |m: &catode32_core::spirit::mind::Mind| (m.goal, m.tried, m.best, m.trophies, m.solved, m.stretches);
     assert_eq!(mind(&a.spirit.mind), mind(&b.spirit.mind), "spirit mind");
+    let (na, nb) = (&a.spirit.brain, &b.spirit.brain);
+    assert_eq!(na.ready, nb.ready, "spirit brain wired");
+    for (x, y) in na.cells.iter().zip(nb.cells.iter()) {
+        assert_eq!(x.to, y.to, "spirit brain links");
+        let vals = |c: &catode32_core::spirit::brain::Cell| {
+            let mut v = c.weight.to_vec();
+            v.extend([c.feeling, c.strength]);
+            v
+        };
+        assert!(vals(x).iter().zip(vals(y)).all(|(p, q)| (p - q).abs() < 1e-4), "spirit brain {x:?} {y:?}");
+    }
 
     assert_eq!(
         (a.time_hours, a.time_minutes, a.day_number, a.season_offset, a.season, a.moon_phase),

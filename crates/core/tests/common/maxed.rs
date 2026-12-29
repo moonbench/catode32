@@ -239,6 +239,15 @@ pub fn maxed_context() -> GameContext {
         for (i, r) in m.trophies.iter_mut().enumerate() {
             *r = Record { bits: 64 - i as u8, nonce: u32::MAX - i as u32, goal: u16::MAX - 4 + i as u16 };
         }
+        let b = &mut ctx.spirit.brain;
+        b.grow(ctx.pet_seed);
+        for (i, c) in b.cells.iter_mut().enumerate() {
+            for (k, w) in c.weight.iter_mut().enumerate() {
+                *w = ((i + k) % 4) as f32 / 3.0;
+            }
+            c.feeling = (i as f32 - 5.0) / 7.0;
+            c.strength = (15 - i) as f32 / 15.0;
+        }
     }
 
     ctx.time_hours = 23;

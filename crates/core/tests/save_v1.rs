@@ -113,8 +113,9 @@ fn maxed_snapshot_fits_in_one_sector() {
     // 3,400 for its habits, likings, favourite spots and moments
     // (to 3,520 B), then from 3,600 for the thermograph's two weeks of
     // daily highs and lows and the telescope (3,583 -> 3,625 B, still 57
-    // ring slots).
-    assert!(maxed.len() < 3_650, "maxed snapshot grew to {} bytes", maxed.len());
+    // ring slots), then from 3,650 for the brain's ten cells (3,646 ->
+    // 3,710 B, 59 slots).
+    assert!(maxed.len() < 3_720, "maxed snapshot grew to {} bytes", maxed.len());
 }
 
 #[test]

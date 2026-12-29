@@ -30,9 +30,16 @@
 //!     outside, or a game to play (its menu icon), seen through mist.
 //!   - **Its eyes** in the fog, looking about and blinking, the pupils
 //!     wider the more keyed up it is.
+//!   - **Its mind:** the cells of its brain as a constellation, joined where
+//!     they have something in common. As one fires, pulses run out along
+//!     its lines, and now and then what it's a thought of floats up
+//!     beside it (`spirit::brain`).
 //!
 //!   The board and the hashes are pretend work: nothing is spent or found.
 //!   If it's really hashing right then, the hashes are where it's got to.
+//!
+//!   The mind is a copy, run on fast from where the cat's really is, so
+//!   looking never changes what it thinks.
 //!
 //! A or Menu 2 brings the fog early, onto the next view; B goes back to
 //! the bedroom.
@@ -62,6 +69,7 @@ use crate::{
     scenes::bedroom_scene::ball_sky_left,
     sky::{draw_screen_stars, generate_stars, star_seed, twinkle_phase_at, ShootingStarEvent, MOON_PHASE_FRAMES},
     spirit::{
+        brain::{self, Brain, CELLS},
         clock::{DAY_SECS, HOUR_SECS},
         mind::{self, ProblemKind, PATTERNS},
         moments::Moment,
@@ -70,7 +78,7 @@ use crate::{
     },
     time_system::moon_phase_for_day,
     ui::{
-        bubble::{BubbleIcon, BUBBLE_W},
+        bubble::{BubbleIcon, BUBBLE_H, BUBBLE_W},
         dither,
     },
 };
@@ -174,6 +182,25 @@ const EYE_TILT: f32 = 0.15;
 const EYE_LOOK: (f32, f32) = (2.5, 1.2);
 const BLINK_SECS: f32 = 0.25;
 
+/// The mind: how long it shows, and how many of the brain's ticks go by a
+/// second (each is 5 s of the cat's own time).
+const WEB_SECS: f32 = 14.0;
+const WEB_TICKS_PER_SEC: f32 = 16.0;
+/// How far out the cells reach, and how fast it all turns (radians a
+/// second).
+const WEB_R: f32 = 17.0;
+const WEB_SPIN: f32 = 0.04;
+/// How long a pulse takes along a line.
+const PULSE_SECS: f32 = 0.7;
+/// A thought's picture: how long it shows, how long of that it takes to
+/// come and to go, the gap before another, and how far from its cell.
+const THOUGHT_SECS: f32 = 2.4;
+const THOUGHT_FADE: f32 = 0.35;
+const THOUGHT_GAP: f32 = 2.0;
+/// One firing in this many brings a picture up.
+const THOUGHT_ONE_IN: u32 = 5;
+const THOUGHT_OFF: f32 = 10.0;
+
 const MOON_POS: Point = Point::new(108, 3);
 
 #[derive(Clone, Copy, PartialEq)]
@@ -187,10 +214,20 @@ enum View {
     Soul,
     Future,
     Eyes,
+    Mind,
 }
 
 /// The deck the views are dealt from.
-const CARDS: [View; 7] = [View::Feelings, View::Board, View::Hash, View::Pool, View::Soul, View::Future, View::Eyes];
+const CARDS: [View; 8] = [
+    View::Feelings,
+    View::Board,
+    View::Hash,
+    View::Pool,
+    View::Soul,
+    View::Future,
+    View::Eyes,
+    View::Mind,
+];
 
 impl View {
     /// Fog left once it has parted onto this: round the board and the
@@ -337,6 +374,107 @@ impl HashRun {
     }
 }
 
+/// The cat's brain, being watched.
+struct Web {
+    /// A copy, run on from where the cat's own is.
+    brain: Brain,
+    /// Seconds towards its next tick.
+    acc: f32,
+    /// The cell each has most in common with (itself, if none).
+    partner: [u8; CELLS],
+    /// Seconds since each fired.
+    since: [f32; CELLS],
+    /// The picture showing (or just gone): whose, of what, for how long.
+    thought: Option<(u8, BubbleIcon, f32)>,
+    /// Seeds where the cells lie.
+    seed: u32,
+}
+
+impl Web {
+    const fn new() -> Self {
+        Self {
+            brain: Brain::new(),
+            acc: 0.0,
+            partner: [0; CELLS],
+            since: [f32::INFINITY; CELLS],
+            thought: None,
+            seed: 0,
+        }
+    }
+
+    fn open(&mut self, ctx: &GameContext) {
+        self.brain = brain::peek(ctx);
+        self.acc = 0.0;
+        self.since = [f32::INFINITY; CELLS];
+        self.thought = None;
+        self.seed = (ctx.pet_seed ^ (ctx.pet_seed >> 32)) as u32;
+        let cells = &self.brain.cells;
+        for (i, p) in self.partner.iter_mut().enumerate() {
+            let mut most = 0.0;
+            *p = i as u8;
+            for j in (0..CELLS).filter(|&j| j != i) {
+                let mut common = 0.0;
+                for (s, w) in cells[i].links() {
+                    common += cells[j].links().filter(|l| l.0 == s).map(|l| l.1.min(w)).sum::<f32>();
+                }
+                if common > most {
+                    (*p, most) = (j as u8, common);
+                }
+            }
+        }
+    }
+
+    fn update(&mut self, ctx: &GameContext, rng: &mut u32, dt: f32) {
+        self.since.iter_mut().for_each(|s| *s += dt);
+        if let Some((_, _, s)) = &mut self.thought {
+            *s += dt;
+        }
+        self.acc += dt * WEB_TICKS_PER_SEC;
+        while self.acc >= 1.0 {
+            self.acc -= 1.0;
+            let (was, lit) = (self.brain.firing, self.brain.lit);
+            self.brain.tick(mood::valence(ctx), mood::asleep(ctx), rng);
+            // It's still now: what it senses doesn't fade.
+            self.brain.lit = lit;
+            for i in 0..CELLS {
+                if self.brain.firing[i] > was[i] {
+                    self.since[i] = 0.0;
+                    if xorshift32(rng) % THOUGHT_ONE_IN == 0 {
+                        self.think(i, rng);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A thought from cell `i`: something it's linked to comes up beside it, the
+    /// stronger the link the likelier, unless a picture is showing. Not
+    /// the last one again.
+    fn think(&mut self, i: usize, rng: &mut u32) {
+        let mut last = None;
+        if let Some((_, icon, s)) = self.thought {
+            if s < THOUGHT_SECS + THOUGHT_GAP {
+                return;
+            }
+            last = Some(icon);
+        }
+        if let Some(icon) = self.brain.cells[i].picture(last, rng) {
+            self.thought = Some((i as u8, icon, 0.0));
+        }
+    }
+
+    /// Where cell `i` is, from the middle of the glass, at `t`: spread out
+    /// evenly, a little out of place by the cat's own seed, drifting.
+    fn place(&self, i: usize, t: f32) -> (f32, f32) {
+        let h = mix(self.seed, i as u32);
+        let jitter = |k: u32| ((h >> k) & 255) as f32 / 255.0 - 0.5;
+        let r = WEB_R * ((i as f32 + 0.6 + 0.5 * jitter(0)) / CELLS as f32).sqrt();
+        let a = 2.4 * i as f32 + 0.5 * jitter(8) + (self.seed & 63) as f32 / 10.0 + WEB_SPIN * t;
+        let sway = 0.8 * (t * 0.7 + i as f32 * 2.0).sin();
+        ((r + sway) * a.cos(), (r + sway) * a.sin())
+    }
+}
+
 pub struct CrystalBallScene {
     /// Seconds since it opened (wraps hourly).
     t: f32,
@@ -372,6 +510,7 @@ pub struct CrystalBallScene {
     gaze_to: (f32, f32),
     glance: f32,
     blink_in: f32,
+    web: Web,
 }
 
 impl CrystalBallScene {
@@ -399,6 +538,7 @@ impl CrystalBallScene {
             gaze_to: (0.0, 0.0),
             glance: 1.0,
             blink_in: 1.0,
+            web: Web::new(),
         }
     }
 
@@ -410,6 +550,7 @@ impl CrystalBallScene {
             View::Soul => SOUL_SECS,
             View::Future => FUTURE_SECS,
             View::Eyes => EYES_SECS,
+            View::Mind => WEB_SECS,
             View::Feelings => self.dwell,
             View::Clear => f32::INFINITY,
         }
@@ -473,6 +614,7 @@ impl CrystalBallScene {
                 self.glance = 1.0;
                 self.blink_in = 1.2;
             }
+            View::Mind => self.web.open(ctx),
         }
     }
 
@@ -568,6 +710,7 @@ impl CrystalBallScene {
             View::Soul => self.draw_soul(r),
             View::Future => self.draw_future(r),
             View::Eyes => self.draw_eyes(ctx, r),
+            View::Mind => self.draw_mind(r),
         }
     }
 
@@ -931,6 +1074,63 @@ impl CrystalBallScene {
         }
     }
 
+    // --- Its mind ---------------------------------------------------------
+
+    /// The brain's cells as stars, joined where they have most in common,
+    /// pulses running out from the ones firing, and a picture of a thought.
+    fn draw_mind(&self, r: &mut Renderer) {
+        let web = &self.web;
+        let place = |i: usize| {
+            let (x, y) = web.place(i, self.view_s);
+            (CX as f32 + x, CY as f32 + y)
+        };
+        for i in 0..CELLS {
+            let j = web.partner[i] as usize;
+            // Each line once, where two have each other.
+            if j == i || (web.partner[j] as usize == i && j < i) {
+                continue;
+            }
+            let (a, b) = (place(i), place(j));
+            let awake = web.since[i].min(web.since[j]) < PULSE_SECS;
+            dither::pattern_line(r, at(a), at(b), 1, if awake { 1 } else { 2 });
+            for (from, to, s) in [(a, b, web.since[i]), (b, a, web.since[j])] {
+                if s < PULSE_SECS {
+                    let u = s / PULSE_SECS;
+                    let p = at((from.0 + (to.0 - from.0) * u, from.1 + (to.1 - from.1) * u));
+                    r.draw_rect(p, Size::new(2, 2), true);
+                }
+            }
+        }
+        for (i, cell) in web.brain.cells.iter().enumerate() {
+            let p = at(place(i));
+            let firing = web.brain.firing[i];
+            // Well-worn ones are bigger; firing ones swell and shine.
+            let size = if cell.strength > 0.35 { 1 } else { 0 };
+            if firing > 0.3 {
+                r.draw_circle_filled_color(p, size + 1, true);
+                if web.since[i] < 0.25 {
+                    plus(r, p.x, p.y, size + 4);
+                }
+            } else {
+                r.draw_circle_filled_color(p, size + 2, false);
+                if size == 0 {
+                    r.draw_rect(p, Size::new(2, 2), true);
+                } else {
+                    plus(r, p.x, p.y, 1);
+                }
+            }
+        }
+        if let Some((i, icon, s)) = web.thought.filter(|t| t.2 < THOUGHT_SECS) {
+            let (x, y) = web.place(i as usize, self.view_s);
+            // Beside it, towards the middle, so it fits in the glass.
+            let d = (x * x + y * y).sqrt().max(0.1);
+            let k = 1.0 - THOUGHT_OFF / d;
+            let mid = at((CX as f32 + x * k, CY as f32 + y * k));
+            let shown = (s / THOUGHT_FADE).min((THOUGHT_SECS - s) / THOUGHT_FADE).clamp(0.0, 1.0);
+            draw_thought(r, icon, mid, (shown * 16.0) as u8);
+        }
+    }
+
     /// The sliding board.
     fn draw_board(&self, r: &mut Renderer) {
         let s = self.view_s;
@@ -1209,6 +1409,7 @@ impl Scene for CrystalBallScene {
                 }
             }
             View::Eyes => self.update_eyes(dt),
+            View::Mind => self.web.update(ctx, &mut self.rng, dt),
             View::Clear | View::Board | View::Soul | View::Future => {}
         }
 
@@ -1238,8 +1439,8 @@ impl Scene for CrystalBallScene {
 /// there, a little less).
 fn memory_icon(ctx: &GameContext, rng: &mut u32) -> BubbleIcon {
     let mo = &ctx.spirit.moments;
-    if let Some(k) = mo.dreamt_within(ctx.spirit.clock.secs(), DREAM_FRESH_SECS) {
-        return k.icon();
+    if let Some(icon) = mo.dreamt_within(ctx.spirit.clock.secs(), DREAM_FRESH_SECS) {
+        return icon;
     }
     let weight = |m: &Moment| 1.0 + m.strength as f32 * if m.kind.lifelong() { 0.4 } else { 1.0 };
     let total: f32 = mo.ring.iter().map(weight).sum();
@@ -1272,6 +1473,25 @@ fn draw_tile(r: &mut Renderer, icon: BubbleIcon, tile: u8, x: i32, y: i32, edged
     if edged {
         dither::pattern_line(r, Point::new(x, y), Point::new(x + TILE - 1, y), 1, 1);
         dither::pattern_line(r, Point::new(x, y), Point::new(x, y + TILE - 1), 1, 1);
+    }
+}
+
+/// `icon` about `mid`, in a clearing, `level` (0..16) of it come up.
+fn draw_thought(r: &mut Renderer, icon: BubbleIcon, mid: Point, level: u8) {
+    let (w, h) = (BUBBLE_W as i32, BUBBLE_H as i32);
+    let stride = (w as usize + 7) / 8;
+    let data = icon.data();
+    for j in -1..=h {
+        for i in -1..=w {
+            let p = Point::new(mid.x - w / 2 + i, mid.y - h / 2 + j);
+            if !inside(p) || !dither::lit(p.x, p.y, level) {
+                continue;
+            }
+            let on = (0..w).contains(&i)
+                && (0..h).contains(&j)
+                && data.get(j as usize * stride + i as usize / 8).is_some_and(|b| b >> (7 - i % 8) & 1 != 0);
+            r.draw_pixel(p, on);
+        }
     }
 }
 

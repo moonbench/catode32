@@ -1,3 +1,5 @@
+use embedded_graphics::prelude::Point;
+
 use crate::{
     assets::character::PoseId,
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
@@ -5,8 +7,11 @@ use crate::{
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
+    render::Renderer,
     scene::SceneId,
+    spirit::brain,
     time_system::Weather,
+    ui::bubble::{self, BubbleIcon},
 };
 
 const NEUTRAL: &[PoseId] = &[
@@ -118,6 +123,11 @@ pub fn mood(ctx: &GameContext) -> Mood {
 const MIN_POSE_DURATION: f32 = 15.0;
 const MAX_POSE_DURATION: f32 = 60.0;
 
+/// Musing: how long it has been idle before a thought may show, and how
+/// long its bubble does.
+const MUSE_AFTER: f32 = 3.0;
+const MUSE_SECS: f32 = 5.0;
+
 pub struct IdleBehavior {
     /// Waiting for the player (set on enter from `ctx.spirit.waiting`).
     waiting: bool,
@@ -126,6 +136,10 @@ pub struct IdleBehavior {
     duration: f32,
     pose_timer: f32,
     pose_change_in: f32,
+    /// Whether the next thing to come to mind shows, and what did, for how
+    /// long so far (`spirit::brain`).
+    musing: bool,
+    thought: Option<(BubbleIcon, f32)>,
 }
 
 impl IdleBehavior {
@@ -137,6 +151,8 @@ impl IdleBehavior {
             duration: 30.0,
             pose_timer: 0.0,
             pose_change_in: 30.0,
+            musing: false,
+            thought: None,
         }
     }
 
@@ -241,6 +257,8 @@ impl Behavior for IdleBehavior {
         self.pose_change_in =
             rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
         self.pick_new_pose(ctx);
+        self.musing = !self.waiting && brain::might_muse(ctx);
+        self.thought = None;
     }
 
     fn update(
@@ -257,7 +275,19 @@ impl Behavior for IdleBehavior {
                 rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
             self.pick_new_pose(ctx);
         }
-        if self.elapsed >= self.duration {
+        if self.musing && self.elapsed >= MUSE_AFTER {
+            if let Some(icon) = brain::muse(ctx) {
+                self.thought = Some((icon, 0.0));
+                self.musing = false;
+            }
+        } else if let Some((_, t)) = &mut self.thought {
+            *t += dt;
+            if *t >= MUSE_SECS {
+                self.thought = None;
+            }
+        }
+        // It finishes its thought first.
+        if self.elapsed >= self.duration && self.thought.is_none() {
             BehaviorState::Completed
         } else {
             BehaviorState::Running
@@ -268,6 +298,12 @@ impl Behavior for IdleBehavior {
         if self.waiting {
             self.waiting = false;
             ctx.spirit.waiting = false;
+        }
+    }
+
+    fn draw(&self, renderer: &mut Renderer, _ctx: &GameContext, char_screen: Point, mirror_h: bool) {
+        if let Some((icon, t)) = self.thought {
+            bubble::draw_above_char(renderer, icon, char_screen.x, char_screen.y, t / MUSE_SECS, mirror_h);
         }
     }
 

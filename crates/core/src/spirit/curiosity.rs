@@ -159,10 +159,11 @@ pub fn room_staleness(ctx: &GameContext, room: SceneId) -> f32 {
 
 /// Weight multiplier for walking to `room`: curious cats go where there's
 /// most to catch up on; every cat a little more to rooms it has come to
-/// like (`habits`).
+/// like (`habits`), and to the kind of place on its mind (`brain`).
 pub fn patrol_weight(ctx: &GameContext, room: SceneId) -> f32 {
     (1.0 + 0.8 * unit(ctx.curiosity) * room_staleness(ctx, room))
         * (1.0 + 0.6 * super::habits::room_liking(ctx, room))
+        * (1.0 + 0.5 * super::brain::room_pull(ctx, room))
 }
 
 /// Extra chance of heading to another room: fascinated by a new place, it

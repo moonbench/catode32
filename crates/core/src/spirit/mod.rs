@@ -30,11 +30,14 @@
 //!   slow mood, and the weather of the mind.
 //! - [`mind`]: the problems it really works out while it thinks hard, and
 //!   its lifelong hunt for a better hash.
+//! - [`brain`] and [`senses`]: a few neurons that learn, fuzzily, which
+//!   kinds of thing go together in this cat's life.
 //!
 //! Saved in the pet section (`save_v1`, `pet::SPIRIT_*`). A save without
 //! them loads as a fresh, neutral spirit.
 
 pub mod affect;
+pub mod brain;
 pub mod clock;
 pub mod curiosity;
 pub mod entropy;
@@ -45,6 +48,7 @@ pub mod moments;
 pub mod mood;
 pub mod novelty;
 pub mod rhythm;
+pub mod senses;
 pub mod visits;
 
 pub use affect::priority_scale;
@@ -82,6 +86,8 @@ pub struct Spirit {
     pub moments: moments::Moments,
     /// What it's thinking about, and its hash records. Records saved.
     pub mind: mind::Mind,
+    /// What goes with what, as a few neurons see it. Cells saved.
+    pub brain: brain::Brain,
     /// The real day habits were last faded to. Saved with habits; `None`
     /// until known (then nothing fades for days not lived here). Moments
     /// keep their own, in game days (`moments::Moments::rolled`).
@@ -116,6 +122,7 @@ impl Spirit {
             habits: habits::Habits::new(),
             moments: moments::Moments::new(),
             mind: mind::Mind::new(),
+            brain: brain::Brain::new(),
             faded_day: None,
             seen: novelty::Seen::new(),
             greeting: None,
@@ -148,6 +155,7 @@ pub fn advance(ctx: &mut GameContext, real_dt: f32) {
     match sp.faded_day {
         Some(d) if d < day => {
             sp.habits.fade(day - d);
+            sp.brain.fade(day - d);
             sp.faded_day = Some(day);
         }
         Some(_) => {}
@@ -157,6 +165,7 @@ pub fn advance(ctx: &mut GameContext, real_dt: f32) {
     moments::watch(ctx);
     curiosity::advance(ctx, real_dt);
     mood::advance(ctx, real_dt);
+    brain::advance(ctx, real_dt);
 }
 
 /// A new cat moved in: a fresh inner life. The device's sense of real time

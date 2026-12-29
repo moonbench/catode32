@@ -43,7 +43,7 @@ pub struct SleepingBehavior {
     z_timer: f32,
     /// Seconds asleep not yet credited (see `common::apply_rest`).
     rest_pending: f32,
-    /// A remembered moment it dreams of this sleep (`spirit::moments`),
+    /// What it dreams of this sleep, if anything (`spirit::moments`),
     /// when, and how far into showing it.
     dream: Option<BubbleIcon>,
     dream_at: f32,
@@ -293,7 +293,7 @@ impl Behavior for SleepingBehavior {
         if self.phase != Phase::Sleeping {
             return;
         }
-        // Dreaming of something it remembers: the thought, not the z's.
+        // Dreaming: the thought, not the z's.
         if let (Some(icon), Some(t)) = (self.dream, self.dream_t) {
             if t < DREAM_SECS {
                 bubble::draw_above_char(renderer, icon, char_screen.x, char_screen.y, t / DREAM_SECS, mirror_h);

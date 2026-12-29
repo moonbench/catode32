@@ -43,6 +43,46 @@ const COLD: &[u8] = b"\x1c\x00\xc9\x80\xeb\x80\x3e\x00\x08\x00\x3e\x00\xeb\x80\x
 /// A light bulb: an idea, something worked out. Placeholder art.
 const IDEA: &[u8] = b"\x3e\x00\x7f\x00\xff\x80\xff\x80\x7f\x00\x3e\x00\x1c\x00\x00\x00\x1c\x00";
 
+// What the cat may have on its mind (`Sense::icon`). Placeholder art.
+/// A hairbow: something pretty to wear.
+const BOW: &[u8] = b"\xc1\x80\xe3\x80\xf7\x80\xff\x80\xf7\x80\xeb\x80\xd5\x80\x36\x00\x63\x00";
+/// A scarf: something cozy.
+const SCARF: &[u8] = b"\x00\x00\x7f\x00\xff\x80\x7f\x00\x07\x00\x07\x00\x07\x00\x07\x00\x05\x00";
+/// A bowtie: dressed up.
+const BOWTIE: &[u8] = b"\x00\x00\xc1\x80\xe3\x80\xf7\x80\xf7\x80\xf7\x80\xe3\x80\xc1\x80\x00\x00";
+/// Outdoors.
+const TREE: &[u8] = b"\x1c\x00\x3e\x00\x7f\x00\xff\x80\x7f\x00\x1c\x00\x08\x00\x08\x00\x3e\x00";
+/// The kitchen and the other working rooms.
+const POT: &[u8] = b"\x22\x00\x11\x00\x22\x00\x00\x00\xff\x80\x7f\x00\x7f\x00\x7f\x00\x3e\x00";
+/// A palm: away on a trip.
+const PALM: &[u8] = b"\x63\x00\xf7\x80\x9c\x80\x3e\x00\x6b\x00\x49\x00\x0c\x00\x0c\x00\x7f\x00";
+/// The sun on the horizon.
+const LOW_SUN: &[u8] = b"\x08\x00\x41\x00\x1c\x00\x3e\x00\xbe\x80\x3e\x00\xff\x80\x00\x00\x3e\x00";
+/// Night.
+const CRESCENT: &[u8] = b"\x1c\x00\x70\x00\x60\x00\xe0\x00\xe0\x00\xe0\x80\x71\x80\x7f\x00\x1c\x00";
+/// Spring.
+const FLOWER: &[u8] = b"\x1c\x00\x6b\x00\x7f\x00\x6b\x00\x1c\x00\x08\x00\x6b\x00\x3e\x00\x08\x00";
+/// Autumn.
+const LEAF: &[u8] = b"\x03\x80\x1f\x00\x3d\x00\x7b\x00\x77\x00\x6f\x00\x5e\x00\x7c\x00\x80\x00";
+/// A toy along the ground.
+const YARN: &[u8] = b"\x3e\x00\x53\x00\xa5\x80\xca\x80\x94\x80\xa9\x80\x53\x00\x3e\x00\x03\x80";
+/// A toy in the air.
+const FEATHER: &[u8] = b"\x03\x00\x0f\x00\x1d\x00\x3b\x00\x36\x00\x2e\x00\x3c\x00\x60\x00\x80\x00";
+/// You, playing with it.
+const PAW: &[u8] = b"\x22\x00\x77\x00\x77\x00\xa2\x80\xdd\x80\xbe\x80\x7f\x00\x7f\x00\x36\x00";
+/// Something to eat.
+const BOWL: &[u8] = b"\x00\x00\x2a\x00\x55\x00\x00\x00\xff\x80\xff\x80\x7f\x00\x7f\x00\x00\x00";
+/// Meat.
+const DRUMSTICK: &[u8] = b"\x1e\x00\x3f\x00\x7f\x80\x7f\x80\x7f\x00\x3e\x00\x70\x00\xe0\x00\x40\x00";
+/// A snack.
+const TREAT: &[u8] = b"\x00\x00\x9c\x80\xdd\x80\xff\x80\xff\x80\xdd\x80\x9c\x80\x00\x00\x00\x00";
+/// Resting.
+const ZZZ: &[u8] = b"\x0f\x80\x01\x00\x02\x00\x04\x00\xf7\x80\x10\x00\x20\x00\x40\x00\xf0\x00";
+/// A board game.
+const DIE: &[u8] = b"\xff\x80\x80\x80\xb0\x80\xb0\x80\x80\x80\x86\x80\x86\x80\x80\x80\xff\x80";
+/// A fast game.
+const BOLT: &[u8] = b"\x07\x00\x0e\x00\x1c\x00\x3f\x00\x0e\x00\x1c\x00\x38\x00\x30\x00\x20\x00";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BubbleIcon {
     Heart,
@@ -60,6 +100,25 @@ pub enum BubbleIcon {
     Cold,
     Meteor,
     Idea,
+    Bow,
+    Scarf,
+    Bowtie,
+    Tree,
+    Pot,
+    Palm,
+    LowSun,
+    Crescent,
+    Flower,
+    Leaf,
+    Yarn,
+    Feather,
+    Paw,
+    Bowl,
+    Drumstick,
+    Treat,
+    Zzz,
+    Die,
+    Bolt,
 }
 
 impl BubbleIcon {
@@ -80,6 +139,25 @@ impl BubbleIcon {
             BubbleIcon::Cold => COLD,
             BubbleIcon::Meteor => METEOR,
             BubbleIcon::Idea => IDEA,
+            BubbleIcon::Bow => BOW,
+            BubbleIcon::Scarf => SCARF,
+            BubbleIcon::Bowtie => BOWTIE,
+            BubbleIcon::Tree => TREE,
+            BubbleIcon::Pot => POT,
+            BubbleIcon::Palm => PALM,
+            BubbleIcon::LowSun => LOW_SUN,
+            BubbleIcon::Crescent => CRESCENT,
+            BubbleIcon::Flower => FLOWER,
+            BubbleIcon::Leaf => LEAF,
+            BubbleIcon::Yarn => YARN,
+            BubbleIcon::Feather => FEATHER,
+            BubbleIcon::Paw => PAW,
+            BubbleIcon::Bowl => BOWL,
+            BubbleIcon::Drumstick => DRUMSTICK,
+            BubbleIcon::Treat => TREAT,
+            BubbleIcon::Zzz => ZZZ,
+            BubbleIcon::Die => DIE,
+            BubbleIcon::Bolt => BOLT,
         }
     }
 
@@ -102,6 +180,25 @@ impl BubbleIcon {
             "cold" => BubbleIcon::Cold,
             "meteor" => BubbleIcon::Meteor,
             "idea" => BubbleIcon::Idea,
+            "bow" => BubbleIcon::Bow,
+            "scarf" => BubbleIcon::Scarf,
+            "bowtie" => BubbleIcon::Bowtie,
+            "tree" => BubbleIcon::Tree,
+            "pot" => BubbleIcon::Pot,
+            "palm" => BubbleIcon::Palm,
+            "low_sun" => BubbleIcon::LowSun,
+            "crescent" => BubbleIcon::Crescent,
+            "flower" => BubbleIcon::Flower,
+            "leaf" => BubbleIcon::Leaf,
+            "yarn" => BubbleIcon::Yarn,
+            "feather" => BubbleIcon::Feather,
+            "paw" => BubbleIcon::Paw,
+            "bowl" => BubbleIcon::Bowl,
+            "drumstick" => BubbleIcon::Drumstick,
+            "treat" => BubbleIcon::Treat,
+            "zzz" => BubbleIcon::Zzz,
+            "die" => BubbleIcon::Die,
+            "bolt" => BubbleIcon::Bolt,
             _ => return None,
         })
     }

@@ -1,7 +1,8 @@
 //! Debug page for the cat's inner life (`spirit`): the hidden values the
 //! game never shows, as text and, after some of the text pages, as
-//! pictures (the rhythm flower, the entropy waterfall, the mood map and
-//! the spot map). Up/Down flip pages. On the clock page and the rhythm
+//! pictures (the rhythm flower, the entropy waterfall, the mood map, the
+//! spot map and the brain's web). On the brain's cell page Left/Right pick
+//! the cell. Up/Down flip pages. On the clock page and the rhythm
 //! flower Right moves the real-time clock on an hour and Left a day, for
 //! testing what the cat learns about the hours of the day.
 
@@ -19,6 +20,7 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
+    spirit::brain::CELLS,
     spirit::clock::{DAY_SECS, HOUR_SECS},
     spirit::entropy::Source,
     spirit::rhythm::{CEILING, ON, ONE},
@@ -42,10 +44,12 @@ enum Page {
     Spots,
     Moments,
     Mind,
+    BrainWeb,
+    BrainCell,
 }
 
 /// In order: each picture after the text page it draws.
-const PAGES: [Page; 12] = [
+const PAGES: [Page; 14] = [
     Page::Clock,
     Page::Entropy,
     Page::Visits,
@@ -58,17 +62,21 @@ const PAGES: [Page; 12] = [
     Page::Spots,
     Page::Moments,
     Page::Mind,
+    Page::BrainWeb,
+    Page::BrainCell,
 ];
 
 type Line = String<24>;
 
 pub struct DebugSpiritScene {
     page: usize,
+    /// The cell shown on the brain's cell page.
+    cell: usize,
 }
 
 impl DebugSpiritScene {
     pub fn new() -> Self {
-        Self { page: 0 }
+        Self { page: 0, cell: 0 }
     }
 }
 
@@ -300,6 +308,80 @@ fn mind_page(ctx: &GameContext, lines: &mut [Line; 6]) {
     }
 }
 
+/// One cell: how established it is, how it feels, whether it's firing,
+/// and what it's linked to (`*`: lit now, `~`: only echoing).
+fn brain_cell_page(ctx: &GameContext, i: usize, lines: &mut [Line; 6]) {
+    let b = &ctx.spirit.brain;
+    let c = &b.cells[i % CELLS];
+    let _ = write!(lines[0], "<{}> s{:.2} f{:+.2}", i, c.strength, c.feeling);
+    if b.firing[i % CELLS] > 0.2 {
+        let _ = write!(lines[0], " !");
+    }
+    if b.learner == Some(i as u8) {
+        let _ = write!(lines[0], " +");
+    }
+    for (line, (s, w)) in lines[1..].iter_mut().zip(c.links()) {
+        let mark = if b.lit[s as usize] > 0.3 {
+            '*'
+        } else if b.echo[s as usize] > 0.1 {
+            '~'
+        } else {
+            ' '
+        };
+        let _ = write!(line, "{}{} {:.2}", mark, s.label(), w);
+    }
+}
+
+// The brain's web: the cells round an oval, the senses along the bottom.
+const WEB_X: f32 = 64.0;
+const WEB_Y: f32 = 26.0;
+const SENSES_X: i32 = 9;
+
+/// Cells as circles, as big as they're established, solid while firing,
+/// with `+` by the one learning. A line joins two linked to the same sense,
+/// solid while either fires. Along the bottom, a bar per sense (in id
+/// order): how lit it is going up, how much it echoes going down.
+fn draw_web(ctx: &GameContext, r: &mut Renderer) {
+    let b = &ctx.spirit.brain;
+    let place = |i: usize| {
+        let a = 2.0 * PI * i as f32 / CELLS as f32;
+        at((WEB_X + 48.0 * a.sin(), WEB_Y - 19.0 * a.cos()))
+    };
+    let fires = |i: usize| b.firing[i] > 0.2;
+    for i in 0..CELLS {
+        for j in i + 1..CELLS {
+            let shared = b.cells[i].links().any(|(s, w)| {
+                w >= 0.25 && b.cells[j].links().any(|(t, v)| s == t && v >= 0.25)
+            });
+            if shared && (fires(i) || fires(j)) {
+                r.draw_line(place(i), place(j));
+            } else if shared {
+                dither::pattern_line(r, place(i), place(j), 1, 3);
+            }
+        }
+    }
+    for i in 0..CELLS {
+        let radius = 2 + (b.cells[i].strength * 4.0 + 0.5) as i32;
+        r.draw_circle_filled_color(place(i), radius, fires(i));
+        r.draw_circle_outline(place(i), radius);
+        if b.learner == Some(i as u8) {
+            r.draw_text_small("+", place(i) + Point::new(radius + 2, -3));
+        }
+    }
+    for i in 0..b.lit.len() {
+        let x = SENSES_X + 3 * i as i32;
+        let up = (b.lit[i] * 6.0 + 0.5) as u32;
+        let down = (b.echo[i] * 5.0 + 0.5) as u32;
+        r.draw_pixel(Point::new(x, 57), true);
+        if up > 0 {
+            r.draw_rect(Point::new(x, 57 - up as i32), Size::new(2, up), true);
+        }
+        if down > 0 {
+            r.draw_rect(Point::new(x, 59), Size::new(1, down), true);
+        }
+    }
+}
+
 /// 2^x without `std`, for one debug readout.
 fn libm_exp2(x: f32) -> f32 {
     (2.0f32).powf(x)
@@ -385,6 +467,7 @@ fn source_tag(s: Source) -> &'static str {
         Source::Survey => "ble",
         Source::Wake => "wake",
         Source::Insight => "idea",
+        Source::Spark => "spark",
     }
 }
 
@@ -535,6 +618,14 @@ impl Scene for DebugSpiritScene {
                 crate::spirit::advance(ctx, DAY_SECS as f32);
             }
         }
+        if page == Page::BrainCell {
+            if buttons.was_just_pressed(Button::Right) {
+                self.cell = (self.cell + 1) % CELLS;
+            }
+            if buttons.was_just_pressed(Button::Left) {
+                self.cell = (self.cell + CELLS - 1) % CELLS;
+            }
+        }
         None
     }
 
@@ -553,6 +644,8 @@ impl Scene for DebugSpiritScene {
             Page::Spots => return draw_spots(ctx, renderer),
             Page::Moments => moments_page(ctx, &mut lines),
             Page::Mind => mind_page(ctx, &mut lines),
+            Page::BrainWeb => return draw_web(ctx, renderer),
+            Page::BrainCell => brain_cell_page(ctx, self.cell, &mut lines),
         }
         for (row, line) in lines.iter().enumerate() {
             renderer.draw_text(line.as_str(), Point::new(1, row as i32 * ROW_HEIGHT));

@@ -78,11 +78,13 @@ impl Affect {
 
 /// How the cat's inner state leans on behaviour `id`: a multiplier on its
 /// priority (lower wins, so below 1 makes it more likely). The surprise
-/// feelings here and the mood's lean (`mood::lean`) together, clamped.
+/// feelings here, its mood, its habits and what's on its mind
+/// (`brain::lean`) together, clamped.
 pub fn priority_scale(id: BehaviorId, ctx: &GameContext) -> f32 {
     let a = &ctx.spirit.affect;
     let lean = surprise_lean(id, a, ctx.spirit.curiosity.fascination) + overwhelm_lean(id, ctx);
-    (1.0 - lean - super::mood::lean(id, ctx) - super::habits::lean(id, ctx)).clamp(SCALE_MIN, SCALE_MAX)
+    let lean = lean + super::mood::lean(id, ctx) + super::habits::lean(id, ctx) + super::brain::lean(id, ctx);
+    (1.0 - lean).clamp(SCALE_MIN, SCALE_MAX)
 }
 
 /// Excitement, alarm, and interest (or fascination with a place it's

@@ -322,10 +322,13 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     if chosen == BehaviorId::Playing {
         let solo = playing::solo_toys_in_inventory(ctx);
         if !solo.is_empty() {
-            // Toys it has come to like get picked more.
+            // Toys it has come to like get picked more, and the kind that's
+            // on its mind.
             let mut weights = [0.0f32; playing::SOLO_PLAY_VARIANTS.len()];
             for (w, &t) in weights.iter_mut().zip(solo.iter()) {
-                *w = 1.0 + 2.0 * crate::spirit::habits::toy_liking(ctx, t);
+                *w = 1.0
+                    + 2.0 * crate::spirit::habits::toy_liking(ctx, t)
+                    + 0.7 * crate::spirit::brain::toy_pull(ctx, t);
             }
             let total: f32 = weights[..solo.len()].iter().sum();
             let mut r = rand::rand_range_f32(&mut ctx.rng, 0.0, total);

@@ -312,3 +312,116 @@ fn coming_home_is_never_forgotten_and_snow_comes_round_again() {
     let snow = mo.ring.iter().find(|x| x.kind == Kind::Snow).unwrap();
     assert_eq!((snow.day, snow.strength), (330, 200));
 }
+
+use catode32_core::spirit::{
+    brain::Brain,
+    senses::{Sense, SENSES},
+};
+
+fn ticks(b: &mut Brain, rng: &mut u32, minutes: u32, lit: &[Sense]) {
+    for _ in 0..minutes * 12 {
+        lit.iter().for_each(|&s| b.light(s));
+        b.tick(0.6, false, rng);
+    }
+}
+
+/// A few weeks: most days it's dressed cozily, taken outside, then loved
+/// on; it's also fed kibble in the kitchen, dressed in nothing.
+fn cozy_walks(seed: u64) -> (Brain, u32) {
+    let (mut b, mut rng) = (Brain::new(), 77);
+    b.grow(seed);
+    for _ in 0..20 {
+        ticks(&mut b, &mut rng, 5, &[Sense::Cozy, Sense::Comfy, Sense::Day]);
+        ticks(&mut b, &mut rng, 5, &[Sense::Cozy, Sense::Outside, Sense::Day]);
+        b.light(Sense::Love);
+        b.matters(1.0);
+        ticks(&mut b, &mut rng, 10, &[Sense::Cozy, Sense::Outside, Sense::Day]);
+        ticks(&mut b, &mut rng, 90, &[Sense::Bare, Sense::Comfy, Sense::Evening]);
+        b.light(Sense::Fed);
+        b.light(Sense::Kibble);
+        b.matters(1.0);
+        ticks(&mut b, &mut rng, 10, &[Sense::Bare, Sense::Utility, Sense::Evening]);
+        ticks(&mut b, &mut rng, 90, &[Sense::Bare, Sense::Comfy, Sense::Night]);
+    }
+    (b, rng)
+}
+
+#[test]
+fn part_of_a_familiar_moment_brings_back_the_rest() {
+    for seed in 1..=20u64 {
+        let (mut b, mut rng) = cozy_walks(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        // Just the clothes, for a while: how bright does each sense echo?
+        let mut echo = [0.0f32; SENSES];
+        for _ in 0..12 * 60 {
+            ticks_one(&mut b, &mut rng, Sense::Cozy);
+            echo.iter_mut().zip(b.echo).for_each(|(e, x)| *e += x);
+        }
+        let e = |s: Sense| echo[s as usize];
+        let (near, far) = (e(Sense::Outside).min(e(Sense::Love)), e(Sense::Kibble).max(e(Sense::Utility)));
+        assert!(near > 5.0 && near > 1.5 * far, "seed {seed}: near {near} far {far}");
+    }
+}
+
+fn ticks_one(b: &mut Brain, rng: &mut u32, s: Sense) {
+    b.light(s);
+    b.tick(0.6, false, rng);
+}
+
+#[test]
+fn the_same_life_wires_two_cats_differently() {
+    assert_eq!(cozy_walks(1).0.cells, cozy_walks(1).0.cells);
+    assert_ne!(cozy_walks(1).0.cells, cozy_walks(2).0.cells);
+}
+
+#[test]
+fn good_thoughts_draw_it_in_and_bad_ones_put_it_off() {
+    use catode32_core::behavior::BehaviorId;
+    use catode32_core::spirit::affect::priority_scale;
+    // One thought on its mind, of playing outdoors, feeling like `feeling`.
+    let cat = |feeling: f32| {
+        let mut ctx = cat_with(50.0);
+        let b = &mut ctx.spirit.brain;
+        b.grow(1);
+        b.cells[0].to = [Sense::Playing as u8, Sense::Outside as u8, 0, 1, 2];
+        b.cells[0].weight = [1.0, 1.0, 0.0, 0.0, 0.0];
+        b.cells[0].feeling = feeling;
+        b.firing[0] = 1.0;
+        ctx
+    };
+    let (good, none, bad) = (cat(0.8), cat(0.0), cat(-0.8));
+    let scale = |ctx, id| priority_scale(id, ctx);
+    assert!(scale(&good, BehaviorId::Zoomies) < scale(&none, BehaviorId::Zoomies));
+    assert!(scale(&bad, BehaviorId::Zoomies) > scale(&none, BehaviorId::Zoomies));
+    assert_eq!(scale(&good, BehaviorId::SelfGrooming), scale(&none, BehaviorId::SelfGrooming));
+    let yard = |ctx| spirit::curiosity::patrol_weight(ctx, catode32_core::scene::SceneId::Outside);
+    assert!(yard(&good) > yard(&none) && yard(&bad) < yard(&none) && yard(&bad) > 0.0);
+}
+
+#[test]
+fn a_month_leaves_the_brain_in_bounds() {
+    let mut ctx = cat_with(70.0);
+    let mut thoughts = 0;
+    for h in 0..24 * 30u32 {
+        ctx.time_hours = (h % 24) as u8;
+        let night = h % 24 < 8;
+        ctx.current_behavior_name = Some(if night { "sleeping" } else { "idle" });
+        if h % 5 == 0 && !night {
+            ctx.spirit.brain.light(Sense::Love);
+            ctx.spirit.brain.matters(0.8);
+        }
+        for _ in 0..720 {
+            let was = ctx.spirit.brain.firing;
+            spirit::advance(&mut ctx, 5.0);
+            thoughts += ctx.spirit.brain.firing.iter().zip(was).filter(|(a, b)| **a > *b).count();
+        }
+        let b = &ctx.spirit.brain;
+        let all = b.echo.iter().chain(&b.firing).chain(&b.lit).chain(b.cells.iter().flat_map(|c| c.weight.iter()));
+        for v in all.chain(b.cells.iter().map(|c| &c.strength)) {
+            assert!((0.0..=1.0).contains(v), "{v}");
+        }
+        assert!(b.cells.iter().all(|c| c.feeling.abs() <= 1.0));
+    }
+    let per_hour = thoughts as f32 / (24.0 * 30.0);
+    // It thinks now and then: neither silent nor a constant buzz.
+    assert!((2.0..200.0).contains(&per_hour), "{per_hour}");
+}

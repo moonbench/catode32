@@ -91,7 +91,8 @@ fn worst_case_save_lifespan_and_even_wear() {
     // maxed save to 79.3 years (at 26 saves a day). Then saving every 3 h
     // instead of every hour, with the inner life's habits, likings, spots
     // and moments in the save, gave 187.7 years at 10 saves a day.
-    assert!(years >= 180.0, "worst-case lifespan fell to {years:.1} years");
+    // The brain's cells took one more slot (181.3 -> 178).
+    assert!(years >= 175.0, "worst-case lifespan fell to {years:.1} years");
 }
 
 #[test]
