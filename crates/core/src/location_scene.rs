@@ -1138,8 +1138,14 @@ impl LocationScene {
             }
             LocationAction::Stargaze => return Some(SceneId::StarMap),
             LocationAction::Gaze => return Some(SceneId::CrystalBall),
-            // The bathroom sees it's empty and sparkles.
-            LocationAction::CleanLitterbox => ctx.litterbox.empty(),
+            LocationAction::CleanLitterbox => {
+                if ctx.litterbox.uses == 0 {
+                    self.show_popup(t!("The litterbox is already clean!"));
+                } else {
+                    // The bathroom sees it's empty and sparkles.
+                    ctx.litterbox.empty();
+                }
+            }
             LocationAction::Wear(id) => {
                 if ctx.wear_accessory(id) && id.is_some() {
                     self.character.play_bursts(&mut ctx.rng, 6);

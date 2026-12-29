@@ -455,10 +455,7 @@ fn build_page(
                 push_item(items, t!("Crystal ball"), Some(icons::CRYSTAL_BALL), Some(LocationAction::Gaze), None, None);
             }
             // Not a guest's job.
-            if current_scene == Some(SceneId::Bathroom)
-                && ctx.litterbox.uses > 0
-                && !crate::visit_world::is_guest(ctx)
-            {
+            if current_scene == Some(SceneId::Bathroom) && !crate::visit_world::is_guest(ctx) {
                 push_item(items, t!("Clean litterbox"), Some(icons::CLEANLINESS), Some(LocationAction::CleanLitterbox), None, None);
             }
         }
