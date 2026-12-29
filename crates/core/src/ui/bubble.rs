@@ -1,5 +1,8 @@
 use embedded_graphics::prelude::Point;
+#[cfg(not(feature = "desktop"))]
+use micromath::F32Ext;
 
+use crate::behavior::PlayerView;
 use crate::render::{Renderer, Sprite, SpriteOpts};
 
 /// Speech bubble frame sprite (17x17). One frame, no fill layer.
@@ -254,8 +257,37 @@ pub enum Corner {
     Right,
 }
 
+impl Corner {
+    /// The corner away from something at `x` on screen.
+    pub fn away_from(x: i32) -> Self {
+        if x < 64 { Corner::Right } else { Corner::Left }
+    }
+
+    pub fn other(self) -> Self {
+        match self {
+            Corner::Left => Corner::Right,
+            Corner::Right => Corner::Left,
+        }
+    }
+}
+
+/// Draw what the player is doing (`Behavior::player_view`) over the scene:
+/// their words in `corner`, or their eyelids.
+pub fn draw_player_view(renderer: &mut Renderer, view: PlayerView, corner: Corner) {
+    match view {
+        PlayerView::Nothing => {}
+        PlayerView::Says { icon, elapsed } => draw_heard(renderer, icon, corner, bob(elapsed)),
+        PlayerView::Blink(closed) => super::eyelids::draw(renderer, closed),
+    }
+}
+
+/// How a corner bubble bobs, `elapsed` seconds in.
+pub fn bob(elapsed: f32) -> i32 {
+    ((elapsed * 9.42).sin() * 3.0) as i32
+}
+
 /// Draw an upside-down speech bubble in a top corner. Represents a sound
-/// heard from a nearby cat's device.
+/// heard from a nearby cat's device, or something the player says.
 pub fn draw_heard(renderer: &mut Renderer, icon: BubbleIcon, corner: Corner, y_offset: i32) {
     let (bubble_x, mirror_h) = match corner {
         Corner::Left => (2, true),

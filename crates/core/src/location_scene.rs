@@ -1074,6 +1074,10 @@ impl LocationScene {
                 );
             }
             LocationAction::Attention(variant) => {
+                if variant == crate::behavior::AttentionVariant::SlowBlink {
+                    // So the player sees it blink back.
+                    self.keep_cat_in_view();
+                }
                 self.behaviors.trigger(
                     NextBehavior::Attention(variant),
                     ctx,
@@ -1381,16 +1385,17 @@ impl LocationScene {
     }
 
     pub fn draw_overlay(&self, ctx: &GameContext, renderer: &mut Renderer) {
+        // The player's words go in the corner away from the cat, unless a
+        // sound heard from nearby is showing there.
+        let screen_x = self.character.pos.x - self.environment.camera_offset(Layer::Foreground);
+        let corner = self.heard_flash.map_or(Corner::away_from(screen_x), |f| f.corner.other());
+        bubble::draw_player_view(renderer, self.behaviors.player_view(), corner);
         // Cursor overlays (placement reticle, selection marker). Drawn last so
         // they sit above sprites and plants.
         self.placement.draw(renderer, &self.environment);
         self.selection.draw(ctx, renderer, &self.environment);
         if let Some(flash) = self.heard_flash {
-            #[cfg(not(feature = "desktop"))]
-            use micromath::F32Ext;
-            // Sinusoidal bob using `sin(elapsed * 9.42) * 3`.
-            let y_offset = ((flash.elapsed * 9.42).sin() * 3.0) as i32;
-            bubble::draw_heard(renderer, flash.icon, flash.corner, y_offset);
+            bubble::draw_heard(renderer, flash.icon, flash.corner, bubble::bob(flash.elapsed));
         }
         if self.popup_active {
             self.popup.draw(renderer, true);

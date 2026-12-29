@@ -20,7 +20,10 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::scrollbar::Scrollbar,
+    ui::{
+        bubble::{self, Corner},
+        scrollbar::Scrollbar,
+    },
 };
 
 const LINES_VISIBLE: usize = 7;
@@ -108,6 +111,10 @@ const ENTRIES: &[Entry] = &[
     Entry { label: "Affection (kiss)",      next: NextBehavior::Affection(AffectionVariant::Kiss),             target: BehaviorId::Affection },
     Entry { label: "Affection (pets)",      next: NextBehavior::Affection(AffectionVariant::Pets),             target: BehaviorId::Affection },
     Entry { label: "Affection (scratch)",   next: NextBehavior::Affection(AffectionVariant::Scratching),       target: BehaviorId::Affection },
+    Entry { label: "Affection (chin)",      next: NextBehavior::Affection(AffectionVariant::ChinScratch),      target: BehaviorId::Affection },
+    Entry { label: "Attention (talk)",      next: NextBehavior::Attention(AttentionVariant::Talk),             target: BehaviorId::Attention },
+    Entry { label: "Attention (sing)",      next: NextBehavior::Attention(AttentionVariant::Sing),             target: BehaviorId::Attention },
+    Entry { label: "Attention (blink)",     next: NextBehavior::Attention(AttentionVariant::SlowBlink),        target: BehaviorId::Attention },
     Entry { label: "Attention (psst)",      next: NextBehavior::Attention(AttentionVariant::Psst),             target: BehaviorId::Attention },
     Entry { label: "Attention (bird)",      next: NextBehavior::Attention(AttentionVariant::PointBird),        target: BehaviorId::Attention },
     Entry { label: t!("Hearing (exclaim)"), next: NextBehavior::Hearing(Some("exclaim")),                      target: BehaviorId::Hearing },
@@ -274,6 +281,7 @@ impl Scene for DebugBehaviorsScene {
         let char_screen = Point::new(self.character.pos.x, self.character.pos.y);
         self.behaviors
             .draw_overlay(renderer, ctx, char_screen, self.character.mirror_h);
+        bubble::draw_player_view(renderer, self.behaviors.player_view(), Corner::away_from(char_screen.x));
     }
 }
 

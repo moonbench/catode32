@@ -8,8 +8,9 @@ use crate::{
         items::{HAND, HAND_SCRATCH, HAND_SCRATCH_FPS},
     },
     behavior::{AffectionVariant, Behavior, BehaviorId, BehaviorState, NextBehavior},
-    behaviors::common,
-    character::head_top_y,
+    behaviors::{being_groomed::GROOM_CLEAN_SHARE, common},
+    care_memory::{CareKind, PETTING_CLEAN_SHARE},
+    character::{chin_pos, head_top_y},
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
@@ -44,7 +45,7 @@ impl AffectionVariant {
                 pose: PoseId::SittingSillySideHappy,
                 duration: 5.0,
             },
-            AffectionVariant::Scratching => VariantCfg {
+            AffectionVariant::Scratching | AffectionVariant::ChinScratch => VariantCfg {
                 pose: PoseId::SittingSillySideHappy,
                 duration: 6.0,
             },
@@ -160,8 +161,20 @@ impl Behavior for AffectionBehavior {
         let mut bonus = match self.variant {
             AffectionVariant::Kiss => kiss_bonus(),
             AffectionVariant::Pets => pets_bonus(),
-            AffectionVariant::Scratching => scratching_bonus(),
+            AffectionVariant::Scratching | AffectionVariant::ChinScratch => scratching_bonus(),
         };
+
+        // Loose hair and dander come away under the hand: a little of what
+        // a groom would do.
+        if self.variant != AffectionVariant::Kiss {
+            let dirt = (100.0 - ctx.cleanliness).max(0.0);
+            let fresh = ctx.care.freshness(CareKind::Affection);
+            add_to(
+                &mut bonus,
+                StatId::Cleanliness,
+                PETTING_CLEAN_SHARE * GROOM_CLEAN_SHARE * dirt * fresh,
+            );
+        }
 
         // Well-fed boost.
         let fed_factor = ((ctx.fullness - 90.0) / 10.0).max(0.0);
@@ -195,7 +208,7 @@ impl Behavior for AffectionBehavior {
         for entry in bonus.iter_mut() {
             entry.1 *= progress;
         }
-        ctx.apply_care(crate::care_memory::CareKind::Affection, &bonus);
+        ctx.apply_care(CareKind::Affection, &bonus);
     }
 
     fn draw(
@@ -275,6 +288,35 @@ impl Behavior for AffectionBehavior {
                     Point::new(hand_x, hand_y),
                     SpriteOpts {
                         mirror_h,
+                        frame,
+                        ..Default::default()
+                    },
+                );
+            }
+            AffectionVariant::ChinScratch => {
+                let raw = (self.phase_timer * 3.5) % 2.0;
+                let t = if raw <= 1.0 { raw } else { 2.0 - raw };
+
+                // Upside down, the fingertips working up into the fur.
+                let dig_in = 3.0_f32;
+                let vertical_range = 3.0_f32;
+                let jitter_span = 4.0_f32;
+                let chin = chin_pos(self.pose_id.data(), char_screen, mirror_h);
+                let offset = (jitter_span * (t - 0.5)) as i32;
+                let hand_x = if mirror_h { chin.x + offset } else { chin.x - offset }
+                    - (HAND_SCRATCH.width as i32) / 2;
+                let hand_y = chin.y - (dig_in - vertical_range * (1.0 - t)) as i32;
+                // Lying down, the chin is close to the floor: not through it.
+                let hand_y = hand_y.min(char_screen.y + 3 - HAND_SCRATCH.height as i32);
+
+                let frame = (self.phase_timer * HAND_SCRATCH_FPS) as usize
+                    % HAND_SCRATCH.frames.len();
+                renderer.draw_sprite(
+                    &HAND_SCRATCH,
+                    Point::new(hand_x, hand_y),
+                    SpriteOpts {
+                        mirror_h,
+                        mirror_v: true,
                         frame,
                         ..Default::default()
                     },

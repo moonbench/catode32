@@ -136,3 +136,29 @@ fn regular_care_lifts_the_everyday_level() {
     }
     assert!(cared.comfort > alone.comfort + 10.0, "cared {} alone {}", cared.comfort, alone.comfort);
 }
+
+#[test]
+fn petting_cleans_far_less_than_a_groom() {
+    use catode32_core::{
+        behavior::{AffectionVariant, Behavior},
+        behaviors::{AffectionBehavior, BeingGroomedBehavior},
+        care_memory::CARE_LEVELS,
+    };
+    let level = CARE_LEVELS.iter().position(|l| l.stat == StatId::Cleanliness).unwrap();
+    // What it cleans at once, and toward the everyday level.
+    let cleaned = |b: &dyn Behavior| {
+        let mut c = ctx();
+        c.cleanliness = 50.0;
+        // Starts the memory out, so only the care itself is measured.
+        care_memory::tick(&mut c, TICK_SECS);
+        let (was, score) = (c.cleanliness, c.care.level_score(level));
+        b.apply_completion_bonus(&mut c, 1.0);
+        (c.cleanliness - was, c.care.level_score(level) - score)
+    };
+    let groom = cleaned(&BeingGroomedBehavior::new());
+    let pet = cleaned(&AffectionBehavior::new(AffectionVariant::Pets));
+    let kiss = cleaned(&AffectionBehavior::new(AffectionVariant::Kiss));
+    assert!(pet.0 > 0.0 && pet.0 < 0.1 * groom.0, "{pet:?} {groom:?}");
+    assert!(pet.1 > 0.0 && pet.1 < 0.1 * groom.1, "{pet:?} {groom:?}");
+    assert_eq!(kiss, (0.0, 0.0));
+}

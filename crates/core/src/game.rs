@@ -21,7 +21,7 @@ use crate::{
     scene::{SceneId, SceneManager},
     sleep_manager::SleepManager,
     time_system::TimeSystem,
-    transition::{TransitionManager, TransitionStep},
+    transition::{Style, TransitionManager, TransitionStep},
     wifi_tracker,
 };
 // The WiFi peripheral stash lives on `GameContext`. The wifi controller
@@ -289,8 +289,18 @@ impl Game {
         // So does the other player moving in a match: waiting on them isn't
         // being idle, and sleeping would end the playdate.
         let pressed = self.buttons.any_pressed();
-        if pressed || core::mem::take(&mut self.context.peer_activity) {
+        let peer_active = core::mem::take(&mut self.context.peer_activity);
+        if pressed || peer_active {
             self.sleep_manager.notify_activity();
+        }
+        // Touched while its eyes were closing: it stays up. Like the press
+        // that wakes it, this one does nothing else.
+        if (self.sleep_pending || self.deep_sleep_pending) && (peer_active || self.buttons.any_new_press()) {
+            log!(Sleep, "kept awake");
+            self.sleep_pending = false;
+            self.deep_sleep_pending = false;
+            self.transition.reopen();
+            self.buttons.consume_all();
         }
         // The cat notices its person is here (and, after a while away, that
         // they've come back).
@@ -356,7 +366,7 @@ impl Game {
             } else {
                 self.sleep_pending = true;
             }
-            self.transition.start();
+            self.transition.start(Style::Eyelids);
         }
 
         // Sleep ran inside `update` at the transition midpoint. Reset
@@ -442,11 +452,12 @@ impl Game {
             .update(&mut self.context, &mut self.buttons, dt);
 
         // Stash a scene swap behind the transition. Requests that arrive
-        // while another transition is already running are dropped.
-        if !self.transition.is_active() {
+        // while another transition is already running are dropped (but not
+        // while waking: the eyelids give way).
+        if !self.transition.is_active() || self.transition.eyes_opening() {
             if let Some(next) = requested {
                 self.pending_scene = Some(next);
-                self.transition.start();
+                self.transition.start(Style::Fade);
             }
         }
 
@@ -490,8 +501,8 @@ impl Game {
                         &mut self.time_system,
                     );
                     // Replace the auto-advanced `In` phase with a fresh
-                    // in-only reveal so the wake fade plays from full black.
-                    self.transition.start_in_only();
+                    // in-only reveal so the eyes open from full black.
+                    self.transition.start_in_only(Style::Eyelids);
                     self.just_woke = true;
                 }
                 if self.deep_sleep_pending {
@@ -507,7 +518,7 @@ impl Game {
                     // cancelled. Fade back in from black, as after a light
                     // sleep.
                     self.enter_hibernate();
-                    self.transition.start_in_only();
+                    self.transition.start_in_only(Style::Fade);
                     self.just_woke = true;
                 }
             }
@@ -604,16 +615,16 @@ impl Game {
                 #[cfg(not(feature = "desktop"))]
                 {
                     log!(Power, "light sleep (basic mode)");
-                    // Defer to the transition path so the screen fades out
+                    // Defer to the transition path so the eyes close
                     // before the sleep loop blocks.
                     if !self.transition.is_active() && !self.sleep_pending {
                         self.sleep_pending = true;
-                        self.transition.start();
+                        self.transition.start(Style::Eyelids);
                     }
                 }
             }
             PowerAction::DeepSleep => {
-                // Defer to the transition path so the screen fades out
+                // Defer to the transition path so the eyes close
                 // before the (one-way) deep sleep. If a transition is
                 // already active, fall through to an immediate cut.
                 if !self.transition.is_active()
@@ -621,7 +632,7 @@ impl Game {
                     && !self.deep_sleep_pending
                 {
                     self.deep_sleep_pending = true;
-                    self.transition.start();
+                    self.transition.start(Style::Eyelids);
                 } else {
                     self.enter_deep_sleep();
                 }
@@ -640,7 +651,7 @@ impl Game {
                     self.context.pending_power = Some(action);
                 } else {
                     self.hibernate_pending = true;
-                    self.transition.start();
+                    self.transition.start(Style::Fade);
                 }
             }
         }

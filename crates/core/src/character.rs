@@ -509,6 +509,20 @@ pub fn head_top_y(pose: &Pose, pos: Point, mirror_h: bool) -> i32 {
     (layout.head.1 + HEAD_EAR_HEIGHT) as i32
 }
 
+/// Screen point under the front of the head: the chin, on the side-on
+/// sitting heads.
+pub fn chin_pos(pose: &Pose, pos: Point, mirror_h: bool) -> Point {
+    /// In from the front edge of the head sprite, and up from its bottom.
+    const IN: i16 = 7;
+    const UP: i16 = 2;
+    let layout = pose_layout(pose, pos, mirror_h);
+    let head = &pose.head.sprite;
+    Point::new(
+        (layout.head.0 + mirror_x(IN, head.width, mirror_h)) as i32,
+        (layout.head.1 + head.height as i16 - UP) as i32,
+    )
+}
+
 pub fn draw_pose(
     renderer: &mut Renderer,
     pose: &Pose,

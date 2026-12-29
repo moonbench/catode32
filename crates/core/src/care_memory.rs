@@ -177,6 +177,10 @@ pub const IMPLIED: &[(CareKind, StatId, f32)] = &[
     (CareKind::Affection, StatId::Manners, 0.5),
 ];
 
+/// How much cleaning a petting or a scratch does, as a share of a groom:
+/// some loose hair and dander comes away.
+pub const PETTING_CLEAN_SHARE: f32 = 0.05;
+
 /// Half-life of the memory (real hours).
 pub const MEMORY_HALF_LIFE_H: f32 = 24.0;
 /// Half-life of the spam guard (real hours).
@@ -220,7 +224,8 @@ pub struct CareLevel {
     /// Care events per real day that hold the level at `LEVEL_GOOD`.
     pub ideal_per_day: f32,
     /// What counts, per event: (kind, weight). Care of another kind counts
-    /// 1.0 when it raised this stat (a spa visit's grooming...).
+    /// 1.0 when it raised this stat (a spa visit's grooming...), except
+    /// that petting cleans by `PETTING_CLEAN_SHARE`.
     pub from: &'static [(CareKind, f32)],
 }
 
@@ -519,7 +524,12 @@ pub fn take_care(
         for (i, lv) in CARE_LEVELS.iter().enumerate() {
             let w = match lv.from.iter().find(|(lk, _)| *lk == kind) {
                 Some(&(_, w)) => w,
-                None if changes.iter().any(|&(s, d)| s == lv.stat && d > 0.0) => 1.0,
+                None if changes.iter().any(|&(s, d)| s == lv.stat && d > 0.0) => match kind {
+                    // Hands-on affection that cleaned it a little: far from
+                    // a whole groom.
+                    CareKind::Affection if lv.stat == StatId::Cleanliness => PETTING_CLEAN_SHARE,
+                    _ => 1.0,
+                },
                 None => 0.0,
             };
             if w > 0.0 {

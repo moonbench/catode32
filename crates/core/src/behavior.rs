@@ -2,6 +2,7 @@ use core::fmt;
 
 use embedded_graphics::prelude::Point;
 
+use crate::ui::bubble::BubbleIcon;
 use crate::{
     assets::character::PoseId,
     behaviors::{auto_select, ActiveBehavior},
@@ -175,6 +176,7 @@ pub enum AffectionVariant {
     Kiss,
     Pets,
     Scratching,
+    ChinScratch,
 }
 
 #[allow(dead_code)]
@@ -182,6 +184,21 @@ pub enum AffectionVariant {
 pub enum AttentionVariant {
     Psst,
     PointBird,
+    Talk,
+    Sing,
+    SlowBlink,
+}
+
+/// What the player is doing, shown over the whole scene rather than by the
+/// cat (`Behavior::player_view`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum PlayerView {
+    Nothing,
+    /// Saying (or singing) something: a bubble in a corner of the screen,
+    /// `elapsed` seconds into it.
+    Says { icon: BubbleIcon, elapsed: f32 },
+    /// Blinking: how far shut the eyelids are, 0..1.
+    Blink(f32),
 }
 
 #[allow(dead_code)]
@@ -427,6 +444,11 @@ pub trait Behavior {
     ) {
     }
 
+    /// What to show of the player during this behavior.
+    fn player_view(&self) -> PlayerView {
+        PlayerView::Nothing
+    }
+
     /// Lets a behavior force a specific eye frame (eye-tracking a toy,
     /// a yawn timing the yell's mouth).
     fn eye_frame_override(&self) -> Option<usize> {
@@ -669,6 +691,10 @@ impl BehaviorManager {
 
     pub fn current_eye_frame_override(&self) -> Option<usize> {
         self.current.as_dyn().eye_frame_override()
+    }
+
+    pub fn player_view(&self) -> PlayerView {
+        self.current.as_dyn().player_view()
     }
 
     pub fn current_captures_dpad(&self) -> bool {

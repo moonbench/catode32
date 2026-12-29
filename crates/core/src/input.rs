@@ -145,6 +145,16 @@ impl Buttons {
         self.pressed_mask() != 0
     }
 
+    /// A button went down that `was_just_pressed()` hasn't reported yet, so
+    /// not one still held from an earlier press. Doesn't use it up.
+    pub fn any_new_press(&self) -> bool {
+        (0..8).any(|i| {
+            self.pins[i].is_low()
+                && !self.edge_state[i]
+                && self.last_press[i].map_or(true, |t| t.elapsed() > DEBOUNCE)
+        })
+    }
+
     /// Mark every currently-held button as already seen, so the next
     /// `was_just_pressed()` call will not report it as a fresh press.
     /// Called by the sleep manager on wake so the button that triggered

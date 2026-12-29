@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Share of the dirt (100 - cleanliness) a full grooming takes off.
-const GROOM_CLEAN_SHARE: f32 = 0.55;
+pub const GROOM_CLEAN_SHARE: f32 = 0.55;
 const ACCEPT_DURATION: f32 = 1.5;
 const SATISFY_DURATION: f32 = 1.5;
 const BUBBLE_WINDOW: f32 = 5.0;

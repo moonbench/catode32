@@ -490,8 +490,12 @@ fn build_page(
         Page::Affection => {
             push_item(items, t!("Pets"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::Pets)), None, None);
             push_item(items, t!("Scratch"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::Scratching)), None, None);
+            push_item(items, t!("Chin scratch"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::ChinScratch)), None, None);
             push_item(items, t!("Groom"), Some(icons::HAND), Some(LocationAction::Groom), None, None);
             push_item(items, t!("Kiss"), Some(icons::HEART), Some(LocationAction::Affection(AffectionVariant::Kiss)), None, None);
+            push_item(items, t!("Talk to"), Some(icons::HEART_BUBBLE), Some(LocationAction::Attention(AttentionVariant::Talk)), None, None);
+            push_item(items, t!("Sing to"), Some(icons::NOTE), Some(LocationAction::Attention(AttentionVariant::Sing)), None, None);
+            push_item(items, t!("Slow blink"), Some(icons::EYE), Some(LocationAction::Attention(AttentionVariant::SlowBlink)), None, None);
             push_item(items, t!("Psst psst"), Some(icons::HEART_BUBBLE), Some(LocationAction::Attention(AttentionVariant::Psst)), None, None);
         }
         Page::Train => {
