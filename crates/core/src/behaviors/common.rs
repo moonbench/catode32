@@ -274,7 +274,7 @@ pub fn shelter_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     };
     let p = if ctx.sickness >= 2.0 { 1.0 } else { p };
     let roll = rand::rand_f32(&mut ctx.rng);
-    println!("Shelter p={:.2} roll={:.3} ({:?})", p, roll, ctx.last_main_scene);
+    detail!(Pick, "shelter: chance {:.2}, roll {:.3} ({:?})", p, roll, ctx.last_main_scene);
     if roll > p {
         return None;
     }
@@ -284,7 +284,7 @@ pub fn shelter_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     } else {
         SceneId::Inside
     };
-    println!("\x1b[32mSeeking shelter -> {:?}\x1b[0m", dest);
+    log!(Pick, "getting out of the {:?}, to {:?}", ctx.weather, dest);
     Some(NextBehavior::GoTo(crate::behavior::GoToParams {
         target_x: ctx.scene_x_min,
         speed: 12.0,
@@ -300,7 +300,7 @@ pub fn sleep_elsewhere(next: NextBehavior, ctx: &mut GameContext) -> NextBehavio
     {
         return next;
     }
-    println!("Too sleepy for the bathroom -> Bedroom");
+    log!(Pick, "sleepy, but not in the bathroom: off to Bedroom");
     // A nap agreed on with a visitor isn't happening here after all.
     ctx.together.nap_here = false;
     NextBehavior::GoTo(crate::behavior::GoToParams {
@@ -380,8 +380,8 @@ pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     }
 
     let roll = rand::rand_f32(&mut ctx.rng);
-    println!(
-        "Scene exit p={:.3} roll={:.3} ({:?}) weights: {:?}",
+    detail!(
+        Pick, "leave the room: chance {:.3}, roll {:.3} ({:?}), weights {:?}",
         p,
         roll,
         current,
@@ -532,7 +532,15 @@ pub fn apply_rest(ctx: &mut GameContext, rest: &crate::needs::Rest, secs: f32) {
         energy *= 1.15;
     }
     bonus_scale(&mut bonus, StatId::Energy, energy);
-    ctx.apply_stat_changes(&bonus);
+    ctx.apply_rest_changes(&bonus);
+}
+
+/// Log how rested it is as a nap or sleep ends.
+pub fn log_rested(ctx: &GameContext) {
+    log!(
+        Stats, "{}: over, with energy {:.0}, comfort {:.0}, playfulness {:.0}, focus {:.0}",
+        ctx.current_behavior_name.unwrap_or("rest"), ctx.energy, ctx.comfort, ctx.playfulness, ctx.focus
+    );
 }
 
 /// Whether a curious cat thinks hard about what it's found (the spinner in

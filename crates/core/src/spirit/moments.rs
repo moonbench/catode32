@@ -270,7 +270,7 @@ pub fn happened(ctx: &mut GameContext, kind: Kind, strength: f32) {
         day: ctx.day_number,
         strength: (strength.clamp(0.0, 1.0) * 255.0) as u8,
     };
-    println!("[Spirit] A moment: {} ({})", kind.label(), m.strength);
+    log!(Spirit, "a moment to remember: {} (strength {:.2})", kind.label(), m.strength as f32 / 255.0);
     ctx.spirit.moments.keep(m);
 }
 
@@ -344,7 +344,7 @@ pub fn dream(ctx: &mut GameContext) -> Option<BubbleIcon> {
     }
     let icon = match remembered(ctx) {
         Some(kind) => {
-            println!("[Spirit] Dreaming of {}", kind.label());
+            log!(Dream, "dreaming of {}", kind.label());
             kind.icon()
         }
         None => super::brain::stray_dream(ctx)?,

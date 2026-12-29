@@ -404,6 +404,7 @@ impl SocialScene {
             .and_then(|e| e.version)
             .unwrap_or(PeerVersion::LEGACY)
             .protocol;
+        log!(Social, "playdate started, as the {:?} (their protocol {})", role, peer_protocol);
         ctx.visit = Some(VisitState {
             peer_addr,
             peer_id,

@@ -172,6 +172,7 @@ impl PomodoroScene {
         self.banked_ms = 0;
         self.started_ms = self.now;
         self.state = State::Timing { phase, running: true };
+        log!(Tool, "Pomodoro: {:?} started, {} min", phase, self.phase_ms(phase) / 60_000);
     }
 
     fn pose(&self) -> PoseId {
@@ -197,6 +198,7 @@ impl PomodoroScene {
                     self.focus_done += 1;
                 }
                 self.state = State::Ended { ended: phase, since: self.now };
+                log!(Tool, "Pomodoro: {:?} finished, {} focus sessions done", phase, self.focus_done);
             }
         }
         let glow = match self.state {
@@ -324,6 +326,7 @@ impl Scene for PomodoroScene {
                         self.started_ms = self.now;
                     }
                     self.state = State::Timing { phase, running: !running };
+                    log!(Tool, "Pomodoro: {:?} {}", phase, if running { "paused" } else { "resumed" });
                 } else if b && !running {
                     self.reset();
                 }

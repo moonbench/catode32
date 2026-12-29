@@ -216,6 +216,7 @@ impl HerdingScene {
     }
 
     fn start_level(&mut self, rng: &mut u32) {
+        minigame::log_level(SceneId::Herding, "level", self.level as u32);
         for y in 0..GRID_H {
             for x in 0..GRID_W {
                 let border = x == 0 || y == 0 || x == GRID_W - 1 || y == GRID_H - 1;
@@ -254,6 +255,7 @@ impl HerdingScene {
 
     fn lose(&mut self) {
         self.state = State::Lose;
+        log!(Game, "Herding: lost level {}, best {}", self.level, self.best);
         self.end_timer = END_PAUSE;
     }
 
@@ -262,6 +264,7 @@ impl HerdingScene {
         self.end_timer = END_PAUSE;
         self.session_levels += 1;
         self.new_best = minigame::record_best(&mut self.best, self.level.max(0) as u32);
+        log!(Game, "Herding: won level {}{}", self.level, if self.new_best { ", a new best" } else { "" });
     }
 
     fn handle_input(&mut self, buttons: &mut Buttons) {

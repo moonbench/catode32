@@ -85,7 +85,7 @@ const DASH_W: i32 = 13;
 const SYM_H: i32 = 7;
 const SYM_GAP: i32 = 4;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Learn,
     Quiz,
@@ -163,6 +163,7 @@ impl MorseScene {
                     MorseAction::Mode(i) => {
                         self.mode = i.min(MODES.len() - 1);
                         self.on_title = false;
+                        log!(Tool, "Morse: {:?}", self.mode());
                         self.enter_mode(ctx);
                     }
                     MorseAction::Exit => return Some(tool::exit_scene(ctx)),
@@ -461,6 +462,7 @@ impl Scene for MorseScene {
             }
             if buttons.was_just_pressed(Button::Down) || buttons.was_just_pressed(Button::A) {
                 self.on_title = false;
+                log!(Tool, "Morse: {:?}", self.mode());
                 // Don't let this A press also act inside the mode.
                 return None;
             }
@@ -508,6 +510,7 @@ impl Scene for MorseScene {
                         if q.choices[q.cursor] == q.answer {
                             q.right += 1;
                         }
+                        log!(Tool, "Morse: quiz {}/{}", q.right, q.asked);
                     }
                 }
                 if buttons.was_just_pressed(Button::B) {

@@ -225,6 +225,7 @@ impl MazeScene {
         }
 
         self.session_round += 1;
+        minigame::log_level(SceneId::Maze, "round", self.session_round as u32);
         let scaled_round = self.session_round.min(MAX_SCALING_ROUND) as usize;
         self.extra_rows = (scaled_round / HARD_MODE_ROUND as usize) * EXTRA_ROWS_PER_STEP;
         self.grid_h = BASE_GRID_H + self.extra_rows;
@@ -558,6 +559,7 @@ impl MazeScene {
         let ga = self.goal;
         if nx >= ga.x && nx < ga.x + ga.w && ny >= ga.y && ny < ga.y + ga.h {
             self.state = State::Win;
+            log!(Game, "Maze: round {} won, {} coins so far", self.session_round, self.coins_earned);
             self.win_timer = 0.0;
         }
     }

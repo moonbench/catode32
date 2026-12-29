@@ -384,6 +384,7 @@ impl LuckyLandingScene {
     }
 
     fn reset_round(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::LuckyLanding);
         self.state = State::Playing;
         self.terrain = Terrain::generate(rng);
         self.generate_stars(rng);
@@ -512,8 +513,12 @@ impl LuckyLandingScene {
                 self.last_score = (pad.mult as f32 * (LANDING_BASE_SCORE + self.fuel)) as i32;
                 self.session_score += self.last_score;
                 self.state = State::Landed;
+                log!(Game, "LuckyLanding: landed, score {}", self.last_score);
             }
-            _ => self.state = State::Crashed,
+            _ => {
+                self.state = State::Crashed;
+                log!(Game, "LuckyLanding: crashed");
+            }
         }
         self.vx = 0.0;
         self.vy = 0.0;

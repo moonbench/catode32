@@ -57,7 +57,7 @@ enum State {
     Lose,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Difficulty {
     Easy,
     Normal,
@@ -300,6 +300,7 @@ impl SleepingDogsScene {
     }
 
     fn new_board(&mut self) {
+        log!(Game, "SleepingDogs: new {:?} board", self.difficulty);
         self.board.reset(self.difficulty.dogs());
         self.cursor = CELLS / 2;
         self.state = State::Playing;
@@ -318,6 +319,7 @@ impl SleepingDogsScene {
                 self.session_wins += 1;
                 self.session_coins += self.difficulty.coins();
                 self.state = State::Win;
+                minigame::log_end(SceneId::SleepingDogs, minigame::End::Won, None, None);
                 self.timer = 0.0;
                 self.win_popup.set_text(t!("Tiptoed through!"), false, true);
             }
@@ -441,6 +443,7 @@ impl Scene for SleepingDogsScene {
                 self.character.animate(dt);
                 if buttons.was_just_pressed(Button::A) || self.timer >= SPOOKED_TIME {
                     self.state = State::Lose;
+                    minigame::log_end(SceneId::SleepingDogs, minigame::End::Lost, None, None);
                     self.timer = 0.0;
                 }
                 return None;

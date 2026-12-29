@@ -225,7 +225,7 @@ where
     // link still think they're running.
     let run = async {
         if let Err(e) = runner.run_with_handler(&receiver).await {
-            println!("[BLE] social host error: {:?}", e);
+            warn!(Ble, "social host error: {:?}", e);
         }
     };
     let modes = async {
@@ -299,7 +299,7 @@ where
             Ok(_session) => SCAN_CHANGED.wait().await,
             Err(e) => {
                 // Sending still works; there is just nothing to hear.
-                println!("[BLE] social scan failed: {:?}", e);
+                warn!(Ble, "social scan failed: {:?}", e);
                 core::future::pending::<()>().await;
             }
         }
@@ -399,7 +399,7 @@ where
         peripheral.advertise(params, data).await.map(|a| *advertiser = Some(a))
     };
     if let Err(e) = sent {
-        println!("[BLE] social advertising failed: {:?}", e);
+        warn!(Ble, "social advertising failed: {:?}", e);
         *advertiser = None;
         return false;
     }
@@ -461,7 +461,7 @@ where
             LinkRole::Central => connect_to(stack, target.peer).await,
             LinkRole::Peripheral => wait_for_central(stack, target.peer).await,
         };
-        println!("[BLE] linked to peer");
+        log!(Ble, "linked to peer");
         let channel = match target.role {
             LinkRole::Central => open_channel(stack, &conn, &config).await,
             LinkRole::Peripheral => {
@@ -469,11 +469,11 @@ where
                 match select(listener.accept(&config), Timer::after_millis(CONNECT_TRY_MS)).await {
                     Either::First(Ok(channel)) => Some(channel),
                     Either::First(Err(e)) => {
-                        println!("[BLE] link channel refused: {:?}", e);
+                        warn!(Ble, "link channel refused: {:?}", e);
                         None
                     }
                     Either::Second(()) => {
-                        println!("[BLE] no link channel opened; hanging up");
+                        warn!(Ble, "no link channel opened; hanging up");
                         None
                     }
                 }
@@ -486,7 +486,7 @@ where
         }
         // Dropping the connection hangs up if it's still up.
         drop(conn);
-        println!("[BLE] link lost; reconnecting");
+        warn!(Ble, "link lost; reconnecting");
         Timer::after_millis(200).await;
     }
 }
@@ -522,7 +522,7 @@ where
         match select(central.connect(&config), Timer::after_millis(CONNECT_TRY_MS)).await {
             Either::First(Ok(conn)) => return conn,
             Either::First(Err(e)) => {
-                println!("[BLE] link connect failed: {:?}", e);
+                warn!(Ble, "link connect failed: {:?}", e);
                 Timer::after_millis(500).await;
             }
             Either::Second(()) => {}
@@ -543,7 +543,7 @@ async fn open_channel<'s, C: Controller>(
         }
         match select(L2capChannel::create(stack, conn, LINK_SPSM, config), Timer::after_millis(2_000)).await {
             Either::First(Ok(channel)) => return Some(channel),
-            Either::First(Err(e)) => println!("[BLE] link channel failed: {:?}", e),
+            Either::First(Err(e)) => warn!(Ble, "link channel failed: {:?}", e),
             Either::Second(()) => {}
         }
         Timer::after_millis(100).await;
@@ -570,7 +570,7 @@ where
         let advertiser = match peripheral.advertise(&params, data).await {
             Ok(a) => a,
             Err(e) => {
-                println!("[BLE] link advertising failed: {:?}", e);
+                warn!(Ble, "link advertising failed: {:?}", e);
                 Timer::after_millis(500).await;
                 continue;
             }
@@ -584,8 +584,8 @@ where
             Ok(conn) => {
                 let from = conn.peer_address();
                 if from.addr.raw() != peer {
-                    println!(
-                        "[BLE] link from {:02x?} ({:?}), invited {:02x?}",
+                    log!(
+                        Ble, "link from {:02x?} ({:?}), invited {:02x?}",
                         from.addr.raw(),
                         from.kind,
                         peer
@@ -593,7 +593,7 @@ where
                 }
                 return conn;
             }
-            Err(e) => println!("[BLE] link advertising stopped: {:?}", e),
+            Err(e) => warn!(Ble, "link advertising stopped: {:?}", e),
         }
     }
 }
@@ -625,7 +625,7 @@ async fn pump<C: Controller>(
             }
             ON_AIR.store(true, Ordering::Release);
             if let Err(e) = writer.send(stack, frame.bytes()).await {
-                println!("[BLE] link send failed: {:?}", e);
+                warn!(Ble, "link send failed: {:?}", e);
                 return;
             }
         }
@@ -640,7 +640,7 @@ async fn pump<C: Controller>(
                     }
                 }
                 Err(e) => {
-                    println!("[BLE] link receive failed: {:?}", e);
+                    warn!(Ble, "link receive failed: {:?}", e);
                     return;
                 }
             }
@@ -649,7 +649,7 @@ async fn pump<C: Controller>(
     let hung_up = async {
         loop {
             if let ConnectionEvent::Disconnected { reason } = conn.next().await {
-                println!("[BLE] link disconnected: {:?}", reason);
+                log!(Ble, "link disconnected: {:?}", reason);
                 return;
             }
         }

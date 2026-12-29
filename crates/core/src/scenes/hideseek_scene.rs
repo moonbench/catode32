@@ -572,6 +572,7 @@ impl HideSeekScene {
     }
 
     fn reset_round(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::HideSeek);
         self.home = Yard::new();
         self.away = Yard::new();
         // The other player's boxes come once they've hidden them.
@@ -702,10 +703,12 @@ impl HideSeekScene {
         if player_won {
             self.player_wins += 1;
             self.state = State::PlayerWin;
+            minigame::log_end(SceneId::HideSeek, minigame::End::Won, None, None);
             self.character.set_pose(PoseId::SittingSideAnnoyed);
         } else {
             self.pet_wins += 1;
             self.state = State::PetWin;
+            minigame::log_end(SceneId::HideSeek, minigame::End::Lost, None, None);
             self.character.set_pose(PoseId::SittingSideHappy);
         }
 

@@ -308,3 +308,20 @@ pub struct Pending {
     pub cleanliness: f32,
     pub comfort: f32,
 }
+
+/// Log a change in sickness: when the cat falls ill, gets worse or better
+/// by a tier (2, 5 and 8, where it changes how the cat behaves), or is
+/// over it. Every step in between is detail.
+pub fn log_sickness(was: f32, now: f32) {
+    let tier = |s: f32| [2.0, 5.0, 8.0].iter().filter(|&&t| s >= t).count();
+    let name = ["a bit off", "sick", "very sick", "gravely sick"][tier(now)];
+    if now <= 0.0 && was > 0.0 {
+        log!(Health, "well again");
+    } else if tier(now) > tier(was) {
+        log!(Health, "getting worse: {} ({:.1})", name, now);
+    } else if tier(now) < tier(was) {
+        log!(Health, "getting better: {} ({:.1})", name, now);
+    } else {
+        detail!(Health, "sickness {:.2} -> {:.2}", was, now);
+    }
+}

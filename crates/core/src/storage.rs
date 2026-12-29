@@ -83,7 +83,7 @@ mod firmware {
             match self.storage.read_nor(self.offset + offset as u32, buf) {
                 Ok(()) => true,
                 Err(e) => {
-                    println!("[Storage] Read failed at {}: {:?}", offset, e);
+                    warn!(Save, "read failed at {}: {:?}", offset, e);
                     false
                 }
             }
@@ -96,7 +96,7 @@ mod firmware {
             match self.storage.write_nor(self.offset + offset as u32, data) {
                 Ok(()) => true,
                 Err(e) => {
-                    println!("[Storage] Write failed at {}: {:?}", offset, e);
+                    warn!(Save, "write failed at {}: {:?}", offset, e);
                     false
                 }
             }
@@ -107,7 +107,7 @@ mod firmware {
             match self.storage.erase(addr, addr + SECTOR_SIZE as u32) {
                 Ok(()) => true,
                 Err(e) => {
-                    println!("[Storage] Erase failed at sector {}: {:?}", sector, e);
+                    warn!(Save, "erase failed at sector {}: {:?}", sector, e);
                     false
                 }
             }
@@ -156,7 +156,7 @@ mod firmware {
         };
         let ok = ring::erase_all(&mut p);
         if ok {
-            println!("[Storage] Factory reset, wiped {} sectors", p.sectors);
+            log!(Save, "factory reset, wiped {} sectors", p.sectors);
         }
         // Forget Bluetooth pairings too.
         if let Some(mut bonds) = open_bonds() {
@@ -197,7 +197,7 @@ mod desktop {
             match fs::write(IMAGE_PATH, &self.data) {
                 Ok(()) => true,
                 Err(e) => {
-                    println!("[Storage] Image write failed: {:?}", e);
+                    warn!(Save, "image write failed: {:?}", e);
                     false
                 }
             }
@@ -266,12 +266,12 @@ mod desktop {
         for path in [IMAGE_PATH, LEGACY_PATH] {
             if Path::new(path).exists() {
                 if let Err(e) = fs::remove_file(path) {
-                    println!("[Storage] Erase failed: {:?}", e);
+                    warn!(Save, "erase failed: {:?}", e);
                     return false;
                 }
             }
         }
-        println!("[Storage] Erased save files");
+        log!(Save, "erased save files");
         true
     }
 }

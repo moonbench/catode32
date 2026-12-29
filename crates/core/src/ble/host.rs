@@ -145,7 +145,7 @@ extern "C" fn ble_thread(param: *mut c_void) {
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
     EXECUTOR.init(Executor::new()).run(move |spawner| match ble_task(bt) {
         Ok(token) => spawner.spawn(token),
-        Err(_) => println!("[BLE] could not spawn task"),
+        Err(_) => warn!(Ble, "could not spawn task"),
     })
 }
 
@@ -167,11 +167,11 @@ async fn ble_task(mut bt: BT<'static>) {
                     Ok(connector) => {
                         let controller: ExternalController<_, HCI_SLOTS> = ExternalController::new(connector);
                         set_status(Status::Social);
-                        println!("[BLE] social started");
+                        log!(Ble, "social started");
                         social::session(controller, &config, &STOP).await;
                     }
                     Err(e) => {
-                        println!("[BLE] controller init failed: {:?}", e);
+                        warn!(Ble, "controller init failed: {:?}", e);
                         set_status(Status::Failed);
                         STOP.wait().await;
                     }
@@ -180,7 +180,7 @@ async fn ble_task(mut bt: BT<'static>) {
                 crate::platform::analog::release_adc_from_radio();
                 social::reset();
                 set_status(Status::Off);
-                println!("[BLE] social stopped");
+                log!(Ble, "social stopped");
                 continue;
             }
             Session::Survey(address) => {
@@ -190,7 +190,7 @@ async fn ble_task(mut bt: BT<'static>) {
                         set_status(Status::Surveying);
                         survey::session(controller, address, &STOP).await;
                     }
-                    Err(e) => println!("[BLE] controller init failed: {:?}", e),
+                    Err(e) => warn!(Ble, "controller init failed: {:?}", e),
                 }
                 crate::platform::analog::release_adc_from_radio();
                 set_status(Status::Off);
@@ -213,7 +213,7 @@ async fn ble_task(mut bt: BT<'static>) {
                 session(controller, server, &config).await;
             }
             Err(e) => {
-                println!("[BLE] controller init failed: {:?}", e);
+                warn!(Ble, "controller init failed: {:?}", e);
                 set_status(Status::Failed);
                 STOP.wait().await;
             }
@@ -223,7 +223,7 @@ async fn ble_task(mut bt: BT<'static>) {
         crate::platform::analog::release_adc_from_radio();
         KEYS.clear();
         set_status(Status::Off);
-        println!("[BLE] stopped");
+        log!(Ble, "stopped");
     }
 }
 
@@ -239,7 +239,7 @@ fn build_server(config: &StartConfig) -> Option<&'static Server<'static>> {
     })) {
         Ok(server) => Some(SERVER.init(server)),
         Err(e) => {
-            println!("[BLE] GATT server setup failed: {}", e);
+            warn!(Ble, "GATT server setup failed: {}", e);
             None
         }
     }
@@ -254,7 +254,7 @@ async fn session<C: Controller>(controller: C, server: &'static Server<'static>,
         .build();
     for bond in config.bonds.iter() {
         if stack.add_bond_information(to_bond(bond)).is_err() {
-            println!("[BLE] could not restore a bond");
+            warn!(Ble, "could not restore a bond");
         }
     }
     let mut runner = stack.runner();
@@ -263,7 +263,7 @@ async fn session<C: Controller>(controller: C, server: &'static Server<'static>,
     let run = async {
         loop {
             if let Err(e) = runner.run().await {
-                println!("[BLE] host error: {:?}", e);
+                warn!(Ble, "host error: {:?}", e);
                 Timer::after_millis(100).await;
             }
         }
@@ -275,16 +275,16 @@ async fn session<C: Controller>(controller: C, server: &'static Server<'static>,
             let conn = match advertise(config.name.as_str(), &mut peripheral, server).await {
                 Ok(conn) => conn,
                 Err(e) => {
-                    println!("[BLE] advertising failed: {:?}", e);
+                    warn!(Ble, "advertising failed: {:?}", e);
                     Timer::after_secs(1).await;
                     continue;
                 }
             };
             let _ = conn.raw().set_bondable(true);
             set_status(Status::Connected { secure: false });
-            println!("[BLE] connected");
+            log!(Ble, "connected");
             select(gatt_events(&conn), send_keys(server, &conn)).await;
-            println!("[BLE] disconnected");
+            log!(Ble, "disconnected");
         }
     };
     select3(run, app, STOP.wait()).await;
@@ -328,7 +328,7 @@ async fn gatt_events<P: PacketPool>(conn: &GattConnection<'_, '_, P>) {
     loop {
         match conn.next().await {
             GattConnectionEvent::Disconnected { reason } => {
-                println!("[BLE] link dropped: {:?}", reason);
+                log!(Ble, "link dropped: {:?}", reason);
                 return;
             }
             GattConnectionEvent::PairingComplete { bond, .. } => {
@@ -336,17 +336,17 @@ async fn gatt_events<P: PacketPool>(conn: &GattConnection<'_, '_, P>) {
                     NEW_BOND.signal(from_bond(&bond));
                 }
                 set_status(Status::Connected { secure: true });
-                println!("[BLE] paired");
+                log!(Ble, "paired");
             }
             GattConnectionEvent::Encrypted { .. } => {
                 set_status(Status::Connected { secure: true });
             }
             GattConnectionEvent::PairingFailed(e) => {
-                println!("[BLE] pairing failed: {:?}", e);
+                warn!(Ble, "pairing failed: {:?}", e);
             }
             GattConnectionEvent::Gatt { event } => match event.accept() {
                 Ok(reply) => reply.send().await,
-                Err(e) => println!("[BLE] GATT reply failed: {:?}", e),
+                Err(e) => warn!(Ble, "GATT reply failed: {:?}", e),
             },
             _ => {}
         }

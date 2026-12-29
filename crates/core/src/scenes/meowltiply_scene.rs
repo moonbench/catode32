@@ -125,6 +125,7 @@ impl MeowltiplyScene {
     }
 
     fn new_game(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::Meowltiply);
         // Bank the score from the game that just ended before resetting.
         self.session_score += self.score;
         self.grid = [0; CELLS];
@@ -244,9 +245,11 @@ impl MeowltiplyScene {
 
         if !self.kept_going && self.grid.iter().any(|&e| e >= WIN_EXP) {
             self.state = State::Won;
+            minigame::log_end(SceneId::Meowltiply, minigame::End::Won, Some(self.score as u32), Some(ctx.meowltiply_high_score as u32));
             self.set_popup(t!("YOU WIN!"), t!("A: Keep Going"));
         } else if !self.can_move() {
             self.lose();
+            minigame::log_end(SceneId::Meowltiply, minigame::End::Lost, Some(self.score as u32), Some(ctx.meowltiply_high_score as u32));
         }
     }
 

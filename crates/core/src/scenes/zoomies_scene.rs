@@ -360,6 +360,7 @@ impl ZoomiesScene {
     }
 
     fn reset_game(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::Zoomies);
         self.player_x = PLAYER_X_MIN;
         self.player_y = GROUND_Y as f32 - RUNCAT1.height as f32;
         self.player_vy = 0.0;
@@ -463,6 +464,7 @@ impl ZoomiesScene {
                 } else {
                     self.is_new_best = false;
                 }
+                minigame::log_end(SceneId::Zoomies, minigame::End::Lost, Some(self.score as u32), Some(ctx.zoomies_high_score as u32));
                 return;
             }
         }

@@ -1,8 +1,8 @@
 //! Desktop-only hooks for the headless balance simulator
 //! (`crates/core/tests/balance.rs`). None of this exists on firmware.
 //!
-//! - A global switch that mutes the game's `println!` logging, which would
-//!   otherwise print millions of lines over a simulated month.
+//! - A global switch that mutes the game's log, which would otherwise print
+//!   millions of lines over a simulated month.
 //! - A per-thread observer that sees every stat change after damping, tagged
 //!   with what caused it, so the simulator can attribute stat movement to
 //!   behaviors and player actions.
@@ -19,7 +19,7 @@ use crate::context::{InputSnapshot, StatId};
 
 static LOG_QUIET: AtomicBool = AtomicBool::new(false);
 
-/// Mute (or unmute) the game's `println!` logging for the whole process.
+/// Mute (or unmute) the game's log for the whole process.
 pub fn set_log_quiet(quiet: bool) {
     LOG_QUIET.store(quiet, Ordering::Relaxed);
 }

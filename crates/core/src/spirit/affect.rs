@@ -67,12 +67,15 @@ impl Affect {
 
     pub fn excite(&mut self, amount: f32) {
         self.excitement = (self.excitement + amount).clamp(0.0, 1.0);
+        detail!(Spirit, "excited: +{:.2}, now {:.2}", amount, self.excitement);
     }
     pub fn alarm(&mut self, amount: f32) {
         self.alarm = (self.alarm + amount).clamp(0.0, 1.0);
+        detail!(Spirit, "alarmed: +{:.2}, now {:.2}", amount, self.alarm);
     }
     pub fn interest(&mut self, amount: f32) {
         self.interest = (self.interest + amount).clamp(0.0, 1.0);
+        detail!(Spirit, "interested: +{:.2}, now {:.2}", amount, self.interest);
     }
 }
 
@@ -81,10 +84,20 @@ impl Affect {
 /// feelings here, its mood, its habits and what's on its mind
 /// (`brain::lean`) together, clamped.
 pub fn priority_scale(id: BehaviorId, ctx: &GameContext) -> f32 {
-    let a = &ctx.spirit.affect;
-    let lean = surprise_lean(id, a, ctx.spirit.curiosity.fascination) + overwhelm_lean(id, ctx);
-    let lean = lean + super::mood::lean(id, ctx) + super::habits::lean(id, ctx) + super::brain::lean(id, ctx);
+    let [surprise, mood, habits, brain] = leans(id, ctx);
+    let lean = surprise.1 + mood.1 + habits.1 + brain.1;
     (1.0 - lean).clamp(SCALE_MIN, SCALE_MAX)
+}
+
+/// Each part of [`priority_scale`]'s lean on `id`, named for the log.
+pub fn leans(id: BehaviorId, ctx: &GameContext) -> [(&'static str, f32); 4] {
+    let a = &ctx.spirit.affect;
+    [
+        ("surprise", surprise_lean(id, a, ctx.spirit.curiosity.fascination) + overwhelm_lean(id, ctx)),
+        ("mood", super::mood::lean(id, ctx)),
+        ("habit", super::habits::lean(id, ctx)),
+        ("brain", super::brain::lean(id, ctx)),
+    ]
 }
 
 /// Excitement, alarm, and interest (or fascination with a place it's

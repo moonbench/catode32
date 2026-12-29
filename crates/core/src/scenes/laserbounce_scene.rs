@@ -117,7 +117,7 @@ fn idx(row: i32, col: i32) -> usize {
     row as usize * COLS + col as usize
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Difficulty {
     Easy,
     Normal,
@@ -598,6 +598,7 @@ impl LaserBounceScene {
     }
 
     fn new_board(&mut self, ctx: &mut GameContext) {
+        log!(Game, "LaserBounce: new {:?} board", self.difficulty);
         let mut rng = ctx.rng;
         self.board = Board::generate(self.difficulty, &mut rng);
         ctx.rng = rng;
@@ -621,6 +622,7 @@ impl LaserBounceScene {
             self.session_wins += 1;
             self.session_coins += self.difficulty.coins();
             self.state = State::Win;
+            minigame::log_end(SceneId::LaserBounce, minigame::End::Won, None, None);
             self.timer = 0.0;
             // The goal is on the top edge, so they spread sideways and down.
             self.sparkles.trigger_with(rng, WIN_SPARKLES, DEFAULT_STYLE, -14.0, 14.0, -2.0, 14.0, WIN_SPARKLE_STAGGER);

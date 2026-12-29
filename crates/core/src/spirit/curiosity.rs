@@ -105,12 +105,17 @@ pub fn on_scan(ctx: &mut GameContext, st: Strangeness, usual_new: f32) {
     // running with nothing learned can't be.
     let excess = (st.new - usual_new).max(0.0);
     if excess >= OVERWHELM_EXCESS && c.prev_excess >= OVERWHELM_EXCESS && st.learning < LEARNING_COUNTS {
-        c.overwhelm = c.overwhelm.max((1.5 * excess).min(1.0));
+        let was = c.overwhelm;
+        c.overwhelm = was.max((1.5 * excess).min(1.0));
+        if was < 0.2 {
+            log!(Spirit, "overwhelmed: everything here is new, and nothing sticks ({:.2})", c.overwhelm);
+        }
     }
     c.prev_excess = excess;
     // A new place it's coming to know is something to remember.
     let now = c.fascination;
     if was < 0.1 && now >= 0.2 {
+        log!(Spirit, "fascinated by this place ({:.2})", now);
         super::moments::happened(ctx, super::moments::Kind::NewPlace, 0.3 + 0.5 * now);
     }
 }

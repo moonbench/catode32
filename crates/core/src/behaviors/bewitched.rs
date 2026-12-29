@@ -104,7 +104,7 @@ pub fn maybe_transform(ctx: &GameContext) -> Option<NextBehavior> {
     if !rand::rand_bool(&mut rng, chance) {
         return None;
     }
-    println!("[Witch moon] Poof!");
+    log!(Cat, "poof! a witch, for the witching moon");
     Some(NextBehavior::Bewitched)
 }
 

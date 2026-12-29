@@ -193,8 +193,8 @@ fn visit(ctx: &mut GameContext, gap: u32) {
         Greeting::Plain
     };
 
-    println!(
-        "[Spirit] Visit after {} min (z {:.2}) at hour {}: {}",
+    log!(
+        Spirit, "the player is back after {} min (z {:.2}) at hour {}: {}",
         gap / 60,
         z,
         hour,
@@ -241,7 +241,7 @@ pub fn anticipate(ctx: &mut GameContext) -> bool {
         ctx.spirit.waited_at = now.max(1);
         return false;
     }
-    println!("[Spirit] Waiting for the player (hour {})", hour);
+    log!(Spirit, "waiting for the player (hour {})", hour);
     ctx.spirit.waiting = true;
     ctx.spirit.waited_at = now.max(1);
     true

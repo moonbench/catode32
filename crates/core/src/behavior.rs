@@ -1,3 +1,5 @@
+use core::fmt;
+
 use embedded_graphics::prelude::Point;
 
 use crate::{
@@ -317,6 +319,41 @@ impl NextBehavior {
     }
 }
 
+/// For the log: what it's about to do, and with what.
+impl fmt::Display for NextBehavior {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NextBehavior::Eating(EatingSource::Item(food)) => write!(f, "eating {:?}", food),
+            NextBehavior::Eating(EatingSource::CaughtSnack) => f.write_str("eating what it caught"),
+            NextBehavior::Training(kind) => write!(f, "training {:?}", kind),
+            NextBehavior::Playing(toy, by_itself) => {
+                write!(f, "playing with {:?}{}", toy, if *by_itself { " (by itself)" } else { "" })
+            }
+            NextBehavior::Affection(v) => write!(f, "affection: {:?}", v),
+            NextBehavior::Attention(v) => write!(f, "attention: {:?}", v),
+            NextBehavior::Startled(cause) => write!(f, "startled: {:?}", cause),
+            NextBehavior::GiftBringing(gift) => write!(f, "bringing a gift: {:?}", gift),
+            NextBehavior::Hearing(Some(icon)) => write!(f, "hearing the other pet: {}", icon),
+            NextBehavior::Together(plan) => {
+                write!(f, "together: {:?}, {}", plan.activity, if plan.lead { "leading" } else { "following" })
+            }
+            NextBehavior::SelfGrooming(true) => f.write_str("washing after a meal"),
+            NextBehavior::Climbing(up) => f.write_str(if *up { "hopping up" } else { "hopping down" }),
+            NextBehavior::GoTo(p) => {
+                match p.pending_scene {
+                    Some(room) => write!(f, "walking to {:?}", room)?,
+                    None => write!(f, "walking to x={}", p.target_x)?,
+                }
+                match p.then {
+                    Some(then) => write!(f, ", then {}", then.into_next()),
+                    None => Ok(()),
+                }
+            }
+            _ => f.write_str(self.id().name()),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct GoToParams {
     pub target_x: i32,
@@ -450,7 +487,6 @@ impl BehaviorManager {
         self.started = true;
         let name = self.current.as_dyn().name();
         ctx.current_behavior_name = Some(name);
-        println!("[\x1b[32mBehavior started\x1b[0m] {}", name);
         crate::spirit::habits::begin(ctx, self.current.as_dyn().id());
         self.current.as_dyn_mut().enter(ctx, character);
     }
@@ -470,7 +506,7 @@ impl BehaviorManager {
 
     /// Accrue sickness over real time spent exposed to bad weather or neglect.
     /// Rested time (sleeping / napping) doesn't count. Applied in small steps
-    /// so the log isn't spammed every frame.
+    /// rather than every frame.
     fn accumulate_sickness(&mut self, ctx: &mut GameContext, dt: f32) {
         if ctx.fullness < crate::needs::HUNGER_SICK_BELOW {
             ctx.starving_secs += dt;
@@ -508,9 +544,10 @@ impl BehaviorManager {
         if self.sickness_pending >= SICK_APPLY_STEP {
             let delta = self.sickness_pending;
             self.sickness_pending = 0.0;
-            ctx.sickness = (ctx.sickness + delta).min(10.0);
+            let was = ctx.sickness;
+            ctx.sickness = (was + delta).min(10.0);
             ctx.recompute_health();
-            println!("[Sickness] +{:.2} -> {:.2}", delta, ctx.sickness);
+            crate::needs::log_sickness(was, ctx.sickness);
         }
     }
 
@@ -607,7 +644,7 @@ impl BehaviorManager {
         self.started = true;
         let name = self.current.as_dyn().name();
         ctx.current_behavior_name = Some(name);
-        println!("[\x1b[32mBehavior resumed\x1b[0m] {}", name);
+        log!(Cat, "back to {}", name);
     }
 
     pub fn mark_almost_done(&mut self, ctx: &mut GameContext) {
@@ -703,7 +740,7 @@ impl BehaviorManager {
             if ctx.pending_wake_greeting {
                 ctx.pending_wake_greeting = false;
                 if let Some(g) = wake_greeting(ctx) {
-                    println!("[WakeReact] Greeting picked");
+                    log!(Pick, "greeting the player");
                     g
                 } else {
                     auto_select(ctx)
@@ -716,10 +753,10 @@ impl BehaviorManager {
                     && ctx.curiosity >= 40.0
                     && !crate::behaviors::common::sick_blocks(BehaviorId::Investigating, ctx)
                 {
-                    println!("[WiFi] Deferred scan investigate");
+                    log!(Pick, "investigating the new smells in the air (scan)");
                     NextBehavior::Investigating
                 } else {
-                    println!("[WiFi] Deferred scan sniff");
+                    log!(Pick, "sniffing the air (scan)");
                     NextBehavior::Sniffing
                 }
             } else if let Some(g) = crate::behaviors::self_grooming::post_meal_groom(ctx) {
@@ -778,7 +815,7 @@ impl BehaviorManager {
         }
         let name = self.current.as_dyn().name();
         ctx.current_behavior_name = Some(name);
-        println!("[\x1b[32mBehavior started\x1b[0m] {}", name);
+        log!(Cat, "{}", next);
         crate::spirit::habits::begin(ctx, id);
         self.current.as_dyn_mut().enter(ctx, character);
     }
@@ -836,8 +873,8 @@ fn abort_behavior(b: &mut ActiveBehavior, ctx: &mut GameContext) {
     }
     let scale = partial_reward_scale(progress);
     if scale > 0.0 {
-        println!(
-            "[\x1b[33mBehavior aborted\x1b[0m] {} {:.0}% -> {:.0}% reward",
+        log!(
+            Cat, "{} cut short at {:.0}% ({:.0}% of its reward)",
             id.name(),
             progress * 100.0,
             scale * 100.0

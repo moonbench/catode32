@@ -85,6 +85,20 @@ pub enum StatId {
     Sociability,
 }
 
+/// One log line for a batch of stat changes.
+#[inline(never)]
+fn log_stats(from: &str, changed: &[(StatId, f32)]) {
+    log!(
+        Stats, "{}:{}",
+        from,
+        crate::log::Show(|f| {
+            changed.iter().enumerate().try_for_each(|(i, (stat, d))| {
+                write!(f, "{} {} {:+.1}", if i > 0 { "," } else { "" }, stat.name(), d)
+            })
+        })
+    );
+}
+
 impl StatId {
     pub fn name(self) -> &'static str {
         match self {
@@ -1589,11 +1603,28 @@ impl GameContext {
         changes: &[(StatId, f32)],
         source: crate::needs::StatSource,
     ) {
+        use crate::needs::StatSource;
+        // The slow drains and drifts never stop, so they're only logged as
+        // detail.
+        self.apply_batch(changes, source, matches!(source, StatSource::Pet | StatSource::Player));
+    }
+
+    /// What a nap or sleep restores, bit by bit: the cat's own changes,
+    /// too many to log each time (`common::log_rested` sums them up).
+    pub fn apply_rest_changes(&mut self, changes: &[(StatId, f32)]) {
+        self.apply_batch(changes, crate::needs::StatSource::Pet, false);
+    }
+
+    /// `tell`: whether what changed gets a line in the log.
+    fn apply_batch(&mut self, changes: &[(StatId, f32)], source: crate::needs::StatSource, tell: bool) {
         #[cfg(not(feature = "desktop"))]
         use micromath::F32Ext;
         use crate::needs::*;
         let sickness = self.sickness;
         let loss = condition_loss(self.sickness, self.fullness, self.affection, self.cleanliness);
+        // What changed, for one line in the log.
+        let mut changed: heapless::Vec<(StatId, f32), 17> = heapless::Vec::new();
+        let tell = tell && crate::log::on();
         for &(stat, delta) in changes {
             if delta == 0.0 {
                 continue;
@@ -1648,15 +1679,10 @@ impl GameContext {
             if new_val == cur {
                 continue;
             }
-            let color = if d >= 0.0 { "\x1b[32m" } else { "\x1b[31m" };
-            println!(
-                "[\x1b[36mStat\x1b[0m] {}: {:.1} {}{:+.2}\x1b[0m -> {:.1}",
-                stat.name(),
-                cur,
-                color,
-                new_val - cur,
-                new_val
-            );
+            detail!(Stats, "{} {:.1} {:+.2} -> {:.1}", stat.name(), cur, new_val - cur, new_val);
+            if tell && (new_val - cur).abs() >= 0.05 {
+                let _ = changed.push((stat, new_val - cur));
+            }
             *self.stat_mut(stat) = new_val;
             #[cfg(feature = "desktop")]
             crate::sim_hooks::notify_stat_change(
@@ -1669,6 +1695,13 @@ impl GameContext {
                 },
                 matches!(source, StatSource::Body | StatSource::Memory),
             );
+        }
+        if !changed.is_empty() {
+            let from = match source {
+                StatSource::Player => "from the player",
+                _ => self.current_behavior_name.unwrap_or("the cat"),
+            };
+            log_stats(from, &changed);
         }
         self.recompute_health();
     }
@@ -1894,7 +1927,9 @@ impl GameContext {
             return;
         };
         a.condition = a.condition.saturating_sub(1);
+        log!(Cat, "{:?} got a little more worn: condition {}", worn, a.condition);
         if a.condition == 0 {
+            log!(Cat, "{:?} is worn out, and comes off", worn);
             self.accessory_worn = None;
         }
     }

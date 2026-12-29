@@ -240,9 +240,11 @@ impl VetScene {
             VetAction::Leave | VetAction::Genome => return,
         };
         if !Self::try_spend(ctx, cost) {
+            log!(Store, "vet, {:?}: can't afford it ({} coins)", action, ctx.coins);
             self.set_popup(t!("Can't afford!"));
             return;
         }
+        log!(Store, "vet, {:?}: paid {} coins, {} left", action, cost, ctx.coins);
         match action {
             VetAction::Checkup(_) => {
                 let boosted = checkup::give(ctx);

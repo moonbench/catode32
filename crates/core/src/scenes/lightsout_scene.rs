@@ -131,6 +131,7 @@ impl LightsOutScene {
         }
         let n = self.grid_size;
         let total = n * n;
+        log!(Game, "LightsOut: new {n}x{n} board");
 
         for i in 0..MAX_TOTAL {
             self.grid[i] = 0;
@@ -350,6 +351,7 @@ impl Scene for LightsOutScene {
             if self.check_win() {
                 self.session_wins += 1;
                 self.state = State::Win;
+                log!(Game, "LightsOut: won in {} moves", self.move_count);
                 self.win_timer = 0.0;
                 self.set_win_popup();
                 self.character.set_pose(PoseId::SittingSideHappy);

@@ -81,8 +81,8 @@ pub fn scan_now(ctx: &mut GameContext) -> Option<Vec<ScanAp, 32>> {
     let aps = scan_aps(ctx).ok()?;
     process(ctx, &aps);
 
-    println!(
-        "[WiFi] Scan done. familiar={} ({}/{} known)",
+    log!(
+        Radio, "scan done. familiar={} ({}/{} known)",
         ctx.in_familiar_location,
         ctx.wifi_familiar.len(),
         WIFI_FAMILIAR_MAX,
@@ -109,7 +109,7 @@ pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
     use embassy_futures::block_on;
 
     if !radio::acquire(ctx) {
-        println!("[WiFi] scan_aps: radio unavailable");
+        warn!(Radio, "scan_aps: radio unavailable");
         return Err(ScanError::NoRadio);
     }
     let started = crate::platform::time::Instant::now();
@@ -123,8 +123,8 @@ pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
     radio::release(ctx);
     match result {
         Ok(v) => {
-            println!(
-                "[WiFi] scan_aps: {} APs in {} ms",
+            log!(
+                Radio, "scan_aps: {} APs in {} ms",
                 v.len(),
                 started.elapsed().as_millis()
             );
@@ -139,7 +139,7 @@ pub fn scan_aps(ctx: &mut GameContext) -> Result<Vec<ScanAp, 32>, ScanError> {
             Ok(v)
         }
         Err(e) => {
-            println!("[WiFi] scan_aps failed: {:?}", e);
+            warn!(Radio, "scan_aps failed: {:?}", e);
             Err(ScanError::Failed)
         }
     }
@@ -203,7 +203,7 @@ impl ChannelSweep {
         self.aps.clear();
         self.per_channel = [0; SWEEP_CHANNELS as usize];
         if !radio_acquire(ctx) {
-            println!("[WiFi] sweep: radio unavailable");
+            warn!(Radio, "sweep: radio unavailable");
             return Err(ScanError::NoRadio);
         }
         self.next = 1;
@@ -242,8 +242,8 @@ impl ChannelSweep {
         if channel >= SWEEP_CHANNELS {
             self.next = 0;
             radio_release(ctx);
-            println!(
-                "[WiFi] sweep: {} APs in {} ms",
+            log!(
+                Radio, "sweep: {} APs in {} ms",
                 self.aps.len(),
                 crate::platform::time::now_ms() - self.started_ms
             );
@@ -299,7 +299,7 @@ impl ChannelWatch {
             return Err(ScanError::Failed);
         }
         if !radio_acquire(ctx) {
-            println!("[WiFi] watch: radio unavailable");
+            warn!(Radio, "watch: radio unavailable");
             return Err(ScanError::NoRadio);
         }
         self.channel = channel;
@@ -340,7 +340,7 @@ fn scan_channel(ctx: &mut GameContext, channel: u8) -> Result<Vec<ScanAp, 32>, S
         return Err(ScanError::NoRadio);
     };
     block_on(perform_scan(controller, Some(channel))).map_err(|e| {
-        println!("[WiFi] sweep: channel {} failed: {:?}", channel, e);
+        warn!(Radio, "sweep: channel {} failed: {:?}", channel, e);
         ScanError::Failed
     })
 }

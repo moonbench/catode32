@@ -115,6 +115,7 @@ pub fn stir(ctx: &mut GameContext, source: Source, words: &[u32]) {
     ctx.spirit.stirs = ctx.spirit.stirs.wrapping_add(1);
     ctx.spirit.last_stir = source;
     ctx.spirit.stir_log.push(pool, source);
+    detail!(Spirit, "dice stirred by {}", source.label());
 }
 
 /// A nonzero 32-bit seed from the pool.

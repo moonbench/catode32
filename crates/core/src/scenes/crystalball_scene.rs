@@ -203,7 +203,7 @@ const THOUGHT_OFF: f32 = 10.0;
 
 const MOON_POS: Point = Point::new(108, 3);
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum View {
     /// Empty glass, only as it opens.
     Clear,
@@ -585,6 +585,9 @@ impl CrystalBallScene {
     fn open(&mut self, ctx: &GameContext, view: View) {
         self.view = view;
         self.view_s = 0.0;
+        if view != View::Clear {
+            log!(Player, "the crystal ball shows {:?}", view);
+        }
         match view {
             View::Clear => {}
             View::Feelings => {

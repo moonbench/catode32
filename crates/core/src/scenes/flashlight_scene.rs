@@ -366,6 +366,7 @@ impl Scene for FlashlightScene {
         }
         if buttons.was_just_pressed(Button::A) {
             self.on = !self.on;
+            log!(Tool, "Flashlight: {}", if self.on { "on" } else { "off" });
             self.t = 0.0;
         }
         self.advance(ctx, dt);

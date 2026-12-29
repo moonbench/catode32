@@ -447,6 +447,7 @@ impl PlatformerScene {
         parse_level_into(&mut self.level, text, rng);
         self.current_level.clear();
         let _ = self.current_level.push_str(name);
+        log!(Game, "Platformer: level {}", name);
         self.init_level_state();
         true
     }
@@ -464,6 +465,10 @@ impl PlatformerScene {
     fn bank_level(&mut self) {
         self.session_slimes_killed += self.slimes_killed;
         self.session_levels_completed += 1;
+        log!(
+            Game, "Platformer: finished {}, {} slimes squashed in {:.0} s",
+            self.current_level, self.slimes_killed, self.level_time
+        );
     }
 
     /// The cat has reached a door: the level is complete, but its totals
@@ -876,6 +881,7 @@ impl PlatformerScene {
     }
 
     fn respawn_cat(&mut self) {
+        log!(Game, "Platformer: back to the start of the level");
         self.injuries += 1;
         let (px, py) = self.checkpoint;
         self.x = px as f32;

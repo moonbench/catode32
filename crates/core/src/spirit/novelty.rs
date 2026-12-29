@@ -65,8 +65,8 @@ pub fn on_scan(ctx: &mut GameContext, st: Strangeness, was_home: bool, now_home:
         ctx.spirit.affect.interest(0.2 * curious);
         ctx.spirit.affect.alarm(0.3 * timid);
     }
-    println!(
-        "[Spirit] Scan new {:.2} (z {:.2}), learning {:.2}, home {} -> {}",
+    log!(
+        Spirit, "what the scan heard: new {:.2} (z {:.2}), learning {:.2}, home {} -> {}",
         novelty, z, st.learning, was_home, now_home
     );
 }
@@ -144,7 +144,7 @@ pub fn first_encounter(ctx: &mut GameContext) -> Option<NextBehavior> {
     if crate::behaviors::common::sick_blocks(id, ctx) {
         return None;
     }
-    println!("[Spirit] Something new! {}", id.name());
+    log!(Spirit, "something it has never had is here: {}", id.name());
     Some(match id {
         BehaviorId::Investigating => NextBehavior::Investigating,
         _ => NextBehavior::Sniffing,

@@ -113,6 +113,9 @@ impl Behavior for EatingBehavior {
         let appeal = cfg.appeal;
         let chance = Self::rejection_chance(ctx.fullness, appeal, self.is_snack);
         self.rejecting = rand::rand_f32(&mut ctx.rng) < chance;
+        if self.rejecting {
+            log!(Cat, "turns its nose up at it (fullness {:.0})", ctx.fullness);
+        }
 
         self.pose_id = PoseId::StandingSideHappy;
 
@@ -283,7 +286,9 @@ impl Behavior for EatingBehavior {
                 let avg = sum / n as f32;
                 let base = if n >= 5 { 2.0 } else { 1.0 };
                 let scale = crate::needs::exposure_sick_scale(ctx.vaccinated());
-                ctx.sickness = (ctx.sickness + base * avg * scale).min(10.0);
+                let was = ctx.sickness;
+                ctx.sickness = (was + base * avg * scale).min(10.0);
+                crate::needs::log_sickness(was, ctx.sickness);
             }
         }
 

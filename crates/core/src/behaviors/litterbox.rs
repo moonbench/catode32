@@ -92,7 +92,7 @@ pub fn errand(ctx: &mut GameContext) -> Option<NextBehavior> {
         SceneId::Inside | SceneId::Bedroom => SceneId::Bathroom,
         _ => return None,
     };
-    println!("[Litterbox] Heading there -> {:?}", next);
+    log!(Pick, "needs the litterbox: off to {:?}", next);
     Some(NextBehavior::GoTo(GoToParams {
         target_x: ctx.scene_x_min,
         speed: 14.0,

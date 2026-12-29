@@ -166,6 +166,7 @@ impl YarnballScene {
     }
 
     fn new_board(&mut self, ctx: &mut GameContext) {
+        minigame::log_level(SceneId::Yarnball, "level", self.level as u32);
         let (rows, cols, pairs, stuck) = level_params(self.level);
         self.rows = rows;
         self.cols = cols;
@@ -261,6 +262,7 @@ impl YarnballScene {
             return;
         }
         self.state = State::Won;
+        minigame::log_end(SceneId::Yarnball, minigame::End::Won, None, None);
         self.session_points += self.level;
         self.level += 1;
         let mut text: String<48> = String::new();

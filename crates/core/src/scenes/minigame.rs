@@ -96,3 +96,44 @@ pub fn exit_scene(ctx: &GameContext) -> SceneId {
         SceneId::Inside
     }
 }
+
+/// How a game, board or round ended, for the player.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum End {
+    Won,
+    Lost,
+    Drew,
+}
+
+/// Log a fresh game, board or run.
+pub fn log_new(game: SceneId) {
+    log!(Game, "{:?}: new game", game);
+}
+
+/// Log a level, wave or round starting. `what` is the game's word for it.
+pub fn log_level(game: SceneId, what: &str, n: u32) {
+    log!(Game, "{:?}: {} {}", game, what, n);
+}
+
+/// Log how it ended, with the score and the best so far if it keeps them.
+pub fn log_end(game: SceneId, end: End, score: Option<u32>, best: Option<u32>) {
+    log!(
+        Game, "{:?}: {}{}",
+        game,
+        match end {
+            End::Won => "won",
+            End::Lost => "lost",
+            End::Drew => "a draw",
+        },
+        crate::log::Show(|f| {
+            if let Some(s) = score {
+                write!(f, ", score {}", s)?;
+            }
+            match best {
+                Some(b) if score == Some(b) && b > 0 => write!(f, " (matches or beats the best)"),
+                Some(b) => write!(f, ", best {}", b),
+                None => Ok(()),
+            }
+        })
+    );
+}

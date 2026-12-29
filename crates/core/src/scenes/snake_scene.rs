@@ -130,6 +130,7 @@ impl SnakeScene {
     }
 
     fn init_game(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::Snake);
         // Accumulate score from the run that just ended before resetting.
         self.session_score += self.score;
         self.generate_dirt(rng);
@@ -325,6 +326,8 @@ impl Scene for SnakeScene {
                 ctx.snake_high_score = self.score;
             }
             if self.state != State::Playing {
+                let end = if self.state == State::Win { minigame::End::Won } else { minigame::End::Lost };
+                minigame::log_end(SceneId::Snake, end, Some(self.score as u32), Some(ctx.snake_high_score as u32));
                 break;
             }
         }

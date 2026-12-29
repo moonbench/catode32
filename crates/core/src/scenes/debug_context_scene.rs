@@ -109,10 +109,10 @@ impl DebugContextScene {
         match u64::from_str_radix(trimmed, 16) {
             Ok(seed) => {
                 ctx.reseed(seed);
-                println!("[DebugContext] Reseeded to {:016X}", seed);
+                log!(Debug, "reseeded to {:016X}", seed);
             }
             Err(_) => {
-                println!("[DebugContext] Bad seed hex: {}", trimmed);
+                warn!(Debug, "bad seed hex: {}", trimmed);
             }
         }
     }
@@ -161,15 +161,15 @@ impl DebugContextScene {
         match what {
             PendingConfirm::ResetPlants => {
                 ctx.reset_plants_to_starter();
-                println!("[DebugContext] Plants reset to starter");
+                log!(Debug, "plants reset to starter");
             }
             PendingConfirm::ResetStats => {
                 ctx.reset_stats_to_defaults();
-                println!("[DebugContext] Stats reset to defaults");
+                log!(Debug, "stats reset to defaults");
             }
             PendingConfirm::FactoryReset => {
                 storage::erase_all();
-                println!("[DebugContext] Factory reset, rebooting");
+                log!(Debug, "factory reset, rebooting");
                 software_reset();
             }
         }

@@ -1415,6 +1415,7 @@ impl Behavior for PlayingBehavior {
 
         if self.rejecting {
             (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
+            log!(Cat, "refuses to play{}", if self.storm { ", and storms off" } else { "" });
             self.rejection_timeout = rand::rand_range_f32(&mut ctx.rng, 10.0, 20.0);
         }
     }
@@ -1436,6 +1437,7 @@ impl Behavior for PlayingBehavior {
 
         // Player-initiated stop. Pre-minimum sessions don't earn bonuses.
         if ctx.input.b_just_pressed {
+            log!(Cat, "play stopped by the player after {:.0} s", self.session_timer);
             if self.session_timer < PLAY_MIN_DURATION {
                 self.progress_v = 0.0;
             }
@@ -1492,7 +1494,13 @@ impl Behavior for PlayingBehavior {
             if let Some(tv) = self.variant.to_toy_variant() {
                 if let Some(idx) = ctx.find_toy(tv) {
                     let t = &mut ctx.toys[idx];
-                    t.durability = t.durability.saturating_sub(1);
+                    let had = t.durability;
+                    t.durability = had.saturating_sub(1);
+                    if had == 1 {
+                        log!(Cat, "{:?} has worn out", tv);
+                    } else {
+                        detail!(Cat, "{:?} wears to {}/{}", tv, t.durability, tv.max_durability());
+                    }
                 }
             }
         }

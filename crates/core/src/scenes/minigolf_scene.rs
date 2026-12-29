@@ -1154,6 +1154,7 @@ impl MiniGolfScene {
 
     fn start_round(&mut self, ctx: &mut GameContext) {
         self.confirm.close();
+        minigame::log_new(SceneId::MiniGolf);
         self.hole_no = 0;
         self.card = [0; HOLES];
         self.pars = [0; HOLES];
@@ -1180,6 +1181,7 @@ impl MiniGolfScene {
     fn finish_hole(&mut self, strokes: u8, text: &str) {
         self.card[self.hole_no] = strokes;
         self.session_holes += 1;
+        log!(Game, "MiniGolf: hole {} done, {} strokes (par {})", self.hole_no + 1, strokes, self.green.par);
         self.state = State::Sunk;
         self.timer = 0.0;
         self.popup.set_text(text, false, true);
@@ -1321,6 +1323,7 @@ impl MiniGolfScene {
             let rel = self.round_rel();
             self.session_bonus += if rel <= 0 { 3 } else if rel <= HOLES as i32 { 1 } else { 0 };
             self.state = State::Scorecard;
+            log!(Game, "MiniGolf: round over, {:+} to par", rel);
         }
     }
 

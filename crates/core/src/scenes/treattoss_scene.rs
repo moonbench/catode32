@@ -1312,6 +1312,7 @@ impl TreatTossScene {
     }
 
     fn start_round(&mut self, ctx: &mut GameContext) {
+        minigame::log_new(SceneId::TreatToss);
         let mut rng = ctx.rng;
         self.house.generate_into(&mut rng);
         ctx.rng = rng;
@@ -1687,6 +1688,7 @@ impl TreatTossScene {
         let p = paws(self.treat.x);
         let s = if found { score(p, self.spot.find, self.flight.tricks) } else { 0 };
         self.scores[self.throw_no] = Some(s);
+        log!(Game, "TreatToss: throw {} {}, score {}", self.throw_no + 1, if found { "found" } else { "lost" }, s);
         self.session_throws += 1;
         if found {
             self.session_found += 1;
@@ -1723,6 +1725,7 @@ impl TreatTossScene {
         if self.throw_no >= TREATS {
             self.state = State::RoundOver;
             self.new_best = minigame::record_best(&mut self.best, self.round_score);
+            log!(Game, "TreatToss: round over, score {}, best {}", self.round_score, self.best);
         } else {
             self.state = State::Aim;
             self.ready_throw();

@@ -77,6 +77,7 @@ pub fn on_weather_spell(ctx: &mut GameContext, weather: Weather, roll: u32) {
     let chance = damage_chance(station.age_days(ctx.day_number), weather);
     if roll % CHANCE_SCALE < chance {
         station.damaged = true;
+        log!(World, "the weather station broke in the {:?}", weather);
     }
 }
 

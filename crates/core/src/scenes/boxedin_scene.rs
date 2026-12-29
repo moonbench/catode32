@@ -891,6 +891,7 @@ impl BoxedInScene {
     }
 
     fn new_board(&mut self, ctx: &mut GameContext) {
+        minigame::log_level(SceneId::BoxedIn, "level", self.level_num as u32);
         let mut rng = ctx.rng;
         let (level, _) = generate(self.level_num, &mut rng);
         self.start = level;
@@ -935,6 +936,7 @@ impl BoxedInScene {
         self.session_levels += 1;
         self.session_coins += 1 + boxes as i32;
         self.state = State::Win;
+        minigame::log_end(SceneId::BoxedIn, minigame::End::Won, None, None);
         self.timer = 0.0;
         self.popup.set_text(t!("Boxed in!"), false, true);
     }

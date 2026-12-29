@@ -3,9 +3,8 @@
 
 mod panic;
 
-use catode32_core::{board, game::Game, hwtest, platform::watchdog, render::Renderer, storage};
+use catode32_core::{board, game::Game, hwtest, log, platform::watchdog, render::Renderer, storage};
 use esp_hal::{clock::CpuClock, main, timer::timg::TimerGroup};
-use esp_println::println;
 use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -61,8 +60,8 @@ fn main() -> ! {
     let hardware_test = hwtest::boot_requested(&board.buttons);
     let renderer = Renderer::new(board.i2c);
 
-    println!("catode32 v0.32.0 behavior framework");
-    println!("[Boot] Board: {}", board::config::SUMMARY);
+    log!(Boot, "catode32 v{}", env!("CARGO_PKG_VERSION"));
+    log!(Boot, "board: {}", board::config::SUMMARY);
 
     // Start the preemptive scheduler. The radio stack drives its event loop
     // on a task scheduled by esp-rtos, so the scheduler must be running
@@ -74,7 +73,7 @@ fn main() -> ! {
     // The test never touches storage, the save or the radios, so a cat on
     // the board is safe. It ends in a reset into a normal boot.
     if hardware_test {
-        println!("[Boot] Hardware test (A+B+Left+Right held)");
+        log!(Boot, "hardware test (A+B+Left+Right held)");
         hwtest::Standalone::new(renderer, board.buttons, board.led, board.analog).run();
     }
 

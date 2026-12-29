@@ -388,6 +388,30 @@ pub fn tick_plant(plant: &mut Plant, season: Season, weather: Weather) {
 // Global tick, called from LocationScene::update
 // ---------------------------------------------------------------------------
 
+/// Log what became of a plant that was at `was`.
+fn log_stage(plant: &Plant, was: PlantStage) {
+    let now = plant.stage;
+    let what = if now.is_dead() {
+        "died"
+    } else if now.is_wilted() {
+        if plant.aged { "is wilting: its season is over" } else { "is wilting: it needs water" }
+    } else if was.is_wilted() {
+        "recovered"
+    } else if now == PlantStage::Dormant {
+        "went dormant for the winter"
+    } else if was == PlantStage::Dormant {
+        "woke up for spring"
+    } else if was == PlantStage::Thriving {
+        "stopped thriving: its fertilizer is off"
+    } else {
+        "grew"
+    };
+    match plant.seed {
+        Some(seed) => log!(Plant, "{:?} {} in {:?} {} ({:?} -> {:?})", seed, plant.id, plant.scene, what, was, now),
+        None => log!(Plant, "{} in {:?} {} ({:?} -> {:?})", plant.id, plant.scene, what, was, now),
+    }
+}
+
 /// Advance every plant by however many in-game hours have elapsed since the
 /// last call. Caps at 24h to avoid runaway ticks after a long pause.
 pub fn tick_plants(ctx: &mut GameContext) {
@@ -407,7 +431,11 @@ pub fn tick_plants(ctx: &mut GameContext) {
     let weather = ctx.weather;
     for _ in 0..elapsed {
         for plant in ctx.plants.iter_mut() {
+            let was = plant.stage;
             tick_plant(plant, season, weather);
+            if plant.stage != was {
+                log_stage(plant, was);
+            }
         }
     }
     ctx.last_plant_tick_hour = Some(current_hour);

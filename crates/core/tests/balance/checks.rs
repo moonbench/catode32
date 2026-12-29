@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use catode32_core::behaviors::AUTO_SELECT_NAMES;
 use catode32_core::context::StatId;
 
 use crate::expectations::*;
@@ -71,7 +72,8 @@ macro_rules! need {
     };
 }
 
-pub fn run_checks(results: &[ScenarioResult]) -> Vec<Check> {
+/// `complete`: every scenario ran, not just the ones in BALANCE_ONLY.
+pub fn run_checks(results: &[ScenarioResult], complete: bool) -> Vec<Check> {
     let mut c = Checker {
         by_key: results.iter().map(|r| (r.scenario.key, r)).collect(),
         out: Vec::new(),
@@ -92,6 +94,7 @@ pub fn run_checks(results: &[ScenarioResult]) -> Vec<Check> {
     s5_leeway(&mut c);
     s7_body_language(&mut c, results);
     s8_check_ins(&mut c);
+    s9_all_used(&mut c, results, complete);
     s6_harness(&mut c, results);
     c.out
 }
@@ -687,4 +690,37 @@ fn s8_check_ins(c: &mut Checker) {
         return;
     }
     c.push(ID, T, false, problems, notes);
+}
+
+fn s9_all_used(c: &mut Checker, results: &[ScenarioResult], complete: bool) {
+    const ID: &str = "S9";
+    const T: &str = "Every behaviour gets used";
+    if !complete {
+        c.skip(ID, T, false);
+        return;
+    }
+    let mut time: HashMap<&str, f64> = HashMap::new();
+    for run in results.iter().flat_map(|r| &r.runs) {
+        for ((_, name), secs) in &run.behavior_time {
+            *time.entry(name).or_default() += secs;
+        }
+    }
+    let total: f64 = time.values().sum();
+    let mut shares: Vec<(&str, f64)> = AUTO_SELECT_NAMES
+        .iter()
+        .map(|id| (id.name(), time.get(id.name()).copied().unwrap_or(0.0) / total.max(1e-9)))
+        .collect();
+    shares.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(b.0)));
+    let problems: Vec<String> = shares
+        .iter()
+        .filter(|s| s.1 <= 0.0)
+        .map(|s| format!("The cat never did this in any scenario: {}", s.0))
+        .collect();
+    let rarest: Vec<String> = shares
+        .iter()
+        .filter(|s| s.1 > 0.0)
+        .take(3)
+        .map(|s| format!("{} {:.3}%", s.0, s.1 * 100.0))
+        .collect();
+    c.push(ID, T, false, problems, vec![format!("Rarest, by share of time: {}", rarest.join(", "))]);
 }

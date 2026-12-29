@@ -135,13 +135,13 @@ impl Game {
             context.wifi_peripheral = Some(wifi_peripheral);
         }
         let (reset_label, brownout) = persist::reset_reason();
-        println!("[Boot] Reset reason: {}", reset_label);
+        log!(Boot, "reset reason: {}", reset_label);
         context.last_reset_reason = reset_label;
         context.last_crash = persist::crash_take();
         if let Some(crash) = &context.last_crash {
-            println!("[Boot] Previous reset was a panic: {}", crash.msg);
+            warn!(Boot, "previous reset was a panic: {}", crash.msg);
             for pc in crash.pcs.iter() {
-                println!("[Boot]   at 0x{:08x}", pc);
+                warn!(Boot, "at 0x{:08x}", pc);
             }
         }
 
@@ -171,7 +171,7 @@ impl Game {
             Some((id, attempts)) if loaded && attempts < MAX_RESUME_ATTEMPTS => {
                 match SceneId::from_u8(id).filter(|s| s.resumable()) {
                     Some(scene) => {
-                        println!("[Boot] Resuming {:?} (attempt {})", scene, attempts + 1);
+                        log!(Boot, "resuming {:?} (attempt {})", scene, attempts + 1);
                         persist::intent_rearm(id, attempts + 1);
                         resumed = true;
                         scene
@@ -180,7 +180,7 @@ impl Game {
                 }
             }
             Some((id, attempts)) => {
-                println!("[Boot] Dropping intent {} after {} attempt(s)", id, attempts);
+                log!(Boot, "dropping intent {} after {} attempt(s)", id, attempts);
                 if loaded { SceneId::Inside } else { SceneId::Adoption }
             }
             None if loaded => SceneId::Inside,
@@ -202,14 +202,14 @@ impl Game {
             _ => None,
         };
         let next_scan = if brownout {
-            println!("[Boot] Brownout; deferring the first scan");
+            log!(Boot, "brownout; deferring the first scan");
             Some(Instant::now() + wifi_tracker::SCAN_INTERVAL)
         } else if let Some(us) = since_scan {
             let interval = wifi_tracker::SCAN_INTERVAL.as_micros();
-            println!("[Boot] Last scan {} s ago", us / 1_000_000);
+            log!(Boot, "last scan {} s ago", us / 1_000_000);
             (us < interval).then(|| Instant::now() + Duration::from_micros(interval - us))
         } else if context.scan_started {
-            println!("[Boot] Saved just before a scan; deferring the first scan");
+            log!(Boot, "saved just before a scan; deferring the first scan");
             Some(Instant::now() + wifi_tracker::SCAN_INTERVAL)
         } else {
             None
@@ -351,7 +351,7 @@ impl Game {
             #[cfg(not(deep_wake))]
             let deep = false;
             if deep {
-                println!("[Sleep] Idle on adoption; deep sleeping");
+                log!(Sleep, "idle on adoption; deep sleeping");
                 self.deep_sleep_pending = true;
             } else {
                 self.sleep_pending = true;
@@ -584,7 +584,7 @@ impl Game {
     fn handle_power_action(&mut self, action: PowerAction) {
         match action {
             PowerAction::Reboot => {
-                println!("[Power] Software reset");
+                log!(Power, "software reset");
                 // Persist state before the user-initiated reset so progress
                 // isn't lost. The reboot itself is the explicit action; the
                 // save is incidental.
@@ -599,11 +599,11 @@ impl Game {
                 // "Sleep" button just no-ops.
                 #[cfg(feature = "desktop")]
                 {
-                    println!("[Power] Light sleep ignored on desktop");
+                    log!(Power, "light sleep ignored on desktop");
                 }
                 #[cfg(not(feature = "desktop"))]
                 {
-                    println!("[Power] Light sleep (basic mode)");
+                    log!(Power, "light sleep (basic mode)");
                     // Defer to the transition path so the screen fades out
                     // before the sleep loop blocks.
                     if !self.transition.is_active() && !self.sleep_pending {
@@ -654,7 +654,7 @@ impl Game {
     /// player) or the player pressed B during the countdown.
     #[cfg(deep_wake)]
     fn enter_hibernate(&mut self) {
-        println!("[Power] Hibernating");
+        log!(Power, "hibernating");
         self.context.led.off();
         #[cfg(feature = "ble")]
         crate::social_link::suspend_for_sleep(&mut self.context);
@@ -662,9 +662,9 @@ impl Game {
         // With only stats and the like changed, the last save is kept as
         // is: repeated hibernating shouldn't wear the flash.
         if !save::needed_before_hibernate(&mut self.context) {
-            println!("[Power] Nothing new since the last save; not saving again");
+            log!(Power, "nothing new since the last save; not saving again");
         } else if !save::save(&mut self.context) {
-            println!("[Power] Save failed, not hibernating");
+            warn!(Power, "save failed, not hibernating");
             crate::hibernate::message(&mut self.renderer, t!("Couldn't save. Not hibernating."));
             self.cancel_hibernate();
             return;
@@ -676,7 +676,7 @@ impl Game {
             self.context.rng,
         );
         if !go {
-            println!("[Power] Hibernate cancelled");
+            log!(Power, "hibernate cancelled");
             self.cancel_hibernate();
             return;
         }
@@ -721,7 +721,7 @@ impl Game {
             sleep_manager::wait_buttons_stable_released_mask,
         };
 
-        println!("[Power] Entering deep sleep");
+        log!(Power, "entering deep sleep");
         self.context.led.off();
         self.renderer.clear();
         self.renderer.flush();
@@ -764,7 +764,7 @@ impl Game {
 
     #[cfg(feature = "desktop")]
     fn enter_deep_sleep(&mut self) -> ! {
-        println!("[Power] Deep sleep, exiting simulator");
+        log!(Power, "deep sleep, exiting simulator");
         self.renderer.clear();
         self.renderer.flush();
         std::process::exit(0)

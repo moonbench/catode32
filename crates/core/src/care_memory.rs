@@ -505,6 +505,8 @@ pub fn take_care(
     }
     let gave = changes.iter().any(|&(_, d)| d > 0.0);
     if gave {
+        // How much it counts: less, the more of the same it's had lately.
+        log!(Care, "{:?}, counts for {:.0}%", kind, fresh * 100.0);
         for &(ik, stat, amount) in IMPLIED {
             if ik == kind {
                 if let Some(i) = slot(stat) {

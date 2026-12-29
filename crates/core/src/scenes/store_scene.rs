@@ -15,7 +15,7 @@ use crate::{
     ui::popup::Popup,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum StoreAction {
     BuyFood(FoodItem, u8),
     BuyToy(ToyVariant, u8),
@@ -597,6 +597,17 @@ impl StoreScene {
     }
 
     fn handle_store_action(&mut self, ctx: &mut GameContext, action: StoreAction) -> Option<SceneId> {
+        let had = ctx.coins;
+        let to = self.carry_out(ctx, action);
+        if ctx.coins < had {
+            log!(Store, "{:?}: paid {} coins, {} left", action, had - ctx.coins, ctx.coins);
+        } else if !matches!(action, StoreAction::Leave) {
+            log!(Store, "{:?}: not bought ({} coins)", action, had);
+        }
+        to
+    }
+
+    fn carry_out(&mut self, ctx: &mut GameContext, action: StoreAction) -> Option<SceneId> {
         match action {
             StoreAction::Leave => return Some(ctx.last_main_scene),
 

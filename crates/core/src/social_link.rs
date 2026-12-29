@@ -124,7 +124,7 @@ pub fn stop_session(ctx: &mut GameContext, listen: Listen) {
         Listen::Passive => &mut s.passive,
     };
     if *count == 0 {
-        println!("[social] unbalanced stop_session");
+        warn!(Social, "unbalanced stop_session");
         return;
     }
     *count -= 1;
@@ -201,7 +201,7 @@ pub fn tick(ctx: &mut GameContext) {
             }
         }
         Status::Failed if ctx.social.owns_ble => {
-            println!("[social] radio failed to start; retrying later");
+            warn!(Social, "radio failed to start; retrying later");
             ble::stop();
             ctx.social.retry_at = now + RETRY_MS;
         }
@@ -286,7 +286,7 @@ fn post(ctx: &GameContext, dest: u16, data: &[u8]) {
         return;
     }
     let Some(frame) = OutFrame::new(dest, data) else {
-        println!("[social] frame too long: {} bytes", data.len());
+        warn!(Social, "frame too long: {} bytes", data.len());
         return;
     };
     // Presence and position only matter as their latest value; those ride
@@ -322,6 +322,7 @@ pub fn end_visit(ctx: &mut GameContext, notify_peer: bool) {
     let Some(mut visit) = ctx.visit.take() else {
         return;
     };
+    log!(Social, "playdate over after {:.0} s ({})", visit.play_time, if notify_peer { "we ended it" } else { "they left, or went quiet" });
     ctx.social.last_vst.set(None);
     // As the guest: our own world comes back. Either way the guest
     // walks home, and then each pet is in its own room again.

@@ -260,6 +260,11 @@ impl ReversiScene {
         scene
     }
 
+    fn start_game(&mut self) {
+        minigame::log_new(SceneId::Reversi);
+        self.reset_game();
+    }
+
     fn reset_game(&mut self) {
         // Against the other player both boards must match square for
         // square, and each side is the player on its own: the inviter's
@@ -362,14 +367,17 @@ impl ReversiScene {
         self.end_delay_timer = 0.0;
         if player > pet {
             self.state = State::PlayerWin;
+            minigame::log_end(SceneId::Reversi, minigame::End::Won, None, None);
             self.player_score += 1.0;
             self.character.set_pose(PoseId::LayingSideAnnoyed);
         } else if pet > player {
             self.state = State::PetWin;
+            minigame::log_end(SceneId::Reversi, minigame::End::Lost, None, None);
             self.pet_score += 1.0;
             self.character.set_pose(PoseId::LayingSideHappy);
         } else {
             self.state = State::Draw;
+            minigame::log_end(SceneId::Reversi, minigame::End::Drew, None, None);
             self.player_score += 0.5;
             self.pet_score += 0.5;
         }
@@ -608,7 +616,7 @@ impl ReversiScene {
                         if self.round_over() {
                             self.round_number += 1;
                         }
-                        self.reset_game();
+                        self.start_game();
                     }
                     ReversiAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
@@ -658,7 +666,7 @@ impl ReversiScene {
         self.player_score = 0.0;
         self.pet_score = 0.0;
         self.cursor_pos = 0;
-        self.reset_game();
+        self.start_game();
     }
 
     /// The lobby and the match, before the rest of `update`. `Some` ends
@@ -708,7 +716,7 @@ impl ReversiScene {
         let v = self.versus.as_mut()?;
         if over && v.go(next) {
             self.round_number = next;
-            self.reset_game();
+            self.start_game();
         }
         None
     }
@@ -736,7 +744,7 @@ impl Scene for ReversiScene {
         self.player_score = 0.0;
         self.pet_score = 0.0;
         self.intelligence = ctx.intelligence;
-        self.reset_game();
+        self.start_game();
         #[cfg(feature = "ble")]
         self.enter_versus(ctx);
     }
@@ -798,7 +806,7 @@ impl Scene for ReversiScene {
                         return None;
                     }
                     self.round_number += 1;
-                    self.reset_game();
+                    self.start_game();
                 }
             }
             State::PlayerTurn => {

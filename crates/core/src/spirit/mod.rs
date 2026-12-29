@@ -230,8 +230,8 @@ pub fn resume_after_boot(ctx: &mut GameContext) -> clock::BootGap {
     } else {
         ctx.spirit.visits.rhythm.roll_to(day);
     }
-    println!(
-        "[Spirit] Clock resumed at {} s ({:?}); continuous for {} s",
+    log!(
+        Spirit, "clock resumed at {} s ({:?}); continuous for {} s",
         ctx.spirit.clock.secs(),
         gap,
         ctx.spirit.clock.continuous_secs()

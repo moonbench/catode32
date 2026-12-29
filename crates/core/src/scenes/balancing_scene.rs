@@ -365,6 +365,7 @@ impl BalancingScene {
     }
 
     fn reset_round(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::BalancingAct);
         self.rows[0] = Row { x: ((DISPLAY_W - BASE_W as i32) / 2) as i16, w: BASE_W };
         self.height = 1;
         self.cam = 0.0;
@@ -563,6 +564,7 @@ impl BalancingScene {
                     self.state = State::GameOver;
                     let score = self.score();
                     let new_best = minigame::record_best(&mut self.best, score);
+                    minigame::log_end(SceneId::BalancingAct, minigame::End::Lost, Some(score), Some(self.best));
                     self.set_result_text(new_best);
                 }
             }

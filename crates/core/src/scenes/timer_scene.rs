@@ -66,7 +66,7 @@ pub fn interval_at(work_s: u32, rest_s: u32, rounds: u8, elapsed_ms: u64) -> Opt
     None
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mode {
     Stopwatch,
     Countdown,
@@ -210,7 +210,10 @@ impl TimerScene {
             MenuResult::Action(action) => {
                 self.menu_active = false;
                 match action {
-                    TimerAction::Reset => self.reset(),
+                    TimerAction::Reset => {
+                        log!(Tool, "Timer: reset");
+                        self.reset();
+                    }
                     TimerAction::Exit => return Some(tool::exit_scene(ctx)),
                 }
             }
@@ -226,6 +229,12 @@ impl TimerScene {
             self.started_ms = self.now;
             self.running = true;
         }
+        log!(
+            Tool, "Timer: {:?} {} at {} s",
+            self.mode(),
+            if self.running { "started" } else { "paused" },
+            self.elapsed() / 1000
+        );
     }
 
     fn lap(&mut self) {
@@ -277,6 +286,7 @@ impl TimerScene {
                         self.running = false;
                         self.banked_ms = self.countdown_ms();
                         self.alarm_since = Some(self.now);
+                        log!(Tool, "Timer: {:?} finished", self.mode());
                     } else {
                         phase_left = Some(left);
                     }
@@ -297,6 +307,7 @@ impl TimerScene {
                             self.running = false;
                             self.banked_ms = self.interval_total_ms();
                             self.alarm_since = Some(self.now);
+                        log!(Tool, "Timer: {:?} finished", self.mode());
                         }
                     }
                 }
@@ -477,6 +488,7 @@ impl Scene for TimerScene {
             if a {
                 self.toggle_run();
             } else if b {
+                log!(Tool, "Timer: reset");
                 self.reset();
             }
         }

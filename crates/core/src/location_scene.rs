@@ -163,7 +163,7 @@ impl SuspendedPet {
         self.active = false;
         ctx.perch = self.perch;
         ctx.in_cat_bed = self.in_cat_bed;
-        println!("[Resume] Dropping {} from {:?}", self.behavior.id().name(), self.scene);
+        log!(Cat, "gives up {} in {:?}, the player was away too long", self.behavior.id().name(), self.scene);
         self.behavior.abort(ctx);
     }
 }
@@ -360,7 +360,7 @@ impl LocationScene {
         );
         if calm {
             ctx.pending_scan_sniff = false;
-            println!("[WiFi] Scan sniff");
+            log!(Pick, "sniffing the air (scan)");
             self.behaviors
                 .trigger(NextBehavior::Sniffing, ctx, &mut self.character);
         }
@@ -978,7 +978,8 @@ impl LocationScene {
                 // Cap to 16 plants per scene.
                 let scene_count = ctx.plants.iter().filter(|p| p.scene == self.scene_id).count();
                 if scene_count < 16 {
-                    let _ = place_empty_pot(ctx, self.scene_id, layer, x, y_snap, pot);
+                    let placed = place_empty_pot(ctx, self.scene_id, layer, x, y_snap, pot);
+                    log!(Plant, "{:?} pot placed in {:?}: {}", pot, self.scene_id, done(placed.is_some()));
                 }
             }
             PlacementKind::Ground => {
@@ -986,7 +987,8 @@ impl LocationScene {
                     let scene_count =
                         ctx.plants.iter().filter(|p| p.scene == self.scene_id).count();
                     if scene_count < 16 {
-                        let _ = plant_in_ground(ctx, self.scene_id, layer, x, y_snap, seed);
+                        let planted = plant_in_ground(ctx, self.scene_id, layer, x, y_snap, seed);
+                        log!(Plant, "{:?} planted in the ground in {:?}: {}", seed, self.scene_id, done(planted.is_some()));
                     }
                 }
             }
@@ -995,11 +997,13 @@ impl LocationScene {
                     let scene_count =
                         ctx.plants.iter().filter(|p| p.scene == self.scene_id).count();
                     if scene_count < 16 {
-                        let _ = plant_in_ground(ctx, self.scene_id, layer, x, y_snap, seed);
+                        let planted = plant_in_ground(ctx, self.scene_id, layer, x, y_snap, seed);
+                        log!(Plant, "{:?} planted in the ground in {:?}: {}", seed, self.scene_id, done(planted.is_some()));
                     }
                 }
             }
             PlacementKind::Move { plant_id, .. } => {
+                log!(Plant, "#{} moved to {:?}", plant_id, self.scene_id);
                 move_plant(ctx, plant_id, self.scene_id, layer, x, y_snap);
             }
         }
@@ -1060,6 +1064,7 @@ impl LocationScene {
         ctx: &mut GameContext,
         action: LocationAction,
     ) -> Option<SceneId> {
+        log_action(ctx, action);
         match action {
             LocationAction::Affection(variant) => {
                 self.behaviors.trigger(
@@ -1127,7 +1132,6 @@ impl LocationScene {
                 ctx.store_section = Some(section);
                 return Some(SceneId::Store);
             }
-            LocationAction::GoToVet => return Some(SceneId::Vet),
             LocationAction::Stargaze => return Some(SceneId::StarMap),
             LocationAction::Gaze => return Some(SceneId::CrystalBall),
             // The bathroom sees it's empty and sparkles.
@@ -1404,6 +1408,41 @@ pub use plant_system::scene_plant_health_score as plant_health;
 /// `draw_sky`: it blacks out everything outside the opening (tall sky
 /// sprites such as the balloon or plane included), then draws the frame and a
 /// filled sill. `win_sx` is the opening's left edge on screen.
+fn done(ok: bool) -> &'static str {
+    if ok { "done" } else { "couldn't" }
+}
+
+/// Log what the player asked for, as they asked: before it's carried out,
+/// with what they have.
+fn log_action(ctx: &GameContext, action: LocationAction) {
+    match action {
+        LocationAction::Eat(food) => {
+            log!(Player, "feeds {:?} ({} in stock)", food, ctx.food_stock[food as usize]);
+        }
+        LocationAction::Play(crate::behavior::PlayVariant::Hand) => log!(Player, "plays, by hand"),
+        LocationAction::Play(toy) => {
+            let left = toy.to_toy_variant().and_then(|t| ctx.find_toy(t)).map_or(0, |i| ctx.toys[i].durability);
+            log!(Player, "plays with {:?} ({} uses left in it)", toy, left);
+        }
+        LocationAction::Train(kind) => log!(Player, "trains {:?}", kind),
+        LocationAction::Affection(v) => log!(Player, "gives affection: {:?}", v),
+        LocationAction::Attention(v) => log!(Player, "gets its attention: {:?}", v),
+        LocationAction::Groom => log!(Player, "grooms the cat"),
+        LocationAction::Medicine => log!(Player, "gives medicine ({} in stock)", ctx.medicine),
+        LocationAction::CleanLitterbox => {
+            log!(Player, "cleans the litterbox ({} uses in it)", ctx.litterbox.uses);
+        }
+        LocationAction::Wear(Some(id)) => log!(Player, "puts the {:?} on the cat", id),
+        LocationAction::Wear(None) => log!(Player, "takes off what the cat is wearing"),
+        LocationAction::Stargaze => log!(Player, "looks through the telescope"),
+        LocationAction::Gaze => log!(Player, "looks into the crystal ball"),
+        LocationAction::GoToStore(section) => log!(Player, "goes to the store, for {:?}", section),
+        LocationAction::GoHome => log!(Player, "ends the trip"),
+        LocationAction::Gardening(GardeningAction::InspectDismiss) => {}
+        LocationAction::Gardening(a) => log!(Player, "gardening: {:?}", a),
+    }
+}
+
 pub fn draw_window_cutout(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
     draw_window_cutout_with(renderer, win_sx, win_y, win_w, win_h, true);
 }

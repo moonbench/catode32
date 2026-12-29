@@ -359,6 +359,7 @@ impl Scene for LifeScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
+        log!(Game, "Life: {} cells edited, {} generations run", self.cells_edited, self.generations_run);
         rewards(self.cells_edited as u32, self.generations_run as u32).apply(ctx);
     }
 

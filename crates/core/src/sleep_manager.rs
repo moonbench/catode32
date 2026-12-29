@@ -83,7 +83,7 @@ fn catch_up(
     let mut steps = 0;
     while sim_time.elapsed() >= step {
         if steps == MAX_CATCH_UP_STEPS {
-            println!("[Sleep] Catch-up backlog dropped");
+            warn!(Sleep, "catch-up backlog dropped");
             *sim_time = Instant::now();
             break;
         }
@@ -205,7 +205,7 @@ impl SleepManager {
         scene_manager: &mut SceneManager,
         time_system: &mut TimeSystem,
     ) {
-        println!("[Sleep] Entering basic sleep");
+        log!(Sleep, "entering basic sleep");
         self.sleeping = true;
         renderer.power_off();
         // Pet-to-pet listening powers down for the duration, so a pet left
@@ -253,7 +253,7 @@ impl SleepManager {
         // before the press isn't lost.
         catch_up(ctx, buttons, scene_manager, time_system, &mut sim_time);
 
-        println!("[Sleep] Waking from basic sleep");
+        log!(Sleep, "waking from basic sleep");
         #[cfg(feature = "ble")]
         crate::social_link::resume_after_sleep(ctx);
         self.sleeping = false;

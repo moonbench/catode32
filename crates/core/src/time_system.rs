@@ -254,11 +254,14 @@ impl TimeSystem {
         ctx.time_hours = (new_hours_raw % 24) as u8;
         ctx.time_minutes = (total_minutes % 60) as u8;
 
-        if new_hours_raw >= 24 {
+        let new_day = new_hours_raw >= 24;
+        if new_day {
             ctx.day_number += new_hours_raw / 24;
             ctx.moon_phase = moon_phase_for_day(ctx.day_number);
             ctx.season = Season::for_day(ctx.day_number, ctx.season_offset);
         }
+
+        crate::log::set_clock(ctx.day_number, ctx.time_hours, ctx.time_minutes);
 
         let current_hour = ctx.time_hours as i8;
         if current_hour != self.last_temp_hour {
@@ -271,6 +274,13 @@ impl TimeSystem {
                 ctx.pet_seed as u32,
             );
             ctx.temp_history.record(ctx.day_number, ctx.temperature);
+        }
+
+        if new_day {
+            log!(
+                World, "a new day: {:?}, {:?}, {:.0} C, moon {}",
+                ctx.season, ctx.weather, ctx.temperature, MOON_PHASES[ctx.moon_phase as usize % MOON_PHASES.len()]
+            );
         }
 
         self.weather_system.update(mins_to_add, ctx);

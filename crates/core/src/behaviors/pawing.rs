@@ -302,7 +302,7 @@ impl Behavior for PawingBehavior {
         self.bouts_total = rand::rand_range_u32(&mut ctx.rng, 1, 3) as u8;
         self.pause_duration = rand::rand_range_f32(&mut ctx.rng, 0.8, 1.6);
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 2.0);
-        println!("Pawing at {:?}", self.target);
+        log!(Cat, "pawing at: {:?}", self.target.kind);
         if common::distance_to(character, self.target.stand_x) <= 1 {
             self.start_bout(ctx, character);
         } else {

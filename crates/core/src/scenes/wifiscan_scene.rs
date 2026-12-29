@@ -176,6 +176,7 @@ impl WifiScanScene {
                 self.next_scan_ms = now_ms() + TRACK_INTERVAL_MS;
                 ctx.keep_awake = true;
                 self.state = State::Detail;
+                log!(Tool, "WifiScanner: tracking a network on channel {}", channel);
             }
             Err(e) => self.state = State::Error(e),
         }

@@ -601,6 +601,7 @@ impl ScratchScene {
     }
 
     fn new_game(&mut self, ctx: &mut GameContext) {
+        minigame::log_new(SceneId::Scratch);
         #[cfg(feature = "ble")]
         if let Some(v) = &self.versus {
             self.rack_rng = v.m.round_seed(self.game_no);
@@ -780,6 +781,12 @@ impl ScratchScene {
             self.session_wins += 1;
         }
         self.over = Some((winner, lost_by));
+        log!(
+            Game, "Scratch: {}{}, games {}-{}",
+            if winner == PLAYER { "won" } else { "lost" },
+            if lost_by.is_some() { " on a foul" } else { "" },
+            self.wins[PLAYER as usize], self.wins[PET as usize]
+        );
         self.set_over_popup();
         self.group_line = None;
         self.state = State::GameOver;

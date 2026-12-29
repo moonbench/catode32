@@ -86,7 +86,7 @@ const ARROW_GAP: i32 = 2;
 /// Right of the selector, clear of the right arrow.
 const LOCK_X: i32 = SEL_X + SEL_W + 9;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Difficulty {
     Easy,
     Normal,
@@ -209,6 +209,7 @@ impl SudokatScene {
     }
 
     fn new_board(&mut self, ctx: &mut GameContext) {
+        log!(Game, "Sudokat: new {:?} board", self.difficulty);
         let mut rng = ctx.rng;
         self.givens = generate(self.difficulty, &mut rng);
         ctx.rng = rng;
@@ -249,6 +250,7 @@ impl SudokatScene {
         let cells = self.cells();
         if is_solved(&cells) {
             self.state = State::Won;
+            minigame::log_end(SceneId::Sudokat, minigame::End::Won, None, None);
             self.session_points += self.difficulty.points();
             let mut text: String<48> = String::new();
             let _ = text.push_str(t!("Well done!"));

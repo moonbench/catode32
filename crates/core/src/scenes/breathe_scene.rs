@@ -217,6 +217,7 @@ impl Scene for BreatheScene {
                 self.started_ms = self.now;
             }
             self.running = !self.running;
+            log!(Tool, "Breathe: pattern {} {}", self.pattern + 1, if self.running { "started" } else { "paused" });
         }
         if buttons.was_just_pressed(Button::B) {
             self.reset();

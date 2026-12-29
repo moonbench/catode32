@@ -72,7 +72,7 @@ impl Oled {
     /// Detect the controller, log it, and initialise the panel.
     pub fn new(mut i2c: I2c<'static, Blocking>) -> Result<Self, Error> {
         let (ctrl, status) = detect(&mut i2c);
-        crate::println!("[Boot] OLED: {:?} (status 0x{:02X})", ctrl, status);
+        crate::log!(Boot, "OLED: {:?} (status 0x{:02X})", ctrl, status);
         let mut oled = Self {
             i2c,
             ctrl,

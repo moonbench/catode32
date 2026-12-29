@@ -64,7 +64,7 @@ enum Page {
     Wardrobe,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum GardeningAction {
     PlacePot(PotKind),
     PlantSeedInPot(SeedKind),
@@ -84,7 +84,7 @@ pub enum GardeningAction {
     InspectDismiss,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum LocationAction {
     Affection(AffectionVariant),
     Attention(AttentionVariant),
@@ -95,8 +95,6 @@ pub enum LocationAction {
     Medicine,
     /// Open the store on the given section.
     GoToStore(crate::scenes::store_scene::StoreSection),
-    /// Open the vet (for medicine).
-    GoToVet,
     /// Look through the treehouse telescope: the star map.
     Stargaze,
     /// Look into the crystal ball on the bedroom dresser.
@@ -525,10 +523,6 @@ fn build_page(
                 });
             }
             push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Food)), None, None);
-            // Medicine is sold at the vet: point a sick pet's owner there.
-            if ctx.medicine == 0 && ctx.sickness > 0.0 {
-                push_item(items, t!("Vet..."), None, Some(LocationAction::GoToVet), None, None);
-            }
         }
         Page::FeedMeals => {
             push_food_items(items, ctx, true);

@@ -136,6 +136,11 @@ impl TicTacToeScene {
         scene
     }
 
+    fn start_game(&mut self) {
+        minigame::log_new(SceneId::TicTacToe);
+        self.reset_game();
+    }
+
     fn reset_game(&mut self) {
         self.board_size = if self.round_number < 3 {
             3
@@ -277,6 +282,7 @@ impl TicTacToeScene {
 
     fn resolve_draw(&mut self) {
         self.state = State::Draw;
+        minigame::log_end(SceneId::TicTacToe, minigame::End::Drew, None, None);
         self.end_delay_timer = 0.0;
         self.draw_winner = EMPTY;
         if self.board_size > 3 {
@@ -457,6 +463,7 @@ impl TicTacToeScene {
             if let Some(li) = self.check_winner(PET) {
                 self.winning_line = Some(li);
                 self.state = State::PetWin;
+                minigame::log_end(SceneId::TicTacToe, minigame::End::Lost, None, None);
                 self.pet_score += 1.0;
                 self.end_delay_timer = 0.0;
                 self.character.set_pose(PoseId::LayingSideHappy);
@@ -478,6 +485,7 @@ impl TicTacToeScene {
         if let Some(li) = self.check_winner(PLAYER) {
             self.winning_line = Some(li);
             self.state = State::PlayerWin;
+            minigame::log_end(SceneId::TicTacToe, minigame::End::Won, None, None);
             self.player_score += 1.0;
             self.end_delay_timer = 0.0;
             self.character.set_pose(PoseId::LayingSideAnnoyed);
@@ -617,7 +625,7 @@ impl TicTacToeScene {
                         if self.round_over() {
                             self.round_number += 1;
                         }
-                        self.reset_game();
+                        self.start_game();
                     }
                     TicTacToeAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
@@ -656,7 +664,7 @@ impl TicTacToeScene {
         self.round_number = 0;
         self.player_score = 0.0;
         self.pet_score = 0.0;
-        self.reset_game();
+        self.start_game();
     }
 
     /// The lobby and the match, before the rest of `update`. `Some` ends
@@ -705,7 +713,7 @@ impl TicTacToeScene {
         let v = self.versus.as_mut()?;
         if over && v.go(next) {
             self.round_number = next;
-            self.reset_game();
+            self.start_game();
         }
         None
     }
@@ -731,7 +739,7 @@ impl Scene for TicTacToeScene {
         self.round_number = 0;
         self.player_score = 0.0;
         self.pet_score = 0.0;
-        self.reset_game();
+        self.start_game();
         #[cfg(feature = "ble")]
         self.enter_versus(ctx);
         #[cfg(not(feature = "ble"))]
@@ -790,7 +798,7 @@ impl Scene for TicTacToeScene {
                     return None;
                 }
                 self.round_number += 1;
-                self.reset_game();
+                self.start_game();
             }
             return None;
         }

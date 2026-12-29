@@ -334,6 +334,7 @@ impl DiceScene {
                 }
                 let result = pick_in_range(self.range[0], self.range[1], &mut ctx.rng);
                 self.range_result = Some(result);
+                log!(Tool, "Dice: {} from {} to {}", result, self.range[0], self.range[1]);
                 self.range_shown = result;
             }
         }
@@ -344,6 +345,7 @@ impl DiceScene {
     fn start_dice(&mut self, ctx: &mut GameContext) {
         let sides = self.sides();
         let values = roll(self.dice_count, sides, &mut ctx.rng);
+        log!(Tool, "Dice: {}d{} rolls {:?}", self.dice_count, sides, &values[..]);
         let (w, h) = self.die_size();
         self.dice.clear();
         for (i, &value) in values.iter().enumerate() {
@@ -364,6 +366,7 @@ impl DiceScene {
 
     fn start_coins(&mut self, ctx: &mut GameContext) {
         let results = flip(self.coin_count, &mut ctx.rng);
+        log!(Tool, "Dice: {} coins, {} heads", results.len(), results.iter().filter(|&&h| h).count());
         let n = results.len();
         let per_row = if n <= 3 { n } else { 3 };
         let rows = n.div_ceil(per_row);

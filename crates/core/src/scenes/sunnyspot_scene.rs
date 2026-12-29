@@ -256,6 +256,7 @@ impl SunnySpotScene {
     /// bank share its last list; a board drawn from the list just played
     /// is never the one just played.
     fn load_puzzle(&mut self, rng: &mut u32) {
+        minigame::log_level(SceneId::SunnySpot, "level", self.level as u32);
         let list = (self.level as usize).clamp(1, LEVELS.len()) - 1;
         let puzzles = LEVELS[list].puzzles;
         let count = puzzles.len() as u32;
@@ -364,6 +365,7 @@ impl SunnySpotScene {
 
     fn finish(&mut self) {
         self.state = State::Won;
+        minigame::log_end(SceneId::SunnySpot, minigame::End::Won, None, None);
         self.session_points += board_points(self.puzzle.layout.n);
 
         let mut text: String<64> = String::new();

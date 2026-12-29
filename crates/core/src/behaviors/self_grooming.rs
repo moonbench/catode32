@@ -63,7 +63,7 @@ pub fn post_meal_groom(ctx: &mut GameContext) -> Option<NextBehavior> {
     if common::sick_blocks(BehaviorId::SelfGrooming, ctx) || ctx.energy <= 15.0 {
         return None;
     }
-    println!("[PostMeal] Grooming");
+    log!(Pick, "washing up after its meal");
     Some(NextBehavior::SelfGrooming(true))
 }
 

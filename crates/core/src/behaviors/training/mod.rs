@@ -268,10 +268,18 @@ impl TrainingBehavior {
         self.rounds_done += 1;
         self.pose_id = outcome_pose(outcome);
         self.phase = Phase::Feedback(outcome);
+        log!(
+            Cat, "{:?} training, round {} of {}: {}",
+            self.kind,
+            self.rounds_done,
+            self.game.rounds(),
+            if outcome == Outcome::Hit { "got it" } else { "missed" }
+        );
         self.phase_timer = 0.0;
     }
 
     fn start_cooldown(&mut self, ctx: &mut GameContext, character: &mut Character) {
+        log!(Cat, "{:?} training done: {}/{}", self.kind, self.hits, self.rounds_done);
         self.phase = Phase::CoolingDown;
         self.phase_timer = 0.0;
         self.pose_id = PoseId::SittingSideLookingDown;
@@ -342,6 +350,7 @@ impl Behavior for TrainingBehavior {
         if self.rejected {
             self.phase = Phase::Rejecting;
             (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
+            log!(Cat, "refuses to train{}", if self.storm { ", and storms off" } else { "" });
             return;
         }
 
@@ -386,6 +395,7 @@ impl Behavior for TrainingBehavior {
         }
         if ctx.input.b_just_pressed {
             self.quit = true;
+            log!(Cat, "training stopped by the player: {}/{}", self.hits, self.rounds_done);
             return BehaviorState::Completed;
         }
 

@@ -147,7 +147,8 @@ crate::dispatch_enum! {
 // Auto-selection
 // ---------------------------------------------------------------------------
 
-const AUTO_SELECT_NAMES: &[BehaviorId] = &[
+/// Every behaviour the cat can pick by itself.
+pub const AUTO_SELECT_NAMES: &[BehaviorId] = &[
     BehaviorId::Sleeping,
     BehaviorId::Napping,
     BehaviorId::Zoomies,
@@ -206,7 +207,7 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
         && can_trigger(BehaviorId::Meandering, ctx)
         && rand::rand_f32(&mut ctx.rng) <= meander_p
     {
-        println!("\x1b[32mRandomly meandering....\x1b[0m");
+        log!(Pick, "meandering, on a whim");
         return NextBehavior::Meandering;
     }
 
@@ -214,7 +215,7 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     if let Some(next) = common::auto_select_scene_exit(ctx) {
         if let NextBehavior::GoTo(p) = &next {
             if let Some(dest) = p.pending_scene {
-                println!("\x1b[32mScene exit -> {:?}\x1b[0m", dest);
+                log!(Pick, "off to {:?}", dest);
             }
         }
         return next;
@@ -225,30 +226,21 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
         && ctx.serenity > 25.0
         && rand::rand_f32(&mut ctx.rng) < (ctx.serenity - 25.0) / 150.0
     {
-        println!(
-            "\x1b[32mStaying idle (serenity: {:.1})\x1b[0m",
-            ctx.serenity
-        );
+        log!(Pick, "staying put (serenity {:.0})", ctx.serenity);
         return NextBehavior::Idle;
     }
-
-    println!(
-        "--------------------------------------------------------------------------------"
-    );
 
     // Gather eligible candidates.
     let mut candidates: heapless::Vec<(BehaviorId, u32), { AUTO_SELECT_NAMES.len() }> = heapless::Vec::new();
     for &id in AUTO_SELECT_NAMES {
         if common::sick_blocks(id, ctx) {
-            println!(
-                "[Sickness] Blocking '{}' (sickness={:.2})",
-                id.name(),
-                ctx.sickness
-            );
+            detail!(Pick, "  {}: too sick", id.name());
             continue;
         }
         if !can_trigger(id, ctx) {
-            print_skip_reason(id, ctx);
+            if crate::log::VERBOSE {
+                log_skip_reason(id, ctx);
+            }
             continue;
         }
         let mut p = priority(id, ctx);
@@ -266,30 +258,9 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     }
 
     if candidates.is_empty() {
-        println!(
-            "--------------------------------------------------------------------------------"
-        );
+        log!(Pick, "idle, nothing else it can do");
         return NextBehavior::Idle;
     }
-
-    // Per-candidate priority dump, ascending so the lowest (most likely) is first.
-    let mut sorted = candidates.clone();
-    sorted.sort_unstable_by_key(|e| e.1);
-    for (id, p) in sorted.iter() {
-        if let Some(idx) = ctx.recent_index(*id) {
-            println!(
-                ">> {}: priority= {} (+{} recency)",
-                id.name(),
-                p,
-                50 - (idx as i32) * 10
-            );
-        } else {
-            println!(">> {}: priority= {}", id.name(), p);
-        }
-    }
-    println!(
-        "--------------------------------------------------------------------------------"
-    );
 
     // Bin priorities (ceil to nearest 10) and randomly pick within the lowest bin.
     let mut best_bin = u32::MAX;
@@ -307,17 +278,8 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     }
     let pick = rand::rand_range_u32(&mut ctx.rng, 0, (tied.len() - 1) as u32) as usize;
     let chosen = tied[pick];
-    if tied.len() > 1 {
-        let mut names: heapless::Vec<&'static str, 16> = heapless::Vec::new();
-        for id in tied.iter() {
-            let _ = names.push(id.name());
-        }
-        println!(
-            ">> Selected: {} (from bin tied at {}: {:?})",
-            chosen.name(),
-            best_bin,
-            &names[..]
-        );
+    if crate::log::on() {
+        log_pick(chosen, &candidates, ctx);
     }
     if chosen == BehaviorId::Playing {
         let solo = playing::solo_toys_in_inventory(ctx);
@@ -347,64 +309,121 @@ pub fn auto_select(ctx: &mut GameContext) -> NextBehavior {
     to_next_default(chosen)
 }
 
-fn print_skip_reason(id: BehaviorId, ctx: &GameContext) {
+/// Log what it picked, the likeliest others (lowest first), and what in its
+/// inner life leaned on the choice.
+#[inline(never)]
+fn log_pick(chosen: BehaviorId, candidates: &[(BehaviorId, u32)], ctx: &GameContext) {
+    use crate::log::Show;
+    let recent = |id| ctx.recent_index(id).map_or(0, |i| (50 - i as i32 * 10).max(0));
+    if crate::log::VERBOSE {
+        for &(id, p) in candidates {
+            match recent(id) {
+                0 => log!(Pick, "  {}: {}", id.name(), p),
+                r => log!(Pick, "  {}: {} (including {} for doing it lately)", id.name(), p, r),
+            }
+        }
+    }
+    // The next lowest after `(p, i)`, in order, leaving out the pick.
+    let after = |last: Option<(u32, usize)>| {
+        candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.0 != chosen)
+            .map(|(i, c)| (c.1, i))
+            .filter(|&k| last.is_none_or(|l| k > l))
+            .min()
+    };
+    let first = after(None);
+    let second = first.and_then(|k| after(Some(k)));
+    let p = candidates.iter().find(|c| c.0 == chosen).map_or(0, |c| c.1);
+    let leans = crate::spirit::affect::leans(chosen, ctx);
+    // It picks by a roll among those level with the lowest, in tens.
+    let bin = |p: u32| p.div_ceil(10);
+    log!(
+        Pick, "{} ({}){}{}",
+        chosen.name(),
+        p,
+        Show(|f| {
+            let mut last = "";
+            for (q, i) in [first, second].into_iter().flatten() {
+                let word = if bin(q) == bin(p) { " level with" } else { " over" };
+                write!(f, "{} {} {}", if word == last { "," } else { word }, candidates[i].0.name(), q)?;
+                last = word;
+            }
+            Ok(())
+        }),
+        Show(|f| {
+            // For it is plus, against it minus.
+            let mut sep = "; leaning:";
+            for (name, lean) in leans {
+                if lean.abs() >= 0.03 {
+                    write!(f, "{} {} {:+.2}", sep, name, lean)?;
+                    sep = ",";
+                }
+            }
+            Ok(())
+        })
+    );
+}
+
+fn log_skip_reason(id: BehaviorId, ctx: &GameContext) {
     match id {
-        BehaviorId::Sleeping => println!("Skipping sleeping. Energy: {:6.4}", ctx.energy),
-        BehaviorId::Napping => println!("Skipping napping. Energy: {:6.4}", ctx.energy),
-        BehaviorId::Zoomies => println!(
-            "Skipping zoomies. Energy: {:6.4}, Playfulness: {:6.4}",
+        BehaviorId::Sleeping => log!(Pick, "  sleeping: can't. Energy: {:6.4}", ctx.energy),
+        BehaviorId::Napping => log!(Pick, "  napping: can't. Energy: {:6.4}", ctx.energy),
+        BehaviorId::Zoomies => log!(
+            Pick, "  zoomies: can't. Energy: {:6.4}, Playfulness: {:6.4}",
             ctx.energy, ctx.playfulness
         ),
-        BehaviorId::Vocalizing => println!(
-            "Skipping vocalizing. Energy: {:6.4}, Playfulness: {:6.4}, Fullness: {:6.4}, Comfort: {:6.4}, Fulfillment: {:6.4}, Affection: {:6.4}, Sociability: {:6.4}",
+        BehaviorId::Vocalizing => log!(
+            Pick, "  vocalizing: can't. Energy: {:6.4}, Playfulness: {:6.4}, Fullness: {:6.4}, Comfort: {:6.4}, Fulfillment: {:6.4}, Affection: {:6.4}, Sociability: {:6.4}",
             ctx.energy, ctx.playfulness, ctx.fullness, ctx.comfort, ctx.fulfillment, ctx.affection, ctx.sociability
         ),
-        BehaviorId::Hunting => println!(
-            "Skipping hunting. Energy: {:6.4}, Playfulness: {:6.4}, Fullness: {:6.4}",
+        BehaviorId::Hunting => log!(
+            Pick, "  hunting: can't. Energy: {:6.4}, Playfulness: {:6.4}, Fullness: {:6.4}",
             ctx.energy, ctx.playfulness, ctx.fullness
         ),
-        BehaviorId::Playing => println!("Skipping playing. Playfulness: {:6.4} or no solo toys.", ctx.playfulness),
-        BehaviorId::Investigating => println!("Skipping investigating. Curiosity: {:6.4}", ctx.curiosity),
-        BehaviorId::Pawing => println!(
-            "Skipping pawing. Energy: {:6.4}, Playfulness: {:6.4}, Manners: {:6.4} or nothing to paw at.",
+        BehaviorId::Playing => log!(Pick, "  playing: can't. Playfulness: {:6.4} or no solo toys.", ctx.playfulness),
+        BehaviorId::Investigating => log!(Pick, "  investigating: can't. Curiosity: {:6.4}", ctx.curiosity),
+        BehaviorId::Pawing => log!(
+            Pick, "  pawing: can't. Energy: {:6.4}, Playfulness: {:6.4}, Manners: {:6.4} or nothing to paw at.",
             ctx.energy, ctx.playfulness, ctx.manners
         ),
-        BehaviorId::Sniffing => println!("Skipping sniffing. Curiosity: {:6.4}", ctx.curiosity),
-        BehaviorId::Observing => println!("Skipping observing. Curiosity: {:6.4}", ctx.curiosity),
-        BehaviorId::SelfGrooming => println!(
-            "Skipping self grooming. Cleanliness: {:6.4}, Energy: {:6.4}",
+        BehaviorId::Sniffing => log!(Pick, "  sniffing: can't. Curiosity: {:6.4}", ctx.curiosity),
+        BehaviorId::Observing => log!(Pick, "  observing: can't. Curiosity: {:6.4}", ctx.curiosity),
+        BehaviorId::SelfGrooming => log!(
+            Pick, "  self grooming: can't. Cleanliness: {:6.4}, Energy: {:6.4}",
             ctx.cleanliness, ctx.energy
         ),
-        BehaviorId::Stretching => println!("Skipping stretching. Comfort: {:6.2}", ctx.comfort),
-        BehaviorId::Pacing => println!(
-            "Skipping pacing. Comfort: {:6.4}, Serenity: {:6.4}",
+        BehaviorId::Stretching => log!(Pick, "  stretching: can't. Comfort: {:6.2}", ctx.comfort),
+        BehaviorId::Pacing => log!(
+            Pick, "  pacing: can't. Comfort: {:6.4}, Serenity: {:6.4}",
             ctx.comfort, ctx.serenity
         ),
-        BehaviorId::Sulking => println!(
-            "Skipping sulking. Fulfillment: {:6.4}, Affection: {:6.4}, Fullness: {:6.4}, Comfort: {:6.4}",
+        BehaviorId::Sulking => log!(
+            Pick, "  sulking: can't. Fulfillment: {:6.4}, Affection: {:6.4}, Fullness: {:6.4}, Comfort: {:6.4}",
             ctx.fulfillment, ctx.affection, ctx.fullness, ctx.comfort
         ),
-        BehaviorId::Mischief => println!(
-            "Skipping mischief. Manners: {:6.4}, Maturity: {:6.4}, Playfulness: {:6.4}, Energy: {:6.4}",
+        BehaviorId::Mischief => log!(
+            Pick, "  mischief: can't. Manners: {:6.4}, Maturity: {:6.4}, Playfulness: {:6.4}, Energy: {:6.4}",
             ctx.manners, ctx.maturity, ctx.playfulness, ctx.energy
         ),
-        BehaviorId::Hiding => println!(
-            "Skipping hiding. Courage: {:6.4}, Affection: {:6.4}, Energy: {:6.4}",
+        BehaviorId::Hiding => log!(
+            Pick, "  hiding: can't. Courage: {:6.4}, Affection: {:6.4}, Energy: {:6.4}",
             ctx.courage, ctx.affection, ctx.energy
         ),
-        BehaviorId::Lounging => println!(
-            "Skipping lounging. Focus: {:6.4}, Serenity: {:6.4}",
+        BehaviorId::Lounging => log!(
+            Pick, "  lounging: can't. Focus: {:6.4}, Serenity: {:6.4}",
             ctx.focus, ctx.serenity
         ),
-        BehaviorId::Startled => println!("Skipping startled. Courage: {:6.4}", ctx.courage),
-        BehaviorId::Meandering => println!("Skipping meandering. Energy: {:6.4}", ctx.energy),
-        BehaviorId::Drinking => println!("Skipping drinking. No water bowl here or on a playdate."),
-        BehaviorId::Puzzled => println!(
-            "Skipping puzzled. Curiosity: {:6.4}, focus: {:6.4}",
+        BehaviorId::Startled => log!(Pick, "  startled: can't. Courage: {:6.4}", ctx.courage),
+        BehaviorId::Meandering => log!(Pick, "  meandering: can't. Energy: {:6.4}", ctx.energy),
+        BehaviorId::Drinking => log!(Pick, "  drinking: can't. No water bowl here or on a playdate."),
+        BehaviorId::Puzzled => log!(
+            Pick, "  puzzled: can't. Curiosity: {:6.4}, focus: {:6.4}",
             ctx.curiosity, ctx.focus
         ),
-        BehaviorId::Yawning => println!(
-            "Skipping yawning. Energy: {:6.4}, hour: {}",
+        BehaviorId::Yawning => log!(
+            Pick, "  yawning: can't. Energy: {:6.4}, hour: {}",
             ctx.energy, ctx.time_hours
         ),
         _ => {}

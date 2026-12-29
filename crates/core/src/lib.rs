@@ -5,8 +5,8 @@
 extern crate alloc;
 
 // Cfg-aware `println!`. Firmware routes to `esp_println` (USB serial-jtag /
-// UART per the `auto` backend); desktop uses the std macro. Call sites do
-// `use crate::println;` and then `println!(...)` as normal.
+// UART per the `auto` backend); desktop uses the std macro. Only [`log`] should
+// use it: everything else logs through `log!`, `warn!` and `detail!`.
 #[cfg(not(feature = "desktop"))]
 #[macro_export]
 macro_rules! println {
@@ -28,6 +28,9 @@ compile_error!("The desktop build has no Wi-Fi radio; don't enable `wifi` with `
 #[cfg(all(feature = "ble", feature = "desktop"))]
 compile_error!("The desktop build has no Bluetooth radio; don't enable `ble` with `desktop`.");
 
+// First, so its macros are in scope in every module after it.
+#[macro_use]
+pub mod log;
 pub mod platform;
 
 mod macros;

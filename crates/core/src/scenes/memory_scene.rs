@@ -196,6 +196,7 @@ impl MemoryScene {
     }
 
     fn generate_icons(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::Memory);
         let n = MAX_PAIRS;
         let mut indices: [u8; MAX_PAIRS] = [0; MAX_PAIRS];
         for (i, slot) in indices.iter_mut().enumerate() {
@@ -313,6 +314,7 @@ impl MemoryScene {
             prev_best
         };
         self.pending_best = new_best;
+        log!(Game, "Memory: won with {} misses, best {}", self.score, new_best);
 
         let rating = if self.score < 50 {
             t!("Incredible!")

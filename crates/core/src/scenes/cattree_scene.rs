@@ -496,6 +496,7 @@ impl CatTreeScene {
     }
 
     fn reset_round(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::CatTree);
         self.x = WF / 2.0;
         self.feet = 0.0;
         self.vx = 0.0;
@@ -919,6 +920,7 @@ impl CatTreeScene {
                 self.state = State::GameOver;
                 let score = self.score();
                 let new_best = minigame::record_best(&mut self.best, score);
+                minigame::log_end(SceneId::CatTree, minigame::End::Lost, Some(score), Some(self.best));
                 self.set_result_text(new_best);
             }
         }

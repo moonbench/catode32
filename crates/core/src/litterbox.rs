@@ -66,5 +66,5 @@ pub fn is_due(ctx: &mut GameContext) -> bool {
 pub fn record_use(ctx: &mut GameContext) {
     ctx.litterbox.uses = (ctx.litterbox.uses + 1).min(FULL_USES);
     schedule(ctx);
-    println!("[Litterbox] Used: {}/{}", ctx.litterbox.uses, FULL_USES);
+    log!(Cat, "litterbox used: {}/{}", ctx.litterbox.uses, FULL_USES);
 }

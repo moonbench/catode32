@@ -65,7 +65,9 @@ pub fn give(ctx: &mut GameContext) -> bool {
         return false;
     };
     reward(scale).apply_as(ctx, CareKind::Vet);
-    ctx.sickness = (ctx.sickness - SICKNESS_RELIEF * scale).max(0.0);
+    let was = ctx.sickness;
+    ctx.sickness = (was - SICKNESS_RELIEF * scale).max(0.0);
+    crate::needs::log_sickness(was, ctx.sickness);
     ctx.recompute_health();
     ctx.last_checkup_day = Some(ctx.day_number);
     true

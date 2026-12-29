@@ -324,6 +324,7 @@ pub struct Versus {
 impl Versus {
     pub fn new(ctx: &GameContext, m: Match) -> Self {
         let name = peer_name(ctx);
+        log!(Game, "match against the other player: {:?}", m.game);
         Self { m, link: Link::new(m.id), silence: 0.0, inbox: Deque::new(), gate: ReadyGate::default(), left: false, name }
     }
 
@@ -358,7 +359,12 @@ impl Versus {
                         }
                     }
                 }
-                Some(Event::Quit(_)) => self.left = true,
+                Some(Event::Quit(_)) => {
+                    if !self.left {
+                        log!(Game, "the other player left the match");
+                    }
+                    self.left = true;
+                }
                 None => {}
             }
         }
@@ -376,7 +382,7 @@ impl Versus {
 
     pub fn send(&mut self, ctx: &GameContext, msg: &[u8]) {
         if !self.link.send(msg, &mut |f| send(ctx, f)) {
-            println!("[versus] message dropped ({} bytes)", msg.len());
+            warn!(Social, "message dropped ({} bytes)", msg.len());
         }
     }
 
@@ -413,6 +419,7 @@ impl Versus {
         if !self.left {
             send(ctx, &social_msg::encode_vgq(self.m.id, QuitReason::Left));
             self.left = true;
+            log!(Game, "left the match");
         }
     }
 

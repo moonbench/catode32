@@ -60,7 +60,15 @@ pub struct Mood {
     pub drift: f32,
     /// Real seconds toward the next tick (RAM only).
     acc: f32,
+    /// The last feeling logged, and real seconds before the next may be
+    /// (RAM only).
+    logged: &'static str,
+    log_rest: f32,
 }
+
+/// Least real seconds between logged feelings, so one hovering between two
+/// doesn't fill the log.
+const LOG_REST_SECS: f32 = 600.0;
 
 impl Mood {
     pub const fn new() -> Self {
@@ -70,6 +78,8 @@ impl Mood {
             mood: 0.0,
             drift: 0.0,
             acc: 0.0,
+            logged: "",
+            log_rest: 0.0,
         }
     }
 
@@ -81,6 +91,8 @@ impl Mood {
             mood: mood.clamp(-1.0, 1.0),
             drift: drift.clamp(-1.0, 1.0),
             acc: 0.0,
+            logged: "",
+            log_rest: 0.0,
         }
     }
 }
@@ -179,6 +191,26 @@ fn tick(ctx: &mut GameContext, dt: f32) {
     approach(&mut m.arousal, at, dt, arousal_half_life);
     approach(&mut m.mood, felt, dt, MOOD_HALF_LIFE);
     m.drift = (m.drift * (1.0 - dt / DRIFT_TAU) + push).clamp(-0.5, 0.5);
+    log_feeling(ctx, dt);
+}
+
+/// Log how it feels when that has changed.
+fn log_feeling(ctx: &mut GameContext, dt: f32) {
+    let m = &mut ctx.spirit.mood;
+    m.log_rest = (m.log_rest - dt).max(0.0);
+    if m.log_rest > 0.0 {
+        return;
+    }
+    let now = feeling(ctx);
+    let was = core::mem::replace(&mut ctx.spirit.mood.logged, now);
+    if now == was {
+        return;
+    }
+    ctx.spirit.mood.log_rest = LOG_REST_SECS;
+    log!(
+        Mood, "feels {} (valence {:+.2}, arousal {:.2}; mood {:+.2}, drift {:+.2})",
+        now, valence(ctx), arousal(ctx), ctx.spirit.mood.mood, ctx.spirit.mood.drift
+    );
 }
 
 /// How pleasant things feel right now, −1..1: core valence with the

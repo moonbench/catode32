@@ -19,7 +19,7 @@ use crate::{
 pub fn start_scan(ctx: &mut GameContext) {
     social_link::pause_for_radio(ctx);
     if ble::status() != Status::Off {
-        println!("[BLE] radio busy; skipping this survey");
+        log!(Ble, "radio busy; skipping this survey");
         return;
     }
     ble::start_survey(social_link::own_addr());
@@ -42,8 +42,8 @@ pub fn poll(ctx: &mut GameContext) {
         .iter()
         .map(|a| u32::from_le_bytes([a[2], a[3], a[4], a[5]]));
     crate::spirit::entropy::stir_hw(ctx, crate::spirit::entropy::Source::Survey, heard);
-    println!(
-        "[BLE] Survey done: {} devices. familiar={} ({} known)",
+    log!(
+        Ble, "survey done: {} devices. familiar={} ({} known)",
         devices.len(),
         ctx.in_familiar_location,
         ctx.ble_familiar.len(),

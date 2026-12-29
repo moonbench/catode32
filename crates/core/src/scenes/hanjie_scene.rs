@@ -152,6 +152,7 @@ impl HanjieScene {
             BASE_COLS
         };
 
+        log!(Game, "Hanjie: new {}x{} board", self.cols, ROWS);
         self.generate_puzzle(rng);
 
         for i in 0..self.cols * ROWS {
@@ -234,6 +235,7 @@ impl HanjieScene {
 
     fn enter_win_state(&mut self) {
         self.state = State::Win;
+        minigame::log_end(SceneId::Hanjie, minigame::End::Won, None, None);
         self.win_timer = 0.0;
 
         let mut text: String<48> = String::new();

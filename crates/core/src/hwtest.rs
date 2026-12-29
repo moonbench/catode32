@@ -540,7 +540,7 @@ impl Standalone {
             let start = Instant::now();
             watchdog::feed();
             if self.tick() {
-                crate::println!("[HwTest] Exit: resetting into a normal boot");
+                crate::log!(Boot, "exit: resetting into a normal boot");
                 software_reset();
             }
             delay_until(start + FRAME);

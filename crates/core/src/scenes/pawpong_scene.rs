@@ -604,6 +604,7 @@ impl PawPongScene {
     }
 
     fn new_match(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::PawPong);
         self.scores = [0; 2];
         self.paddles = [Paddle::new(); 2];
         self.blocks.clear();
@@ -1078,6 +1079,11 @@ impl PawPongScene {
 
     fn end_match(&mut self, winner: Side) {
         self.state = State::MatchOver;
+        log!(
+            Game, "PawPong: {} {}-{}",
+            if winner == Side::Player { "won" } else { "lost" },
+            self.scores[0], self.scores[1]
+        );
         self.balls.clear();
         if winner == Side::Player {
             self.session_wins += 1;

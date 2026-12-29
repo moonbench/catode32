@@ -55,6 +55,8 @@ const SPOT_SD_NONE: f32 = 100.0;
 const SPOT_REDIRECT: f32 = 0.5;
 /// Closer than this to the spot, it settles where it is.
 const SPOT_NEAR: f32 = 20.0;
+/// An outcome at least this far from usual is worth a line in the log.
+const LOG_ABOVE: f32 = 0.2;
 
 /// The thing an episode was about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,6 +251,14 @@ pub fn end(ctx: &mut GameContext, id: BehaviorId, subject: Option<Subject>, comp
     if !ep.by_player {
         h.affinity[s] = (h.affinity[s] + AFFINITY_RATE * adv).clamp(-1.0, 1.0);
     }
+    if adv.abs() >= LOG_ABOVE {
+        log!(
+            Spirit, "{} went {} than usual ({:+.2}); its leaning toward it is {:+.2}",
+            id.name(), if adv > 0.0 { "better" } else { "worse" }, adv, h.affinity[s]
+        );
+    } else {
+        detail!(Spirit, "{} went as usual ({:+.2}); its leaning toward it is {:+.2}", id.name(), adv, h.affinity[s]);
+    }
     let like = |v: &mut f32| *v = (*v + LIKING_RATE * adv).clamp(-1.0, 1.0);
     match subject {
         Some(Subject::Toy(t)) => {
@@ -319,7 +329,7 @@ pub fn maybe_go_to_spot(next: NextBehavior, ctx: &mut GameContext, x: i32) -> Ne
     if !crate::rand::rand_bool(&mut ctx.rng, SPOT_REDIRECT * spot.confidence()) {
         return next;
     }
-    println!("[Spirit] To its spot at x={}", target);
+    log!(Spirit, "off to its favourite spot in {:?}, x={}", ctx.last_main_scene, target);
     ctx.spirit.habits.spot_walks += 1;
     NextBehavior::GoTo(GoToParams {
         target_x: target,

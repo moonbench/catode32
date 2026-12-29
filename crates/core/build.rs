@@ -247,9 +247,10 @@ const S3: Chip = Chip {
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!(
-        "cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc, debug_menu, deep_wake)"
+        "cargo::rustc-check-cfg=cfg(rgb_led, led_ws2812, led_pwm, led_none, battery_adc, debug_menu, deep_wake, verbose_log)"
     );
     debug_menu();
+    log_level();
 
     let feature = |name: &str| env::var_os(format!("CARGO_FEATURE_{name}")).is_some();
     if feature("DESKTOP") {
@@ -456,6 +457,22 @@ fn debug_menu() {
         "" | "0" | "false" | "no" | "off" => {}
         _ => {
             eprintln!("\nCATODE32_DEBUG={v:?}: use 1 to include the Debug menu, or 0 / unset\n");
+            process::exit(1);
+        }
+    }
+}
+
+/// `CATODE32_LOG`: how much the debug log says. `verbose` adds the
+/// `detail!` lines (see `src/log.rs`). As with `CATODE32_DEBUG`, a value
+/// that isn't known is an error.
+fn log_level() {
+    println!("cargo::rerun-if-env-changed=CATODE32_LOG");
+    let Ok(v) = env::var("CATODE32_LOG") else { return };
+    match v.trim().to_ascii_lowercase().as_str() {
+        "verbose" => println!("cargo::rustc-cfg=verbose_log"),
+        "" | "normal" => {}
+        _ => {
+            eprintln!("\nCATODE32_LOG={v:?}: use verbose for the detailed log, or normal / unset\n");
             process::exit(1);
         }
     }

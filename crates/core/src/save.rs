@@ -82,13 +82,13 @@ pub fn has_save() -> bool {
 /// Load the most recent save into `ctx`.
 pub fn load(ctx: &mut GameContext) -> LoadOutcome {
     let Some(mut flash) = storage::open_partition() else {
-        println!("[Save] No save partition");
+        warn!(Save, "no save partition");
         return LoadOutcome::NoSave;
     };
     let scan = storage::scan(&mut flash);
     if let Some(s) = scan.snaps.first().filter(|s| s.too_new()) {
-        println!(
-            "[Save] Save is from newer firmware (schema {} > {}). Locking storage to keep it.",
+        log!(
+            Save, "save is from newer firmware (schema {} > {}). Locking storage to keep it.",
             s.schema,
             ring::SCHEMA
         );
@@ -124,7 +124,7 @@ pub fn load(ctx: &mut GameContext) -> LoadOutcome {
         return LoadOutcome::Loaded;
     }
 
-    println!("[Save] A save exists but couldn't be read. Locking storage to keep it.");
+    warn!(Save, "a save exists but couldn't be read. Locking storage to keep it.");
     storage::lock();
     LoadOutcome::Unreadable
 }
@@ -132,11 +132,11 @@ pub fn load(ctx: &mut GameContext) -> LoadOutcome {
 /// Encode `ctx` and append it to the ring. Returns true on success.
 pub fn save(ctx: &mut GameContext) -> bool {
     if storage::is_locked() {
-        println!("[Save] Storage locked (an unreadable save is being kept); not saving");
+        warn!(Save, "storage locked (an unreadable save is being kept); not saving");
         return false;
     }
     let Some(mut flash) = storage::open_partition() else {
-        println!("[Save] No save partition");
+        warn!(Save, "no save partition");
         return false;
     };
     let scan = storage::scan(&mut flash);
@@ -203,19 +203,19 @@ pub fn save_if_needed(ctx: &mut GameContext) {
 fn write_snapshot(flash: &mut Partition, scan: &ring::Scan, ctx: &GameContext) -> bool {
     let buf = snap_buf();
     let Some(len) = save_v1::encode(ctx, buf) else {
-        println!("[Save] Encode failed: snapshot larger than {} bytes", ring::MAX_PAYLOAD);
+        warn!(Save, "encode failed: snapshot larger than {} bytes", ring::MAX_PAYLOAD);
         return false;
     };
     match ring::write(flash, scan, &buf[..len], 0) {
         Ok(s) => {
-            println!(
-                "[Save] Saved {} bytes at slot {} (seq {})",
+            log!(
+                Save, "saved {} bytes at slot {} (seq {})",
                 len, s.slot, s.seq
             );
             true
         }
         Err(e) => {
-            println!("[Save] Write failed: {:?}", e);
+            warn!(Save, "write failed: {:?}", e);
             false
         }
     }
@@ -226,15 +226,15 @@ fn write_snapshot(flash: &mut Partition, scan: &ring::Scan, ctx: &GameContext) -
 fn load_v1(flash: &mut Partition, scan: &ring::Scan, ctx: &mut GameContext) -> bool {
     let (pet_seq, world_seq) = load_sections(flash, scan, ctx, snap_buf());
     for s in scan.snaps.iter().take_while(|s| Some(s.seq) != pet_seq) {
-        println!("[Save] Snapshot seq {}: pet section unreadable", s.seq);
+        warn!(Save, "snapshot seq {}: pet section unreadable", s.seq);
     }
     let Some(pet_seq) = pet_seq else {
         return false;
     };
     match world_seq {
-        Some(w) if w == pet_seq => println!("[Save] Loaded snapshot seq {}", pet_seq),
-        Some(w) => println!("[Save] Loaded pet from seq {}, world from older seq {}", pet_seq, w),
-        None => println!("[Save] Loaded pet from seq {}; no readable world, using defaults", pet_seq),
+        Some(w) if w == pet_seq => log!(Save, "loaded snapshot seq {}", pet_seq),
+        Some(w) => log!(Save, "loaded pet from seq {}, world from older seq {}", pet_seq, w),
+        None => log!(Save, "loaded pet from seq {}; no readable world, using defaults", pet_seq),
     }
     true
 }
@@ -358,6 +358,7 @@ pub fn inspect_image<F: ring::Flash + ?Sized>(flash: &mut F, ctx: &mut GameConte
 }
 
 fn finish_load(ctx: &mut GameContext) {
+    crate::log::set_clock(ctx.day_number, ctx.time_hours, ctx.time_minutes);
     ctx.first_impressions = false;
     // Adopted before littermates were saved: give it stand-in siblings,
     // from its genome. The next save keeps them for good.
@@ -383,9 +384,9 @@ fn finish_load(ctx: &mut GameContext) {
 /// the ring wraps around to it.
 fn migrate(flash: &mut Partition, scan: &ring::Scan, ctx: &GameContext) {
     if write_snapshot(flash, scan, ctx) {
-        println!("[Save] Migrated v0 save to v1");
+        log!(Save, "migrated v0 save to v1");
     } else {
-        println!("[Save] Migration write failed; v0 save kept, will retry");
+        warn!(Save, "migration write failed; v0 save kept, will retry");
     }
 }
 
@@ -402,22 +403,22 @@ fn migrate(flash: &mut Partition, scan: &ring::Scan, ctx: &GameContext) {
 fn load_v0(flash: &mut Partition, scan: &ring::Scan, l: LegacyRef, ctx: &mut GameContext) -> bool {
     let mut json: AVec<u8> = AVec::new();
     if json.try_reserve_exact(l.len).is_err() {
-        println!("[Save] Not enough memory to read the v0 save ({} bytes)", l.len);
+        warn!(Save, "not enough memory to read the v0 save ({} bytes)", l.len);
         return false;
     }
     json.resize(l.len, 0);
     if !storage::read_legacy(flash, scan, &mut json) {
-        println!("[Save] v0 save read failed");
+        warn!(Save, "v0 save read failed");
         return false;
     }
     match serde_json_core::from_slice::<SaveData>(&json) {
         Ok((data, consumed)) => {
             apply(&data, ctx);
-            println!("[Save] Loaded v0 save ({} bytes, {} parsed)", l.len, consumed);
+            log!(Save, "loaded v0 save ({} bytes, {} parsed)", l.len, consumed);
             true
         }
         Err(e) => {
-            println!("[Save] v0 parse failed ({} bytes): {:?}", l.len, e);
+            warn!(Save, "v0 parse failed ({} bytes): {:?}", l.len, e);
             false
         }
     }

@@ -175,6 +175,7 @@ impl Behavior for NappingBehavior {
         // Energy, focus, playfulness, and comfort were restored minute by
         // minute while asleep (`common::apply_rest`); fullness and
         // cleanliness drain through metabolism. This is the rest.
+        common::log_rested(ctx);
         let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
         common::bonus_add(&mut bonus, StatId::Curiosity, 0.1);
         common::bonus_add(&mut bonus, StatId::Intelligence, -0.025);
@@ -205,7 +206,9 @@ impl Behavior for NappingBehavior {
         if ctx.sickness > 0.0 {
             let minutes = progress * self.nap_duration / 60.0;
             let recovery = crate::needs::rest_healing(minutes, ctx.fullness, use_medicine);
-            ctx.sickness = (ctx.sickness - recovery).max(0.0);
+            let was = ctx.sickness;
+            ctx.sickness = (was - recovery).max(0.0);
+            crate::needs::log_sickness(was, ctx.sickness);
         }
 
         // apply_location_bonus

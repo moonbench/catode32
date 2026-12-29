@@ -53,10 +53,10 @@ impl Scene for SaveRecoveryScene {
             match self.confirm.handle_input(buttons) {
                 ConfirmResult::Confirmed => {
                     if storage::erase_all() {
-                        println!("[Recovery] Unreadable save erased by the player, rebooting");
+                        warn!(Save, "unreadable save erased by the player, rebooting");
                         software_reset();
                     }
-                    println!("[Recovery] Erase failed; save still locked");
+                    warn!(Save, "erase failed; save still locked");
                 }
                 ConfirmResult::Cancelled | ConfirmResult::Pending => {}
             }

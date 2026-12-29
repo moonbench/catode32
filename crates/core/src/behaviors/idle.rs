@@ -223,8 +223,8 @@ impl IdleBehavior {
             pool[roll]
         };
         self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, self.pose_id);
-        println!(
-            "[idle] scene={:?} weight={} picked={:?}",
+        detail!(
+            Cat, "idle pose: scene {:?}, weight {}, {:?}",
             ctx.last_main_scene, weight, self.pose_id
         );
     }

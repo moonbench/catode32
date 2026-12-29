@@ -133,8 +133,10 @@ impl RemoteScene {
         // playdate (which keeps pet-to-pet Bluetooth up) to end.
         self.blocked = ctx.radio_users > 0 || social_link::wanted(ctx);
         if self.blocked {
+            log!(Tool, "Remote: the radio is busy");
             return;
         }
+        log!(Tool, "Remote: starting Bluetooth");
         // Pet-to-pet listening from the scene we came from may still be
         // winding down (or a failed session needs resetting).
         ble::stop_and_wait(STOP_TIMEOUT_MS);
@@ -289,7 +291,7 @@ impl Scene for RemoteScene {
     fn exit(&mut self, ctx: &mut GameContext) {
         // When blocked, the radio belongs to a playdate: leave it be.
         if !self.blocked && !ble::stop_and_wait(STOP_TIMEOUT_MS) {
-            crate::println!("[BLE] did not stop in time");
+            crate::warn!(Ble, "did not stop in time");
         }
         ctx.keep_awake = false;
         self.led.forget();

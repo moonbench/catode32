@@ -265,6 +265,7 @@ impl BreakoutScene {
     }
 
     fn reset_game(&mut self, rng: &mut u32, reset_score: bool) {
+        minigame::log_new(SceneId::Breakout);
         self.state = State::Ready;
         self.paddle_x = ((DISPLAY_W - PADDLE_WIDTH) / 2) as f32;
         self.paddle_vx = 0.0;
@@ -487,6 +488,7 @@ impl BreakoutScene {
         if self.bricks_remaining == 0 {
             self.state = State::Win;
             self.session_won = true;
+            minigame::log_end(SceneId::Breakout, minigame::End::Won, Some(self.score.max(0) as u32), None);
         }
     }
 
@@ -787,6 +789,7 @@ impl BreakoutScene {
         if self.balls.is_empty() {
             self.state = State::Lose;
             self.new_best = minigame::record_best(&mut self.best, self.score.max(0) as u32);
+            minigame::log_end(SceneId::Breakout, minigame::End::Lost, Some(self.score.max(0) as u32), Some(self.best));
         }
     }
 

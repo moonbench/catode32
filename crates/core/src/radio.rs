@@ -63,7 +63,7 @@ mod firmware {
     /// Decrement the refcount and tear the radio down on the last release.
     pub fn release(ctx: &mut GameContext) {
         if ctx.radio_users == 0 {
-            println!("[radio] unbalanced release");
+            warn!(Radio, "unbalanced release");
             return;
         }
         ctx.radio_users -= 1;
@@ -74,7 +74,7 @@ mod firmware {
 
     fn init_radio(ctx: &mut GameContext) -> bool {
         let Some(peripheral) = ctx.wifi_peripheral.take() else {
-            println!("[radio] no wifi peripheral available");
+            warn!(Radio, "no wifi peripheral available");
             return false;
         };
         match WifiController::new(peripheral, controller_config()) {
@@ -83,7 +83,7 @@ mod firmware {
                 true
             }
             Err(e) => {
-                println!("[radio] WifiController::new failed: {:?}", e);
+                warn!(Radio, "WifiController::new failed: {:?}", e);
                 ctx.wifi_peripheral = Some(unsafe { WIFI::steal() });
                 false
             }

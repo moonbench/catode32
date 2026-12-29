@@ -156,7 +156,7 @@ impl Behavior for VocalizingBehavior {
         self.side = false;
 
         let icon = pick_icon(ctx);
-        print_reason(ctx, icon);
+        log_reason(ctx, icon);
         ctx.pending_popup_icon = Some(icon);
     }
 
@@ -263,19 +263,19 @@ fn pick_icon(ctx: &GameContext) -> &'static str {
 }
 
 
-fn print_reason(ctx: &GameContext, icon: &'static str) {
+fn log_reason(ctx: &GameContext, icon: &'static str) {
     match icon {
-        "home" => println!("[Vocalizing] Reason: home (wants to go home)"),
-        "cold" | "hot" | "wet" => println!(
-            "[Vocalizing] Reason: {} (temperature: {:.1}, weather: {:?})",
+        "home" => log!(Cat, "meowing: home (wants to go home)"),
+        "cold" | "hot" | "wet" => log!(
+            Cat, "meowing: {} (temperature: {:.1}, weather: {:?})",
             icon, ctx.temperature, ctx.weather
         ),
-        "hunger" => println!("[Vocalizing] Reason: hunger (fullness: {:6.4})", ctx.fullness),
-        "discomfort" => println!("[Vocalizing] Reason: discomfort (comfort: {:6.4})", ctx.comfort),
-        "bored" => println!("[Vocalizing] Reason: bored (fulfillment: {:6.4})", ctx.fulfillment),
-        "lonely" => println!("[Vocalizing] Reason: lonely (affection: {:6.4})", ctx.affection),
-        _ => println!(
-            "[Vocalizing] Reason: {} (energy: {:6.4}, playfulness: {:6.4}, sociability: {:6.4})",
+        "hunger" => log!(Cat, "meowing: hunger (fullness: {:.0})", ctx.fullness),
+        "discomfort" => log!(Cat, "meowing: discomfort (comfort: {:.0})", ctx.comfort),
+        "bored" => log!(Cat, "meowing: bored (fulfillment: {:.0})", ctx.fulfillment),
+        "lonely" => log!(Cat, "meowing: lonely (affection: {:.0})", ctx.affection),
+        _ => log!(
+            Cat, "meowing: {} (energy: {:.0}, playfulness: {:.0}, sociability: {:.0})",
             icon, ctx.energy, ctx.playfulness, ctx.sociability
         ),
     }

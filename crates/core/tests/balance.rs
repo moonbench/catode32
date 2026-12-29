@@ -69,7 +69,7 @@ fn balance() {
     }
     let elapsed = started.elapsed();
 
-    let checks = checks::run_checks(&results);
+    let checks = checks::run_checks(&results, only.is_none());
     let summary = history::Summary::from_run(&results, &checks);
     let previous = history::comparison();
     let path = report::write(&results, &checks, &summary, previous.as_ref(), days, n_seeds, elapsed);

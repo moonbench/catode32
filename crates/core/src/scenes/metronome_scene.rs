@@ -117,9 +117,13 @@ impl MetronomeScene {
         self.next_beat_us = self.now + 50_000;
         self.next_index = 0;
         self.running = true;
+        log!(Tool, "Metronome: started");
     }
 
     fn stop(&mut self, ctx: &mut GameContext) {
+        if self.running {
+            log!(Tool, "Metronome: stopped");
+        }
         self.running = false;
         ctx.led_cues.clear();
         ctx.led.off();

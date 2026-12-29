@@ -216,6 +216,7 @@ impl PestControlScene {
 
     fn start_wave(&mut self, rng: &mut u32) {
         self.state = State::Intro;
+        minigame::log_level(SceneId::PestControl, "wave", self.wave as u32);
         self.timer = 0.0;
         self.pace = 1.0;
         for _ in 1..self.wave.min(20) {
@@ -600,6 +601,7 @@ impl Scene for PestControlScene {
                 if self.timer >= POOF_FRAME_DUR * POOF.frames.len() as f32 + POOF_PAUSE {
                     self.state = State::Lose;
                     self.new_best = minigame::record_best(&mut self.best, self.score.max(0) as u32);
+                    minigame::log_end(SceneId::PestControl, minigame::End::Lost, Some(self.score.max(0) as u32), Some(self.best));
                 }
             }
             _ => {}

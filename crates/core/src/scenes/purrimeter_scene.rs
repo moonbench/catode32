@@ -458,6 +458,11 @@ impl PurrimeterScene {
         scene
     }
 
+    fn start_game(&mut self) {
+        minigame::log_level(SceneId::Purrimeter, "level", self.level as u32);
+        self.reset_game();
+    }
+
     fn reset_game(&mut self) {
         let (rows, cols) = level_params(self.level);
         self.board = Board::new(rows, cols);
@@ -540,14 +545,17 @@ impl PurrimeterScene {
         self.end_delay_timer = 0.0;
         if player > pet {
             self.state = State::PlayerWin;
+            minigame::log_end(SceneId::Purrimeter, minigame::End::Won, None, None);
             self.player_score += 1.0;
             self.character.set_pose(PoseId::LayingSideAnnoyed);
         } else if pet > player {
             self.state = State::PetWin;
+            minigame::log_end(SceneId::Purrimeter, minigame::End::Lost, None, None);
             self.pet_score += 1.0;
             self.character.set_pose(PoseId::LayingSideHappy);
         } else {
             self.state = State::Draw;
+            minigame::log_end(SceneId::Purrimeter, minigame::End::Drew, None, None);
             self.player_score += 0.5;
             self.pet_score += 0.5;
         }
@@ -797,12 +805,12 @@ impl PurrimeterScene {
                 match action {
                     PurrimeterAction::Retry => {
                         self.end_round();
-                        self.reset_game();
+                        self.start_game();
                     }
                     PurrimeterAction::NewGame => {
                         self.end_round();
                         self.level = 1;
-                        self.reset_game();
+                        self.start_game();
                     }
                     PurrimeterAction::Exit => return Some(minigame::exit_scene(ctx)),
                 }
@@ -842,7 +850,7 @@ impl PurrimeterScene {
         self.round_number = 0;
         self.player_score = 0.0;
         self.pet_score = 0.0;
-        self.reset_game();
+        self.start_game();
     }
 
     /// The lobby and the match, before the rest of `update`. `Some` ends
@@ -896,7 +904,7 @@ impl PurrimeterScene {
             // The board grows every round, the same on both sides.
             self.round_number = next;
             self.level = next + 1;
-            self.reset_game();
+            self.start_game();
         }
         None
     }
@@ -925,7 +933,7 @@ impl Scene for PurrimeterScene {
         self.player_score = 0.0;
         self.pet_score = 0.0;
         self.intelligence = ctx.intelligence;
-        self.reset_game();
+        self.start_game();
         #[cfg(feature = "ble")]
         self.enter_versus(ctx);
     }
@@ -986,7 +994,7 @@ impl Scene for PurrimeterScene {
                         self.level += 1;
                     }
                     self.round_number += 1;
-                    self.reset_game();
+                    self.start_game();
                 }
             }
             State::PlayerTurn => {

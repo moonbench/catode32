@@ -276,6 +276,7 @@ impl PipesScene {
     }
 
     fn init_game(&mut self, rng: &mut u32) {
+        minigame::log_new(SceneId::Pipes);
         // Difficulty ramp.
         let min_corners = (2 + self.session_wins).min(10);
         let speed_scale = 1.0 + 0.1 * self.session_wins as f32;
@@ -405,6 +406,7 @@ impl PipesScene {
 
     fn set_broken(&mut self) {
         self.state = State::Broken;
+        minigame::log_end(SceneId::Pipes, minigame::End::Lost, None, None);
         self.end_timer = 0.0;
         let mut text: String<48> = String::new();
         let _ = text.push_str(t!("Burst!"));
@@ -417,6 +419,7 @@ impl PipesScene {
         let fi = self.flow_row as usize * TOTAL_COLS + self.flow_col as usize;
         self.cell_filled[fi] = 1;
         self.state = State::Win;
+        minigame::log_end(SceneId::Pipes, minigame::End::Won, None, None);
         self.end_timer = 0.0;
         self.session_wins += 1;
         let mut text: String<48> = String::new();

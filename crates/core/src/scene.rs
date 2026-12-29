@@ -5,7 +5,7 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     location_scene::SuspendedPet,
-    scenes::{menu_scene::MenuScene, ActiveScene},
+    scenes::{menu_scene::MenuScene, minigame, tool, ActiveScene},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -293,6 +293,15 @@ const _: () = {
     }
 };
 
+/// For the log, scenes whose id doesn't say what the player is using.
+fn what_it_is(scene: SceneId) -> &'static str {
+    match scene {
+        SceneId::StarMap => " (the telescope)",
+        SceneId::Life => " (Conway's)",
+        _ => "",
+    }
+}
+
 pub trait Scene {
     fn enter(&mut self, _ctx: &mut GameContext) {}
     fn exit(&mut self, _ctx: &mut GameContext) {}
@@ -380,6 +389,7 @@ impl SceneManager {
             addr_of_mut!((*p).suspended).write(SuspendedPet::new());
             addr_of_mut!((*p).dark_for).write(0.0);
             let manager = slot.assume_init_mut();
+            log!(Scene, "starting in {:?}", start);
             manager.current.as_scene_mut().enter(ctx);
             manager
         }
@@ -503,6 +513,7 @@ impl SceneManager {
     }
 
     fn open_overlay(&mut self, ctx: &mut GameContext) {
+        detail!(Scene, "menu opened over {:?}", self.current_id);
         let mut overlay = MenuScene::new();
         overlay.enter(ctx);
         self.overlay = Some(overlay);
@@ -534,7 +545,19 @@ impl SceneManager {
                 room.suspend_into(ctx, &mut self.suspended);
             }
         }
+        let from = self.current_id;
         self.current.as_scene_mut().exit(ctx);
+        if minigame::ALL.contains(&from) {
+            log!(Game, "{:?} closed", from);
+        } else if tool::ALL.contains(&from) {
+            log!(Tool, "{:?} closed", from);
+        }
+        log!(Scene, "{:?} -> {:?}{}", from, next, what_it_is(next));
+        if minigame::ALL.contains(&next) {
+            log!(Game, "{:?} opened", next);
+        } else if tool::ALL.contains(&next) {
+            log!(Tool, "{:?} opened", next);
+        }
         self.replace_current(next);
         crate::spirit::brain::on_scene(ctx, next);
         self.current.as_scene_mut().enter(ctx);
@@ -542,6 +565,8 @@ impl SceneManager {
             if let Some(room) = self.current.as_scene_mut().location_mut() {
                 room.resume_from(ctx, &mut self.suspended);
             }
+        } else if self.current.as_scene_mut().location_mut().is_some() {
+            log!(Cat, "{}", ctx.current_behavior_name.unwrap_or("nothing"));
         }
     }
 
@@ -585,7 +610,6 @@ impl SceneManager {
         ctx.screen_dark = true;
         if let Some(next) = self.current.as_scene_mut().update(ctx, buttons, dt) {
             if crate::behaviors::common::is_home_room(next) && next != self.current_id {
-                println!("[Sleep] Pet moved to {:?}", next);
                 self.swap_to(ctx, next);
             }
         }
@@ -595,7 +619,7 @@ impl SceneManager {
             && self.current_id.allows_global_menu()
         {
             let room = crate::scenes::minigame::exit_scene(ctx);
-            println!("[Sleep] Left on {:?}; back to {:?}", self.current_id, room);
+            log!(Sleep, "left on {:?}; back to {:?}", self.current_id, room);
             self.swap_to(ctx, room);
         }
         ctx.screen_dark = false;

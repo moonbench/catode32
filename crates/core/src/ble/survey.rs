@@ -50,7 +50,7 @@ where
 
     let run = async {
         if let Err(e) = runner.run_with_handler(&collector).await {
-            println!("[BLE] survey host error: {:?}", e);
+            warn!(Ble, "survey host error: {:?}", e);
         }
     };
     let scan = async {
@@ -67,7 +67,7 @@ where
                 Timer::after_millis(SURVEY_MS).await;
                 RESULT.signal(collector.found.borrow().clone());
             }
-            Err(e) => println!("[BLE] survey scan failed: {:?}", e),
+            Err(e) => warn!(Ble, "survey scan failed: {:?}", e),
         };
     };
     select3(run, scan, stop.wait()).await;

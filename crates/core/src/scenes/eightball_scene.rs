@@ -35,7 +35,7 @@ enum EightBallAction {
 const OPTIONS_ITEMS: &[MenuItem<EightBallAction>] = &[tool::exit_item(EightBallAction::Exit)];
 
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mood {
     Yes,
     Maybe,
@@ -257,6 +257,7 @@ impl Scene for EightBallScene {
                 if left <= 0.0 {
                     let idx = rand_range_u32(&mut ctx.rng, 0, ANSWERS.len() as u32 - 1) as usize;
                     self.state = State::Answer { idx, t: 0.0, close_up: true };
+                    log!(Tool, "EightBall: answer {} ({:?})", idx, ANSWERS[idx].1);
                     self.jitter = (0, 0);
                     self.character.set_pose(ANSWERS[idx].1.pose());
                 } else {

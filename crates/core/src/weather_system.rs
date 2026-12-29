@@ -192,6 +192,7 @@ impl WeatherSystem {
             return;
         }
         let gm = game_minutes as f32;
+        let (was, shower_was) = (ctx.weather, ctx.meteor_shower_timer > 0.0);
         let mut timer = ctx.weather_timer - gm;
         let mut shower_timer = (ctx.meteor_shower_timer - gm).max(0.0);
 
@@ -223,6 +224,12 @@ impl WeatherSystem {
 
         ctx.weather_timer = timer;
         ctx.meteor_shower_timer = shower_timer;
+        if ctx.weather != was {
+            log!(World, "{:?} -> {:?} for {:.0} min, {:.0} C", was, ctx.weather, timer, ctx.temperature);
+        }
+        if shower_timer > 0.0 && !shower_was {
+            log!(World, "a meteor shower, for {:.0} min", shower_timer);
+        }
     }
 
     /// Build a deterministic forecast covering at least `hours` of future

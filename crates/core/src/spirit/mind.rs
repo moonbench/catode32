@@ -38,6 +38,8 @@
 //! problem is settled with a roll on intelligence, as if it were thought
 //! through out of sight.
 
+use core::fmt;
+
 use sha2::{Digest, Sha256};
 
 use super::moments::{self, Kind as MomentKind};
@@ -175,6 +177,13 @@ struct Problem {
     done: Option<bool>,
 }
 
+/// For the log: "sudoku, level 2 (a stretch)".
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}, level {}{}", self.kind.label(), self.level, if self.stretch { " (a stretch)" } else { "" })
+    }
+}
+
 enum Work {
     Slide(Slide),
     Sudoku(SudokuLook),
@@ -202,7 +211,9 @@ pub fn begin(ctx: &mut GameContext) {
         1 => ProblemKind::Sudoku,
         _ => ProblemKind::Hash,
     };
-    ctx.spirit.mind.problem = Some(Problem { kind, level, stretch, work: None, ran: false, done: None });
+    let p = Problem { kind, level, stretch, work: None, ran: false, done: None };
+    log!(Mind, "thinking about a problem: {}", p);
+    ctx.spirit.mind.problem = Some(p);
 }
 
 /// Whether thinking is real right now: the screen is on, and this isn't
@@ -253,6 +264,13 @@ pub fn settle(ctx: &mut GameContext) -> bool {
         None if p.ran => false,
         None => crate::behaviors::common::works_it_out(ctx),
     };
+    log!(
+        Mind, "{}: {}{}",
+        p,
+        if solved { "worked it out" } else { "stumped" },
+        // Settled with a roll, not by really working on it.
+        if p.ran { "" } else { " (out of sight)" }
+    );
     if p.ran {
         let mind = &mut ctx.spirit.mind;
         mind.last = Some((p.kind, p.level, solved));
@@ -262,13 +280,6 @@ pub fn settle(ctx: &mut GameContext) -> bool {
                 mind.stretches = mind.stretches.saturating_add(1);
             }
         }
-        println!(
-            "[Mind] {} level {}{}: {}",
-            p.kind.label(),
-            p.level,
-            if p.stretch { " (stretch)" } else { "" },
-            if solved { "worked it out" } else { "stumped" }
-        );
         if solved && p.stretch {
             moments::happened(ctx, MomentKind::Eureka, 0.45 + 0.05 * p.level as f32);
         }
@@ -278,7 +289,9 @@ pub fn settle(ctx: &mut GameContext) -> bool {
 
 /// Stop thinking without an answer (the behaviour was cut short).
 pub fn abandon(ctx: &mut GameContext) {
-    ctx.spirit.mind.problem = None;
+    if let Some(p) = ctx.spirit.mind.problem.take() {
+        log!(Mind, "{}: interrupted", p);
+    }
 }
 
 fn build(ctx: &mut GameContext, kind: ProblemKind, level: u8, skill: u8) -> Work {
@@ -347,7 +360,7 @@ fn new_record(ctx: &mut GameContext, rec: Record, h: &[u8; 32]) {
     if rec.bits > trophy.bits {
         *trophy = rec;
     }
-    println!("[Mind] New best hash: goal {} {} bits (nonce {})", rec.goal, rec.bits, rec.nonce);
+    log!(Mind, "new best hash: {} bits of {} (goal {}, nonce {})", rec.bits, pattern(rec.goal).1, rec.goal, rec.nonce);
     let word = |i: usize| u32::from_le_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]);
     super::entropy::stir(ctx, super::entropy::Source::Insight, &[rec.nonce, word(0), word(4)]);
     if rec.bits >= MEMORABLE_BITS {
@@ -358,7 +371,7 @@ fn new_record(ctx: &mut GameContext, rec: Record, h: &[u8; 32]) {
         let mind = &mut ctx.spirit.mind;
         mind.goal = rec.goal.wrapping_add(1);
         mind.best = Record { bits: 0, nonce: 0, goal: mind.goal };
-        println!("[Mind] Goal {} done; on to goal {}", rec.goal, mind.goal);
+        log!(Mind, "hash goal {} done; on to goal {} ({})", rec.goal, mind.goal, pattern(mind.goal).1);
         moments::happened(ctx, MomentKind::Eureka, 0.9);
     }
 }

@@ -136,6 +136,16 @@ impl Cell {
         self.to.iter().zip(self.weight).filter_map(|(&id, w)| Some((Sense::from_id(id)?, w)))
     }
 
+    /// For the log: what it's linked to, strongest or not, and how it feels.
+    fn show(&self) -> impl core::fmt::Display + '_ {
+        crate::log::Show(move |f| {
+            for (i, (s, w)) in self.links().enumerate() {
+                write!(f, "{}{} {:.2}", if i > 0 { ", " } else { "" }, s.label(), w)?;
+            }
+            write!(f, "; feels {:+.2}, strength {:.2}", self.feeling, self.strength)
+        })
+    }
+
     /// A picture of something it's linked to, the stronger the link the
     /// likelier, but not `except`.
     pub fn picture(&self, except: Option<BubbleIcon>, rng: &mut u32) -> Option<BubbleIcon> {
@@ -225,6 +235,8 @@ pub struct Brain {
     noticed: bool,
     /// The cell learning from what matters now.
     pub learner: Option<u8>,
+    /// The learner was just started afresh, for the log.
+    fresh: bool,
     /// Excitement or alarm at the last tick, to notice it jump.
     stirred: f32,
     /// What it's up to, which minigame is on, and being away on a trip.
@@ -251,6 +263,7 @@ impl Brain {
             salience: 0.0,
             noticed: false,
             learner: None,
+            fresh: false,
             stirred: 0.0,
             doing: None,
             game: None,
@@ -361,6 +374,7 @@ impl Brain {
         for k in 0..LINKS {
             c.relink(k, input, rng);
         }
+        self.fresh = true;
         weakest
     }
 
@@ -510,12 +524,49 @@ fn step(ctx: &mut GameContext) {
         b.matters(stirred);
     }
     b.stirred = stirred;
+    let learner = b.learner;
+    let was = crate::log::VERBOSE.then(|| (b.firing, b.cells));
     let spark = b.tick(felt, asleep, &mut rng);
+    log_learner(b, learner);
+    if let Some((firing, cells)) = was {
+        log_workings(b, &firing, &cells);
+    }
     b.spark_rest = (b.spark_rest - TICK_SECS).max(0.0);
     if spark && b.spark_rest <= 0.0 {
         b.spark_rest = SPARK_REST_SECS;
+        if let Some(i) = b.thought() {
+            log!(Brain, "a thought sparks: cell {} ({})", i, b.cells[i].show());
+        }
         let pattern = b.firing.map(f32::to_bits);
         super::entropy::stir(ctx, super::entropy::Source::Spark, &pattern);
+    }
+}
+
+/// Log which cell started learning from what matters now. From here, not
+/// `Brain::tick`: the crystal ball ticks a copy.
+fn log_learner(b: &mut Brain, was: Option<u8>) {
+    let fresh = core::mem::take(&mut b.fresh);
+    if b.learner == was && !fresh {
+        return;
+    }
+    if let Some(i) = b.learner {
+        let how = if fresh { "starts afresh on this" } else { "is learning" };
+        log!(Brain, "cell {} {}: {}", i, how, b.cells[i as usize].show());
+    }
+}
+
+/// Every firing, and every link that let go for another (`detail!`).
+fn log_workings(b: &Brain, firing: &[f32; CELLS], cells: &[Cell; CELLS]) {
+    for (i, c) in b.cells.iter().enumerate() {
+        if b.firing[i] > firing[i] {
+            detail!(Brain, "cell {} fires at {:.2} ({})", i, b.firing[i], c.show());
+        }
+        for (k, (&to, &was)) in c.to.iter().zip(&cells[i].to).enumerate() {
+            if to != was {
+                let name = |id| Sense::from_id(id).map_or("nothing", Sense::label);
+                detail!(Brain, "cell {} link {}: {} -> {}", i, k, name(was), name(to));
+            }
+        }
     }
 }
 
@@ -588,7 +639,7 @@ pub fn muse(ctx: &mut GameContext) -> Option<BubbleIcon> {
     let c = b.thought().map(|i| b.cells[i]).filter(|c| c.strength >= SETTLED)?;
     let icon = c.picture(None, &mut ctx.rng)?;
     b.mused_at = Some(ctx.spirit.clock.secs());
-    println!("[Brain] Musing: {:?}", icon);
+    log!(Brain, "musing about {:?} (cell {:?})", icon, b.thought());
     Some(icon)
 }
 
@@ -602,7 +653,7 @@ pub fn stray_dream(ctx: &mut GameContext) -> Option<BubbleIcon> {
     let settled = |c: &&Cell| c.strength >= SETTLED;
     let strongest = || b.cells.iter().filter(settled).max_by(|x, y| x.strength.total_cmp(&y.strength));
     let c = b.thought().map(|i| &b.cells[i]).filter(settled).or_else(strongest)?;
-    let icon = c.picture(None, &mut ctx.rng);
-    println!("[Brain] Stray dream: {:?}", icon);
-    icon
+    let icon = c.picture(None, &mut ctx.rng)?;
+    log!(Dream, "a stray dream: {:?} ({})", icon, c.show());
+    Some(icon)
 }

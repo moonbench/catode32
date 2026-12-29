@@ -156,6 +156,7 @@ impl Calculator {
                     return;
                 }
                 let result = evaluate(self.expr.as_str());
+                log!(Tool, "Calculator: {} = {:?}", self.expr, result);
                 self.shown = match result {
                     Ok(v) => format_number(v),
                     Err(_) => err_text(),

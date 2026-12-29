@@ -165,6 +165,7 @@ impl LuckyScene {
     fn refresh(&mut self, ctx: &GameContext) {
         let (numbers, fortune) = lucky_for(ctx.pet_seed, ctx.day_number);
         self.numbers = numbers;
+        log!(Tool, "LuckyNumbers: today's are {:?}", numbers);
         self.fortune = fortune;
         self.day = ctx.day_number;
         self.t = 0.0;

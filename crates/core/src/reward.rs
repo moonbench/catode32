@@ -38,6 +38,7 @@ impl Reward {
         }
         if self.coins > 0 {
             ctx.coins += self.coins;
+            log!(Player, "earned {} coins ({:?}), has {}", self.coins, kind, ctx.coins);
         }
     }
 }
