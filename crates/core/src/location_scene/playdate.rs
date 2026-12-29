@@ -102,6 +102,9 @@ impl LocationScene {
                     let frame = social_msg::encode_vse(idx, going_right, y, speed);
                     social_link::send_to(ctx, peer_addr, &frame);
                 }
+                if let Some(birds) = self.sky.take_just_spawned_birds() {
+                    social_link::send_to(ctx, peer_addr, &social_msg::encode_vbd(birds));
+                }
             }
         }
 
@@ -216,6 +219,11 @@ impl LocationScene {
                         se.y,
                         se.speed,
                     );
+                    continue;
+                }
+                if let Some(birds) = social_msg::decode_vbd(&item.data) {
+                    self.visit_silence_timer = 0.0;
+                    self.sky.spawn_birds_from_packet(birds);
                     continue;
                 }
             }

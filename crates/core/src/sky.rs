@@ -5,11 +5,14 @@ use heapless::Vec;
 use micromath::F32Ext;
 
 use crate::{
-    assets::nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, HOT_AIR_BALLOON, MOON, PLANE_TINY, SUN, SUN_HOT},
+    assets::{
+        minigame_character::SMALL_BIRD1,
+        nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, FLYING_BIRD_SMALL, HOT_AIR_BALLOON, MOON, PLANE_TINY, SUN, SUN_HOT},
+    },
     context::GameContext,
-    rand::xorshift32,
+    rand::{child_seed, rand_bool, rand_range_f32, rand_range_u32, xorshift32},
     render::{Renderer, Sprite, SpriteOpts},
-    time_system::{Eclipse, Season, Weather},
+    time_system::{day_of_year, Eclipse, Season, Weather, FALL_END, SPRING_START},
 };
 
 const SUN_RISE: f32 = 5.0;
@@ -92,6 +95,26 @@ const SS_PARTICLE_LIFETIME: f32 = 0.7;
 const METEOR_BASE_RATE: f32 = 0.0005;
 const METEOR_SHOWER_MULT: f32 = 16.0;
 const SKY_EVENT_SPAWN_RATE: f32 = 0.001;
+
+/// Chance of birds each update, at the times they like best (see
+/// `bird_rate`).
+const BIRD_SPAWN_RATE: f32 = 0.001;
+/// How many flocks are the little birds far off, not the bigger near ones.
+const FAR_BIRDS_CHANCE: f32 = 0.6;
+const MAX_FLOCK: usize = 9;
+/// Far flocks at least this big fly in a V.
+const V_FLOCK_MIN: u32 = 5;
+/// Pixels a second, slowest and fastest.
+const NEAR_BIRD_SPEED: (f32, f32) = (16.0, 22.0);
+const FAR_BIRD_SPEED: (f32, f32) = (7.0, 11.0);
+const NEAR_BIRD_FPS: f32 = 8.0;
+const FAR_BIRD_FPS: f32 = 10.0;
+/// The lowest a flock's leader flies.
+const BIRD_Y_MAX: u32 = 22;
+/// Days of early spring and late fall when birds migrate, and how many
+/// flocks then go the season's way: right in spring, left in fall.
+const MIGRATION_DAYS: u32 = 30;
+const MIGRATION_BIAS: f32 = 0.7;
 
 const RAIN_PARTICLE_COUNT: usize = 48;
 const SNOW_PARTICLE_COUNT: usize = 40;
@@ -250,6 +273,126 @@ const SKY_EVENT_TYPES: &[SkyEventType] = &[
     SkyEventType { sprite: &HOT_AIR_BALLOON, speed: 4.0,  mirror_when_right: false },
     SkyEventType { sprite: &PLANE_TINY,      speed: 12.0, mirror_when_right: true },
 ];
+
+/// The chance of birds each update: mostly mornings and afternoons, few in
+/// winter, and none in the rain.
+fn bird_rate(ctx: &GameContext) -> f32 {
+    let hour = match TimeCategory::from_hour(ctx.time_hours) {
+        TimeCategory::Morning | TimeCategory::Afternoon => 1.0,
+        TimeCategory::Noon => 0.5,
+        TimeCategory::Dusk => 0.4,
+        _ => return 0.0,
+    };
+    let season = match ctx.season {
+        Season::Spring | Season::Fall => 1.0,
+        Season::Summer => 0.8,
+        Season::Winter => 0.25,
+    };
+    let weather = match ctx.weather {
+        Weather::Clear | Weather::Cloudy => 1.0,
+        Weather::Overcast => 0.7,
+        Weather::Windy => 0.5,
+        Weather::Snow => 0.3,
+        Weather::Rain | Weather::Storm => return 0.0,
+    };
+    BIRD_SPAWN_RATE * hour * season * weather
+}
+
+/// The chance that a flock flies right: even, but for a lean one way in
+/// early spring and the other in late fall.
+fn birds_right_chance(ctx: &GameContext) -> f32 {
+    let day = day_of_year(ctx.day_number, ctx.season_offset);
+    if (SPRING_START..SPRING_START + MIGRATION_DAYS).contains(&day) {
+        MIGRATION_BIAS
+    } else if (FALL_END - MIGRATION_DAYS..FALL_END).contains(&day) {
+        1.0 - MIGRATION_BIAS
+    } else {
+        0.5
+    }
+}
+
+/// Everything that decides a flock. The seed gives its size, shape, height
+/// and speed, so both pets on a playdate see the same birds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BirdSpawn {
+    /// The little birds far off.
+    pub far: bool,
+    pub going_right: bool,
+    pub seed: u32,
+}
+
+struct FlockBird {
+    /// How far behind the leader it flies.
+    behind: u8,
+    dy: i8,
+    /// Where it is in its wingbeat when the leader starts one.
+    phase: u8,
+}
+
+/// The birds of a sky event, the leader first.
+struct Flock {
+    birds: Vec<FlockBird, MAX_FLOCK>,
+    far: bool,
+    /// Wingbeat frames since it set off.
+    anim: f32,
+}
+
+impl Flock {
+    fn new(rng: &mut u32, far: bool) -> Self {
+        let roll = rand_range_u32(rng, 0, 99);
+        let count = match (far, roll) {
+            (false, 0..=54) => 1,
+            (false, 55..=82) => 2,
+            (false, _) => 3,
+            (true, 0..=24) => rand_range_u32(rng, 1, 2),
+            (true, 25..=59) => rand_range_u32(rng, 3, 4),
+            (true, _) => rand_range_u32(rng, V_FLOCK_MIN, MAX_FLOCK as u32),
+        };
+        let mut birds = Vec::new();
+        let mut behind = 0;
+        for i in 0..count {
+            let mut dy = 0;
+            if i > 0 {
+                if count >= V_FLOCK_MIN {
+                    // Turn about on the V's two arms, not quite in line.
+                    let rank = i.div_ceil(2);
+                    behind = rank * 6 + rand_range_u32(rng, 0, 1);
+                    let out = (rank * 2 + rand_range_u32(rng, 0, 2)) as i8;
+                    dy = if i % 2 == 0 { out } else { -out };
+                } else {
+                    let (gap, spread) = if far { ((5, 9), 4) } else { ((17, 24), 6) };
+                    behind += rand_range_u32(rng, gap.0, gap.1);
+                    dy = rand_range_u32(rng, 0, spread * 2) as i8 - spread as i8;
+                }
+            }
+            let phase = rand_range_u32(rng, 0, 7) as u8;
+            let _ = birds.push(FlockBird { behind: behind as u8, dy, phase });
+        }
+        Self { birds, far, anim: 0.0 }
+    }
+
+    /// How far the last bird is behind the leader.
+    fn length(&self) -> f32 {
+        self.birds.iter().map(|b| b.behind).max().unwrap_or(0) as f32
+    }
+
+    /// How far the highest bird is above the leader.
+    fn rise(&self) -> u32 {
+        self.birds.iter().map(|b| (-b.dy).max(0)).max().unwrap_or(0) as u32
+    }
+
+    fn frame(&self, bird: &FlockBird, sprite: &Sprite) -> usize {
+        let step = self.anim as usize + bird.phase as usize;
+        let n = sprite.frames.len();
+        if self.far {
+            // Wings down, then back up.
+            let step = step % (2 * n - 2);
+            step.min(2 * n - 2 - step)
+        } else {
+            step % n
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct ShootingParticle {
@@ -471,7 +614,7 @@ fn spawn_snow_particle(rng: &mut u32, world_width: i32, random_y: bool) -> SnowP
     }
 }
 
-/// A balloon or plane crossing the sky, in background-parallax world
+/// A balloon, plane or flock of birds crossing the sky, in background-parallax world
 /// coordinates (like the sun and moon), which every room shares.
 pub(crate) struct SkyEventEntity {
     sprite: &'static Sprite,
@@ -482,23 +625,55 @@ pub(crate) struct SkyEventEntity {
     mirror_when_right: bool,
     world_width: i32,
     active: bool,
+    /// Birds: `x` and `y` are the leader's.
+    flock: Option<Flock>,
 }
 
 impl SkyEventEntity {
+    fn birds(spawn: BirdSpawn, world_width: i32) -> Self {
+        let BirdSpawn { far, going_right, seed } = spawn;
+        let mut rng = seed;
+        let flock = Flock::new(&mut rng, far);
+        let (sprite, speed) =
+            if far { (&FLYING_BIRD_SMALL, FAR_BIRD_SPEED) } else { (&SMALL_BIRD1, NEAR_BIRD_SPEED) };
+        Self {
+            sprite,
+            x: if going_right { -(sprite.width as f32) - 10.0 } else { world_width as f32 + 10.0 },
+            y: rand_range_u32(&mut rng, flock.rise() + 2, BIRD_Y_MAX) as i16,
+            speed: rand_range_f32(&mut rng, speed.0, speed.1),
+            going_right,
+            mirror_when_right: true,
+            world_width,
+            active: true,
+            flock: Some(flock),
+        }
+    }
+
     /// Move it along; false once it has left the sky.
     pub(crate) fn update(&mut self, dt: f32) -> bool {
+        let mut length = 0.0;
+        if let Some(flock) = self.flock.as_mut() {
+            flock.anim += dt * if flock.far { FAR_BIRD_FPS } else { NEAR_BIRD_FPS };
+            length = flock.length();
+        }
         if self.going_right {
             self.x += self.speed * dt;
-            if self.x > (self.world_width + self.sprite.width as i32 + 20) as f32 {
+            if self.x > (self.world_width + self.sprite.width as i32 + 20) as f32 + length {
                 self.active = false;
             }
         } else {
             self.x -= self.speed * dt;
-            if self.x < -(self.sprite.width as f32) - 20.0 {
+            if self.x < -(self.sprite.width as f32) - 20.0 - length {
                 self.active = false;
             }
         }
         self.active
+    }
+
+    /// The bigger birds are close by; everything else is off beyond the
+    /// clouds.
+    fn in_front_of_clouds(&self) -> bool {
+        self.flock.as_ref().is_some_and(|flock| !flock.far)
     }
 
     fn mirror(&self) -> bool {
@@ -507,12 +682,26 @@ impl SkyEventEntity {
 
     fn draw(&self, renderer: &mut Renderer, camera_offset: i32) {
         let screen_x = self.x as i32 - camera_offset;
+        let y = self.y as i32;
+        let Some(flock) = &self.flock else {
+            self.draw_one(renderer, screen_x, y, 0);
+            return;
+        };
+        for bird in &flock.birds {
+            let behind = bird.behind as i32;
+            let x = if self.going_right { screen_x - behind } else { screen_x + behind };
+            self.draw_one(renderer, x, y + bird.dy as i32, flock.frame(bird, self.sprite));
+        }
+    }
+
+    fn draw_one(&self, renderer: &mut Renderer, screen_x: i32, y: i32, frame: usize) {
         let w = self.sprite.width as i32;
         if screen_x > -w && screen_x < DISPLAY_WIDTH + w {
             renderer.draw_sprite(
                 self.sprite,
-                Point::new(screen_x, self.y as i32),
+                Point::new(screen_x, y),
                 SpriteOpts {
+                    frame,
                     mirror_h: self.mirror(),
                     ..Default::default()
                 },
@@ -759,6 +948,8 @@ pub struct SkyRenderer {
     /// Same as `just_spawned_ss` but for balloon / plane spawns.
     /// Tuple is `(event_idx, going_right, y, speed)`.
     just_spawned_se: Option<(u8, bool, i16, f32)>,
+    /// Same again, for birds.
+    just_spawned_birds: Option<BirdSpawn>,
     /// A lightning flash began and hasn't been read by `take_flash` yet:
     /// `true` for one with a drawn bolt (close by), `false` for flashes only.
     just_flashed: Option<bool>,
@@ -799,6 +990,7 @@ impl SkyRenderer {
             star_seed: STAR_SEED,
             just_spawned_ss: None,
             just_spawned_se: None,
+            just_spawned_birds: None,
             just_flashed: None,
             fireworks: crate::fireworks::Fireworks::new(),
         }
@@ -897,6 +1089,7 @@ impl SkyRenderer {
             mirror_when_right: event_type.mirror_when_right,
             world_width: self.world_width,
             active: true,
+            flock: None,
         });
         self.just_spawned_se = Some((evt_idx as u8, going_right, y, speed));
     }
@@ -931,6 +1124,7 @@ impl SkyRenderer {
             mirror_when_right: event_type.mirror_when_right,
             world_width: self.world_width,
             active: true,
+            flock: None,
         });
     }
 
@@ -940,20 +1134,41 @@ impl SkyRenderer {
         self.just_spawned_se.take()
     }
 
-    /// Take the balloon or plane out of this sky, to carry it over to the
+    fn spawn_birds(&mut self, ctx: &GameContext) {
+        let spawn = BirdSpawn {
+            far: rand_bool(&mut self.rng, FAR_BIRDS_CHANCE),
+            going_right: rand_bool(&mut self.rng, birds_right_chance(ctx)),
+            seed: child_seed(&mut self.rng),
+        };
+        self.spawn_birds_from_packet(spawn);
+        self.just_spawned_birds = Some(spawn);
+    }
+
+    /// Send out the flock from an inbound `vbd ` packet. Not flagged in
+    /// `just_spawned_birds`, so it isn't echoed back.
+    pub fn spawn_birds_from_packet(&mut self, spawn: BirdSpawn) {
+        self.sky_event = Some(SkyEventEntity::birds(spawn, self.world_width));
+    }
+
+    /// Read-and-clear the most recent locally-spawned birds.
+    pub fn take_just_spawned_birds(&mut self) -> Option<BirdSpawn> {
+        self.just_spawned_birds.take()
+    }
+
+    /// Take the balloon, plane or birds out of this sky, to carry it over to the
     /// next room's (see `SceneManager::swap_to`).
     pub(crate) fn take_sky_event(&mut self) -> Option<SkyEventEntity> {
         self.sky_event.take()
     }
 
-    /// Carry on a balloon or plane from another room's sky. Not a new
+    /// Carry on a balloon, plane or birds from another room's sky. Not a new
     /// spawn, so a playdate isn't told about it again.
     pub(crate) fn resume_sky_event(&mut self, mut event: SkyEventEntity) {
         event.world_width = self.world_width;
         self.sky_event = Some(event);
     }
 
-    /// Where the balloon or plane is, if one is out.
+    /// Where the balloon, plane or lead bird is, if one is out.
     pub fn sky_event_x(&self) -> Option<f32> {
         self.sky_event.as_ref().map(|e| e.x)
     }
@@ -984,23 +1199,33 @@ impl SkyRenderer {
     }
 
     fn maybe_spawn_sky_event(&mut self, ctx: &GameContext) {
-        if self.sky_event.is_some() {
+        // A playdate guest sees only what the host's sky sends over.
+        if self.sky_event.is_some() || crate::visit_world::is_guest(ctx) {
             return;
         }
         let cat = TimeCategory::from_hour(ctx.time_hours);
-        if !matches!(
+        if matches!(
             cat,
             TimeCategory::Morning | TimeCategory::Noon | TimeCategory::Afternoon
         ) {
-            return;
+            let roll = (xorshift32(&mut self.rng) % 1_000_000) as f32 / 1_000_000.0;
+            if roll < SKY_EVENT_SPAWN_RATE {
+                self.spawn_sky_event();
+                return;
+            }
         }
-        let roll = (xorshift32(&mut self.rng) % 1_000_000) as f32 / 1_000_000.0;
-        if roll < SKY_EVENT_SPAWN_RATE {
-            self.spawn_sky_event();
+        let rate = bird_rate(ctx);
+        if rate > 0.0 && rand_bool(&mut self.rng, rate) {
+            self.spawn_birds(ctx);
         }
     }
 
     pub fn update(&mut self, ctx: &GameContext, dt: f32) {
+        // Spawns nobody picked up since the last update are old news: a
+        // playdate that starts later shouldn't hear of them.
+        self.just_spawned_ss = None;
+        self.just_spawned_se = None;
+        self.just_spawned_birds = None;
         self.elapsed_time += dt;
         self.twinkle_timer += dt;
         if self.twinkle_timer > TWINKLE_PERIOD {
@@ -1197,6 +1422,10 @@ impl SkyRenderer {
         self.last_weather = Some(weather);
     }
 
+    /// Drawn strictly farthest first, by how far away things really are:
+    /// stars, sun, moon, shooting stars, then far off in the air (balloon,
+    /// plane, little birds, fireworks), clouds, lightning, near birds, and
+    /// rain or snow. Put anything new where it belongs in that order.
     pub fn draw(&self, renderer: &mut Renderer, ctx: &GameContext, camera_x: i32) {
         let hours_f = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
         let time_cat = TimeCategory::from_hour(ctx.time_hours);
@@ -1218,7 +1447,11 @@ impl SkyRenderer {
         if let Some(ss) = &self.shooting_star {
             ss.draw(renderer);
         }
-        if let Some(se) = &self.sky_event {
+        let (near_event, far_event) = match &self.sky_event {
+            Some(se) if se.in_front_of_clouds() => (Some(se), None),
+            se => (None, se.as_ref()),
+        };
+        if let Some(se) = far_event {
             se.draw(renderer, bg_offset);
         }
         self.fireworks.draw(renderer, bg_offset);
@@ -1226,7 +1459,10 @@ impl SkyRenderer {
         self.draw_clouds(renderer, camera_x);
         // The bolt comes down out of the clouds, behind the rain.
         self.draw_lightning_strike(renderer, bg_offset);
-        // Precipitation falls in front of clouds.
+        if let Some(se) = near_event {
+            se.draw(renderer, bg_offset);
+        }
+        // Precipitation falls in front of it all.
         let precip_offset = (camera_x as f32 * PRECIP_PARALLAX) as i32;
         self.draw_precipitation(renderer, precip_offset);
     }

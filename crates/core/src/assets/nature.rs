@@ -133,6 +133,23 @@ pub static PLANE_TINY: Sprite = Sprite {
     fill_frames: None,
 };
 
+const FLYING_BIRD_SMALL_FRAMES: &[&[u8]] = &[
+    b"\x20\x60\xf0\x00\x00",
+    b"\x00\x70\xf0\x00\x00",
+    b"\x00\x00\xf0\x00\x00",
+    b"\x00\x00\xf0\x70\x00",
+    b"\x00\x00\xf0\x60\x20",
+];
+
+/// A bird far off, flying left: wings from up to down. Play it back and
+/// forth.
+pub static FLYING_BIRD_SMALL: Sprite = Sprite {
+    width: 4,
+    height: 5,
+    frames: FLYING_BIRD_SMALL_FRAMES,
+    fill_frames: None,
+};
+
 const COBWEB_FRAMES: &[&[u8]] = &[
     b"\xc1\x80\x03\x30\x60\x0d\x08\x11\xf1\x08\x1e\x01\x04\x2c\x01\x04\xc3\x81\x07\x00\x41\x07\xe0\x21\x00\x18\x12\x00\x04\x12\x00\x02\x0a\x00\x01\x0c\x00\x01\x08\x00\x00\x8e\x00\x00\x91\x00\x00\xa0\x00\x00\xf8\x00\x00\x07",
 ];

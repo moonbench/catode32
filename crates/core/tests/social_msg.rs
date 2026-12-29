@@ -163,6 +163,17 @@ fn vst_with_an_unknown_accessory_shows_none() {
     assert_eq!(decode_vst(&frame).unwrap().accessory, None);
 }
 
+#[test]
+fn a_birds_frame_round_trips() {
+    use catode32_core::{sky::BirdSpawn, social_msg::{decode_vbd, encode_vbd}};
+    for (far, going_right) in [(false, false), (false, true), (true, false), (true, true)] {
+        let birds = BirdSpawn { far, going_right, seed: 0x89AB_CDEF };
+        let frame = encode_vbd(birds);
+        assert!(frame.len() <= FRAME_MAX);
+        assert_eq!(decode_vbd(&frame), Some(birds));
+    }
+}
+
 // --- Playdate versions -----------------------------------------------------
 
 use catode32_core::social_msg::{

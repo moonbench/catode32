@@ -355,12 +355,12 @@ pub struct SceneManager {
     suspended: SuspendedPet,
     /// Game seconds stepped with the screen off since it was last on.
     dark_for: f32,
-    /// The balloon or plane from the last room's sky, while the player is
+    /// The balloon, plane or birds from the last room's sky, while the player is
     /// between rooms. RAM only.
     held_sky_event: Option<HeldSkyEvent>,
 }
 
-/// A balloon or plane on its way from one room's sky to the next.
+/// A balloon, plane or flock of birds on its way from one room's sky to the next.
 struct HeldSkyEvent {
     event: crate::sky::SkyEventEntity,
     /// The room it was seen from.
@@ -606,7 +606,7 @@ impl SceneManager {
         }
     }
 
-    /// A balloon or plane keeps going while no room is showing it.
+    /// A balloon, plane or flock keeps going while no room is showing it.
     fn tick_held_sky_event(&mut self, dt: f32) {
         if self.held_sky_event.as_mut().is_some_and(|held| !held.event.update(dt)) {
             self.held_sky_event = None;

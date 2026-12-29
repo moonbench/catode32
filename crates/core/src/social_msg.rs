@@ -23,6 +23,7 @@ use crate::{
     context::PET_NAME_MAX,
     scene::SceneId,
     save_v1,
+    sky::BirdSpawn,
     time_system::{Eclipse, Season, Weather},
     ui::bubble::BubbleIcon,
     together::{Activity, Pick},
@@ -144,6 +145,10 @@ pub const VSS_BODY_LEN: usize = 8;
 /// i8, `y` is i16 LE, `speed_q4` is i8 = `speed * 4.0`.
 pub const TAG_VSE: [u8; 4] = *b"vse ";
 pub const VSE_BODY_LEN: usize = 5;
+/// Birds in the sky: flags (bit 0 far off, bit 1 flying right), then the
+/// flock's seed.
+pub const TAG_VBD: [u8; 4] = *b"vbd ";
+pub const VBD_BODY_LEN: usize = 5;
 
 
 /// Generate paired `pub fn $to(_: $Enum) -> u8` and
@@ -794,6 +799,27 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
     })
 }
 
+/// Encode a `vbd ` frame (birds). Not a kind of `vse `, as older pets would
+/// take one they don't know for a balloon.
+pub fn encode_vbd(birds: BirdSpawn) -> [u8; 4 + VBD_BODY_LEN] {
+    let mut buf = [0u8; 4 + VBD_BODY_LEN];
+    buf[0..4].copy_from_slice(&TAG_VBD);
+    buf[4] = birds.far as u8 | (birds.going_right as u8) << 1;
+    buf[5..9].copy_from_slice(&birds.seed.to_le_bytes());
+    buf
+}
+
+pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
+    if data.len() < 4 + VBD_BODY_LEN || data[0..4] != TAG_VBD {
+        return None;
+    }
+    Some(BirdSpawn {
+        far: data[4] & 1 != 0,
+        going_right: data[4] & 2 != 0,
+        seed: u32::from_le_bytes([data[5], data[6], data[7], data[8]]),
+    })
+}
+
 // --- Playdate versions ---------------------------------------------------
 
 /// The playdate protocol this firmware speaks. It goes up only when
@@ -819,7 +845,8 @@ pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
 /// holidays for a host that doesn't send them. Its flags byte later gained
 /// the host's telescope and crystal ball the same way: older hosts leave
 /// those bits clear (the guest shows neither), older guests never look.
-/// So too whether the host's litterbox smells.
+/// So too whether the host's litterbox smells. Birds in the host's sky
+/// (`vbd `) needed no bump either: older guests ignore them.
 pub const PLAYDATE_PROTOCOL: u8 = 4;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;
