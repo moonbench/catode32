@@ -329,10 +329,10 @@ impl Behavior for TrainingBehavior {
         self.pose_id
     }
 
-    /// Every game but the reaction bar plays on the d-pad; while one is
-    /// on, the d-pad doesn't pan the room.
+    /// While a game is on, the d-pad doesn't pan the room, even in the
+    /// reaction bar, which doesn't use it.
     fn captures_dpad(&self) -> bool {
-        self.kind != TrainingKind::Fitness && self.in_game()
+        self.in_game()
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {

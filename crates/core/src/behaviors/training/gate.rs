@@ -1,8 +1,8 @@
 //! Behavior: dots drift in from the right towards a wall with a gap in it.
 //! Up and down move the gap. Each round is a short wave of dots: get them
 //! all through and the round is won; the first one to bump the wall loses
-//! it. The gap's size and the dots' speed change from round to round, never
-//! during one.
+//! it. The gap's size, the dots' speed and how many there are change from
+//! round to round, never during one.
 
 use embedded_graphics::prelude::{Point, Size};
 
@@ -14,18 +14,22 @@ pub const ROUNDS: u8 = 4;
 #[cfg(feature = "desktop")]
 pub const SIM_ROUND_SECS: f32 = 6.0;
 
-/// Per round: the gap's height in rows, and the dots' speed in px/s.
+/// Per round: the gap's height in rows, the dots' speed in px/s, and how
+/// many dots come.
 const GAPS: [i32; ROUNDS as usize] = [9, 7, 6, 5];
-const SPEEDS: [f32; ROUNDS as usize] = [14.0, 17.0, 20.0, 23.0];
-const DOTS_PER_ROUND: u8 = 4;
+const SPEEDS: [f32; ROUNDS as usize] = [18.0, 20.0, 22.0, 24.0];
+const DOTS: [u8; ROUNDS as usize] = [4, 5, 6, 7];
 
-/// The rows the dots and the gap use. The wall runs `LIP` rows past them
-/// both ways, so there's always some wall either side of the gap.
-const TOP: i32 = 6;
-const BOTTOM: i32 = 21;
-const LIP: i32 = 2;
-/// The play area's box: columns LEFT..RIGHT, rows `TOP - LIP - 1` to
-/// `BOTTOM + LIP`, its outline included.
+/// The rows inside the box, TOP..BOTTOM. The gap can go right up against the
+/// outline both ways.
+const TOP: i32 = 4;
+const BOTTOM: i32 = 23;
+/// The highest and lowest a dot's top row can be: a row clear of the
+/// outline, so the two never merge.
+const DOT_TOP: i32 = TOP + 1;
+const DOT_BOTTOM: i32 = BOTTOM - DOT - 1;
+/// The play area's box: columns LEFT..RIGHT, rows `TOP - 1` to `BOTTOM`, its
+/// outline included.
 const LEFT: i32 = 28;
 const RIGHT: i32 = 104;
 /// Where a dot comes in, just inside the box's right edge.
@@ -65,8 +69,8 @@ struct Dot {
     state: DotState,
 }
 
-/// At most this many dots are on screen at once.
-const SLOTS: usize = DOTS_PER_ROUND as usize;
+/// Room for the largest wave.
+const SLOTS: usize = DOTS[ROUNDS as usize - 1] as usize;
 
 pub struct Gate {
     /// The gap's centre.
@@ -74,6 +78,8 @@ pub struct Gate {
     /// The gap's height in rows.
     gap: i32,
     speed: f32,
+    /// Dots in this round's wave.
+    wave: u8,
     dots: [Option<Dot>; SLOTS],
     spawned: u8,
     through: u8,
@@ -88,6 +94,7 @@ impl Gate {
             gap_y: (TOP + BOTTOM) as f32 / 2.0,
             gap: GAPS[0],
             speed: SPEEDS[0],
+            wave: DOTS[0],
             dots: [None; SLOTS],
             spawned: 0,
             through: 0,
@@ -96,7 +103,7 @@ impl Gate {
         }
     }
 
-    /// A fresh wave at this round's gap and speed. The gap stays where the
+    /// A fresh wave at this round's gap, speed and size. The gap stays where the
     /// player left it.
     pub fn start_round(&mut self, round: u8, rng: &mut u32) {
         if round == 0 {
@@ -105,6 +112,7 @@ impl Gate {
         let r = (round as usize).min(GAPS.len() - 1);
         self.gap = GAPS[r];
         self.speed = SPEEDS[r];
+        self.wave = DOTS[r];
         let half = self.gap as f32 / 2.0;
         self.gap_y = self.gap_y.clamp(TOP as f32 + half, BOTTOM as f32 - half);
         self.dots = [None; SLOTS];
@@ -126,8 +134,8 @@ impl Gate {
         // the last dot's height) to this one's.
         let run = if self.spawned == 0 { (SPAWN_X - WALL_X) as f32 } else { spacing };
         let reach = (GAP_SPEED * run / self.speed * REACH) as i32;
-        let lo = (self.last_y - reach).max(TOP);
-        let hi = (self.last_y + reach).min(BOTTOM - DOT);
+        let lo = (self.last_y - reach).max(DOT_TOP);
+        let hi = (self.last_y + reach).min(DOT_BOTTOM);
         let (gap_top, gap_bottom) = self.gap_rows();
         let lined_up = |y: i32| y >= gap_top && y + DOT <= gap_bottom;
         let mut y = None;
@@ -144,7 +152,7 @@ impl Gate {
             let above = gap_top - DOT + 1;
             let below = gap_bottom - 1;
             let pick = if (self.last_y - above).abs() <= (below - self.last_y).abs() { above } else { below };
-            if pick < TOP { below } else if pick > BOTTOM - DOT { above } else { pick }
+            if pick < DOT_TOP { below } else if pick > DOT_BOTTOM { above } else { pick }
         });
         self.dots[slot] = Some(Dot { x: SPAWN_X as f32, y, state: DotState::Coming });
         self.spawned += 1;
@@ -169,7 +177,7 @@ impl Gate {
         self.gap_y = (self.gap_y + dy).clamp(TOP as f32 + half, BOTTOM as f32 - half);
 
         let step = self.speed * dt;
-        if self.spawned < DOTS_PER_ROUND {
+        if self.spawned < self.wave {
             self.next_in -= step;
             if self.next_in <= 0.0 {
                 self.spawn(rng);
@@ -206,7 +214,7 @@ impl Gate {
             }
         }
         // Won once the last dot has cleared the wall and drifted off.
-        if self.through >= DOTS_PER_ROUND && self.dots.iter().all(|d| d.is_none()) {
+        if self.through >= self.wave && self.dots.iter().all(|d| d.is_none()) {
             return Some(Outcome::Hit);
         }
         None
@@ -216,14 +224,16 @@ impl Gate {
     /// wall runs edge to edge of it, broken by the gap.
     pub fn draw(&self, renderer: &mut Renderer) {
         // Clear of the round pips (rows 0–2) and the cat's head.
-        let (top, bottom) = (TOP - LIP, BOTTOM + LIP);
-        let frame = Point::new(LEFT, top - 1);
-        let frame_size = Size::new((RIGHT - LEFT) as u32, (bottom - top + 2) as u32);
+        let frame = Point::new(LEFT, TOP - 1);
+        let frame_size = Size::new((RIGHT - LEFT) as u32, (BOTTOM - TOP + 2) as u32);
         renderer.fill_rect_off(frame, frame_size);
         renderer.draw_rect(frame, frame_size, false);
         let (gap_top, gap_bottom) = self.gap_rows();
-        for (y0, y1) in [(top, gap_top), (gap_bottom, bottom)] {
-            renderer.draw_rect(Point::new(WALL_X, y0), Size::new(WALL_W as u32, (y1 - y0) as u32), true);
+        for (y0, y1) in [(TOP, gap_top), (gap_bottom, BOTTOM)] {
+            // No wall on a side the gap is flush with.
+            if y1 > y0 {
+                renderer.draw_rect(Point::new(WALL_X, y0), Size::new(WALL_W as u32, (y1 - y0) as u32), true);
+            }
         }
         for dot in self.dots.iter().flatten() {
             renderer.draw_rect(Point::new(dot.x as i32, dot.y), Size::new(DOT as u32, DOT as u32), true);

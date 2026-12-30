@@ -4,7 +4,7 @@
 //! section long enough and the round is won; the mark fills in as you do.
 //! A hit narrows the mark, moves it, and makes the arch steeper.
 
-use embedded_graphics::prelude::Point;
+use embedded_graphics::prelude::{Point, Size};
 #[cfg(not(feature = "desktop"))]
 use micromath::F32Ext;
 
@@ -23,6 +23,10 @@ const CY: i32 = 34;
 const R_OUT: i32 = 26;
 const R_IN: i32 = 19;
 const END: f32 = 1.13;
+/// The black dome behind the game, so it reads over any room: past the
+/// arrow's outer corners, and down to just below the arch's feet.
+const DOME_R: i32 = 34;
+const DOME_BOTTOM: i32 = 27;
 
 /// Time over the mark that wins the round, and the time allowed for it.
 const HOLD_SECS: f32 = 2.0;
@@ -109,6 +113,11 @@ impl Balance {
     }
 
     pub fn draw(&self, renderer: &mut Renderer) {
+        for y in 0..=DOME_BOTTOM {
+            let dy = CY - y;
+            let half = ((DOME_R * DOME_R - dy * dy) as f32).sqrt() as i32;
+            renderer.fill_rect_off(Point::new(CX - half, y), Size::new(half as u32 * 2 + 1, 1));
+        }
         let (r_in2, r_out2) = (R_IN * R_IN, R_OUT * R_OUT);
         let mark_lo = self.mark - self.mark_w / 2.0;
         // The mark fills in, from its lower end, as the arrow is held there.

@@ -1119,7 +1119,7 @@ impl LocationScene {
                     .trigger(NextBehavior::BeingGroomed, ctx, &mut self.character);
             }
             LocationAction::Train(kind) => {
-                // The game is played with the cat in view, and Simon holds
+                // The game is played with the cat in view, and it holds
                 // the d-pad, so the player can't pan to find it.
                 self.keep_cat_in_view();
                 self.behaviors.trigger(
