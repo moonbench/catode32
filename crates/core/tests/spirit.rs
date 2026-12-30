@@ -425,3 +425,119 @@ fn a_month_leaves_the_brain_in_bounds() {
     // It thinks now and then: neither silent nor a constant buzz.
     assert!((2.0..200.0).contains(&per_hour), "{per_hour}");
 }
+
+#[test]
+fn something_new_is_slept_on_before_it_is_kept() {
+    use catode32_core::spirit::brain::{CELLS, KEPT};
+    let mut ctx = cat_with(70.0);
+    let b = &mut ctx.spirit.brain;
+    b.grow(1);
+    // A long life: every kept cell is well worn, and none is about this.
+    for (i, c) in b.cells[..KEPT].iter_mut().enumerate() {
+        c.to = [Sense::Bare as u8, Sense::Kibble as u8, Sense::Utility as u8, Sense::Night as u8, Sense::Fed as u8];
+        c.weight = [0.8; 5];
+        c.strength = 0.6 + 0.03 * i as f32;
+    }
+    let kept = b.cells[..KEPT].to_vec();
+    let mut rng = 77;
+    for _ in 0..12 {
+        b.light(Sense::Love);
+        b.matters(1.0);
+        ticks(b, &mut rng, 15, &[Sense::Cozy, Sense::Vacation, Sense::Day]);
+    }
+    assert_eq!(b.cells[..KEPT], kept[..], "awake, the kept cells are left alone");
+    let about = |c: &catode32_core::spirit::brain::Cell| c.links().any(|(s, w)| s == Sense::Vacation && w > 0.5);
+    let new = (KEPT..CELLS).find(|&i| about(&b.cells[i])).expect("a young cell learned it");
+    assert!(b.cells[new].strength > 0.75, "{}", b.cells[new].strength);
+
+    ctx.current_behavior_name = Some("sleeping");
+    spirit::advance(&mut ctx, 60.0);
+    let b = &ctx.spirit.brain;
+    assert!(b.cells[..KEPT].iter().any(about), "asleep, it's kept");
+    assert!(b.cells[KEPT..].iter().any(|c| c.to == kept[0].to), "the one it replaced is still there, for now");
+}
+
+#[test]
+fn echoes_travel_but_die_away() {
+    use catode32_core::spirit::brain::Cell;
+    let mut b = Brain::new();
+    // A chain: each cell shares one sense with the next, as strongly as can be.
+    for i in 0..5u8 {
+        b.cells[i as usize] = Cell { to: [i, i + 1, u8::MAX, u8::MAX, u8::MAX], weight: [1.0, 1.0, 0.0, 0.0, 0.0], feeling: 0.0, strength: 1.0 };
+    }
+    b.echo[0] = 1.0;
+    let mut far = 0.0f32;
+    let mut most = 1.0f32;
+    let mut rng = 5;
+    for _ in 0..12 * 30 {
+        // Nothing fires, so nothing adds to it.
+        b.firing = [0.0; catode32_core::spirit::brain::CELLS];
+        b.tick(0.0, false, &mut rng);
+        if b.firing.iter().any(|&f| f > 0.0) {
+            b.echo.iter_mut().for_each(|e| *e = e.min(most));
+        }
+        far = far.max(b.echo[3]);
+        let now = b.echo.iter().copied().fold(0.0, f32::max);
+        assert!(now <= most);
+        most = now;
+    }
+    assert!(far > 0.02, "it reaches three steps on: {far}");
+    assert!(most < 0.001, "and is gone in half an hour: {most}");
+}
+
+#[test]
+fn the_young_cells_outlast_a_reset_but_not_a_new_cat() {
+    use catode32_core::spirit::brain;
+    let mut before = cat_with(50.0);
+    before.pet_seed = 7;
+    before.spirit.brain.grow(7);
+    let packed = |b: &Brain| b.cells.map(|c| c.pack());
+    brain::note(&before);
+
+    let mut after = cat_with(50.0);
+    after.pet_seed = 8;
+    brain::recall(&mut after);
+    assert!(!after.spirit.brain.ready, "someone else's");
+    after.pet_seed = 7;
+    brain::recall(&mut after);
+    assert_eq!(packed(&after.spirit.brain), packed(&before.spirit.brain));
+}
+
+#[test]
+fn what_stands_out_is_sensed() {
+    let mut ctx = cat_with(50.0);
+    let lit = |ctx: &catode32_core::context::GameContext, s: Sense| ctx.spirit.brain.lit[s as usize] > 0.9;
+    let new = [Sense::You, Sense::Fright, Sense::New, Sense::Hungry, Sense::High];
+    spirit::advance(&mut ctx, 5.0);
+    assert!(new.iter().all(|&s| !lit(&ctx, s)));
+    spirit::visits::on_player_active(&mut ctx);
+    ctx.spirit.affect.alarm(0.5);
+    ctx.spirit.affect.interest(0.5);
+    ctx.fullness = 10.0;
+    ctx.perch = Some(catode32_core::behaviors::climbing::Perched { idx: 0, x: 0, floor_y: 0 });
+    spirit::advance(&mut ctx, 5.0);
+    for s in new {
+        assert!(lit(&ctx, s), "{}", s.label());
+    }
+
+    // The litterbox, from the bathroom; the plants, from their room.
+    ctx.last_main_scene = catode32_core::scene::SceneId::Bathroom;
+    spirit::advance(&mut ctx, 5.0);
+    assert!(lit(&ctx, Sense::CleanLitter) && !lit(&ctx, Sense::SmellyLitter));
+    ctx.litterbox.uses = catode32_core::litterbox::SMELLY_USES;
+    spirit::advance(&mut ctx, 5.0);
+    assert!(lit(&ctx, Sense::SmellyLitter));
+    ctx.reset_plants_to_starter();
+    ctx.last_main_scene = ctx.plants[0].scene;
+    ctx.plants.iter_mut().for_each(|p| p.stage = catode32_core::assets::plants::PlantStage::Dead);
+    spirit::advance(&mut ctx, 5.0);
+    assert!(lit(&ctx, Sense::Wilting));
+    let two = [ctx.plants[0].clone(), ctx.plants[0].clone()];
+    ctx.plants.clear();
+    for mut p in two {
+        p.stage = catode32_core::assets::plants::PlantStage::Thriving;
+        let _ = ctx.plants.push(p);
+    }
+    spirit::advance(&mut ctx, 5.0);
+    assert!(lit(&ctx, Sense::Blooming));
+}

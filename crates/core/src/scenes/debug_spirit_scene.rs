@@ -20,7 +20,8 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
-    spirit::brain::CELLS,
+    spirit::brain::{CELLS, KEPT, SETTLED},
+    spirit::senses::SENSES,
     spirit::clock::{DAY_SECS, HOUR_SECS},
     spirit::entropy::Source,
     spirit::rhythm::{CEILING, ON, ONE},
@@ -308,12 +309,13 @@ fn mind_page(ctx: &GameContext, lines: &mut [Line; 6]) {
     }
 }
 
-/// One cell: how established it is, how it feels, whether it's firing,
+/// One cell (`<kept>` or `(young)`): how established it is, how it feels, whether it's firing,
 /// and what it's linked to (`*`: lit now, `~`: only echoing).
 fn brain_cell_page(ctx: &GameContext, i: usize, lines: &mut [Line; 6]) {
     let b = &ctx.spirit.brain;
     let c = &b.cells[i % CELLS];
-    let _ = write!(lines[0], "<{}> s{:.2} f{:+.2}", i, c.strength, c.feeling);
+    let (open, close) = if i < KEPT { ('<', '>') } else { ('(', ')') };
+    let _ = write!(lines[0], "{}{}{} s{:.2} f{:+.2}", open, i, close, c.strength, c.feeling);
     if b.firing[i % CELLS] > 0.2 {
         let _ = write!(lines[0], " !");
     }
@@ -335,21 +337,25 @@ fn brain_cell_page(ctx: &GameContext, i: usize, lines: &mut [Line; 6]) {
 // The brain's web: the cells round an oval, the senses along the bottom.
 const WEB_X: f32 = 64.0;
 const WEB_Y: f32 = 26.0;
-const SENSES_X: i32 = 9;
+/// The bars are centred, two pixels a sense: room for every id a save can
+/// hold.
+const SENSES_X: i32 = 64 - SENSES as i32;
 
-/// Cells as circles, as big as they're established, solid while firing,
-/// with `+` by the one learning. A line joins two linked to the same sense,
-/// solid while either fires. Along the bottom, a bar per sense (in id
+/// Cells as circles, as big as they're established, solid while firing:
+/// the kept ones outside, the young ones, small, inside. `+` marks the one
+/// learning. A line joins two kept ones linked to the same sense, solid
+/// while either fires. Along the bottom, a bar per sense (in id
 /// order): how lit it is going up, how much it echoes going down.
 fn draw_web(ctx: &GameContext, r: &mut Renderer) {
     let b = &ctx.spirit.brain;
     let place = |i: usize| {
-        let a = 2.0 * PI * i as f32 / CELLS as f32;
-        at((WEB_X + 48.0 * a.sin(), WEB_Y - 19.0 * a.cos()))
+        let (n, of, rx, ry) = if i < KEPT { (i, KEPT, 48.0, 19.0) } else { (i - KEPT, CELLS - KEPT, 34.0, 11.0) };
+        let a = 2.0 * PI * n as f32 / of as f32;
+        at((WEB_X + rx * a.sin(), WEB_Y - ry * a.cos()))
     };
     let fires = |i: usize| b.firing[i] > 0.2;
-    for i in 0..CELLS {
-        for j in i + 1..CELLS {
+    for i in 0..KEPT {
+        for j in i + 1..KEPT {
             let shared = b.cells[i].links().any(|(s, w)| {
                 w >= 0.25 && b.cells[j].links().any(|(t, v)| s == t && v >= 0.25)
             });
@@ -361,20 +367,32 @@ fn draw_web(ctx: &GameContext, r: &mut Renderer) {
         }
     }
     for i in 0..CELLS {
-        let radius = 2 + (b.cells[i].strength * 4.0 + 0.5) as i32;
+        let strength = b.cells[i].strength;
+        let radius = match strength {
+            s if i < KEPT => 2 + (s * 4.0 + 0.5) as i32,
+            // A speck until it stands for something, unless it's firing.
+            s if s < SETTLED => fires(i) as i32,
+            s if s < 0.5 => 1,
+            _ => 2,
+        };
+        // Clear of the lines, or the small ones are lost among them.
+        r.draw_circle_filled_color(place(i), radius + 2, false);
         r.draw_circle_filled_color(place(i), radius, fires(i));
         r.draw_circle_outline(place(i), radius);
+        if radius == 0 {
+            r.draw_rect(place(i), Size::new(2, 2), true);
+        }
         if b.learner == Some(i as u8) {
             r.draw_text_small("+", place(i) + Point::new(radius + 2, -3));
         }
     }
     for i in 0..b.lit.len() {
-        let x = SENSES_X + 3 * i as i32;
+        let x = SENSES_X + 2 * i as i32;
         let up = (b.lit[i] * 6.0 + 0.5) as u32;
         let down = (b.echo[i] * 5.0 + 0.5) as u32;
         r.draw_pixel(Point::new(x, 57), true);
         if up > 0 {
-            r.draw_rect(Point::new(x, 57 - up as i32), Size::new(2, up), true);
+            r.draw_rect(Point::new(x, 57 - up as i32), Size::new(1, up), true);
         }
         if down > 0 {
             r.draw_rect(Point::new(x, 59), Size::new(1, down), true);

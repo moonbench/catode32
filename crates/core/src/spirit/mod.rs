@@ -86,7 +86,7 @@ pub struct Spirit {
     pub moments: moments::Moments,
     /// What it's thinking about, and its hash records. Records saved.
     pub mind: mind::Mind,
-    /// What goes with what, as a few neurons see it. Cells saved.
+    /// What goes with what, as a few neurons see it. Kept cells saved.
     pub brain: brain::Brain,
     /// The real day habits were last faded to. Saved with habits; `None`
     /// until known (then nothing fades for days not lived here). Moments
@@ -185,7 +185,8 @@ pub fn reset_for_new_pet(ctx: &mut GameContext) {
 const MARK_EVERY_SECS: u32 = 5;
 
 /// Mark the clock against the RTC timer (RTC RAM, no flash), so the next
-/// boot can measure how long the device was off. Called after each save
+/// boot can measure how long the device was off, and note the brain's cells
+/// beside it. Called after each save
 /// and, through [`maybe_mark_clock`], every few seconds. Does nothing
 /// without an RTC (desktop), so the simulator never touches the record,
 /// and nothing while storage is locked: the mark belongs to the unreadable
@@ -197,6 +198,7 @@ pub fn mark_clock(ctx: &mut GameContext) {
     if let Some(rtc) = time::rtc_us() {
         persist::clock_mark_set(ctx.spirit.clock.secs(), rtc);
         ctx.spirit.marked_at = ctx.spirit.clock.secs();
+        brain::note(ctx);
     }
 }
 
@@ -224,6 +226,7 @@ pub fn resume_after_boot(ctx: &mut GameContext) -> clock::BootGap {
     };
     ctx.spirit.clock.resume(gap);
     moments::ensure_adoption(ctx);
+    brain::recall(ctx);
     let day = ctx.spirit.clock.day();
     if gap == clock::BootGap::Unknown {
         ctx.spirit.visits.lose_track(day);

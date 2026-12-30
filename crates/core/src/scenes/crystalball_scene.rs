@@ -69,7 +69,7 @@ use crate::{
     scenes::bedroom_scene::ball_sky_left,
     sky::{draw_screen_stars, generate_stars, star_seed, twinkle_phase_at, ShootingStarEvent, MOON_PHASE_FRAMES},
     spirit::{
-        brain::{self, Brain, CELLS},
+        brain::{self, Brain, CELLS, KEPT, SETTLED},
         clock::{DAY_SECS, HOUR_SECS},
         mind::{self, ProblemKind, PATTERNS},
         moments::Moment,
@@ -184,17 +184,17 @@ const BLINK_SECS: f32 = 0.25;
 
 /// The mind: how long it shows, and how many of the brain's ticks go by a
 /// second (each is 5 s of the cat's own time).
-const WEB_SECS: f32 = 14.0;
+const WEB_SECS: f32 = 34.0;
 const WEB_TICKS_PER_SEC: f32 = 16.0;
 /// How far out the cells reach, and how fast it all turns (radians a
 /// second).
-const WEB_R: f32 = 17.0;
+const WEB_R: f32 = 21.0;
 const WEB_SPIN: f32 = 0.04;
 /// How long a pulse takes along a line.
 const PULSE_SECS: f32 = 0.7;
 /// A thought's picture: how long it shows, how long of that it takes to
 /// come and to go, the gap before another, and how far from its cell.
-const THOUGHT_SECS: f32 = 2.4;
+const THOUGHT_SECS: f32 = 2.1;
 const THOUGHT_FADE: f32 = 0.35;
 const THOUGHT_GAP: f32 = 2.0;
 /// One firing in this many brings a picture up.
@@ -381,7 +381,7 @@ struct Web {
     /// Seconds towards its next tick.
     acc: f32,
     /// The cell each has most in common with (itself, if none).
-    partner: [u8; CELLS],
+    partner: [u8; KEPT],
     /// Seconds since each fired.
     since: [f32; CELLS],
     /// The picture showing (or just gone): whose, of what, for how long.
@@ -395,7 +395,7 @@ impl Web {
         Self {
             brain: Brain::new(),
             acc: 0.0,
-            partner: [0; CELLS],
+            partner: [0; KEPT],
             since: [f32::INFINITY; CELLS],
             thought: None,
             seed: 0,
@@ -403,7 +403,7 @@ impl Web {
     }
 
     fn open(&mut self, ctx: &GameContext) {
-        self.brain = brain::peek(ctx);
+        brain::peek(ctx, &mut self.brain);
         self.acc = 0.0;
         self.since = [f32::INFINITY; CELLS];
         self.thought = None;
@@ -412,7 +412,7 @@ impl Web {
         for (i, p) in self.partner.iter_mut().enumerate() {
             let mut most = 0.0;
             *p = i as u8;
-            for j in (0..CELLS).filter(|&j| j != i) {
+            for j in (0..KEPT).filter(|&j| j != i) {
                 let mut common = 0.0;
                 for (s, w) in cells[i].links() {
                     common += cells[j].links().filter(|l| l.0 == s).map(|l| l.1.min(w)).sum::<f32>();
@@ -439,7 +439,7 @@ impl Web {
             for i in 0..CELLS {
                 if self.brain.firing[i] > was[i] {
                     self.since[i] = 0.0;
-                    if xorshift32(rng) % THOUGHT_ONE_IN == 0 {
+                    if self.shows(i) && xorshift32(rng) % THOUGHT_ONE_IN == 0 {
                         self.think(i, rng);
                     }
                 }
@@ -463,12 +463,20 @@ impl Web {
         }
     }
 
+    /// Whether cell `i` is there to see: the kept ones always, a young one
+    /// once it stands for something.
+    fn shows(&self, i: usize) -> bool {
+        i < KEPT || self.brain.cells[i].strength >= SETTLED
+    }
+
     /// Where cell `i` is, from the middle of the glass, at `t`: spread out
     /// evenly, a little out of place by the cat's own seed, drifting.
     fn place(&self, i: usize, t: f32) -> (f32, f32) {
         let h = mix(self.seed, i as u32);
         let jitter = |k: u32| ((h >> k) & 255) as f32 / 255.0 - 0.5;
-        let r = WEB_R * ((i as f32 + 0.6 + 0.5 * jitter(0)) / CELLS as f32).sqrt();
+        // The young ones are spread out afresh among the kept.
+        let (n, of) = if i < KEPT { (i, KEPT) } else { (i - KEPT, CELLS - KEPT) };
+        let r = WEB_R * ((n as f32 + 0.6 + 0.5 * jitter(0)) / of as f32).sqrt();
         let a = 2.4 * i as f32 + 0.5 * jitter(8) + (self.seed & 63) as f32 / 10.0 + WEB_SPIN * t;
         let sway = 0.8 * (t * 0.7 + i as f32 * 2.0).sin();
         ((r + sway) * a.cos(), (r + sway) * a.sin())
@@ -1079,15 +1087,16 @@ impl CrystalBallScene {
 
     // --- Its mind ---------------------------------------------------------
 
-    /// The brain's cells as stars, joined where they have most in common,
-    /// pulses running out from the ones firing, and a picture of a thought.
+    /// The brain's kept cells as stars, joined where they have most in
+    /// common, pulses running out from the ones firing; its young ones as
+    /// faint dots among them; and a picture of a thought.
     fn draw_mind(&self, r: &mut Renderer) {
         let web = &self.web;
         let place = |i: usize| {
             let (x, y) = web.place(i, self.view_s);
             (CX as f32 + x, CY as f32 + y)
         };
-        for i in 0..CELLS {
+        for i in 0..KEPT {
             let j = web.partner[i] as usize;
             // Each line once, where two have each other.
             if j == i || (web.partner[j] as usize == i && j < i) {
@@ -1104,7 +1113,15 @@ impl CrystalBallScene {
                 }
             }
         }
-        for (i, cell) in web.brain.cells.iter().enumerate() {
+        for i in (KEPT..CELLS).filter(|&i| web.shows(i)) {
+            let p = at(place(i));
+            if web.brain.firing[i] > 0.3 {
+                plus(r, p.x, p.y, 1);
+            } else {
+                r.draw_pixel(p, true);
+            }
+        }
+        for (i, cell) in web.brain.cells[..KEPT].iter().enumerate() {
             let p = at(place(i));
             let firing = web.brain.firing[i];
             // Well-worn ones are bigger; firing ones swell and shine.
@@ -1263,7 +1280,8 @@ impl CrystalBallScene {
     /// on from the game's.
     fn draw_pool(&self, r: &mut Renderer) {
         let s = self.view_s;
-        let (gx, gy) = (CX - 12, CY - 12);
+        // 23 px across, centred on the ball's middle pixel.
+        let (gx, gy) = (CX - 11, CY - 11);
         for i in 0..64u32 {
             let delay = (mix(i, 77) % 100) as f32 / 100.0 * (POOL_FALL_SECS - 0.4);
             let u = (s - delay) / 0.4;
@@ -1287,11 +1305,13 @@ impl CrystalBallScene {
         let ring = (INNER_R - 3) as f32;
         for i in 0..32u32 {
             let a = 2.0 * PI * i as f32 / 32.0 + spin;
-            let p = Point::new((CX as f32 + ring * a.sin()) as i32, (CY as f32 - ring * a.cos()) as i32);
+            let (x, y) = (CX as f32 + ring * a.sin(), CY as f32 - ring * a.cos());
+            // Rounding down centres a 2 px square; a dot goes to the
+            // nearest pixel.
             if self.dice >> (31 - i) & 1 != 0 {
-                r.draw_rect(p, Size::new(2, 2), true);
+                r.draw_rect(at((x, y)), Size::new(2, 2), true);
             } else {
-                r.draw_pixel(p, true);
+                r.draw_pixel(at((x + 0.5, y + 0.5)), true);
             }
         }
     }

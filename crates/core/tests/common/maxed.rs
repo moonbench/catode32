@@ -242,7 +242,7 @@ pub fn maxed_context() -> GameContext {
         }
         let b = &mut ctx.spirit.brain;
         b.grow(ctx.pet_seed);
-        for (i, c) in b.cells.iter_mut().enumerate() {
+        for (i, c) in b.cells.iter_mut().take(catode32_core::spirit::brain::KEPT).enumerate() {
             for (k, w) in c.weight.iter_mut().enumerate() {
                 *w = ((i + k) % 4) as f32 / 3.0;
             }

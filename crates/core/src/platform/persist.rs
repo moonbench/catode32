@@ -1,10 +1,11 @@
 //! State that survives a reset without touching flash, plus the hardware
 //! reset reason.
 //!
-//! Five records live in RTC fast RAM: the scene-change intent, the last
+//! Six records live in RTC fast RAM: the scene-change intent, the last
 //! panic (see [`crash_write`]), the adoption litter (see
-//! [`litter_set`]), the cat's clock mark (see [`clock_mark_set`]) and the
-//! start of the last radio scan (see [`scan_mark_set`]). esp-hal zeroes that
+//! [`litter_set`]), the cat's clock mark (see [`clock_mark_set`]), the
+//! start of the last radio scan (see [`scan_mark_set`]) and the cat's brain
+//! cells (see [`brain_set`]). esp-hal zeroes that
 //! section only on a chip power-on, so the record survives panics,
 //! watchdog resets, software resets, deep sleep (the C3 needs its RTC fast
 //! memory kept powered for that, see `Game::enter_deep_sleep`) and
@@ -185,6 +186,57 @@ pub fn scan_mark_peek() -> Option<u64> {
         return None;
     }
     Some(u64::from(lo) | (u64::from(hi) << 32))
+}
+
+const BRAIN_MAGIC: u32 = 0x4252_4E31; // "BRN1"
+/// `[magic, seed_lo, seed_hi, checksum]`, then the packed cells.
+const BRAIN_HEAD: usize = 4;
+
+type BrainCells = [[u8; crate::spirit::brain::PACKED]; crate::spirit::brain::CELLS];
+
+#[cfg(not(feature = "desktop"))]
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static mut BRAIN_NOTE: [u32; BRAIN_HEAD] = [0; BRAIN_HEAD];
+#[cfg(not(feature = "desktop"))]
+#[esp_hal::ram(unstable(rtc_fast, persistent))]
+static mut BRAIN_CELLS: BrainCells = [[0; crate::spirit::brain::PACKED]; crate::spirit::brain::CELLS];
+
+#[cfg(feature = "desktop")]
+static mut BRAIN_NOTE: [u32; BRAIN_HEAD] = [0; BRAIN_HEAD];
+#[cfg(feature = "desktop")]
+static mut BRAIN_CELLS: BrainCells = [[0; crate::spirit::brain::PACKED]; crate::spirit::brain::CELLS];
+
+fn brain_checksum(lo: u32, hi: u32, cells: &BrainCells) -> u32 {
+    let mut sum = BRAIN_MAGIC;
+    for w in [lo, hi].into_iter().chain(cells.iter().flatten().map(|&b| b as u32)) {
+        sum = (sum ^ w).wrapping_mul(0x9E37_79B1).rotate_left(5);
+    }
+    sum
+}
+
+/// Note the brain cells (`spirit::brain`, packed) of the cat with genome
+/// `seed`. A reset halfway through leaves a checksum that doesn't match.
+pub fn brain_set(seed: u64, cells: &BrainCells) {
+    let (lo, hi) = (seed as u32, (seed >> 32) as u32);
+    let head = [BRAIN_MAGIC, lo, hi, brain_checksum(lo, hi, cells)];
+    // SAFETY: single-threaded game loop is the only accessor.
+    unsafe {
+        core::ptr::write_volatile(core::ptr::addr_of_mut!(BRAIN_CELLS), *cells);
+        core::ptr::write_volatile(core::ptr::addr_of_mut!(BRAIN_NOTE), head);
+    }
+}
+
+/// The cells last noted, if they survived and are that cat's.
+pub fn brain_peek(seed: u64) -> Option<BrainCells> {
+    // SAFETY: see `brain_set`.
+    let ([magic, lo, hi, sum], cells) = unsafe {
+        (
+            core::ptr::read_volatile(core::ptr::addr_of!(BRAIN_NOTE)),
+            core::ptr::read_volatile(core::ptr::addr_of!(BRAIN_CELLS)),
+        )
+    };
+    let whose = u64::from(lo) | (u64::from(hi) << 32);
+    (magic == BRAIN_MAGIC && whose == seed && sum == brain_checksum(lo, hi, &cells)).then_some(cells)
 }
 
 const CRASH_MAGIC: u32 = 0x4352_5348; // "CRSH"

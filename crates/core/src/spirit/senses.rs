@@ -1,4 +1,4 @@
-//! What the brain ([`super::brain`]) can tell apart: a few dozen broad
+//! What the brain ([`super::brain`]) can tell apart: some forty broad
 //! kinds of thing, one neuron each. Bins on purpose: the particulars (which
 //! toy, which room, which food) are already learned in [`super::habits`];
 //! here the cat only has impressions.
@@ -9,7 +9,7 @@
 use crate::assets::accessories::AccessoryId;
 use crate::behavior::BehaviorId;
 use crate::care_memory::CareKind;
-use crate::context::{FoodItem, ToyVariant};
+use crate::context::{FoodItem, GameContext, ToyVariant};
 use crate::scene::SceneId;
 use crate::time_system::{Season, Weather};
 use crate::ui::bubble::BubbleIcon;
@@ -60,9 +60,28 @@ pub enum Sense {
     Higher,
     /// The other pet, on a playdate.
     Company,
+    // What stands out to it.
+    /// The player is about, petting or not.
+    You,
+    /// Startled or alarmed.
+    Fright,
+    /// Something it hasn't come across before.
+    New,
+    /// It just had the toy or food it likes best.
+    Favourite,
+    Hungry,
+    /// Up on a perch or the furniture.
+    High,
+    // How well the home is looked after.
+    /// Healthy plants about.
+    Blooming,
+    /// Mostly wilted or dead ones.
+    Wilting,
+    CleanLitter,
+    SmellyLitter,
 }
 
-pub const SENSES: usize = 37;
+pub const SENSES: usize = 47;
 
 const ALL: [Sense; SENSES] = [
     Sense::Bare,
@@ -102,6 +121,16 @@ const ALL: [Sense; SENSES] = [
     Sense::Needs,
     Sense::Higher,
     Sense::Company,
+    Sense::You,
+    Sense::Fright,
+    Sense::New,
+    Sense::Favourite,
+    Sense::Hungry,
+    Sense::High,
+    Sense::Blooming,
+    Sense::Wilting,
+    Sense::CleanLitter,
+    Sense::SmellyLitter,
 ];
 
 const _: () = {
@@ -157,6 +186,16 @@ impl Sense {
             Sense::Needs => "needs",
             Sense::Higher => "exploring",
             Sense::Company => "company",
+            Sense::You => "you",
+            Sense::Fright => "fright",
+            Sense::New => "new",
+            Sense::Favourite => "favourite",
+            Sense::Hungry => "hungry",
+            Sense::High => "up high",
+            Sense::Blooming => "blooming",
+            Sense::Wilting => "wilting",
+            Sense::CleanLitter => "clean litter",
+            Sense::SmellyLitter => "smelly litter",
         }
     }
 
@@ -169,6 +208,7 @@ impl Sense {
             Sense::Cozy => BubbleIcon::Scarf,
             Sense::Fancy => BubbleIcon::Bowtie,
             Sense::Outside => BubbleIcon::Tree,
+            Sense::High => BubbleIcon::Perch,
             Sense::Comfy => BubbleIcon::Home,
             Sense::Utility => BubbleIcon::Pot,
             Sense::Vacation => BubbleIcon::Palm,
@@ -177,11 +217,13 @@ impl Sense {
             Sense::Day | Sense::Clear | Sense::Summer => BubbleIcon::Hot,
             Sense::Stormy => BubbleIcon::Wet,
             Sense::Snowy | Sense::Winter => BubbleIcon::Cold,
-            Sense::Spring => BubbleIcon::Flower,
-            Sense::Fall => BubbleIcon::Leaf,
+            Sense::Spring | Sense::Blooming => BubbleIcon::Flower,
+            Sense::Fall | Sense::Wilting => BubbleIcon::Leaf,
+            Sense::SmellyLitter => BubbleIcon::Discomfort,
             Sense::Love => BubbleIcon::Heart,
+            Sense::You => BubbleIcon::Person,
             Sense::Play => BubbleIcon::Paw,
-            Sense::Fed | Sense::Kibble | Sense::Needs => BubbleIcon::Bowl,
+            Sense::Fed | Sense::Kibble | Sense::Needs | Sense::Hungry => BubbleIcon::Bowl,
             // The hunger icon is a fish.
             Sense::Fish => BubbleIcon::Hunger,
             Sense::Meat => BubbleIcon::Drumstick,
@@ -192,18 +234,24 @@ impl Sense {
             Sense::ActionGame => BubbleIcon::Bolt,
             Sense::BoardGame => BubbleIcon::Die,
             Sense::Resting => BubbleIcon::Zzz,
-            Sense::SelfCare => BubbleIcon::Star,
+            Sense::SelfCare | Sense::Favourite | Sense::CleanLitter => BubbleIcon::Star,
             Sense::Higher => BubbleIcon::Question,
             Sense::Company => BubbleIcon::Lonely,
+            Sense::Fright => BubbleIcon::Exclaim,
+            Sense::New => BubbleIcon::Idea,
         })
     }
 
     /// How much it stands out: the backdrop (hour, weather, season) less
-    /// than things that happen.
+    /// than things that happen. The player less still: they're there for
+    /// nearly everything that matters, so at full brightness every cell would
+    /// spend a link on them, and echoes would join everything through it.
     pub fn gain(self) -> f32 {
         match self as u8 {
             8..=18 => 0.6,
             0..=7 => 0.9,
+            37 => 0.5,
+            43 | 45 => 0.6,
             _ => 1.0,
         }
     }
@@ -214,6 +262,8 @@ impl Sense {
         match self as u8 {
             15..=18 => 0.8,
             0..=14 => 0.25,
+            37 => 0.1,
+            43 => 0.25,
             _ => 0.0,
         }
     }
@@ -235,6 +285,53 @@ pub fn clothing(worn: Option<AccessoryId>) -> Sense {
         | AccessoryId::Cape
         | AccessoryId::Visor => Sense::Cozy,
         AccessoryId::Bowtie | AccessoryId::FancyBowtie | AccessoryId::Tie => Sense::Fancy,
+    }
+}
+
+/// How keenly it has to feel alarm, or interest, to notice it.
+const FRIGHT_ABOVE: f32 = 0.2;
+const NEW_ABOVE: f32 = 0.3;
+/// Fullness below which it feels its tummy.
+const HUNGRY_BELOW: f32 = 40.0;
+
+/// What stands out to it right now, as things are.
+pub fn standing_out(ctx: &GameContext) -> [Option<Sense>; 7] {
+    let a = &ctx.spirit.affect;
+    [
+        super::visits::player_here(ctx).then_some(Sense::You),
+        (a.alarm >= FRIGHT_ABOVE).then_some(Sense::Fright),
+        (a.interest >= NEW_ABOVE).then_some(Sense::New),
+        (ctx.fullness < HUNGRY_BELOW).then_some(Sense::Hungry),
+        ctx.perch.is_some().then_some(Sense::High),
+        plants(ctx),
+        litter(ctx),
+    ]
+}
+
+/// How the plants in the room are doing: a couple of healthy ones to notice,
+/// or as many wilted or dead as not. Bare for the winter is neither.
+fn plants(ctx: &GameContext) -> Option<Sense> {
+    let room = ctx.last_main_scene;
+    let healthy = crate::plant_system::count_healthy_plants(ctx, room);
+    let ailing = ctx.plants.iter().filter(|p| p.scene == room && (p.stage.is_wilted() || p.stage.is_dead())).count();
+    if ailing > 0 && ailing >= healthy {
+        Some(Sense::Wilting)
+    } else {
+        (healthy >= 2).then_some(Sense::Blooming)
+    }
+}
+
+/// The litterbox, where the cat can tell: in the bathroom, or anywhere at
+/// home once it's full (as in `needs`).
+fn litter(ctx: &GameContext) -> Option<Sense> {
+    let here = ctx.last_main_scene == SceneId::Bathroom;
+    if ctx.visit.is_some() {
+        return (here && crate::visit_world::shown_litterbox_smelly(ctx)).then_some(Sense::SmellyLitter);
+    }
+    if (here && ctx.litterbox.smelly()) || (ctx.litterbox.full() && !ctx.on_vacation) {
+        Some(Sense::SmellyLitter)
+    } else {
+        (here && ctx.litterbox.uses == 0).then_some(Sense::CleanLitter)
     }
 }
 

@@ -225,7 +225,8 @@ pub fn assert_same_cat(a: &GameContext, b: &GameContext, water_tol: f32) {
     assert_eq!(mind(&a.spirit.mind), mind(&b.spirit.mind), "spirit mind");
     let (na, nb) = (&a.spirit.brain, &b.spirit.brain);
     assert_eq!(na.ready, nb.ready, "spirit brain wired");
-    for (x, y) in na.cells.iter().zip(nb.cells.iter()) {
+    // Only the long-term cells are saved.
+    for (x, y) in na.cells.iter().zip(nb.cells.iter()).take(catode32_core::spirit::brain::KEPT) {
         assert_eq!(x.to, y.to, "spirit brain links");
         let vals = |c: &catode32_core::spirit::brain::Cell| {
             let mut v = c.weight.to_vec();

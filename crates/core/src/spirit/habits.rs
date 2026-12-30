@@ -222,6 +222,9 @@ pub fn end(ctx: &mut GameContext, id: BehaviorId, subject: Option<Subject>, comp
         None if id == BehaviorId::Playing => ctx.spirit.brain.light(super::senses::Sense::GroundToy),
         None => {}
     }
+    if subject.is_some_and(|s| is_favourite(ctx, s)) {
+        ctx.spirit.brain.light(super::senses::Sense::Favourite);
+    }
     let now_felt = super::mood::valence(ctx);
     let player_was_here = ctx.spirit.visits.last_seen > ep.since;
     let room = room_slot(ctx.last_main_scene);
@@ -289,6 +292,23 @@ pub fn end(ctx: &mut GameContext, id: BehaviorId, subject: Option<Subject>, comp
 /// How its habits lean on behaviour `id` (priority to take off).
 pub fn lean(id: BehaviorId, ctx: &GameContext) -> f32 {
     AFFINITY_LEAN * ctx.spirit.habits.affinity[slot(id)]
+}
+
+/// Liking from which the toy or food it likes best is a favourite.
+const FAVOURITE_FROM: f32 = 0.15;
+
+/// Whether `s` is a favourite: one it was born with, or the one it has
+/// come to like best.
+fn is_favourite(ctx: &GameContext, s: Subject) -> bool {
+    let best = |all: &[f32], i: u8| {
+        let mine = all.get(i as usize).copied().unwrap_or(0.0);
+        mine >= FAVOURITE_FROM && all.iter().all(|&v| v <= mine)
+    };
+    let h = &ctx.spirit.habits;
+    match s {
+        Subject::Toy(t) => Some(t) == ctx.fav_toy || best(&h.toys, toy_id(t)),
+        Subject::Food(f) => Some(f) == ctx.fav_meal || Some(f) == ctx.fav_snack || best(&h.food, food_id(f)),
+    }
 }
 
 /// Learned liking for a toy, 0..1.

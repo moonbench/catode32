@@ -13,12 +13,24 @@
 //!
 //! It runs backwards too. A cell that fires faintly lights everything it's
 //! linked to (its **echo**), so part of a familiar moment brings back the
-//! rest, and one thought can set off another. Noise from the cat's dice
-//! sets cells off by themselves: stray thoughts. A cell that has just fired
-//! is tired for a while, so thoughts wander instead of going round.
+//! rest, and one thought can set off another. Echoes travel: each tick a
+//! cell passes a weaker one on from what reaches it to all it's linked to,
+//! whether it fires or not, so a thought ripples outward and dies away.
+//! Noise from the cat's dice sets cells off by themselves: stray thoughts.
+//! A cell that has just fired is tired for a while, so thoughts wander
+//! instead of going round, and every firing hushes the whole brain a
+//! little, so more cells don't mean more thoughts.
+//!
+//! There are two kinds of cell. The first [`KEPT`] are its long-term
+//! memory, and the only ones saved. The [`YOUNG`] rest are short-term:
+//! offshoots of the kept ones to begin with, taken over by whatever is new,
+//! and fading in days. A kept cell is never given up for a new moment.
 //!
 //! Asleep, the senses are shut and nothing new is learned, but cells still
-//! fire, and firing then firms them up a little.
+//! fire, and firing then firms them up a little. It's also when a young
+//! cell that has come to matter more than a kept one takes its place
+//! ([`Brain::settle`]); the old one is young again, and fades unless life
+//! brings it back.
 //!
 //! What's always there stops being noticed: a sense counts for less the
 //! more of the time it's lit.
@@ -32,8 +44,10 @@
 //! A thought sometimes shows: rarely, a bubble over the idling cat's head
 //! ([`muse`]), or a dream of nothing in particular ([`stray_dream`]).
 //!
-//! The cells are saved, rounded (`save_v1`, `pet::SPIRIT_BRAIN`); the
-//! senses, echoes and averages are RAM only.
+//! The kept cells are saved, rounded (`save_v1`, `pet::SPIRIT_BRAIN`). All
+//! of them are also noted in RTC RAM every few seconds ([`note`]), so the
+//! young ones outlast a reset or hibernation, though not a flat battery.
+//! The senses, echoes and averages are RAM only.
 
 use crate::context::GameContext;
 use crate::rand::{child_seed, rand_bool, rand_f32, xorshift32};
@@ -41,7 +55,11 @@ use crate::ui::bubble::BubbleIcon;
 
 use super::senses::{self, Sense, SENSES};
 
-pub const CELLS: usize = 10;
+/// Long-term cells, first in [`Brain::cells`]: the saved ones.
+pub const KEPT: usize = 10;
+/// Short-term cells, after them.
+pub const YOUNG: usize = 22;
+pub const CELLS: usize = KEPT + YOUNG;
 pub const LINKS: usize = 5;
 
 /// Real seconds between ticks. The fading rates below are per tick.
@@ -64,11 +82,15 @@ const FIRES_AT: f32 = 0.3;
 const FIRING_AT_ONCE: usize = 2;
 /// How much an echo drives cells, next to the real thing.
 const ECHO_DRIVE: f32 = 0.35;
+/// How much of an echo a cell passes on. Below 1, so it always dies away.
+const SPREAD: f32 = 0.6;
 /// Most that noise adds, awake and asleep (with nothing else to go on).
 const NOISE_AWAKE: f32 = 0.2;
 const NOISE_ASLEEP: f32 = 0.45;
 /// Tiredness from firing.
 const TIRES: f32 = 0.5;
+/// How much each firing hushes every cell. Fades like firing does.
+const HUSHES: f32 = 0.05;
 
 /// Below this nothing matters enough to learn from.
 const LEARNS_ABOVE: f32 = 0.1;
@@ -90,6 +112,10 @@ const SPARE_BELOW: f32 = 0.5;
 const REPLAY: f32 = 0.0004;
 /// Cells halve in strength in about a month of days.
 const DAILY: f32 = 0.977;
+/// Young ones in about 3.
+const DAILY_YOUNG: f32 = 0.794;
+/// How much stronger than a kept cell a young one must be to replace it.
+const OUTDOES: f32 = 0.1;
 
 /// Most the brain takes off (or adds to) a behaviour's priority, as a share.
 const BEHAVIOR_LEAN: f32 = 0.15;
@@ -111,10 +137,13 @@ const MUSE_CHANCE: f32 = 0.35;
 const STRAY_DREAM_CHANCE: f32 = 0.2;
 /// A cell stronger than this stands for something it has lived; weaker, it's
 /// mostly the wiring it was born with, not worth showing.
-const SETTLED: f32 = 0.2;
+pub const SETTLED: f32 = 0.2;
 
 /// No sense: a link that never took (or that a save couldn't name).
 pub const NO_SENSE: u8 = u8::MAX;
+
+/// Bytes in a packed cell ([`Cell::pack`]).
+pub const PACKED: usize = LINKS + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cell {
@@ -134,6 +163,36 @@ impl Cell {
 
     pub fn links(&self) -> impl Iterator<Item = (Sense, f32)> + '_ {
         self.to.iter().zip(self.weight).filter_map(|(&id, w)| Some((Sense::from_id(id)?, w)))
+    }
+
+    /// Rounded to six bytes: five links `[sense id: low 6 bits, weight: high
+    /// 2]` and `[feeling: low 4 bits, 7 being neutral; strength: high 4]`.
+    /// The save's format: never change it.
+    pub fn pack(&self) -> [u8; PACKED] {
+        let level = |v: f32, top: u8| (v.clamp(0.0, 1.0) * top as f32 + 0.5) as u8;
+        let mut out = [0; PACKED];
+        for (b, (&to, &weight)) in out.iter_mut().zip(self.to.iter().zip(&self.weight)) {
+            // 63 is no sense: a link that never took.
+            *b = to.min(63) | level(weight, 3) << 6;
+        }
+        out[LINKS] = level((self.feeling + 1.0) / 2.0, 14) | level(self.strength, 15) << 4;
+        out
+    }
+
+    pub fn unpack(from: &[u8; PACKED]) -> Self {
+        let mut c = Self::new();
+        for k in 0..LINKS {
+            let id = from[k] & 63;
+            // One this firmware doesn't know, or a repeat, is an empty
+            // link: it finds something else in time.
+            if Sense::from_id(id).is_some() && !c.to.contains(&id) {
+                c.to[k] = id;
+                c.weight[k] = (from[k] >> 6) as f32 / 3.0;
+            }
+        }
+        c.feeling = ((from[LINKS] & 15) as f32 / 7.0 - 1.0).min(1.0);
+        c.strength = (from[LINKS] >> 4) as f32 / 15.0;
+        c
     }
 
     /// For the log: what it's linked to, strongest or not, and how it feels.
@@ -216,10 +275,12 @@ impl Cell {
 
 #[derive(Clone, Debug)]
 pub struct Brain {
-    /// Saved.
+    /// The kept ones (saved), then the young.
     pub cells: [Cell; CELLS],
     /// False until wired (from the genome) or loaded.
     pub ready: bool,
+    /// The young cells are there too (a save only brings the kept ones).
+    sprouted: bool,
     /// What's lit, 0..1.
     pub lit: [f32; SENSES],
     /// What the firing cells bring to mind, 0..1.
@@ -229,6 +290,8 @@ pub struct Brain {
     /// How strongly each cell is firing, 0..1.
     pub firing: [f32; CELLS],
     tired: [f32; CELLS],
+    /// How hushed it all is by what has just fired.
+    hush: f32,
     /// How much now matters.
     pub salience: f32,
     /// Something new began to matter: find the cell for it.
@@ -255,11 +318,13 @@ impl Brain {
         Self {
             cells: [Cell::new(); CELLS],
             ready: false,
+            sprouted: false,
             lit: [0.0; SENSES],
             echo: [0.0; SENSES],
             usual: [0.0; SENSES],
             firing: [0.0; CELLS],
             tired: [0.0; CELLS],
+            hush: 0.0,
             salience: 0.0,
             noticed: false,
             learner: None,
@@ -278,7 +343,7 @@ impl Brain {
     pub fn grow(&mut self, seed: u64) {
         let mut mix = (seed ^ (seed >> 32)) as u32 ^ 0xB4A1_4CE5;
         let mut rng = child_seed(&mut mix);
-        for cell in self.cells.iter_mut() {
+        for cell in self.cells[..KEPT].iter_mut() {
             *cell = Cell::new();
             for k in 0..LINKS {
                 let id = loop {
@@ -292,7 +357,30 @@ impl Brain {
             }
             cell.strength = 0.05 + 0.1 * rand_f32(&mut rng);
         }
+        self.sprout(&mut rng);
         self.wake();
+    }
+
+    /// Grow the young cells out of the kept ones: each starts with two of
+    /// one's links and three to anything at all, weak and with no feelings
+    /// about it.
+    fn sprout(&mut self, rng: &mut u32) {
+        let (kept, young) = self.cells.split_at_mut(KEPT);
+        for cell in young {
+            *cell = Cell::new();
+            let from = &kept[xorshift32(rng) as usize % KEPT];
+            let first = xorshift32(rng) as usize % LINKS;
+            for k in 0..LINKS {
+                let mut id = if k < 2 { from.to[(first + k) % LINKS] } else { NO_SENSE };
+                while id == NO_SENSE || cell.to.contains(&id) {
+                    id = (xorshift32(rng) % SENSES as u32) as u8;
+                }
+                cell.to[k] = id;
+                cell.weight[k] = 0.15 + 0.3 * rand_f32(rng);
+            }
+            cell.strength = 0.05 * rand_f32(rng);
+        }
+        self.sprouted = true;
     }
 
     /// Wired: ready to run, with a first guess at what's common.
@@ -318,8 +406,30 @@ impl Brain {
     /// `days` went by.
     pub fn fade(&mut self, days: u32) {
         for _ in 0..days.min(400) {
-            self.cells.iter_mut().for_each(|c| c.strength *= DAILY);
+            for (i, c) in self.cells.iter_mut().enumerate() {
+                c.strength *= if i < KEPT { DAILY } else { DAILY_YOUNG };
+            }
         }
+    }
+
+    /// Asleep: if a young cell has come to matter clearly more than the
+    /// weakest kept one, they change places. Returns the kept place it took.
+    pub fn settle(&mut self) -> Option<usize> {
+        let strength = |i: &usize| self.cells[*i].strength;
+        let old = (0..KEPT).min_by(|a, b| strength(a).total_cmp(&strength(b)))?;
+        let new = (KEPT..CELLS).max_by(|a, b| strength(a).total_cmp(&strength(b)))?;
+        if strength(&new) < SETTLED || strength(&new) < strength(&old) + OUTDOES {
+            return None;
+        }
+        self.cells.swap(old, new);
+        self.firing.swap(old, new);
+        self.tired.swap(old, new);
+        self.learner = self.learner.map(|l| match l as usize {
+            l if l == old => new as u8,
+            l if l == new => old as u8,
+            _ => l,
+        });
+        Some(old)
     }
 
     /// The cell firing hardest, if any still is.
@@ -352,16 +462,16 @@ impl Brain {
     }
 
     /// The cell for a moment that looks like `input`: the best fit, or a
-    /// barely used one started afresh on it.
+    /// barely used young one started afresh on it.
     fn cell_for(&mut self, input: &[f32; SENSES], rng: &mut u32) -> usize {
         let mut best = (0, -1.0);
-        let mut weakest = 0;
+        let mut weakest = KEPT;
         for (i, c) in self.cells.iter().enumerate() {
             let fit = c.fit(input);
             if fit > best.1 {
                 best = (i, fit);
             }
-            if c.strength < self.cells[weakest].strength {
+            if i >= KEPT && c.strength < self.cells[weakest].strength {
                 weakest = i;
             }
         }
@@ -419,7 +529,7 @@ impl Brain {
         let mut drive = [0.0; CELLS];
         for (i, c) in self.cells.iter().enumerate() {
             let sense = c.overlap(&input) + ECHO_DRIVE * c.overlap(&self.echo);
-            drive[i] = sense * (0.5 + 0.5 * c.strength) + noise * rand_f32(rng) - self.tired[i];
+            drive[i] = sense * (0.5 + 0.5 * c.strength) + noise * rand_f32(rng) - self.tired[i] - self.hush;
         }
         for f in self.firing.iter_mut() {
             *f *= ACT_KEEP;
@@ -427,6 +537,7 @@ impl Brain {
         for t in self.tired.iter_mut() {
             *t *= TIRED_KEEP;
         }
+        self.hush *= ACT_KEEP;
         for _ in 0..FIRING_AT_ONCE {
             let top = (0..CELLS).fold(0, |b, i| if drive[i] > drive[b] { i } else { b });
             if drive[top] < FIRES_AT {
@@ -435,6 +546,7 @@ impl Brain {
             spark |= drive[top] >= SPARKS_AT;
             self.firing[top] = (0.5 + drive[top]).min(1.0);
             self.tired[top] += TIRES;
+            self.hush += HUSHES;
             drive[top] = 0.0;
             if asleep {
                 let c = &mut self.cells[top];
@@ -452,6 +564,7 @@ impl Brain {
                 *e = e.max(f * w);
             }
         }
+        self.pass_on();
 
         if !asleep {
             self.learn(&input, felt, rng);
@@ -462,6 +575,22 @@ impl Brain {
         }
         spark
     }
+
+    /// Echoes travel one step: each cell passes some of the strongest that
+    /// reaches it on to everything it's linked to. The brightest counts, not
+    /// the sum, so a step is always weaker than the last. What's always
+    /// there carries little, or the season would join everything up.
+    fn pass_on(&mut self) {
+        let from = self.echo;
+        for c in self.cells.iter() {
+            let reach = c.links().map(|(s, w)| w * from[s as usize]).fold(0.0, f32::max);
+            let relay = SPREAD * reach * (0.5 + 0.5 * c.strength);
+            for (s, w) in c.links() {
+                let i = s as usize;
+                self.echo[i] = self.echo[i].max(relay * w * (1.0 - TUNED_OUT * self.usual[i]));
+            }
+        }
+    }
 }
 
 impl Default for Brain {
@@ -470,10 +599,41 @@ impl Default for Brain {
     }
 }
 
-/// A copy of the brain as it is now, to watch (the crystal ball): it can be
-/// ticked on without the cat's own changing, and has nothing to learn.
-pub fn peek(ctx: &GameContext) -> Brain {
-    Brain { salience: 0.0, noticed: false, learner: None, ..ctx.spirit.brain.clone() }
+/// Copy the brain as it is now into `to`, to watch (the crystal ball): it
+/// can be ticked on without the cat's own changing, and has nothing to
+/// learn. In place: it's a couple of KB, too much to pass by value.
+pub fn peek(ctx: &GameContext, to: &mut Brain) {
+    to.clone_from(&ctx.spirit.brain);
+    to.salience = 0.0;
+    to.noticed = false;
+    to.learner = None;
+}
+
+/// Note every cell in RTC RAM, for the next boot. No flash wear.
+pub fn note(ctx: &GameContext) {
+    let b = &ctx.spirit.brain;
+    if !b.ready || !b.sprouted {
+        return;
+    }
+    let mut cells = [[0; PACKED]; CELLS];
+    for (to, c) in cells.iter_mut().zip(&b.cells) {
+        *to = c.pack();
+    }
+    crate::platform::persist::brain_set(ctx.pet_seed, &cells);
+}
+
+/// At boot, after the save is loaded: pick the cells up as they were last
+/// noted, if this is still the same cat. They're newer than the save's.
+/// Without a note the kept ones carry on alone, and new young ones grow.
+pub fn recall(ctx: &mut GameContext) {
+    let Some(cells) = crate::platform::persist::brain_peek(ctx.pet_seed) else { return };
+    let b = &mut ctx.spirit.brain;
+    for (c, from) in b.cells.iter_mut().zip(&cells) {
+        *c = Cell::unpack(from);
+    }
+    b.sprouted = true;
+    b.wake();
+    log!(Brain, "young cells picked up from before the reset");
 }
 
 /// Advance by `real_dt` real seconds, in [`TICK_SECS`] steps.
@@ -482,6 +642,9 @@ pub fn advance(ctx: &mut GameContext, real_dt: f32) {
     let b = &mut ctx.spirit.brain;
     if !b.ready {
         b.grow(seed);
+    } else if !b.sprouted {
+        let mut rng = child_seed(&mut ctx.rng);
+        b.sprout(&mut rng);
     }
     b.acc += real_dt;
     while ctx.spirit.brain.acc >= TICK_SECS {
@@ -511,13 +674,19 @@ fn step(ctx: &mut GameContext) {
         ctx.spirit.brain.doing,
         ctx.spirit.brain.game,
     ];
+    let standing_out = senses::standing_out(ctx);
     let stirred = ctx.spirit.affect.excitement.max(ctx.spirit.affect.alarm);
+    let interest = ctx.spirit.affect.interest;
 
     // One roll of the cat's dice a tick: the real world's noise that's
     // stirred into them (`entropy`) is what sets stray thoughts off.
     let mut rng = child_seed(&mut ctx.rng);
     let b = &mut ctx.spirit.brain;
-    for s in around.into_iter().flatten() {
+    // Something new matters as it's first noticed.
+    if standing_out.contains(&Some(Sense::New)) && b.lit[Sense::New as usize] < 0.5 {
+        b.matters(interest);
+    }
+    for s in around.into_iter().chain(standing_out).flatten() {
         b.light(s);
     }
     if stirred > b.stirred + 0.15 {
@@ -530,6 +699,11 @@ fn step(ctx: &mut GameContext) {
     log_learner(b, learner);
     if let Some((firing, cells)) = was {
         log_workings(b, &firing, &cells);
+    }
+    if asleep {
+        if let Some(i) = b.settle() {
+            log!(Brain, "slept on it: a young cell is kept, as cell {} ({})", i, b.cells[i].show());
+        }
     }
     b.spark_rest = (b.spark_rest - TICK_SECS).max(0.0);
     if spark && b.spark_rest <= 0.0 {
@@ -607,6 +781,9 @@ pub fn on_scene(ctx: &mut GameContext, scene: crate::scene::SceneId) {
 /// A behaviour started.
 pub fn on_behavior(ctx: &mut GameContext, id: crate::behavior::BehaviorId) {
     ctx.spirit.brain.doing = senses::behavior(id);
+    if id == crate::behavior::BehaviorId::Startled {
+        ctx.spirit.brain.light(Sense::Fright);
+    }
 }
 
 /// The player cared for the cat (`fresh` as in `mood::on_care`).

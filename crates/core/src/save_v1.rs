@@ -135,8 +135,8 @@ mod pet {
     /// record is `[bits u8][nonce u32][goal u16]`. Absent means a mind
     /// that hasn't thought yet.
     pub const SPIRIT_MIND: u8 = 35;
-    /// The cat's brain (`spirit::brain`): `[layout u8 = 1]`, then per cell
-    /// five links `[sense id: low 6 bits, weight: high 2]` and `[feeling:
+    /// The cat's brain (`spirit::brain`): `[layout u8 = 1]`, then per kept
+    /// cell five links `[sense id: low 6 bits, weight: high 2]` and `[feeling:
     /// low 4 bits, 7 being neutral; strength: high 4]`. Absent means still
     /// as wired by its genome.
     pub const SPIRIT_BRAIN: u8 = 36;
@@ -790,25 +790,19 @@ fn encode_pet(ctx: &GameContext, w: &mut Writer) {
         }
     });
     if ctx.spirit.brain.ready {
+        use crate::spirit::brain::KEPT;
         w.field(pet::SPIRIT_BRAIN, |w| {
             w.u8(BRAIN_LAYOUT);
-            for c in ctx.spirit.brain.cells.iter() {
-                for (&to, &weight) in c.to.iter().zip(c.weight.iter()) {
-                    // 63 is no sense: a link that never took.
-                    w.u8(to.min(63) | level(weight, 3) << 6);
+            for c in ctx.spirit.brain.cells[..KEPT].iter() {
+                for b in c.pack() {
+                    w.u8(b);
                 }
-                w.u8(level((c.feeling + 1.0) / 2.0, 14) | level(c.strength, 15) << 4);
             }
         });
     }
 }
 
 const BRAIN_LAYOUT: u8 = 1;
-
-/// A 0..1 value as one of `top + 1` levels.
-fn level(v: f32, top: u8) -> u8 {
-    (v.clamp(0.0, 1.0) * top as f32 + 0.5) as u8
-}
 
 /// A 0..1 value in 1/255ths.
 fn unit_to_u8(v: f32) -> u8 {
@@ -1334,24 +1328,18 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
             });
         }
         pet::SPIRIT_BRAIN => {
-            use crate::spirit::{brain::{Brain, NO_SENSE}, senses::Sense};
+            use crate::spirit::brain::{Brain, Cell, KEPT, PACKED};
             if r.u8() != Some(BRAIN_LAYOUT) {
                 return;
             }
             let mut brain = Brain::new();
-            for c in brain.cells.iter_mut() {
-                for k in 0..c.to.len() {
-                    let Some(b) = r.u8() else { return };
-                    let id = b & 63;
-                    // One this firmware doesn't know, or a repeat, is an
-                    // empty link: it finds something else in time.
-                    let known = Sense::from_id(id).is_some() && !c.to.contains(&id);
-                    c.to[k] = if known { id } else { NO_SENSE };
-                    c.weight[k] = if known { (b >> 6) as f32 / 3.0 } else { 0.0 };
+            for c in brain.cells[..KEPT].iter_mut() {
+                let mut packed = [0; PACKED];
+                for b in packed.iter_mut() {
+                    let Some(x) = r.u8() else { return };
+                    *b = x;
                 }
-                let Some(b) = r.u8() else { return };
-                c.feeling = ((b & 15) as f32 / 7.0 - 1.0).min(1.0);
-                c.strength = (b >> 4) as f32 / 15.0;
+                *c = Cell::unpack(&packed);
             }
             brain.wake();
             ctx.spirit.brain = brain;

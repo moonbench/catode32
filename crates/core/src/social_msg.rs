@@ -259,6 +259,8 @@ wire_enum_default! {
     Zzz        => 31,
     Die        => 32,
     Bolt       => 33,
+    Person     => 34,
+    Perch      => 35,
 }
 
 /// Encode a vocalize frame: `[v, o, c, ' ', icon_byte]`.

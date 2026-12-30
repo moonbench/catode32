@@ -85,6 +85,10 @@ const ZZZ: &[u8] = b"\x0f\x80\x01\x00\x02\x00\x04\x00\xf7\x80\x10\x00\x20\x00\x4
 const DIE: &[u8] = b"\xff\x80\x80\x80\xb0\x80\xb0\x80\x80\x80\x86\x80\x86\x80\x80\x80\xff\x80";
 /// A fast game.
 const BOLT: &[u8] = b"\x07\x00\x0e\x00\x1c\x00\x3f\x00\x0e\x00\x1c\x00\x38\x00\x30\x00\x20\x00";
+/// A person: you.
+const PERSON: &[u8] = b"\x1c\x00\x3e\x00\x3e\x00\x1c\x00\x00\x00\x7f\x00\xff\x80\xff\x80\xff\x80";
+/// A cat on a perch: up high.
+const PERCH: &[u8] = b"\xa0\x00\xe1\x00\xfc\x80\xfe\x80\x7f\x00\xff\x80\x1c\x00\x1c\x00\x7f\x00";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BubbleIcon {
@@ -122,6 +126,8 @@ pub enum BubbleIcon {
     Zzz,
     Die,
     Bolt,
+    Person,
+    Perch,
 }
 
 impl BubbleIcon {
@@ -161,6 +167,8 @@ impl BubbleIcon {
             BubbleIcon::Zzz => ZZZ,
             BubbleIcon::Die => DIE,
             BubbleIcon::Bolt => BOLT,
+            BubbleIcon::Person => PERSON,
+            BubbleIcon::Perch => PERCH,
         }
     }
 
@@ -202,6 +210,8 @@ impl BubbleIcon {
             "zzz" => BubbleIcon::Zzz,
             "die" => BubbleIcon::Die,
             "bolt" => BubbleIcon::Bolt,
+            "person" => BubbleIcon::Person,
+            "perch" => BubbleIcon::Perch,
             _ => return None,
         })
     }
