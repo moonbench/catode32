@@ -1,7 +1,7 @@
 use crate::{
     assets::character::PoseId,
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
-    behaviors::common,
+    behaviors::{common, looking_up},
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
@@ -12,6 +12,8 @@ use crate::{
 const NEUTRAL_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideNeutral,
     PoseId::LayingSideNeutral2,
+    PoseId::LayingSideOut,
+    PoseId::LayingSideOut2,
 ];
 
 // A happy cat (`idle::mood`: all four happy gates met, or a bright inner mood).
@@ -19,15 +21,20 @@ const NEUTRAL_LOUNGE: &[PoseId] = &[
 const HAPPY_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideNeutral,
     PoseId::LayingSideNeutral2,
+    PoseId::LayingSideOut,
+    PoseId::LayingSideOut2,
     PoseId::LayingSideAloof,
     PoseId::LayingSideHappy,
 ];
 
 /// An upset cat (`idle::mood`) lies down cross: the neutral lies, plus
-/// annoyed and angry ones.
+/// irked, annoyed and angry ones.
 const UPSET_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideNeutral,
     PoseId::LayingSideNeutral2,
+    PoseId::LayingSideOut,
+    PoseId::LayingSideOut2,
+    PoseId::LayingSideIrked,
     PoseId::LayingSideAnnoyed,
     PoseId::LayingSideAngry,
 ];
@@ -47,6 +54,9 @@ pub struct LoungingBehavior {
     rouse_duration: f32,
     pose_id: PoseId,
     lounge_pose: PoseId,
+    /// Heard something overhead, so it stays lying there to look up at it.
+    heard: bool,
+    glances: common::Glances,
 }
 
 impl LoungingBehavior {
@@ -59,6 +69,8 @@ impl LoungingBehavior {
             rouse_duration: 3.0,
             pose_id: PoseId::KneadingSideNeutral,
             lounge_pose: PoseId::LayingSideNeutral,
+            heard: false,
+            glances: common::Glances::with_stares(),
         }
     }
 
@@ -104,10 +116,13 @@ impl Behavior for LoungingBehavior {
             crate::behaviors::idle::Mood::Neutral => NEUTRAL_LOUNGE,
         };
         self.lounge_pose = common::pick_pose(&mut ctx.rng, pool);
+        self.lounge_pose = common::maybe_other_eyes(ctx, self.lounge_pose);
         self.pose_id = PoseId::KneadingSideNeutral;
+        self.heard = false;
+        self.glances.stop();
     }
 
-    fn update(&mut self, _ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
+    fn update(&mut self, ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
         match self.phase {
             Phase::Settling if self.phase_timer >= self.settle_duration => {
@@ -115,10 +130,19 @@ impl Behavior for LoungingBehavior {
                 self.phase_timer = 0.0;
                 self.pose_id = self.lounge_pose;
             }
-            Phase::Lounging if self.phase_timer >= self.lounge_duration => {
+            Phase::Lounging
+                if self.phase_timer >= self.lounge_duration && self.glances.settled() =>
+            {
+                if looking_up::maybe_hear(ctx).is_some() {
+                    self.heard = true;
+                    return BehaviorState::Completed;
+                }
                 self.phase = Phase::Rousing;
                 self.phase_timer = 0.0;
                 self.pose_id = PoseId::LeaningForwardSideStretch;
+            }
+            Phase::Lounging => {
+                self.pose_id = self.glances.update(&mut ctx.rng, self.lounge_pose, dt);
             }
             Phase::Rousing if self.phase_timer >= self.rouse_duration => {
                 return BehaviorState::Completed;
@@ -129,6 +153,9 @@ impl Behavior for LoungingBehavior {
     }
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
+        if self.heard {
+            return Some(NextBehavior::LookingUp);
+        }
         let mut rng = ctx.rng;
         // Low serenity -> more likely to knead. 0% at serenity=100, 35% at serenity=0.
         let kneading_p = (100.0 - ctx.serenity) * 0.35;

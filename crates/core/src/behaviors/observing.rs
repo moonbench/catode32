@@ -20,6 +20,8 @@ enum Phase {
 }
 
 pub struct ObservingBehavior {
+    /// Its eyes wandering over whatever it is.
+    scan: common::Scan,
     phase: Phase,
     phase_timer: f32,
     notice_duration: f32,
@@ -41,6 +43,7 @@ pub struct ObservingBehavior {
 impl ObservingBehavior {
     pub fn new() -> Self {
         Self {
+            scan: common::Scan::floor(),
             phase: Phase::Noticing,
             phase_timer: 0.0,
             notice_duration: 4.0,
@@ -85,7 +88,7 @@ impl Behavior for ObservingBehavior {
         self.notice_duration = rand::rand_range_f32(&mut ctx.rng, 2.0, 6.0);
         self.watch_duration = rand::rand_range_f32(&mut ctx.rng, 15.0, 30.0);
         self.lose_interest_duration = rand::rand_range_f32(&mut ctx.rng, 2.0, 6.0);
-        self.pose_id = PoseId::SittingSideLookingDown;
+        self.pose_id = common::vary_down(&mut ctx.rng, PoseId::SittingSideLookingDown);
         self.spinning = common::thinks_hard(ctx);
         self.solved = false;
         self.verdict = None;
@@ -123,6 +126,9 @@ impl Behavior for ObservingBehavior {
             }
             Phase::LosingInterest if self.phase_timer >= self.lose_interest_duration => {
                 return BehaviorState::Completed;
+            }
+            Phase::Watching => {
+                self.pose_id = self.scan.update(&mut ctx.rng, PoseId::LeaningForwardSideNeutral, dt);
             }
             _ => {}
         }

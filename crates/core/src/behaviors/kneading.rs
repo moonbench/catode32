@@ -55,13 +55,13 @@ impl Behavior for KneadingBehavior {
         self.pose_id = PoseId::KneadingSideNeutral;
     }
 
-    fn update(&mut self, _ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
+    fn update(&mut self, ctx: &mut GameContext, _: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
         match self.phase {
             Phase::Kneading if self.phase_timer >= self.knead_duration => {
                 self.phase = Phase::Settling;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::LeaningForwardSideNeutral;
+                self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
             }
             Phase::Settling if self.phase_timer >= self.settle_duration => {
                 return BehaviorState::Completed;

@@ -125,7 +125,8 @@ mod pet {
     /// Moments, in game days (the cat's age): `[faded to day u32][n u8]`
     /// then n `[kind u8][day u16][strength u8]` records.
     pub const SPIRIT_MOMENTS: u8 = 33;
-    /// The portrait pose, by pose id. Absent in saves from before it was
+    /// The portrait pose, by pose id: `[id u16]`. One byte, the low one, in
+    /// saves up to v0.32.0, when there were fewer than 256 poses. Absent in saves from before it was
     /// stored: those cats keep the portrait their seed gave them, from
     /// [`crate::assets::character::legacy_portrait`].
     pub const PORTRAIT: u8 = 34;
@@ -185,12 +186,15 @@ const FERT_SCALE: f32 = 1.0;
 // ---------------------------------------------------------------------------
 
 macro_rules! save_ids {
-    ($to:ident, $from:ident, $Enum:ident; $($Variant:ident => $id:literal),+ $(,)?) => {
-        pub(crate) fn $to(e: $Enum) -> u8 {
+    ($to:ident, $from:ident, $Enum:ident; $($rest:tt)+) => {
+        save_ids! { $to, $from, $Enum: u8; $($rest)+ }
+    };
+    ($to:ident, $from:ident, $Enum:ident: $Int:ty; $($Variant:ident => $id:literal),+ $(,)?) => {
+        pub(crate) fn $to(e: $Enum) -> $Int {
             match e { $($Enum::$Variant => $id,)+ }
         }
         #[allow(dead_code)]
-        pub(crate) fn $from(v: u8) -> Option<$Enum> {
+        pub(crate) fn $from(v: $Int) -> Option<$Enum> {
             match v { $($id => Some($Enum::$Variant),)+ _ => None }
         }
     };
@@ -216,13 +220,13 @@ save_ids! { behavior_id, behavior_from_id, BehaviorId;
     Attention => 22, Eating => 23, Startled => 24, Meandering => 25, GoTo => 26, Hearing => 27,
     Greeting => 28, Pawing => 29, Sniffing => 30, Climbing => 31, Drinking => 32, Together => 33,
     Bewitched => 34, LeafDive => 35, CritterPlay => 36, Yawning => 37, StormingOff => 38,
-    Puzzled => 39, Litterbox => 40,
+    Puzzled => 39, Litterbox => 40, LookingUp => 41, Crying => 42,
 }
 
 // Poses, for the saved portrait. The ids match the poses' `ALL_POSES`
 // index (their wire id) as of when this table was made; from then on each
 // list only appends, so they stay equal.
-save_ids! { pose_id, pose_from_id, PoseId;
+save_ids! { pose_id, pose_from_id, PoseId: u16;
     SittingSideNeutral => 0, SittingSideAngry => 1, SittingSideHappy => 2, SittingSideAloof => 3,
     SittingSideAnnoyed => 4, SittingSideLookingDown => 5, SittingForwardNeutral => 6,
     SittingForwardSleepy => 7, SittingForwardShocked => 8, SittingForwardHappy => 9,
@@ -253,6 +257,108 @@ save_ids! { pose_id, pose_from_id, PoseId;
     SittingSideYawnWideWrapped => 85, StandingSideDrowsy => 86, StandingSideYawnOpen => 87,
     StandingSideYawnWide => 88, SittingSideChatter => 89, SittingSideMeow => 90,
     SittingSideChatterOpen => 91, SittingSideMeowOpen => 92, SleepingSideCurled => 93,
+    SittingSideNeutral2 => 94, SittingSideNeutral2Wrapped => 95, SittingSillySideNeutral2 => 96,
+    StandingSideNeutral2 => 97, LayingSideNeutral3 => 98, SittingSideIrked => 99,
+    SittingSillySideIrked => 100, StandingSideIrked => 101, LayingSideIrked => 102,
+    SittingSideStare => 103, SittingSideUp => 104, SittingSideUpAhead => 105,
+    SittingSideStareWrapped => 106, SittingSideUpWrapped => 107, SittingSideUpAheadWrapped => 108,
+    SittingSillySideStare => 109, SittingSillySideUp => 110, SittingSillySideUpAhead => 111,
+    StandingSideStare => 112, StandingSideUp => 113, StandingSideUpAhead => 114,
+    LayingSideStare => 115, LayingSideUp => 116, LayingSideUpAhead => 117,
+    BeggingSideStare => 118, BeggingSideUp => 119, BeggingSideUpAhead => 120,
+    SittingSideDown => 121, SittingSideDownAhead => 122,
+    SittingSideDownBack => 123, SittingSideDownWrapped => 124,
+    SittingSideDownAheadWrapped => 125, SittingSideDownBackWrapped => 126,
+    SittingSillySideDown => 127, SittingSillySideDownAhead => 128,
+    SittingSillySideDownBack => 129, StandingSideDown => 130,
+    StandingSideDownAhead => 131, StandingSideDownBack => 132,
+    LayingSideDown => 133, LayingSideDownAhead => 134,
+    LayingSideDownBack => 135, LeaningForwardSideDown => 136,
+    LeaningForwardSideDownAhead => 137, LeaningForwardSideDownBack => 138,
+    SittingSideSniffingDown => 139, SittingSideSniffingDownAhead => 140,
+    SittingSideSniffingDownBack => 141, StandingSideSniffingDown => 142,
+    StandingSideSniffingDownAhead => 143, StandingSideSniffingDownBack => 144,
+    LeaningForwardSideSniffingDown => 145, LeaningForwardSideSniffingDownAhead => 146,
+    LeaningForwardSideSniffingDownBack => 147, SittingSideLookingDown2 => 148,
+    SittingSideLookingDown2Wrapped => 149, StandingSideNeutralLookingDown2 => 150,
+    LeaningForwardSideNeutral2 => 151, StandingSideSniffing2 => 152,
+    LeaningForwardSideSniffing2 => 153,
+    SittingSideCrying => 154,
+    SittingSideCryingWrapped => 155,
+    SittingSideCryingEarsBack => 156,
+    LayingSideCrying => 157,
+    LayingSideCryingHeadDown => 158,
+    SittingSideSobbing => 159,
+    SittingSideSobbingWrapped => 160,
+    SittingSideSobbingEarsBack => 161,
+    LayingSideSobbing => 162,
+    LayingSideSobbingHeadDown => 163,
+    SittingSideNeutralAhead => 164,
+    SittingSideNeutralBack => 165,
+    SittingSideNeutralAheadWrapped => 166,
+    SittingSideNeutralBackWrapped => 167,
+    SittingSillySideNeutralAhead => 168,
+    SittingSillySideNeutralBack => 169,
+    StandingSideNeutralAhead => 170,
+    StandingSideNeutralBack => 171,
+    LayingSideNeutralAhead => 172,
+    LayingSideNeutralBack => 173,
+    LayingSideNeutral2Ahead => 174,
+    LayingSideNeutral2Back => 175,
+    SittingSideLookingDownAhead => 176,
+    SittingSideLookingDownBack => 177,
+    SittingSideLookingDownAheadWrapped => 178,
+    SittingSideLookingDownBackWrapped => 179,
+    StandingSideNeutralLookingDownAhead => 180,
+    StandingSideNeutralLookingDownBack => 181,
+    LeaningForwardSideNeutralAhead => 182,
+    LeaningForwardSideNeutralBack => 183,
+    StandingSideSniffingAhead => 184,
+    StandingSideSniffingBack => 185,
+    LeaningForwardSideSniffingAhead => 186,
+    LeaningForwardSideSniffingBack => 187,
+    SittingSideLow => 188,
+    SittingSideLowAhead => 189,
+    SittingSideLowBack => 190,
+    SittingSideLowWrapped => 191,
+    SittingSideLowAheadWrapped => 192,
+    SittingSideLowBackWrapped => 193,
+    SittingSillySideLow => 194,
+    SittingSillySideLowAhead => 195,
+    SittingSillySideLowBack => 196,
+    LayingSideLow => 197,
+    LayingSideLowAhead => 198,
+    LayingSideLowBack => 199,
+    SittingForwardOut => 200,
+    SittingForwardOutAhead => 201,
+    SittingForwardOutBack => 202,
+    LayingSideOut => 203,
+    LayingSideOutAhead => 204,
+    LayingSideOutBack => 205,
+    LayingSideOut2 => 206,
+    LayingSideOut2Ahead => 207,
+    LayingSideOut2Back => 208,
+    SittingForwardOutUp => 209,
+    SittingForwardOutUpAhead => 210,
+    SittingForwardOutUpBack => 211,
+    SittingForwardOutDown => 212,
+    SittingForwardOutDownAhead => 213,
+    SittingForwardOutDownBack => 214,
+    LayingSideOutUp => 215,
+    LayingSideOutUpAhead => 216,
+    LayingSideOutUpBack => 217,
+    LayingSideOutDown => 218,
+    LayingSideOutDownAhead => 219,
+    LayingSideOutDownBack => 220,
+    LayingSideOut2Up => 221,
+    LayingSideOut2UpAhead => 222,
+    LayingSideOut2UpBack => 223,
+    LayingSideOut2Down => 224,
+    LayingSideOut2DownAhead => 225,
+    LayingSideOut2DownBack => 226,
+    SittingForwardOutStare => 227,
+    LayingSideOutStare => 228,
+    LayingSideOut2Stare => 229,
 }
 
 save_ids! { pot_id, pot_from_id, PotKind;
@@ -600,7 +706,7 @@ fn opt<T>(v: Option<T>, f: fn(T) -> u8) -> u8 {
 fn encode_pet(ctx: &GameContext, w: &mut Writer) {
     w.field(pet::SEED, |w| w.u64(ctx.pet_seed));
     w.field(pet::NAME, |w| w.bytes(ctx.pet_name.as_bytes()));
-    w.field(pet::PORTRAIT, |w| w.u8(pose_id(ctx.portrait())));
+    w.field(pet::PORTRAIT, |w| w.u16(pose_id(ctx.portrait())));
     w.field(pet::STATS, |w| stats(ctx).iter().for_each(|&s| w.f32(s)));
     w.field(pet::SICKNESS, |w| w.f32(ctx.sickness));
     w.field(pet::COINS, |w| w.i32(ctx.coins));
@@ -1014,7 +1120,9 @@ pub fn decode_pet(body: &[u8], ctx: &mut GameContext) {
             ctx.pet_name = name;
         }
         pet::PORTRAIT => {
-            if let Some(p) = r.u8().and_then(pose_from_id) {
+            // Older saves end after the low byte.
+            let id = r.u8().map(|lo| u16::from_le_bytes([lo, r.u8().unwrap_or(0)]));
+            if let Some(p) = id.and_then(pose_from_id) {
                 ctx.pet_portrait = Some(p);
             }
         }

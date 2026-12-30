@@ -846,6 +846,9 @@ pub struct GameContext {
     pub pending_wake_greeting: bool,
     /// Behaviors left until a post-meal groom (runtime only, not saved).
     pub post_meal_groom_in: Option<u8>,
+    /// What it's doing now broke in on (or followed) crying: being comforted,
+    /// it won't refuse.
+    pub was_crying: bool,
     /// A witch-costume cat was interrupted: the room plays a poof over the
     /// cat as it turns back (runtime only, not saved).
     pub pending_poof: bool,
@@ -1210,6 +1213,7 @@ impl GameContext {
             current_behavior_name: None,
             pending_wake_greeting: false,
             post_meal_groom_in: None,
+            was_crying: false,
             pending_poof: false,
             last_witch_minute: None,
             holiday_override: crate::holidays::HolidayOverride::Auto,

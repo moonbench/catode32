@@ -47,10 +47,13 @@ const LIDS_S: f32 = LIDS_CLOSE_S + LIDS_SHUT_S + LIDS_OPEN_S + LIDS_REST_S;
 /// shut, half opens them, and looks again.
 const CAT_BLINK: [(f32, usize); 5] =
     [(0.5, EYES_OPEN), (0.85, EYES_HALF), (1.75, EYES_SHUT), (2.1, EYES_HALF), (2.6, EYES_OPEN)];
-/// Frames of `EYES_SIDE_NEUTRAL`.
+/// Frames of `EYES_SIDE_STARE` and `EYES_FRONT_STARE`.
 const EYES_OPEN: usize = 0;
 const EYES_HALF: usize = 1;
-const EYES_SHUT: usize = 2;
+const EYES_SHUT: usize = 3;
+
+/// Chance of turning to face the player rather than only looking over.
+const FACE_PLAYER: f32 = 0.5;
 
 const EXCLAIM_RISE_DURATION: f32 = 1.0;
 const EXCLAIM_RISE_AMOUNT: i32 = 15;
@@ -62,6 +65,8 @@ const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideBored,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideAnnoyed,
+    PoseId::SittingSideIrked,
+    PoseId::LayingSideIrked,
     PoseId::LayingSideAnnoyed,
     PoseId::LayingSideContent,
     PoseId::SittingLickingSideLickingLeg,
@@ -117,6 +122,14 @@ impl AttentionBehavior {
     /// How long a refusal lasts: at least until the player is done.
     fn rejection_s(&self) -> f32 {
         REJECTION_DURATION.max(self.player_s)
+    }
+
+    /// Pleased, facing the way it already is.
+    fn won_over(&self) -> PoseId {
+        match self.pose_id {
+            PoseId::SittingForwardOutStare | PoseId::SittingForwardHappy => PoseId::SittingForwardHappy,
+            _ => PoseId::SittingSideHappy,
+        }
     }
 
     /// Product-of-deficits rejection chance: each stat below its threshold
@@ -177,7 +190,8 @@ impl Behavior for AttentionBehavior {
         };
         // It never refuses point_bird.
         self.rejected = !matches!(self.variant, AttentionVariant::PointBird)
-            && rand::rand_f32(&mut ctx.rng) < Self::rejection_chance(ctx);
+            && rand::rand_f32(&mut ctx.rng) < Self::rejection_chance(ctx)
+            && !ctx.was_crying;
         self.phase_timer = 0.0;
         self.storm = false;
         if self.rejected {
@@ -185,7 +199,11 @@ impl Behavior for AttentionBehavior {
             (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
         } else if self.addressed() {
             self.phase = Phase::Listening;
-            self.pose_id = PoseId::SittingSideNeutral;
+            self.pose_id = if rand::rand_bool(&mut ctx.rng, FACE_PLAYER) {
+                PoseId::SittingForwardOutStare
+            } else {
+                PoseId::SittingSideStare
+            };
         } else {
             self.phase = Phase::Noticing;
             self.pose_id = PoseId::SittingSillySideNeutral;
@@ -207,19 +225,19 @@ impl Behavior for AttentionBehavior {
                     self.phase = Phase::BlinkingBack;
                 } else {
                     self.phase = Phase::Happy;
-                    self.pose_id = PoseId::SittingSideHappy;
+                    self.pose_id = self.won_over();
                 }
             }
             // Won over by the song.
             Phase::Listening
                 if self.variant == AttentionVariant::Sing && self.phase_timer >= self.player_s / 2.0 =>
             {
-                self.pose_id = PoseId::SittingSideHappy;
+                self.pose_id = self.won_over();
             }
             Phase::BlinkingBack if self.phase_timer >= CAT_BLINK[CAT_BLINK.len() - 1].0 => {
                 self.phase = Phase::Happy;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::SittingSideHappy;
+                self.pose_id = self.won_over();
             }
             Phase::Rejecting if self.phase_timer >= self.rejection_s() => {
                 return BehaviorState::Completed;

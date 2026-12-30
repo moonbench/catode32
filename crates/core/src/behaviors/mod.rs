@@ -6,6 +6,7 @@ pub mod chattering;
 pub mod climbing;
 pub mod common;
 pub mod critter_play;
+pub mod crying;
 pub mod drinking;
 pub mod eating;
 pub mod gift_bringing;
@@ -19,6 +20,7 @@ pub mod investigating;
 pub mod kneading;
 pub mod leaf_dive;
 pub mod litterbox;
+pub mod looking_up;
 pub mod lounging;
 pub mod meandering;
 pub mod mischief;
@@ -54,6 +56,7 @@ pub use being_groomed::BeingGroomedBehavior;
 pub use bewitched::BewitchedBehavior;
 pub use leaf_dive::LeafDiveBehavior;
 pub use critter_play::CritterPlayBehavior;
+pub use crying::CryingBehavior;
 pub use chattering::ChatteringBehavior;
 pub use climbing::ClimbingBehavior;
 pub use drinking::DrinkingBehavior;
@@ -70,6 +73,7 @@ pub use pawing::PawingBehavior;
 pub use sniffing::SniffingBehavior;
 pub use kneading::KneadingBehavior;
 pub use litterbox::LitterboxBehavior;
+pub use looking_up::LookingUpBehavior;
 pub use lounging::LoungingBehavior;
 pub use meandering::MeanderingBehavior;
 pub use mischief::MischiefBehavior;
@@ -140,6 +144,8 @@ crate::dispatch_enum! {
         StormingOff(StormingOffBehavior)                = StormingOffBehavior::new(),
         Puzzled(PuzzledBehavior)                        = PuzzledBehavior::new(),
         Litterbox(LitterboxBehavior)                    = LitterboxBehavior::new(),
+        LookingUp(LookingUpBehavior)                    = LookingUpBehavior::new(),
+        Crying(CryingBehavior)                          = CryingBehavior::new(),
     }
 }
 

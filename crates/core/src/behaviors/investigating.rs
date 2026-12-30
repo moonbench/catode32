@@ -20,6 +20,8 @@ enum Phase {
 }
 
 pub struct InvestigatingBehavior {
+    /// Its eyes wandering over whatever it is.
+    scan: common::Scan,
     phase: Phase,
     phase_timer: f32,
     approach_duration: f32,
@@ -42,6 +44,7 @@ pub struct InvestigatingBehavior {
 impl InvestigatingBehavior {
     pub fn new() -> Self {
         Self {
+            scan: common::Scan::floor(),
             phase: Phase::Approaching,
             phase_timer: 0.0,
             approach_duration: 2.0,
@@ -91,7 +94,7 @@ impl Behavior for InvestigatingBehavior {
         self.approach_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 4.0);
         self.sniff_duration = rand::rand_range_f32(&mut ctx.rng, 13.0, 20.0);
         self.react_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 3.0);
-        self.pose_id = PoseId::SittingSideLookingDown;
+        self.pose_id = common::vary_down(&mut ctx.rng, PoseId::SittingSideLookingDown);
         self.spinning = common::thinks_hard(ctx);
         self.solved = false;
         self.thought = 0.0;
@@ -127,11 +130,14 @@ impl Behavior for InvestigatingBehavior {
                     self.pose_id = PoseId::SittingSillySideHappy;
                     character.play_bursts(&mut ctx.rng, 5);
                 } else {
-                    self.pose_id = PoseId::SittingSideLookingDown;
+                    self.pose_id = common::vary_down(&mut ctx.rng, PoseId::SittingSideLookingDown);
                 }
             }
             Phase::Reacting if self.phase_timer >= self.react_duration => {
                 return BehaviorState::Completed;
+            }
+            Phase::Sniffing => {
+                self.pose_id = self.scan.update(&mut ctx.rng, PoseId::LeaningForwardSideSniffing, dt);
             }
             _ => {}
         }

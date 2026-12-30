@@ -8,7 +8,7 @@ mod common;
 use std::fs;
 
 use catode32_core::{
-    assets::character::legacy_portrait,
+    assets::character::{legacy_portrait, PoseId},
     context::{GameContext, SeedKind, ToyVariant},
     led::Led,
     ring::{self, crc16_update, MAX_PAYLOAD},
@@ -415,6 +415,25 @@ fn save_without_portrait_keeps_the_seeds_portrait() {
     let mut again = fresh();
     decode(&encode(&back), &mut again);
     assert_eq!(again.pet_portrait, Some(legacy_portrait(ctx.pet_seed)));
+}
+
+#[test]
+fn save_with_a_one_byte_portrait_keeps_it() {
+    // Up to v0.32.0 the portrait's pose id was a single byte.
+    let ctx = maxed_context();
+    let payload = encode(&ctx);
+    let pet = save_v1::section(&payload, SECTION_PET).unwrap();
+    let mut old_pet = without_field(pet, PET_PORTRAIT);
+    // SittingForwardSleepy.
+    old_pet.extend_from_slice(&[PET_PORTRAIT, 1, 0, 7]);
+
+    let mut back = fresh();
+    save_v1::decode_pet(&old_pet, &mut back);
+    assert_eq!(back.pet_portrait, Some(PoseId::SittingForwardSleepy));
+
+    let mut again = fresh();
+    decode(&encode(&back), &mut again);
+    assert_eq!(again.pet_portrait, Some(PoseId::SittingForwardSleepy));
 }
 
 /// World-section tag for the weather station.

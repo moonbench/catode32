@@ -139,6 +139,9 @@ pub struct CritterPlayBehavior {
     waited: f32,
     /// This time, the first swipe that lands pins it.
     pins: bool,
+    /// Watching, its eyes follow the critter.
+    eyes_on: bool,
+    gaze: common::Gaze,
 }
 
 impl CritterPlayBehavior {
@@ -159,6 +162,8 @@ impl CritterPlayBehavior {
             elapsed: 0.0,
             waited: 0.0,
             pins: false,
+            eyes_on: false,
+            gaze: common::Gaze::default(),
         }
     }
 
@@ -177,14 +182,18 @@ impl CritterPlayBehavior {
 
     /// Stop and watch it go (or, for a worm, look down at it).
     fn watch(&mut self, ctx: &mut GameContext, pleased: bool) {
+        // A worm it may just look down at.
+        self.eyes_on = !pleased
+            && (self.kind != CritterKind::Worm || rand::rand_bool(&mut ctx.rng, 0.5));
         let pose = if pleased {
             PoseId::SittingSideHappy
-        } else if self.kind == CritterKind::Worm {
-            PoseId::SittingSideLookingDown
+        } else if !self.eyes_on {
+            common::vary_down(&mut ctx.rng, PoseId::SittingSideLookingDown)
         } else {
             PoseId::SittingSideNeutral
         };
         self.watch_secs = rand::rand_range_f32(&mut ctx.rng, WATCH_MIN_SECS, WATCH_MAX_SECS);
+        self.gaze = common::Gaze::new(&mut ctx.rng);
         self.go(Phase::Watch, pose);
     }
 
@@ -412,7 +421,15 @@ impl Behavior for CritterPlayBehavior {
                 }
             }
             Phase::Watch => {
-                face(character, self.last_x);
+                // Following it with the eyes, they can look back too, so the
+                // cat needn't turn as it goes by.
+                if !self.eyes_on {
+                    face(character, self.last_x);
+                }
+                if let Some(s) = spot.filter(|_| self.eyes_on) {
+                    let ahead = common::ahead_of(character, s.x);
+                    self.pose_id = self.gaze.follow(PoseId::SittingSideNeutral, ahead, s.height, dt);
+                }
                 if self.timer >= self.watch_secs {
                     return BehaviorState::Completed;
                 }

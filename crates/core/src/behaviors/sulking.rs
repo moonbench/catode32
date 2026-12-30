@@ -176,8 +176,8 @@ impl Behavior for SulkingBehavior {
         BehaviorState::Running
     }
 
-    fn next(&self, _ctx: &GameContext) -> Option<NextBehavior> {
-        Some(NextBehavior::Pacing)
+    fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
+        crate::behaviors::crying::maybe_cry(ctx).or(Some(NextBehavior::Pacing))
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {

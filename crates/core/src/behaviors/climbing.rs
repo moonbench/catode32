@@ -84,6 +84,8 @@ pub fn perch_safe(id: BehaviorId) -> bool {
             | BehaviorId::Climbing
             | BehaviorId::Bewitched
             | BehaviorId::Yawning
+            | BehaviorId::LookingUp
+            | BehaviorId::Crying
     )
 }
 
@@ -113,6 +115,21 @@ pub fn snug_pose(pose: PoseId) -> PoseId {
     match pose {
         SleepingSideCurled
         | SittingSideNeutralWrapped
+        | SittingSideNeutral2Wrapped
+        | SittingSideStareWrapped
+        | SittingSideUpWrapped
+        | SittingSideUpAheadWrapped
+        | SittingSideDownWrapped
+        | SittingSideDownAheadWrapped
+        | SittingSideDownBackWrapped
+        | SittingSideNeutralAheadWrapped
+        | SittingSideNeutralBackWrapped
+        | SittingSideLookingDownAheadWrapped
+        | SittingSideLookingDownBackWrapped
+        | SittingSideLowWrapped
+        | SittingSideLowAheadWrapped
+        | SittingSideLowBackWrapped
+        | SittingSideLookingDown2Wrapped
         | SittingSideHappyWrapped
         | SittingSideAloofWrapped
         | SittingSideLookingDownWrapped
@@ -124,7 +141,11 @@ pub fn snug_pose(pose: PoseId) -> PoseId {
         YellingForwardLiftAndYell => SittingSideYawnWideWrapped,
         SittingSillySideHappy | LayingSideHappy | LayingSideContent | LayingSideBliss => SittingSideHappyWrapped,
         SittingSillySideAloof | LayingSideAnnoyed | LayingSideBored | LayingSideSulking | LayingSideAngry
-        | StandingSideAnnoyed => SittingSideAloofWrapped,
+        | StandingSideAnnoyed | SittingSideIrked | SittingSillySideIrked | StandingSideIrked | LayingSideIrked => {
+            SittingSideAloofWrapped
+        }
+        SittingSillySideNeutral2 | StandingSideNeutral2 | LayingSideNeutral3 => SittingSideNeutral2Wrapped,
+        LeaningForwardSideNeutral2 | StandingSideNeutralLookingDown2 => SittingSideLookingDown2Wrapped,
         LeaningForwardSideNeutral | StandingSideNeutralLookingDown | SittingLickingSideLickingLeg => {
             SittingSideLookingDownWrapped
         }
@@ -159,11 +180,17 @@ const WALK_SPEED: f32 = 16.0;
 /// out it lands hopping down.
 const HOP_DX: i32 = 12;
 const CROUCH_TIME: f32 = 0.4;
+/// Chance it eyes the spot up before hopping up, and for how long.
+const LOOK_CHANCE: f32 = 0.5;
+const LOOK_MIN: f32 = 0.8;
+const LOOK_MAX: f32 = 1.5;
 const JUMP_TIME: f32 = 0.45;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
     Walk,
+    /// Looking up at the spot.
+    Look,
     Crouch,
     Jump,
     Done,
@@ -181,6 +208,8 @@ pub struct ClimbingBehavior {
     from: (i32, i32),
     /// Going down: where the cat lands, in foreground world-x.
     land_x: i32,
+    /// How long this look up lasts.
+    look_time: f32,
 }
 
 impl ClimbingBehavior {
@@ -195,6 +224,7 @@ impl ClimbingBehavior {
             floor_y: 0,
             from: (0, 0),
             land_x: 0,
+            look_time: LOOK_MIN,
         }
     }
 
@@ -250,7 +280,7 @@ impl Behavior for ClimbingBehavior {
                 self.land_x = land(-dir);
             }
             self.phase = Phase::Crouch;
-            self.pose_id = PoseId::LeaningForwardSideNeutral;
+            self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
         }
     }
 
@@ -277,12 +307,26 @@ impl Behavior for ClimbingBehavior {
                     if fx != goal {
                         character.mirror_h = fx > goal;
                     }
-                    self.phase = Phase::Crouch;
                     self.t = 0.0;
-                    self.pose_id = PoseId::LeaningForwardSidePounce;
+                    if rand::rand_bool(&mut ctx.rng, LOOK_CHANCE) {
+                        self.phase = Phase::Look;
+                        self.look_time = rand::rand_range_f32(&mut ctx.rng, LOOK_MIN, LOOK_MAX);
+                        self.pose_id = PoseId::StandingSideUpAhead;
+                    } else {
+                        self.phase = Phase::Crouch;
+                        self.pose_id = PoseId::LeaningForwardSidePounce;
+                    }
                 } else {
                     common::step_walker_to(character, ctx, goal, WALK_SPEED, dt, &mut self.walker_accum);
                     self.pose_id = PoseId::WalkingSideNeutral;
+                }
+            }
+            Phase::Look => {
+                self.t += dt;
+                if self.t >= self.look_time {
+                    self.phase = Phase::Crouch;
+                    self.t = 0.0;
+                    self.pose_id = PoseId::LeaningForwardSidePounce;
                 }
             }
             Phase::Crouch => {

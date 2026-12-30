@@ -87,6 +87,10 @@ pub enum BehaviorId {
     Puzzled,
     /// Hop in the litterbox, sit a while, hop out.
     Litterbox,
+    /// Look up and about at a noise overhead.
+    LookingUp,
+    /// In tears: only a cat in real misery (see `behaviors::crying`).
+    Crying,
 }
 
 crate::enum_str_method! {
@@ -132,6 +136,8 @@ crate::enum_str_method! {
     StormingOff   => "storming_off",
     Puzzled       => "puzzled",
     Litterbox     => "litterbox",
+    LookingUp     => "looking_up",
+    Crying        => "crying",
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -286,6 +292,10 @@ pub enum NextBehavior {
     Puzzled,
     /// Use the litterbox (see `behaviors::litterbox`).
     Litterbox,
+    /// Hear something up there (see `behaviors::looking_up`).
+    LookingUp,
+    /// Break down in tears (see `behaviors::crying`).
+    Crying,
 }
 
 impl NextBehavior {
@@ -332,6 +342,8 @@ impl NextBehavior {
             NextBehavior::StormingOff => BehaviorId::StormingOff,
             NextBehavior::Puzzled => BehaviorId::Puzzled,
             NextBehavior::Litterbox => BehaviorId::Litterbox,
+            NextBehavior::LookingUp => BehaviorId::LookingUp,
+            NextBehavior::Crying => BehaviorId::Crying,
         }
     }
 }
@@ -829,6 +841,7 @@ impl BehaviorManager {
         ctx: &mut GameContext,
         character: &mut Character,
     ) {
+        ctx.was_crying = self.current_id() == BehaviorId::Crying;
         self.current = ActiveBehavior::from_next(next);
         let id = self.current.as_dyn().id();
         if matches!(id, BehaviorId::Sleeping | BehaviorId::Napping) && ctx.perch.is_none() {
@@ -1031,6 +1044,10 @@ fn maybe_redirect_to_bed(
 fn wake_greeting(ctx: &mut GameContext) -> Option<NextBehavior> {
     use crate::spirit::visits::Greeting;
     let greeting = ctx.spirit.greeting.take();
+    // A cat in misery has nothing else to say.
+    if let Some(cry) = crate::behaviors::crying::greet_crying(ctx) {
+        return Some(cry);
+    }
     if ctx.sickness >= 8.0 {
         return None;
     }

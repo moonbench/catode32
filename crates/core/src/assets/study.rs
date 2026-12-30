@@ -63,7 +63,7 @@ pub static MONITOR_STAND: Sprite = Sprite {
 /// go from each one's top left.
 pub const CHAIR_H: i32 = 43;
 pub const FOOTSTOOL_H: i32 = 21;
-const CHAIR_WHEELS_AT: (i32, i32) = (-2, 31);
+const CHAIR_WHEELS_AT: (i32, i32) = (0, 31);
 const FOOTSTOOL_WHEELS_AT: (i32, i32) = (0, 9);
 /// The top of each cushion, from its top.
 pub const CHAIR_SEAT_Y: i32 = 23;

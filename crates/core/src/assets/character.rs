@@ -645,6 +645,332 @@ pub static EYES_FRONT_NEUTRAL2: CharPart = CharPart {
     extra_frames: 20,
 };
 
+const EYES_FRONT_SLEEPY_FRAMES: &[&[u8]] = &[
+    b"\xc4\x11\x80\x38\x0e\x00",
+    b"\x80\x00\x80\x7c\x1f\x00",
+    b"\x80\x00\x80\x7c\x1f\x00",
+    b"\x80\x00\x80\x7c\x1f\x00",
+];
+
+/// `EYES_FRONT_NEUTRAL` with the lids drooping, in long, heavy blinks.
+pub static EYES_FRONT_SLEEPY: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 2,
+        frames: EYES_FRONT_SLEEPY_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 0,
+    speed: 3.0,
+    extra_frames: 9,
+};
+
+/// A sprite frame `width` px wide, flipped left to right.
+const fn mirrored<const N: usize>(frame: &[u8; N], width: usize) -> [u8; N] {
+    let stride = width.div_ceil(8);
+    let mut out = [0; N];
+    let mut i = 0;
+    while i < N / stride * width {
+        let (y, x) = (i / width, i % width);
+        if frame[y * stride + x / 8] >> (7 - x % 8) & 1 != 0 {
+            let to = width - 1 - x;
+            out[y * stride + to / 8] |= 1 << (7 - to % 8);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// A front-facing blink: open, closing, nearly shut, shut.
+type FrontLook = [[u8; 12]; 4];
+
+/// The same look the other way: the front head and its eyes are symmetrical.
+const fn mirrored_look(look: &FrontLook) -> FrontLook {
+    [
+        mirrored(&look[0], 17),
+        mirrored(&look[1], 17),
+        mirrored(&look[2], 17),
+        mirrored(&look[3], 17),
+    ]
+}
+
+const FRONT_LOOK_OUT: FrontLook = [
+    *b"\x38\x0e\x00\x70\x07\x00\xf2\x27\x80\x3c\x1e\x00",
+    *b"\x00\x00\x00\x78\x0f\x00\xf2\x27\x80\x3c\x1e\x00",
+    *b"\x00\x00\x00\x78\x0f\x00\xfe\x3f\x80\x00\x00\x00",
+    *b"\x00\x00\x00\x00\x00\x00\xfe\x3f\x80\x00\x00\x00",
+];
+const FRONT_LOOK_AHEAD: FrontLook = [
+    *b"\x38\x0e\x00\x3c\x0f\x00\xbe\x2f\x80\x7c\x1e\x00",
+    *b"\x00\x00\x00\x3c\x0f\x00\xbe\x2f\x80\x7c\x1e\x00",
+    *b"\x00\x00\x00\x3c\x0f\x00\xfe\x3f\x80\x00\x00\x00",
+    *b"\x00\x00\x00\x00\x00\x00\xfe\x3f\x80\x00\x00\x00",
+];
+const FRONT_LOOK_UP: FrontLook = [
+    *b"\x24\x12\x00\x66\x33\x00\xfe\x3f\x80\x3c\x1e\x00",
+    *b"\x24\x12\x00\xe6\x33\x80\x7c\x1f\x00\x00\x00\x00",
+    *b"\x00\x00\x00\xe6\x33\x80\x7c\x1f\x00\x00\x00\x00",
+    *b"\x00\x00\x00\xfe\x3f\x80\x00\x00\x00\x00\x00\x00",
+];
+const FRONT_LOOK_UP_AHEAD: FrontLook = [
+    *b"\x0c\x06\x00\x4e\x27\x00\xfe\x3f\x80\x3c\x1e\x00",
+    *b"\x0c\x06\x00\xce\x27\x80\x7c\x1f\x00\x00\x00\x00",
+    *b"\x00\x00\x00\xce\x27\x80\x7c\x1f\x00\x00\x00\x00",
+    *b"\x00\x00\x00\xfe\x3f\x80\x00\x00\x00\x00\x00\x00",
+];
+const FRONT_LOOK_DOWN: FrontLook = [
+    *b"\x3c\x1e\x00\x7e\x3f\x00\xe6\x33\x80\x24\x12\x00",
+    *b"\x00\x00\x00\x7e\x3f\x00\xe6\x33\x80\x24\x12\x00",
+    *b"\x00\x00\x00\x7e\x3f\x00\xe6\x33\x80\x00\x00\x00",
+    *b"\x00\x00\x00\x00\x00\x00\xfe\x3f\x80\x00\x00\x00",
+];
+const FRONT_LOOK_DOWN_AHEAD: FrontLook = [
+    *b"\x3c\x1e\x00\x7e\x3f\x00\x9e\x27\x80\x1c\x06\x00",
+    *b"\x00\x00\x00\x7e\x3f\x00\x9e\x27\x80\x1c\x06\x00",
+    *b"\x00\x00\x00\x7e\x3f\x00\x9e\x27\x80\x00\x00\x00",
+    *b"\x00\x00\x00\x00\x00\x00\xfe\x3f\x80\x00\x00\x00",
+];
+const FRONT_LOOK_STARE: FrontLook = [
+    *b"\xe4\x13\x80\x66\x33\x00\x24\x12\x00\x18\x0c\x00",
+    *b"\x00\x00\x00\xe6\x33\x80\x24\x12\x00\x18\x0c\x00",
+    *b"\x00\x00\x00\xe6\x33\x80\x3c\x1e\x00\x00\x00\x00",
+    *b"\x00\x00\x00\xfe\x3f\x80\x00\x00\x00\x00\x00\x00",
+];
+const FRONT_LOOK_BACK: FrontLook = mirrored_look(&FRONT_LOOK_AHEAD);
+const FRONT_LOOK_UP_BACK: FrontLook = mirrored_look(&FRONT_LOOK_UP_AHEAD);
+const FRONT_LOOK_DOWN_BACK: FrontLook = mirrored_look(&FRONT_LOOK_DOWN_AHEAD);
+
+const EYES_FRONT_OUT_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_OUT[0],
+    &FRONT_LOOK_OUT[1],
+    &FRONT_LOOK_OUT[2],
+    &FRONT_LOOK_OUT[3],
+    &FRONT_LOOK_OUT[2],
+    &FRONT_LOOK_OUT[1],
+];
+
+/// Looking straight out of the screen.
+pub static EYES_FRONT_OUT: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_OUT_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_AHEAD_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_AHEAD[0],
+    &FRONT_LOOK_AHEAD[1],
+    &FRONT_LOOK_AHEAD[2],
+    &FRONT_LOOK_AHEAD[3],
+    &FRONT_LOOK_AHEAD[2],
+    &FRONT_LOOK_AHEAD[1],
+];
+
+/// `EYES_FRONT_OUT` turned to the left, the way an unmirrored cat faces.
+pub static EYES_FRONT_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_BACK_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_BACK[0],
+    &FRONT_LOOK_BACK[1],
+    &FRONT_LOOK_BACK[2],
+    &FRONT_LOOK_BACK[3],
+    &FRONT_LOOK_BACK[2],
+    &FRONT_LOOK_BACK[1],
+];
+
+/// `EYES_FRONT_OUT` turned the other way.
+pub static EYES_FRONT_BACK: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_BACK_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_UP_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_UP[0],
+    &FRONT_LOOK_UP[1],
+    &FRONT_LOOK_UP[2],
+    &FRONT_LOOK_UP[3],
+    &FRONT_LOOK_UP[2],
+    &FRONT_LOOK_UP[1],
+];
+
+/// `EYES_FRONT_OUT` looking up.
+pub static EYES_FRONT_UP: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_UP_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_UP_AHEAD_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_UP_AHEAD[0],
+    &FRONT_LOOK_UP_AHEAD[1],
+    &FRONT_LOOK_UP_AHEAD[2],
+    &FRONT_LOOK_UP_AHEAD[3],
+    &FRONT_LOOK_UP_AHEAD[2],
+    &FRONT_LOOK_UP_AHEAD[1],
+];
+
+/// `EYES_FRONT_OUT` looking up and to the left.
+pub static EYES_FRONT_UP_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_UP_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_UP_BACK_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_UP_BACK[0],
+    &FRONT_LOOK_UP_BACK[1],
+    &FRONT_LOOK_UP_BACK[2],
+    &FRONT_LOOK_UP_BACK[3],
+    &FRONT_LOOK_UP_BACK[2],
+    &FRONT_LOOK_UP_BACK[1],
+];
+
+/// `EYES_FRONT_OUT` looking up and the other way.
+pub static EYES_FRONT_UP_BACK: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_UP_BACK_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_DOWN_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_DOWN[0],
+    &FRONT_LOOK_DOWN[1],
+    &FRONT_LOOK_DOWN[2],
+    &FRONT_LOOK_DOWN[3],
+    &FRONT_LOOK_DOWN[2],
+    &FRONT_LOOK_DOWN[1],
+];
+
+/// `EYES_FRONT_OUT` looking down.
+pub static EYES_FRONT_DOWN: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_DOWN_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_DOWN_AHEAD_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_DOWN_AHEAD[0],
+    &FRONT_LOOK_DOWN_AHEAD[1],
+    &FRONT_LOOK_DOWN_AHEAD[2],
+    &FRONT_LOOK_DOWN_AHEAD[3],
+    &FRONT_LOOK_DOWN_AHEAD[2],
+    &FRONT_LOOK_DOWN_AHEAD[1],
+];
+
+/// `EYES_FRONT_OUT` looking down and to the left.
+pub static EYES_FRONT_DOWN_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_DOWN_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_DOWN_BACK_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_DOWN_BACK[0],
+    &FRONT_LOOK_DOWN_BACK[1],
+    &FRONT_LOOK_DOWN_BACK[2],
+    &FRONT_LOOK_DOWN_BACK[3],
+    &FRONT_LOOK_DOWN_BACK[2],
+    &FRONT_LOOK_DOWN_BACK[1],
+];
+
+/// `EYES_FRONT_OUT` looking down and the other way.
+pub static EYES_FRONT_DOWN_BACK: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_DOWN_BACK_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_FRONT_STARE_FRAMES: &[&[u8]] = &[
+    &FRONT_LOOK_STARE[0],
+    &FRONT_LOOK_STARE[1],
+    &FRONT_LOOK_STARE[2],
+    &FRONT_LOOK_STARE[3],
+    &FRONT_LOOK_STARE[2],
+    &FRONT_LOOK_STARE[1],
+];
+
+/// `EYES_FRONT_OUT` staring straight out at the player.
+pub static EYES_FRONT_STARE: CharPart = CharPart {
+    sprite: Sprite {
+        width: 17,
+        height: 4,
+        frames: EYES_FRONT_STARE_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 8,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
 const EYES_FRONT_SHOCKED_FRAMES: &[&[u8]] = &[
     b"\x20\x08\x50\x14\x88\x22\xa8\x2a\x88\x22\x50\x14\x20\x08",
     b"\x00\x00\x20\x08\x50\x14\xa8\x2a\x88\x22\x50\x14\x20\x08",
@@ -874,6 +1200,353 @@ pub static EYES_SIDE_NEUTRAL: CharPart = CharPart {
     anchor_y: 1,
     speed: 5.0,
     extra_frames: 20,
+};
+
+const EYES_SIDE_NEUTRAL2_FRAMES: &[&[u8]] = &[
+    b"\xd8\xd8\x4c\x4c\x38\x38",
+    b"\x00\x00\xdc\xdc\x38\x38",
+    b"\x00\x00\xfc\xfc\x00\x00",
+    b"\x00\x00\xdc\xdc\x38\x38",
+];
+
+/// A rounder take on `EYES_SIDE_NEUTRAL`.
+pub static EYES_SIDE_NEUTRAL2: CharPart = CharPart {
+    sprite: Sprite {
+        width: 14,
+        height: 3,
+        frames: EYES_SIDE_NEUTRAL2_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 6.0,
+    extra_frames: 24,
+};
+
+const EYES_SIDE_IRKED_FRAMES: &[&[u8]] = &[
+    b"\xd8\xdc\xd8\xdc\xd8\xdc\x70\x78",
+    b"\x00\x00\xd8\xdc\xd8\xdc\x70\x78",
+    b"\x00\x00\xd8\xdc\x70\x78\x00\x00",
+    b"\x00\x00\x00\x00\xf8\xfc\x00\x00",
+    b"\x00\x00\xd8\xdc\x70\x78\x00\x00",
+    b"\x00\x00\xd8\xdc\xd8\xdc\x70\x78",
+];
+
+/// Irked: a bold, unimpressed stare.
+pub static EYES_SIDE_IRKED: CharPart = CharPart {
+    sprite: Sprite {
+        width: 14,
+        height: 4,
+        frames: EYES_SIDE_IRKED_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 2,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_STARE_FRAMES: &[&[u8]] = &[
+    b"\x60\x70\xd0\xd8\xd1\xd8\x60\xf0",
+    b"\x00\x00\x60\x70\xd0\xd8\x60\xf0",
+    b"\x00\x00\x00\x00\xf0\xf8\x60\xf0",
+    b"\x00\x00\x00\x00\xf0\xf8\x00\x00",
+    b"\x00\x00\x00\x00\xf0\xf8\x60\xf0",
+    b"\x00\x00\x60\x70\xd0\xd8\x60\xf0",
+];
+
+/// Looking right at the player.
+pub static EYES_SIDE_STARE: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 4,
+        frames: EYES_SIDE_STARE_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 2,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_UP_FRAMES: &[&[u8]] = &[
+    b"\x40\x50\xd0\xd8\xf1\xf8\x60\xf0",
+    b"\x40\x50\xd0\xd8\xf1\xf8\x00\x00",
+    b"\x00\x00\xd0\xd8\xf1\xf8\x00\x00",
+    b"\x00\x00\xf0\xf8\x00\x00\x00\x00",
+    b"\x00\x00\xd0\xd8\xf1\xf8\x00\x00",
+    b"\x40\x50\xd0\xd8\xf1\xf8\x00\x00",
+];
+
+/// Looking straight up, or a little behind.
+pub static EYES_SIDE_UP: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 4,
+        frames: EYES_SIDE_UP_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 2,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_UP_AHEAD_FRAMES: &[&[u8]] = &[
+    b"\x20\x30\xb0\xb8\xf1\xf8\x60\xf0",
+    b"\x20\x30\xb0\xb8\xf1\xf8\x00\x00",
+    b"\x00\x00\xb0\xb8\xf1\xf8\x00\x00",
+    b"\x00\x00\xf1\xf8\x00\x00\x00\x00",
+    b"\x00\x00\xb0\xb8\xf1\xf8\x00\x00",
+    b"\x20\x30\xb0\xb8\xf1\xf8\x00\x00",
+];
+
+/// Looking up and ahead.
+pub static EYES_SIDE_UP_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 4,
+        frames: EYES_SIDE_UP_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 2,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_DOWN2_FRAMES: &[&[u8]] = &[
+    b"\x70\x70\xb8\xbc\x30\x38",
+    b"\xf8\xfc\x30\x38\x00\x00",
+    b"\x00\x00\xf8\xfc\x00\x00",
+    b"\xf8\xfc\x30\x38\x00\x00",
+];
+
+/// Another take on `EYES_SIDE_DOWN`.
+pub static EYES_SIDE_DOWN2: CharPart = CharPart {
+    sprite: Sprite {
+        width: 14,
+        height: 3,
+        frames: EYES_SIDE_DOWN2_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 8.0,
+    extra_frames: 30,
+};
+
+const EYES_SIDE_SLIGHT_DOWN_FRAMES: &[&[u8]] = &[
+    b"\x78\xf0\xd8\xdc\x58\xd8",
+    b"\x00\x00\xf8\xfc\x58\xd8",
+    b"\x00\x00\x00\x00\xf8\xfc",
+    b"\x00\x00\xf8\xfc\x58\xd8",
+];
+
+/// Looking a little way down.
+pub static EYES_SIDE_SLIGHT_DOWN: CharPart = CharPart {
+    sprite: Sprite {
+        width: 14,
+        height: 3,
+        frames: EYES_SIDE_SLIGHT_DOWN_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_DOWN_AHEAD_FRAMES: &[&[u8]] = &[
+    b"\x78\xf0\xb8\xbc\x30\x38",
+    b"\x00\x00\xf8\xfc\x30\x38",
+    b"\x00\x00\x00\x00\xf8\xfc",
+    b"\x00\x00\xf8\xfc\x30\x38",
+];
+
+/// Looking down and ahead.
+pub static EYES_SIDE_DOWN_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 14,
+        height: 3,
+        frames: EYES_SIDE_DOWN_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_DOWN_BACK_FRAMES: &[&[u8]] = &[
+    b"\x78\xf0\xe8\xec\x68\x68",
+    b"\x00\x00\xf8\xfc\x68\x68",
+    b"\x00\x00\x00\x00\xf8\xfc",
+    b"\x00\x00\xf8\xfc\x68\x68",
+];
+
+/// Looking down and back, toward its own feet.
+pub static EYES_SIDE_DOWN_BACK: CharPart = CharPart {
+    sprite: Sprite {
+        width: 14,
+        height: 3,
+        frames: EYES_SIDE_DOWN_BACK_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 10.0,
+    extra_frames: 40,
+};
+
+const EYES_SIDE_AHEAD_FRAMES: &[&[u8]] = &[
+    b"\x30\x60\xb1\x78\x60\xf0",
+    b"\x00\x00\xb1\x78\x60\xf0",
+    b"\x00\x00\x00\x00\xf1\xf8",
+    b"\x00\x00\xb1\x78\x60\xf0",
+];
+
+/// `EYES_SIDE_NEUTRAL` looking out in front.
+pub static EYES_SIDE_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 3,
+        frames: EYES_SIDE_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 5.0,
+    extra_frames: 20,
+};
+
+const EYES_SIDE_BACK_FRAMES: &[&[u8]] = &[
+    b"\x60\xe0\xe1\xe8\x70\x70",
+    b"\x00\x00\xe1\xe8\x70\x70",
+    b"\x00\x00\x00\x00\xf1\xf8",
+    b"\x00\x00\xe1\xe8\x70\x70",
+];
+
+/// `EYES_SIDE_NEUTRAL` looking back behind it.
+pub static EYES_SIDE_BACK: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 3,
+        frames: EYES_SIDE_BACK_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 5.0,
+    extra_frames: 20,
+};
+
+const EYES_SIDE_LOW_AHEAD_FRAMES: &[&[u8]] = &[
+    b"\x70\xe0\xb1\x78\x20\x70",
+    b"\x00\x00\x70\xe0\xb1\x78",
+    b"\x00\x00\x00\x00\xf1\xf8",
+    b"\x00\x00\x70\xe0\xb1\x78",
+];
+
+/// `EYES_SIDE_DOWN` turned to the front.
+pub static EYES_SIDE_LOW_AHEAD: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 3,
+        frames: EYES_SIDE_LOW_AHEAD_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 8.0,
+    extra_frames: 30,
+};
+
+const EYES_SIDE_LOW_BACK_FRAMES: &[&[u8]] = &[
+    b"\x70\xe0\xe9\xd8\x60\x50",
+    b"\x00\x00\x70\xe0\xe9\xd8",
+    b"\x00\x00\x00\x00\xf1\xf8",
+    b"\x00\x00\x70\xe0\xe9\xd8",
+];
+
+/// `EYES_SIDE_DOWN` turned back toward its feet.
+pub static EYES_SIDE_LOW_BACK: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 3,
+        frames: EYES_SIDE_LOW_BACK_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 1,
+    speed: 8.0,
+    extra_frames: 30,
+};
+
+const EYES_SIDE_SOB_FRAMES: &[&[u8]] = &[
+    b"\x38\x78\x44\x84\x84\x82\x84\x82\xb8\x7a\xe0\x0e\x00\x00\xc0\x06\xc0\x06\x00\x00",
+    b"\x38\x78\x44\x84\x84\x82\x84\x82\xb8\x7a\xa0\x0a\xe0\x0e\x00\x00\xc0\x06\xc0\x06",
+    b"\x38\x78\x44\x84\x84\x82\x84\x82\xb8\x7a\xc0\x06\xa0\x0a\xc0\x06\x00\x00\xc0\x06",
+    b"\x38\x78\x44\x84\x84\x82\x84\x82\xb8\x7a\xc0\x06\xc0\x06\xa0\x0a\xc0\x06\x00\x00",
+];
+
+/// Sobbing: tears streaming, never a blink. Only for a cat in real misery
+/// (`behaviors::crying`).
+pub static EYES_SIDE_SOB: CharPart = CharPart {
+    sprite: Sprite {
+        width: 15,
+        height: 10,
+        frames: EYES_SIDE_SOB_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 7,
+    anchor_y: 3,
+    speed: 6.0,
+    extra_frames: 0,
+};
+
+/// A tear welling up and running down from each eye.
+const CRY_LIGHT_TEAR: [&[u8]; 6] = [
+    b"\x11\x00\x31\x60\xb1\x78\xe0\xf0\x00\x00\x00\x00\x00\x00\x00\x00",
+    b"\x11\x00\x31\x60\xb1\x78\xe0\xf0\x00\x10\x00\x00\x00\x00\x00\x00",
+    b"\x11\x00\x31\x60\xb1\x78\xe0\xf0\x80\x00\x00\x10\x00\x00\x00\x00",
+    b"\x11\x00\x31\x60\xb1\x78\xe0\xf0\x00\x00\x80\x00\x00\x10\x00\x00",
+    b"\x11\x00\x31\x60\xb1\x78\xe0\xf0\x00\x00\x00\x00\x80\x00\x00\x10",
+    b"\x11\x00\x31\x60\xb1\x78\xe0\xf0\x00\x00\x00\x00\x00\x00\x80\x00",
+];
+/// Eyes half shut, nearly shut and shut.
+const CRY_LIGHT_BLINK: [&[u8]; 3] = [
+    b"\x00\x00\x31\x40\xb1\x78\xe0\xe0\x00\x00\x00\x00\x00\x00\x00\x00",
+    b"\x00\x00\x00\x00\xb1\x78\xe0\xe0\x00\x00\x00\x00\x00\x00\x00\x00",
+    b"\x00\x00\x00\x00\xf1\xf8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+];
+
+// The tears fall a few times, then it blinks them away, twice.
+const EYES_SIDE_CRY_FRAMES: &[&[u8]] = &[
+    CRY_LIGHT_TEAR[0], CRY_LIGHT_TEAR[1], CRY_LIGHT_TEAR[2],
+    CRY_LIGHT_TEAR[3], CRY_LIGHT_TEAR[4], CRY_LIGHT_TEAR[5],
+    CRY_LIGHT_TEAR[0], CRY_LIGHT_TEAR[1], CRY_LIGHT_TEAR[2],
+    CRY_LIGHT_TEAR[3], CRY_LIGHT_TEAR[4], CRY_LIGHT_TEAR[5],
+    CRY_LIGHT_TEAR[0], CRY_LIGHT_TEAR[1], CRY_LIGHT_TEAR[2],
+    CRY_LIGHT_TEAR[3], CRY_LIGHT_TEAR[4], CRY_LIGHT_TEAR[5],
+    CRY_LIGHT_TEAR[0], CRY_LIGHT_TEAR[1], CRY_LIGHT_TEAR[2],
+    CRY_LIGHT_TEAR[3], CRY_LIGHT_TEAR[4], CRY_LIGHT_TEAR[5],
+    CRY_LIGHT_BLINK[0], CRY_LIGHT_BLINK[1], CRY_LIGHT_BLINK[2], CRY_LIGHT_BLINK[1],
+    CRY_LIGHT_BLINK[0], CRY_LIGHT_BLINK[1], CRY_LIGHT_BLINK[2], CRY_LIGHT_BLINK[1],
+];
+
+/// Crying quietly. Only for a cat in real misery (`behaviors::crying`).
+pub static EYES_SIDE_CRY: CharPart = CharPart {
+    sprite: Sprite {
+        width: 13,
+        height: 8,
+        frames: EYES_SIDE_CRY_FRAMES,
+        fill_frames: None,
+    },
+    anchor_x: 6,
+    anchor_y: 2,
+    speed: 6.0,
+    extra_frames: 4,
 };
 
 // Squeezed shut for a yawn. YAWN_1 sits on `HEAD_SIDE_YAWN1`, YAWN_2 tips
@@ -2069,7 +2742,7 @@ pub static POSE_SITTING_FORWARD_SLEEPY: Pose = Pose {
     body: &BODY_FRONT_SITTING,
     head: &HEAD_FRONT_NEUTRAL,
     tail: &TAIL_NEUTRAL,
-    eyes: Some(&EYES_FRONT_NEUTRAL),
+    eyes: Some(&EYES_FRONT_SLEEPY),
     head_first: false,
     tail_last: false,
     head_offset: None,
@@ -3244,6 +3917,1968 @@ pub static POSE_SITTING_SIDE_MEOW_OPEN: Pose = Pose {
     play: Play::Loop,
 };
 
+// The neutral poses again with the rounder eyes (`PoseId::other_eyes`), and
+// irked: ears up, staring, the tail flicking.
+pub static POSE_SITTING_SIDE_NEUTRAL2: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_NEUTRAL2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_NEUTRAL2_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_NEUTRAL2),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_NEUTRAL2: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_NEUTRAL2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_NEUTRAL2: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_NEUTRAL2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_NEUTRAL3: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_NEUTRAL2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_IRKED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_IRKED),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_IRKED: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_IRKED),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_IRKED: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_IRKED),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_IRKED: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_IRKED),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+// Looking at the player, up, and up ahead (`PoseId::looking`).
+pub static POSE_SITTING_SIDE_STARE: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_UP: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_STARE_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_STARE),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_UP_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_UP),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_UP_AHEAD_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_UP_AHEAD),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_STARE: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_UP: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_STARE: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_UP: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_STARE: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_UP: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_BEGGING_SIDE_STARE: Pose = Pose {
+    body: &BODY_SIDE_BEGGING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_BEGGING_SIDE_UP: Pose = Pose {
+    body: &BODY_SIDE_BEGGING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_BEGGING_SIDE_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_BEGGING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -2, 0),
+    play: Play::Loop,
+};
+
+// Looking a little way down, ahead and back (`PoseId::looking`), and the
+// looking-down poses with their other eyes (`PoseId::other_down`).
+pub static POSE_SITTING_SIDE_DOWN: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_DOWN_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_DOWN_AHEAD_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_DOWN_BACK_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_DOWN: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_DOWN: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_SNIFFING_DOWN: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_SNIFFING_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_SNIFFING_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_SNIFFING_DOWN: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_SNIFFING_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_SNIFFING_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_SNIFFING_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_SLIGHT_DOWN),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_SNIFFING_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_AHEAD),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_SNIFFING_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN_BACK),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN2: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN2_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_DOWN2),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN2: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_NEUTRAL2: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN2),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_SNIFFING2: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN2),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_SNIFFING2: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN2),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_CRYING: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_CRY),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_CRYING_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_CRY),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_CRYING_EARS_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_AIRPLANE,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_CRY),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_CRYING: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_CRY),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_CRYING_HEAD_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LAYING2,
+    head: &HEAD_SIDE_AIRPLANE2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_CRY),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((-9, 8)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Drawing(AccessoryView::Sulking, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Lay, 5, -1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_SOBBING: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_SOB),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_SOBBING_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_SOB),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_SOBBING_EARS_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_AIRPLANE,
+    tail: &TAIL_ANNOYED,
+    eyes: Some(&EYES_SIDE_SOB),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 2),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_SOBBING: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_SOB),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_SOBBING_HEAD_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LAYING2,
+    head: &HEAD_SIDE_AIRPLANE2,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_SOB),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((-9, 8)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Drawing(AccessoryView::Sulking, 0, 0),
+    cape: NeckFit::Drawing(AccessoryView::Lay, 5, -1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_NEUTRAL_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_NEUTRAL_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_NEUTRAL_AHEAD_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_AHEAD),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_NEUTRAL_BACK_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_BACK),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_NEUTRAL_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_NEUTRAL_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_NEUTRAL_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_NEUTRAL_BACK: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_NEUTRAL_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_NEUTRAL_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_NEUTRAL2_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Shift(-2, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_NEUTRAL2_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-2, 0),
+    cape: NeckFit::Shift(-2, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN_AHEAD_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOOKING_DOWN_BACK_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_NEUTRAL_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_NEUTRAL_BACK: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_SNIFFING_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_STANDING_SIDE_SNIFFING_BACK: Pose = Pose {
+    body: &BODY_SIDE_STANDING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_SNIFFING_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_LEANING_FORWARD_SIDE_SNIFFING_BACK: Pose = Pose {
+    body: &BODY_SIDE_LEANING,
+    head: &HEAD_SIDE_SNIFF,
+    tail: &TAIL_UP_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: true,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(6, 0),
+    collar: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    cape: NeckFit::Drawing(AccessoryView::Lean, 7, -6),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOW: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOW_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOW_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOW_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOW_AHEAD_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SIDE_LOW_BACK_WRAPPED: Pose = Pose {
+    body: &BODY_SIDE_SITTING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_WRAP,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: true,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_LOW: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_LOW_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_SILLY_SIDE_LOW_BACK: Pose = Pose {
+    body: &BODY_SIDE_SITTING2,
+    head: &HEAD_SIDE_NEUTRAL2,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Shift(1, 1),
+    collar: NeckFit::Shift(-3, 1),
+    cape: NeckFit::Drawing(AccessoryView::Sitting, -3, 1),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_LOW: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_LOW_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_LOW_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_NEUTRAL,
+    tail: &TAIL_NEUTRAL2,
+    eyes: Some(&EYES_SIDE_LOW_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Shift(-1, 0),
+    cape: NeckFit::Shift(-1, 0),
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_OUT),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_AHEAD: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_BACK: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_OUT),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_OUT),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_UP: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_UP_AHEAD: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_UP_BACK: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_DOWN: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_DOWN_BACK: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_UP: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_UP_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_UP: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_UP_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_UP_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_UP_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_DOWN: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_DOWN_AHEAD: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN_AHEAD),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_DOWN_BACK: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_DOWN_BACK),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_SITTING_FORWARD_OUT_STARE: Pose = Pose {
+    body: &BODY_FRONT_SITTING,
+    head: &HEAD_FRONT_NEUTRAL,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: None,
+    neck: NeckFit::Head,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT_STARE: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP1,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+pub static POSE_LAYING_SIDE_OUT2_STARE: Pose = Pose {
+    body: &BODY_SIDE_LAYING,
+    head: &HEAD_SIDE_SLEEP3,
+    tail: &TAIL_NEUTRAL,
+    eyes: Some(&EYES_FRONT_STARE),
+    head_first: false,
+    tail_last: false,
+    head_offset: Some((1, 0)),
+    neck: NeckFit::Hidden,
+    collar: NeckFit::Head,
+    cape: NeckFit::Head,
+    play: Play::Loop,
+};
+
+/// Where a pose's eyes can be turned (`PoseId::looking`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Look {
+    /// Straight at the player.
+    Player,
+    /// Overhead, or a little behind.
+    Up,
+    /// Up and in front.
+    UpAhead,
+    /// Up and back: only facing out, the rest look `Up`.
+    UpBack,
+    /// A little way down.
+    Down,
+    /// Down and in front.
+    DownAhead,
+    /// Down and back, toward its own feet.
+    DownBack,
+    /// Level, out in front.
+    Ahead,
+    /// Level, back behind it.
+    Back,
+    /// The older, lower looking-down eyes: the same three ways as `Down`.
+    /// Poses without them look `Down` instead.
+    Low,
+    LowAhead,
+    LowBack,
+}
+
+/// The kinds of eyes looks are drawn with. Eyes flit about within a kind;
+/// changing kind is a bigger change of face, so it shouldn't be brief.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LookKind {
+    /// Neutral, level eyes: also a pose's own.
+    Level,
+    Stare,
+    Up,
+    Down,
+    Low,
+}
+
+impl LookKind {
+    /// The kind of `look`, `None` being the pose's own eyes.
+    pub fn of(look: Option<Look>) -> Self {
+        match look {
+            None | Some(Look::Ahead | Look::Back) => LookKind::Level,
+            Some(Look::Player) => LookKind::Stare,
+            Some(Look::Up | Look::UpAhead | Look::UpBack) => LookKind::Up,
+            Some(Look::Down | Look::DownAhead | Look::DownBack) => LookKind::Down,
+            Some(Look::Low | Look::LowAhead | Look::LowBack) => LookKind::Low,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PoseId {
     SittingSideNeutral,
@@ -3340,6 +5975,142 @@ pub enum PoseId {
     SittingSideChatterOpen,
     SittingSideMeowOpen,
     SleepingSideCurled,
+    SittingSideNeutral2,
+    SittingSideNeutral2Wrapped,
+    SittingSillySideNeutral2,
+    StandingSideNeutral2,
+    LayingSideNeutral3,
+    SittingSideIrked,
+    SittingSillySideIrked,
+    StandingSideIrked,
+    LayingSideIrked,
+    SittingSideStare,
+    SittingSideUp,
+    SittingSideUpAhead,
+    SittingSideStareWrapped,
+    SittingSideUpWrapped,
+    SittingSideUpAheadWrapped,
+    SittingSillySideStare,
+    SittingSillySideUp,
+    SittingSillySideUpAhead,
+    StandingSideStare,
+    StandingSideUp,
+    StandingSideUpAhead,
+    LayingSideStare,
+    LayingSideUp,
+    LayingSideUpAhead,
+    BeggingSideStare,
+    BeggingSideUp,
+    BeggingSideUpAhead,
+    SittingSideDown,
+    SittingSideDownAhead,
+    SittingSideDownBack,
+    SittingSideDownWrapped,
+    SittingSideDownAheadWrapped,
+    SittingSideDownBackWrapped,
+    SittingSillySideDown,
+    SittingSillySideDownAhead,
+    SittingSillySideDownBack,
+    StandingSideDown,
+    StandingSideDownAhead,
+    StandingSideDownBack,
+    LayingSideDown,
+    LayingSideDownAhead,
+    LayingSideDownBack,
+    LeaningForwardSideDown,
+    LeaningForwardSideDownAhead,
+    LeaningForwardSideDownBack,
+    SittingSideSniffingDown,
+    SittingSideSniffingDownAhead,
+    SittingSideSniffingDownBack,
+    StandingSideSniffingDown,
+    StandingSideSniffingDownAhead,
+    StandingSideSniffingDownBack,
+    LeaningForwardSideSniffingDown,
+    LeaningForwardSideSniffingDownAhead,
+    LeaningForwardSideSniffingDownBack,
+    SittingSideLookingDown2,
+    SittingSideLookingDown2Wrapped,
+    StandingSideNeutralLookingDown2,
+    LeaningForwardSideNeutral2,
+    StandingSideSniffing2,
+    LeaningForwardSideSniffing2,
+    SittingSideCrying,
+    SittingSideCryingWrapped,
+    SittingSideCryingEarsBack,
+    LayingSideCrying,
+    LayingSideCryingHeadDown,
+    SittingSideSobbing,
+    SittingSideSobbingWrapped,
+    SittingSideSobbingEarsBack,
+    LayingSideSobbing,
+    LayingSideSobbingHeadDown,
+    SittingSideNeutralAhead,
+    SittingSideNeutralBack,
+    SittingSideNeutralAheadWrapped,
+    SittingSideNeutralBackWrapped,
+    SittingSillySideNeutralAhead,
+    SittingSillySideNeutralBack,
+    StandingSideNeutralAhead,
+    StandingSideNeutralBack,
+    LayingSideNeutralAhead,
+    LayingSideNeutralBack,
+    LayingSideNeutral2Ahead,
+    LayingSideNeutral2Back,
+    SittingSideLookingDownAhead,
+    SittingSideLookingDownBack,
+    SittingSideLookingDownAheadWrapped,
+    SittingSideLookingDownBackWrapped,
+    StandingSideNeutralLookingDownAhead,
+    StandingSideNeutralLookingDownBack,
+    LeaningForwardSideNeutralAhead,
+    LeaningForwardSideNeutralBack,
+    StandingSideSniffingAhead,
+    StandingSideSniffingBack,
+    LeaningForwardSideSniffingAhead,
+    LeaningForwardSideSniffingBack,
+    SittingSideLow,
+    SittingSideLowAhead,
+    SittingSideLowBack,
+    SittingSideLowWrapped,
+    SittingSideLowAheadWrapped,
+    SittingSideLowBackWrapped,
+    SittingSillySideLow,
+    SittingSillySideLowAhead,
+    SittingSillySideLowBack,
+    LayingSideLow,
+    LayingSideLowAhead,
+    LayingSideLowBack,
+    SittingForwardOut,
+    SittingForwardOutAhead,
+    SittingForwardOutBack,
+    LayingSideOut,
+    LayingSideOutAhead,
+    LayingSideOutBack,
+    LayingSideOut2,
+    LayingSideOut2Ahead,
+    LayingSideOut2Back,
+    SittingForwardOutUp,
+    SittingForwardOutUpAhead,
+    SittingForwardOutUpBack,
+    SittingForwardOutDown,
+    SittingForwardOutDownAhead,
+    SittingForwardOutDownBack,
+    LayingSideOutUp,
+    LayingSideOutUpAhead,
+    LayingSideOutUpBack,
+    LayingSideOutDown,
+    LayingSideOutDownAhead,
+    LayingSideOutDownBack,
+    LayingSideOut2Up,
+    LayingSideOut2UpAhead,
+    LayingSideOut2UpBack,
+    LayingSideOut2Down,
+    LayingSideOut2DownAhead,
+    LayingSideOut2DownBack,
+    SittingForwardOutStare,
+    LayingSideOutStare,
+    LayingSideOut2Stare,
 }
 
 impl PoseId {
@@ -3439,6 +6210,142 @@ impl PoseId {
             PoseId::SittingSideChatterOpen => &POSE_SITTING_SIDE_CHATTER_OPEN,
             PoseId::SittingSideMeowOpen => &POSE_SITTING_SIDE_MEOW_OPEN,
             PoseId::SleepingSideCurled => &POSE_SLEEPING_SIDE_CURLED,
+            PoseId::SittingSideNeutral2 => &POSE_SITTING_SIDE_NEUTRAL2,
+            PoseId::SittingSideNeutral2Wrapped => &POSE_SITTING_SIDE_NEUTRAL2_WRAPPED,
+            PoseId::SittingSillySideNeutral2 => &POSE_SITTING_SILLY_SIDE_NEUTRAL2,
+            PoseId::StandingSideNeutral2 => &POSE_STANDING_SIDE_NEUTRAL2,
+            PoseId::LayingSideNeutral3 => &POSE_LAYING_SIDE_NEUTRAL3,
+            PoseId::SittingSideIrked => &POSE_SITTING_SIDE_IRKED,
+            PoseId::SittingSillySideIrked => &POSE_SITTING_SILLY_SIDE_IRKED,
+            PoseId::StandingSideIrked => &POSE_STANDING_SIDE_IRKED,
+            PoseId::LayingSideIrked => &POSE_LAYING_SIDE_IRKED,
+            PoseId::SittingSideStare => &POSE_SITTING_SIDE_STARE,
+            PoseId::SittingSideUp => &POSE_SITTING_SIDE_UP,
+            PoseId::SittingSideUpAhead => &POSE_SITTING_SIDE_UP_AHEAD,
+            PoseId::SittingSideStareWrapped => &POSE_SITTING_SIDE_STARE_WRAPPED,
+            PoseId::SittingSideUpWrapped => &POSE_SITTING_SIDE_UP_WRAPPED,
+            PoseId::SittingSideUpAheadWrapped => &POSE_SITTING_SIDE_UP_AHEAD_WRAPPED,
+            PoseId::SittingSillySideStare => &POSE_SITTING_SILLY_SIDE_STARE,
+            PoseId::SittingSillySideUp => &POSE_SITTING_SILLY_SIDE_UP,
+            PoseId::SittingSillySideUpAhead => &POSE_SITTING_SILLY_SIDE_UP_AHEAD,
+            PoseId::StandingSideStare => &POSE_STANDING_SIDE_STARE,
+            PoseId::StandingSideUp => &POSE_STANDING_SIDE_UP,
+            PoseId::StandingSideUpAhead => &POSE_STANDING_SIDE_UP_AHEAD,
+            PoseId::LayingSideStare => &POSE_LAYING_SIDE_STARE,
+            PoseId::LayingSideUp => &POSE_LAYING_SIDE_UP,
+            PoseId::LayingSideUpAhead => &POSE_LAYING_SIDE_UP_AHEAD,
+            PoseId::BeggingSideStare => &POSE_BEGGING_SIDE_STARE,
+            PoseId::BeggingSideUp => &POSE_BEGGING_SIDE_UP,
+            PoseId::BeggingSideUpAhead => &POSE_BEGGING_SIDE_UP_AHEAD,
+            PoseId::SittingSideDown => &POSE_SITTING_SIDE_DOWN,
+            PoseId::SittingSideDownAhead => &POSE_SITTING_SIDE_DOWN_AHEAD,
+            PoseId::SittingSideDownBack => &POSE_SITTING_SIDE_DOWN_BACK,
+            PoseId::SittingSideDownWrapped => &POSE_SITTING_SIDE_DOWN_WRAPPED,
+            PoseId::SittingSideDownAheadWrapped => &POSE_SITTING_SIDE_DOWN_AHEAD_WRAPPED,
+            PoseId::SittingSideDownBackWrapped => &POSE_SITTING_SIDE_DOWN_BACK_WRAPPED,
+            PoseId::SittingSillySideDown => &POSE_SITTING_SILLY_SIDE_DOWN,
+            PoseId::SittingSillySideDownAhead => &POSE_SITTING_SILLY_SIDE_DOWN_AHEAD,
+            PoseId::SittingSillySideDownBack => &POSE_SITTING_SILLY_SIDE_DOWN_BACK,
+            PoseId::StandingSideDown => &POSE_STANDING_SIDE_DOWN,
+            PoseId::StandingSideDownAhead => &POSE_STANDING_SIDE_DOWN_AHEAD,
+            PoseId::StandingSideDownBack => &POSE_STANDING_SIDE_DOWN_BACK,
+            PoseId::LayingSideDown => &POSE_LAYING_SIDE_DOWN,
+            PoseId::LayingSideDownAhead => &POSE_LAYING_SIDE_DOWN_AHEAD,
+            PoseId::LayingSideDownBack => &POSE_LAYING_SIDE_DOWN_BACK,
+            PoseId::LeaningForwardSideDown => &POSE_LEANING_FORWARD_SIDE_DOWN,
+            PoseId::LeaningForwardSideDownAhead => &POSE_LEANING_FORWARD_SIDE_DOWN_AHEAD,
+            PoseId::LeaningForwardSideDownBack => &POSE_LEANING_FORWARD_SIDE_DOWN_BACK,
+            PoseId::SittingSideSniffingDown => &POSE_SITTING_SIDE_SNIFFING_DOWN,
+            PoseId::SittingSideSniffingDownAhead => &POSE_SITTING_SIDE_SNIFFING_DOWN_AHEAD,
+            PoseId::SittingSideSniffingDownBack => &POSE_SITTING_SIDE_SNIFFING_DOWN_BACK,
+            PoseId::StandingSideSniffingDown => &POSE_STANDING_SIDE_SNIFFING_DOWN,
+            PoseId::StandingSideSniffingDownAhead => &POSE_STANDING_SIDE_SNIFFING_DOWN_AHEAD,
+            PoseId::StandingSideSniffingDownBack => &POSE_STANDING_SIDE_SNIFFING_DOWN_BACK,
+            PoseId::LeaningForwardSideSniffingDown => &POSE_LEANING_FORWARD_SIDE_SNIFFING_DOWN,
+            PoseId::LeaningForwardSideSniffingDownAhead => &POSE_LEANING_FORWARD_SIDE_SNIFFING_DOWN_AHEAD,
+            PoseId::LeaningForwardSideSniffingDownBack => &POSE_LEANING_FORWARD_SIDE_SNIFFING_DOWN_BACK,
+            PoseId::SittingSideLookingDown2 => &POSE_SITTING_SIDE_LOOKING_DOWN2,
+            PoseId::SittingSideLookingDown2Wrapped => &POSE_SITTING_SIDE_LOOKING_DOWN2_WRAPPED,
+            PoseId::StandingSideNeutralLookingDown2 => &POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN2,
+            PoseId::LeaningForwardSideNeutral2 => &POSE_LEANING_FORWARD_SIDE_NEUTRAL2,
+            PoseId::StandingSideSniffing2 => &POSE_STANDING_SIDE_SNIFFING2,
+            PoseId::LeaningForwardSideSniffing2 => &POSE_LEANING_FORWARD_SIDE_SNIFFING2,
+            PoseId::SittingSideCrying => &POSE_SITTING_SIDE_CRYING,
+            PoseId::SittingSideCryingWrapped => &POSE_SITTING_SIDE_CRYING_WRAPPED,
+            PoseId::SittingSideCryingEarsBack => &POSE_SITTING_SIDE_CRYING_EARS_BACK,
+            PoseId::LayingSideCrying => &POSE_LAYING_SIDE_CRYING,
+            PoseId::LayingSideCryingHeadDown => &POSE_LAYING_SIDE_CRYING_HEAD_DOWN,
+            PoseId::SittingSideSobbing => &POSE_SITTING_SIDE_SOBBING,
+            PoseId::SittingSideSobbingWrapped => &POSE_SITTING_SIDE_SOBBING_WRAPPED,
+            PoseId::SittingSideSobbingEarsBack => &POSE_SITTING_SIDE_SOBBING_EARS_BACK,
+            PoseId::LayingSideSobbing => &POSE_LAYING_SIDE_SOBBING,
+            PoseId::LayingSideSobbingHeadDown => &POSE_LAYING_SIDE_SOBBING_HEAD_DOWN,
+            PoseId::SittingSideNeutralAhead => &POSE_SITTING_SIDE_NEUTRAL_AHEAD,
+            PoseId::SittingSideNeutralBack => &POSE_SITTING_SIDE_NEUTRAL_BACK,
+            PoseId::SittingSideNeutralAheadWrapped => &POSE_SITTING_SIDE_NEUTRAL_AHEAD_WRAPPED,
+            PoseId::SittingSideNeutralBackWrapped => &POSE_SITTING_SIDE_NEUTRAL_BACK_WRAPPED,
+            PoseId::SittingSillySideNeutralAhead => &POSE_SITTING_SILLY_SIDE_NEUTRAL_AHEAD,
+            PoseId::SittingSillySideNeutralBack => &POSE_SITTING_SILLY_SIDE_NEUTRAL_BACK,
+            PoseId::StandingSideNeutralAhead => &POSE_STANDING_SIDE_NEUTRAL_AHEAD,
+            PoseId::StandingSideNeutralBack => &POSE_STANDING_SIDE_NEUTRAL_BACK,
+            PoseId::LayingSideNeutralAhead => &POSE_LAYING_SIDE_NEUTRAL_AHEAD,
+            PoseId::LayingSideNeutralBack => &POSE_LAYING_SIDE_NEUTRAL_BACK,
+            PoseId::LayingSideNeutral2Ahead => &POSE_LAYING_SIDE_NEUTRAL2_AHEAD,
+            PoseId::LayingSideNeutral2Back => &POSE_LAYING_SIDE_NEUTRAL2_BACK,
+            PoseId::SittingSideLookingDownAhead => &POSE_SITTING_SIDE_LOOKING_DOWN_AHEAD,
+            PoseId::SittingSideLookingDownBack => &POSE_SITTING_SIDE_LOOKING_DOWN_BACK,
+            PoseId::SittingSideLookingDownAheadWrapped => &POSE_SITTING_SIDE_LOOKING_DOWN_AHEAD_WRAPPED,
+            PoseId::SittingSideLookingDownBackWrapped => &POSE_SITTING_SIDE_LOOKING_DOWN_BACK_WRAPPED,
+            PoseId::StandingSideNeutralLookingDownAhead => &POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN_AHEAD,
+            PoseId::StandingSideNeutralLookingDownBack => &POSE_STANDING_SIDE_NEUTRAL_LOOKING_DOWN_BACK,
+            PoseId::LeaningForwardSideNeutralAhead => &POSE_LEANING_FORWARD_SIDE_NEUTRAL_AHEAD,
+            PoseId::LeaningForwardSideNeutralBack => &POSE_LEANING_FORWARD_SIDE_NEUTRAL_BACK,
+            PoseId::StandingSideSniffingAhead => &POSE_STANDING_SIDE_SNIFFING_AHEAD,
+            PoseId::StandingSideSniffingBack => &POSE_STANDING_SIDE_SNIFFING_BACK,
+            PoseId::LeaningForwardSideSniffingAhead => &POSE_LEANING_FORWARD_SIDE_SNIFFING_AHEAD,
+            PoseId::LeaningForwardSideSniffingBack => &POSE_LEANING_FORWARD_SIDE_SNIFFING_BACK,
+            PoseId::SittingSideLow => &POSE_SITTING_SIDE_LOW,
+            PoseId::SittingSideLowAhead => &POSE_SITTING_SIDE_LOW_AHEAD,
+            PoseId::SittingSideLowBack => &POSE_SITTING_SIDE_LOW_BACK,
+            PoseId::SittingSideLowWrapped => &POSE_SITTING_SIDE_LOW_WRAPPED,
+            PoseId::SittingSideLowAheadWrapped => &POSE_SITTING_SIDE_LOW_AHEAD_WRAPPED,
+            PoseId::SittingSideLowBackWrapped => &POSE_SITTING_SIDE_LOW_BACK_WRAPPED,
+            PoseId::SittingSillySideLow => &POSE_SITTING_SILLY_SIDE_LOW,
+            PoseId::SittingSillySideLowAhead => &POSE_SITTING_SILLY_SIDE_LOW_AHEAD,
+            PoseId::SittingSillySideLowBack => &POSE_SITTING_SILLY_SIDE_LOW_BACK,
+            PoseId::LayingSideLow => &POSE_LAYING_SIDE_LOW,
+            PoseId::LayingSideLowAhead => &POSE_LAYING_SIDE_LOW_AHEAD,
+            PoseId::LayingSideLowBack => &POSE_LAYING_SIDE_LOW_BACK,
+            PoseId::SittingForwardOut => &POSE_SITTING_FORWARD_OUT,
+            PoseId::SittingForwardOutAhead => &POSE_SITTING_FORWARD_OUT_AHEAD,
+            PoseId::SittingForwardOutBack => &POSE_SITTING_FORWARD_OUT_BACK,
+            PoseId::LayingSideOut => &POSE_LAYING_SIDE_OUT,
+            PoseId::LayingSideOutAhead => &POSE_LAYING_SIDE_OUT_AHEAD,
+            PoseId::LayingSideOutBack => &POSE_LAYING_SIDE_OUT_BACK,
+            PoseId::LayingSideOut2 => &POSE_LAYING_SIDE_OUT2,
+            PoseId::LayingSideOut2Ahead => &POSE_LAYING_SIDE_OUT2_AHEAD,
+            PoseId::LayingSideOut2Back => &POSE_LAYING_SIDE_OUT2_BACK,
+            PoseId::SittingForwardOutUp => &POSE_SITTING_FORWARD_OUT_UP,
+            PoseId::SittingForwardOutUpAhead => &POSE_SITTING_FORWARD_OUT_UP_AHEAD,
+            PoseId::SittingForwardOutUpBack => &POSE_SITTING_FORWARD_OUT_UP_BACK,
+            PoseId::SittingForwardOutDown => &POSE_SITTING_FORWARD_OUT_DOWN,
+            PoseId::SittingForwardOutDownAhead => &POSE_SITTING_FORWARD_OUT_DOWN_AHEAD,
+            PoseId::SittingForwardOutDownBack => &POSE_SITTING_FORWARD_OUT_DOWN_BACK,
+            PoseId::LayingSideOutUp => &POSE_LAYING_SIDE_OUT_UP,
+            PoseId::LayingSideOutUpAhead => &POSE_LAYING_SIDE_OUT_UP_AHEAD,
+            PoseId::LayingSideOutUpBack => &POSE_LAYING_SIDE_OUT_UP_BACK,
+            PoseId::LayingSideOutDown => &POSE_LAYING_SIDE_OUT_DOWN,
+            PoseId::LayingSideOutDownAhead => &POSE_LAYING_SIDE_OUT_DOWN_AHEAD,
+            PoseId::LayingSideOutDownBack => &POSE_LAYING_SIDE_OUT_DOWN_BACK,
+            PoseId::LayingSideOut2Up => &POSE_LAYING_SIDE_OUT2_UP,
+            PoseId::LayingSideOut2UpAhead => &POSE_LAYING_SIDE_OUT2_UP_AHEAD,
+            PoseId::LayingSideOut2UpBack => &POSE_LAYING_SIDE_OUT2_UP_BACK,
+            PoseId::LayingSideOut2Down => &POSE_LAYING_SIDE_OUT2_DOWN,
+            PoseId::LayingSideOut2DownAhead => &POSE_LAYING_SIDE_OUT2_DOWN_AHEAD,
+            PoseId::LayingSideOut2DownBack => &POSE_LAYING_SIDE_OUT2_DOWN_BACK,
+            PoseId::SittingForwardOutStare => &POSE_SITTING_FORWARD_OUT_STARE,
+            PoseId::LayingSideOutStare => &POSE_LAYING_SIDE_OUT_STARE,
+            PoseId::LayingSideOut2Stare => &POSE_LAYING_SIDE_OUT2_STARE,
         }
     }
 
@@ -3538,6 +6445,142 @@ impl PoseId {
             PoseId::SittingSideChatterOpen => "sitting.side.chatter_open",
             PoseId::SittingSideMeowOpen => "sitting.side.meow_open",
             PoseId::SleepingSideCurled => "sleeping.side.curled",
+            PoseId::SittingSideNeutral2 => "sitting.side.neutral2",
+            PoseId::SittingSideNeutral2Wrapped => "sitting.side.neutral2_wrapped",
+            PoseId::SittingSillySideNeutral2 => "sitting_silly.side.neutral2",
+            PoseId::StandingSideNeutral2 => "standing.side.neutral2",
+            PoseId::LayingSideNeutral3 => "laying.side.neutral3",
+            PoseId::SittingSideIrked => "sitting.side.irked",
+            PoseId::SittingSillySideIrked => "sitting_silly.side.irked",
+            PoseId::StandingSideIrked => "standing.side.irked",
+            PoseId::LayingSideIrked => "laying.side.irked",
+            PoseId::SittingSideStare => "sitting.side.stare",
+            PoseId::SittingSideUp => "sitting.side.up",
+            PoseId::SittingSideUpAhead => "sitting.side.up_ahead",
+            PoseId::SittingSideStareWrapped => "sitting.side.stare_wrapped",
+            PoseId::SittingSideUpWrapped => "sitting.side.up_wrapped",
+            PoseId::SittingSideUpAheadWrapped => "sitting.side.up_ahead_wrapped",
+            PoseId::SittingSillySideStare => "sitting_silly.side.stare",
+            PoseId::SittingSillySideUp => "sitting_silly.side.up",
+            PoseId::SittingSillySideUpAhead => "sitting_silly.side.up_ahead",
+            PoseId::StandingSideStare => "standing.side.stare",
+            PoseId::StandingSideUp => "standing.side.up",
+            PoseId::StandingSideUpAhead => "standing.side.up_ahead",
+            PoseId::LayingSideStare => "laying.side.stare",
+            PoseId::LayingSideUp => "laying.side.up",
+            PoseId::LayingSideUpAhead => "laying.side.up_ahead",
+            PoseId::BeggingSideStare => "begging.side.stare",
+            PoseId::BeggingSideUp => "begging.side.up",
+            PoseId::BeggingSideUpAhead => "begging.side.up_ahead",
+            PoseId::SittingSideDown => "sitting.side.down",
+            PoseId::SittingSideDownAhead => "sitting.side.down_ahead",
+            PoseId::SittingSideDownBack => "sitting.side.down_back",
+            PoseId::SittingSideDownWrapped => "sitting.side.down_wrapped",
+            PoseId::SittingSideDownAheadWrapped => "sitting.side.down_ahead_wrapped",
+            PoseId::SittingSideDownBackWrapped => "sitting.side.down_back_wrapped",
+            PoseId::SittingSillySideDown => "sitting_silly.side.down",
+            PoseId::SittingSillySideDownAhead => "sitting_silly.side.down_ahead",
+            PoseId::SittingSillySideDownBack => "sitting_silly.side.down_back",
+            PoseId::StandingSideDown => "standing.side.down",
+            PoseId::StandingSideDownAhead => "standing.side.down_ahead",
+            PoseId::StandingSideDownBack => "standing.side.down_back",
+            PoseId::LayingSideDown => "laying.side.down",
+            PoseId::LayingSideDownAhead => "laying.side.down_ahead",
+            PoseId::LayingSideDownBack => "laying.side.down_back",
+            PoseId::LeaningForwardSideDown => "leaning_forward.side.down",
+            PoseId::LeaningForwardSideDownAhead => "leaning_forward.side.down_ahead",
+            PoseId::LeaningForwardSideDownBack => "leaning_forward.side.down_back",
+            PoseId::SittingSideSniffingDown => "sitting.side.sniffing_down",
+            PoseId::SittingSideSniffingDownAhead => "sitting.side.sniffing_down_ahead",
+            PoseId::SittingSideSniffingDownBack => "sitting.side.sniffing_down_back",
+            PoseId::StandingSideSniffingDown => "standing.side.sniffing_down",
+            PoseId::StandingSideSniffingDownAhead => "standing.side.sniffing_down_ahead",
+            PoseId::StandingSideSniffingDownBack => "standing.side.sniffing_down_back",
+            PoseId::LeaningForwardSideSniffingDown => "leaning_forward.side.sniffing_down",
+            PoseId::LeaningForwardSideSniffingDownAhead => "leaning_forward.side.sniffing_down_ahead",
+            PoseId::LeaningForwardSideSniffingDownBack => "leaning_forward.side.sniffing_down_back",
+            PoseId::SittingSideLookingDown2 => "sitting.side.looking_down2",
+            PoseId::SittingSideLookingDown2Wrapped => "sitting.side.looking_down2_wrapped",
+            PoseId::StandingSideNeutralLookingDown2 => "standing.side.neutral_looking_down2",
+            PoseId::LeaningForwardSideNeutral2 => "leaning_forward.side.neutral2",
+            PoseId::StandingSideSniffing2 => "standing.side.sniffing2",
+            PoseId::LeaningForwardSideSniffing2 => "leaning_forward.side.sniffing2",
+            PoseId::SittingSideCrying => "sitting.side.crying",
+            PoseId::SittingSideCryingWrapped => "sitting.side.crying.wrapped",
+            PoseId::SittingSideCryingEarsBack => "sitting.side.crying.ears_back",
+            PoseId::LayingSideCrying => "laying.side.crying",
+            PoseId::LayingSideCryingHeadDown => "laying.side.crying.head_down",
+            PoseId::SittingSideSobbing => "sitting.side.sobbing",
+            PoseId::SittingSideSobbingWrapped => "sitting.side.sobbing.wrapped",
+            PoseId::SittingSideSobbingEarsBack => "sitting.side.sobbing.ears_back",
+            PoseId::LayingSideSobbing => "laying.side.sobbing",
+            PoseId::LayingSideSobbingHeadDown => "laying.side.sobbing.head_down",
+            PoseId::SittingSideNeutralAhead => "sitting.side.neutral.ahead",
+            PoseId::SittingSideNeutralBack => "sitting.side.neutral.back",
+            PoseId::SittingSideNeutralAheadWrapped => "sitting.side.neutral_wrapped.ahead",
+            PoseId::SittingSideNeutralBackWrapped => "sitting.side.neutral_wrapped.back",
+            PoseId::SittingSillySideNeutralAhead => "sitting_silly.side.neutral.ahead",
+            PoseId::SittingSillySideNeutralBack => "sitting_silly.side.neutral.back",
+            PoseId::StandingSideNeutralAhead => "standing.side.neutral.ahead",
+            PoseId::StandingSideNeutralBack => "standing.side.neutral.back",
+            PoseId::LayingSideNeutralAhead => "laying.side.neutral.ahead",
+            PoseId::LayingSideNeutralBack => "laying.side.neutral.back",
+            PoseId::LayingSideNeutral2Ahead => "laying.side.neutral2.ahead",
+            PoseId::LayingSideNeutral2Back => "laying.side.neutral2.back",
+            PoseId::SittingSideLookingDownAhead => "sitting.side.looking_down.ahead",
+            PoseId::SittingSideLookingDownBack => "sitting.side.looking_down.back",
+            PoseId::SittingSideLookingDownAheadWrapped => "sitting.side.looking_down_wrapped.ahead",
+            PoseId::SittingSideLookingDownBackWrapped => "sitting.side.looking_down_wrapped.back",
+            PoseId::StandingSideNeutralLookingDownAhead => "standing.side.neutral_looking_down.ahead",
+            PoseId::StandingSideNeutralLookingDownBack => "standing.side.neutral_looking_down.back",
+            PoseId::LeaningForwardSideNeutralAhead => "leaning_forward.side.neutral.ahead",
+            PoseId::LeaningForwardSideNeutralBack => "leaning_forward.side.neutral.back",
+            PoseId::StandingSideSniffingAhead => "standing.side.sniffing.ahead",
+            PoseId::StandingSideSniffingBack => "standing.side.sniffing.back",
+            PoseId::LeaningForwardSideSniffingAhead => "leaning_forward.side.sniffing.ahead",
+            PoseId::LeaningForwardSideSniffingBack => "leaning_forward.side.sniffing.back",
+            PoseId::SittingSideLow => "sitting.side.low",
+            PoseId::SittingSideLowAhead => "sitting.side.low_ahead",
+            PoseId::SittingSideLowBack => "sitting.side.low_back",
+            PoseId::SittingSideLowWrapped => "sitting.side.low_wrapped",
+            PoseId::SittingSideLowAheadWrapped => "sitting.side.low_ahead_wrapped",
+            PoseId::SittingSideLowBackWrapped => "sitting.side.low_back_wrapped",
+            PoseId::SittingSillySideLow => "sitting_silly.side.low",
+            PoseId::SittingSillySideLowAhead => "sitting_silly.side.low_ahead",
+            PoseId::SittingSillySideLowBack => "sitting_silly.side.low_back",
+            PoseId::LayingSideLow => "laying.side.low",
+            PoseId::LayingSideLowAhead => "laying.side.low_ahead",
+            PoseId::LayingSideLowBack => "laying.side.low_back",
+            PoseId::SittingForwardOut => "sitting.forward.out",
+            PoseId::SittingForwardOutAhead => "sitting.forward.out.ahead",
+            PoseId::SittingForwardOutBack => "sitting.forward.out.back",
+            PoseId::LayingSideOut => "laying.side.out",
+            PoseId::LayingSideOutAhead => "laying.side.out.ahead",
+            PoseId::LayingSideOutBack => "laying.side.out.back",
+            PoseId::LayingSideOut2 => "laying.side.out2",
+            PoseId::LayingSideOut2Ahead => "laying.side.out2.ahead",
+            PoseId::LayingSideOut2Back => "laying.side.out2.back",
+            PoseId::SittingForwardOutUp => "sitting.forward.out.up",
+            PoseId::SittingForwardOutUpAhead => "sitting.forward.out.up_ahead",
+            PoseId::SittingForwardOutUpBack => "sitting.forward.out.up_back",
+            PoseId::SittingForwardOutDown => "sitting.forward.out.down",
+            PoseId::SittingForwardOutDownAhead => "sitting.forward.out.down_ahead",
+            PoseId::SittingForwardOutDownBack => "sitting.forward.out.down_back",
+            PoseId::LayingSideOutUp => "laying.side.out.up",
+            PoseId::LayingSideOutUpAhead => "laying.side.out.up_ahead",
+            PoseId::LayingSideOutUpBack => "laying.side.out.up_back",
+            PoseId::LayingSideOutDown => "laying.side.out.down",
+            PoseId::LayingSideOutDownAhead => "laying.side.out.down_ahead",
+            PoseId::LayingSideOutDownBack => "laying.side.out.down_back",
+            PoseId::LayingSideOut2Up => "laying.side.out2.up",
+            PoseId::LayingSideOut2UpAhead => "laying.side.out2.up_ahead",
+            PoseId::LayingSideOut2UpBack => "laying.side.out2.up_back",
+            PoseId::LayingSideOut2Down => "laying.side.out2.down",
+            PoseId::LayingSideOut2DownAhead => "laying.side.out2.down_ahead",
+            PoseId::LayingSideOut2DownBack => "laying.side.out2.down_back",
+            PoseId::SittingForwardOutStare => "sitting.forward.out.stare",
+            PoseId::LayingSideOutStare => "laying.side.out.stare",
+            PoseId::LayingSideOut2Stare => "laying.side.out2.stare",
         }
     }
 
@@ -3549,6 +6592,14 @@ impl PoseId {
             self,
             LayingSideNeutral
                 | LayingSideNeutral2
+                | LayingSideNeutral3
+                | LayingSideIrked
+                | LayingSideStare
+                | LayingSideUp
+                | LayingSideUpAhead
+                | LayingSideDown
+                | LayingSideDownAhead
+                | LayingSideDownBack
                 | LayingSideAnnoyed
                 | LayingSideHappy
                 | LayingSideAloof
@@ -3571,12 +6622,200 @@ impl PoseId {
     pub fn tail_wrapped(self) -> Option<PoseId> {
         match self {
             PoseId::SittingSideNeutral => Some(PoseId::SittingSideNeutralWrapped),
+            PoseId::SittingSideNeutral2 => Some(PoseId::SittingSideNeutral2Wrapped),
+            PoseId::SittingSideStare => Some(PoseId::SittingSideStareWrapped),
+            PoseId::SittingSideUp => Some(PoseId::SittingSideUpWrapped),
+            PoseId::SittingSideUpAhead => Some(PoseId::SittingSideUpAheadWrapped),
+            PoseId::SittingSideDown => Some(PoseId::SittingSideDownWrapped),
+            PoseId::SittingSideDownAhead => Some(PoseId::SittingSideDownAheadWrapped),
+            PoseId::SittingSideDownBack => Some(PoseId::SittingSideDownBackWrapped),
+            PoseId::SittingSideLookingDown2 => Some(PoseId::SittingSideLookingDown2Wrapped),
             PoseId::SittingSideHappy => Some(PoseId::SittingSideHappyWrapped),
             PoseId::SittingSideAloof => Some(PoseId::SittingSideAloofWrapped),
             PoseId::SittingSideLookingDown => Some(PoseId::SittingSideLookingDownWrapped),
             PoseId::SittingSideDrowsy => Some(PoseId::SittingSideDrowsyWrapped),
             PoseId::SittingSideYawnOpen => Some(PoseId::SittingSideYawnOpenWrapped),
             PoseId::SittingSideYawnWide => Some(PoseId::SittingSideYawnWideWrapped),
+            _ => None,
+        }
+    }
+
+    /// The same pose with its eyes turned to `look`, for the poses that can:
+    /// the neutral ones, (looking down only) the ones looking down, leaning
+    /// and sniffing, and the ones facing out.
+    pub fn looking(self, look: Look) -> Option<PoseId> {
+        use PoseId::*;
+        // Facing out: player, [ahead, back], [up, ahead, back], [down,
+        // ahead, back].
+        let out = match self {
+            SittingForwardOut => Some((
+                SittingForwardOutStare,
+                [SittingForwardOutAhead, SittingForwardOutBack],
+                [SittingForwardOutUp, SittingForwardOutUpAhead, SittingForwardOutUpBack],
+                [SittingForwardOutDown, SittingForwardOutDownAhead, SittingForwardOutDownBack],
+            )),
+            LayingSideOut => Some((
+                LayingSideOutStare,
+                [LayingSideOutAhead, LayingSideOutBack],
+                [LayingSideOutUp, LayingSideOutUpAhead, LayingSideOutUpBack],
+                [LayingSideOutDown, LayingSideOutDownAhead, LayingSideOutDownBack],
+            )),
+            LayingSideOut2 => Some((
+                LayingSideOut2Stare,
+                [LayingSideOut2Ahead, LayingSideOut2Back],
+                [LayingSideOut2Up, LayingSideOut2UpAhead, LayingSideOut2UpBack],
+                [LayingSideOut2Down, LayingSideOut2DownAhead, LayingSideOut2DownBack],
+            )),
+            _ => None,
+        };
+        if let Some((player, level, up, down)) = out {
+            return Some(match look {
+                Look::Player => player,
+                Look::Ahead => level[0],
+                Look::Back => level[1],
+                Look::Up => up[0],
+                Look::UpAhead => up[1],
+                Look::UpBack => up[2],
+                Look::Down | Look::Low => down[0],
+                Look::DownAhead | Look::LowAhead => down[1],
+                Look::DownBack | Look::LowBack => down[2],
+            });
+        }
+        // [player, up, up ahead], [ahead, back], [down, ahead, back] and
+        // the lower [down, ahead, back].
+        let (up, level, down, low) = match self {
+            SittingSideNeutral | SittingSideNeutral2 => (
+                Some([SittingSideStare, SittingSideUp, SittingSideUpAhead]),
+                Some([SittingSideNeutralAhead, SittingSideNeutralBack]),
+                Some([SittingSideDown, SittingSideDownAhead, SittingSideDownBack]),
+                Some([SittingSideLow, SittingSideLowAhead, SittingSideLowBack]),
+            ),
+            SittingSideNeutralWrapped | SittingSideNeutral2Wrapped => (
+                Some([SittingSideStareWrapped, SittingSideUpWrapped, SittingSideUpAheadWrapped]),
+                Some([SittingSideNeutralAheadWrapped, SittingSideNeutralBackWrapped]),
+                Some([SittingSideDownWrapped, SittingSideDownAheadWrapped, SittingSideDownBackWrapped]),
+                Some([SittingSideLowWrapped, SittingSideLowAheadWrapped, SittingSideLowBackWrapped]),
+            ),
+            SittingSillySideNeutral | SittingSillySideNeutral2 => (
+                Some([SittingSillySideStare, SittingSillySideUp, SittingSillySideUpAhead]),
+                Some([SittingSillySideNeutralAhead, SittingSillySideNeutralBack]),
+                Some([SittingSillySideDown, SittingSillySideDownAhead, SittingSillySideDownBack]),
+                Some([SittingSillySideLow, SittingSillySideLowAhead, SittingSillySideLowBack]),
+            ),
+            StandingSideNeutral | StandingSideNeutral2 => (
+                Some([StandingSideStare, StandingSideUp, StandingSideUpAhead]),
+                Some([StandingSideNeutralAhead, StandingSideNeutralBack]),
+                Some([StandingSideDown, StandingSideDownAhead, StandingSideDownBack]),
+                Some([StandingSideNeutralLookingDown, StandingSideNeutralLookingDownAhead, StandingSideNeutralLookingDownBack]),
+            ),
+            LayingSideNeutral | LayingSideNeutral3 => (
+                Some([LayingSideStare, LayingSideUp, LayingSideUpAhead]),
+                Some([LayingSideNeutralAhead, LayingSideNeutralBack]),
+                Some([LayingSideDown, LayingSideDownAhead, LayingSideDownBack]),
+                Some([LayingSideLow, LayingSideLowAhead, LayingSideLowBack]),
+            ),
+            LayingSideNeutral2 => (
+                None,
+                Some([LayingSideNeutral2Ahead, LayingSideNeutral2Back]),
+                None,
+                None,
+            ),
+            BeggingSideArmUp2 => (
+                Some([BeggingSideStare, BeggingSideUp, BeggingSideUpAhead]),
+                None,
+                None,
+                None,
+            ),
+            // Its head is turned differently, so only its own eyes will do.
+            SittingSideLookingDown | SittingSideLookingDown2 => (
+                None,
+                None,
+                Some([SittingSideLookingDown, SittingSideLookingDownAhead, SittingSideLookingDownBack]),
+                Some([SittingSideLookingDown, SittingSideLookingDownAhead, SittingSideLookingDownBack]),
+            ),
+            SittingSideLookingDownWrapped | SittingSideLookingDown2Wrapped => (
+                None,
+                None,
+                Some([SittingSideLookingDownWrapped, SittingSideLookingDownAheadWrapped, SittingSideLookingDownBackWrapped]),
+                Some([SittingSideLookingDownWrapped, SittingSideLookingDownAheadWrapped, SittingSideLookingDownBackWrapped]),
+            ),
+            StandingSideNeutralLookingDown | StandingSideNeutralLookingDown2 => (
+                None,
+                None,
+                Some([StandingSideDown, StandingSideDownAhead, StandingSideDownBack]),
+                Some([StandingSideNeutralLookingDown, StandingSideNeutralLookingDownAhead, StandingSideNeutralLookingDownBack]),
+            ),
+            LeaningForwardSideNeutral | LeaningForwardSideNeutral2 => (
+                None,
+                None,
+                Some([LeaningForwardSideDown, LeaningForwardSideDownAhead, LeaningForwardSideDownBack]),
+                Some([LeaningForwardSideNeutral, LeaningForwardSideNeutralAhead, LeaningForwardSideNeutralBack]),
+            ),
+            SittingSideSniffing => (
+                None,
+                None,
+                Some([SittingSideSniffingDown, SittingSideSniffingDownAhead, SittingSideSniffingDownBack]),
+                // Only its own.
+                Some([SittingSideSniffing; 3]),
+            ),
+            StandingSideSniffing | StandingSideSniffing2 => (
+                None,
+                None,
+                Some([StandingSideSniffingDown, StandingSideSniffingDownAhead, StandingSideSniffingDownBack]),
+                Some([StandingSideSniffing, StandingSideSniffingAhead, StandingSideSniffingBack]),
+            ),
+            LeaningForwardSideSniffing | LeaningForwardSideSniffing2 => (
+                None,
+                None,
+                Some([LeaningForwardSideSniffingDown, LeaningForwardSideSniffingDownAhead, LeaningForwardSideSniffingDownBack]),
+                Some([LeaningForwardSideSniffing, LeaningForwardSideSniffingAhead, LeaningForwardSideSniffingBack]),
+            ),
+            _ => return None,
+        };
+        let pick = |poses: Option<[PoseId; 3]>, i: usize| poses.map(|p| p[i]);
+        match look {
+            Look::Player => pick(up, 0),
+            Look::Up | Look::UpBack => pick(up, 1),
+            Look::UpAhead => pick(up, 2),
+            Look::Ahead => level.map(|p| p[0]),
+            Look::Back => level.map(|p| p[1]),
+            Look::Down => pick(down, 0),
+            Look::DownAhead => pick(down, 1),
+            Look::DownBack => pick(down, 2),
+            Look::Low => pick(low.or(down), 0),
+            Look::LowAhead => pick(low.or(down), 1),
+            Look::LowBack => pick(low.or(down), 2),
+        }
+    }
+
+    /// Whether it's one of the poses facing out of the screen whose eyes can
+    /// be turned.
+    pub fn looks_out(self) -> bool {
+        matches!(self, PoseId::SittingForwardOut | PoseId::LayingSideOut | PoseId::LayingSideOut2)
+    }
+
+    /// The same looking-down pose with its other eyes, for the poses that
+    /// have them.
+    pub fn other_down(self) -> Option<PoseId> {
+        match self {
+            PoseId::SittingSideLookingDown => Some(PoseId::SittingSideLookingDown2),
+            PoseId::SittingSideLookingDownWrapped => Some(PoseId::SittingSideLookingDown2Wrapped),
+            PoseId::StandingSideNeutralLookingDown => Some(PoseId::StandingSideNeutralLookingDown2),
+            PoseId::LeaningForwardSideNeutral => Some(PoseId::LeaningForwardSideNeutral2),
+            PoseId::StandingSideSniffing => Some(PoseId::StandingSideSniffing2),
+            PoseId::LeaningForwardSideSniffing => Some(PoseId::LeaningForwardSideSniffing2),
+            _ => None,
+        }
+    }
+
+    /// The same neutral pose with the rounder eyes, for the poses that have
+    /// one.
+    pub fn other_eyes(self) -> Option<PoseId> {
+        match self {
+            PoseId::SittingSideNeutral => Some(PoseId::SittingSideNeutral2),
+            PoseId::SittingSillySideNeutral => Some(PoseId::SittingSillySideNeutral2),
+            PoseId::StandingSideNeutral => Some(PoseId::StandingSideNeutral2),
+            PoseId::LayingSideNeutral => Some(PoseId::LayingSideNeutral3),
             _ => None,
         }
     }
@@ -3738,4 +6977,143 @@ pub const ALL_POSES: &[PoseId] = &[
     PoseId::SittingSideMeowOpen,
     // Appended so existing vst wire indices stay stable.
     PoseId::SleepingSideCurled,
+    // Appended so existing vst wire indices stay stable.
+    PoseId::SittingSideNeutral2,
+    PoseId::SittingSideNeutral2Wrapped,
+    PoseId::SittingSillySideNeutral2,
+    PoseId::StandingSideNeutral2,
+    PoseId::LayingSideNeutral3,
+    PoseId::SittingSideIrked,
+    PoseId::SittingSillySideIrked,
+    PoseId::StandingSideIrked,
+    PoseId::LayingSideIrked,
+    // Appended so existing vst wire indices stay stable.
+    PoseId::SittingSideStare,
+    PoseId::SittingSideUp,
+    PoseId::SittingSideUpAhead,
+    PoseId::SittingSideStareWrapped,
+    PoseId::SittingSideUpWrapped,
+    PoseId::SittingSideUpAheadWrapped,
+    PoseId::SittingSillySideStare,
+    PoseId::SittingSillySideUp,
+    PoseId::SittingSillySideUpAhead,
+    PoseId::StandingSideStare,
+    PoseId::StandingSideUp,
+    PoseId::StandingSideUpAhead,
+    PoseId::LayingSideStare,
+    PoseId::LayingSideUp,
+    PoseId::LayingSideUpAhead,
+    PoseId::BeggingSideStare,
+    PoseId::BeggingSideUp,
+    PoseId::BeggingSideUpAhead,
+    // Appended so existing vst wire indices stay stable.
+    PoseId::SittingSideDown,
+    PoseId::SittingSideDownAhead,
+    PoseId::SittingSideDownBack,
+    PoseId::SittingSideDownWrapped,
+    PoseId::SittingSideDownAheadWrapped,
+    PoseId::SittingSideDownBackWrapped,
+    PoseId::SittingSillySideDown,
+    PoseId::SittingSillySideDownAhead,
+    PoseId::SittingSillySideDownBack,
+    PoseId::StandingSideDown,
+    PoseId::StandingSideDownAhead,
+    PoseId::StandingSideDownBack,
+    PoseId::LayingSideDown,
+    PoseId::LayingSideDownAhead,
+    PoseId::LayingSideDownBack,
+    PoseId::LeaningForwardSideDown,
+    PoseId::LeaningForwardSideDownAhead,
+    PoseId::LeaningForwardSideDownBack,
+    PoseId::SittingSideSniffingDown,
+    PoseId::SittingSideSniffingDownAhead,
+    PoseId::SittingSideSniffingDownBack,
+    PoseId::StandingSideSniffingDown,
+    PoseId::StandingSideSniffingDownAhead,
+    PoseId::StandingSideSniffingDownBack,
+    PoseId::LeaningForwardSideSniffingDown,
+    PoseId::LeaningForwardSideSniffingDownAhead,
+    PoseId::LeaningForwardSideSniffingDownBack,
+    PoseId::SittingSideLookingDown2,
+    PoseId::SittingSideLookingDown2Wrapped,
+    PoseId::StandingSideNeutralLookingDown2,
+    PoseId::LeaningForwardSideNeutral2,
+    PoseId::StandingSideSniffing2,
+    PoseId::LeaningForwardSideSniffing2,
+    PoseId::SittingSideCrying,
+    PoseId::SittingSideCryingWrapped,
+    PoseId::SittingSideCryingEarsBack,
+    PoseId::LayingSideCrying,
+    PoseId::LayingSideCryingHeadDown,
+    PoseId::SittingSideSobbing,
+    PoseId::SittingSideSobbingWrapped,
+    PoseId::SittingSideSobbingEarsBack,
+    PoseId::LayingSideSobbing,
+    PoseId::LayingSideSobbingHeadDown,
+    PoseId::SittingSideNeutralAhead,
+    PoseId::SittingSideNeutralBack,
+    PoseId::SittingSideNeutralAheadWrapped,
+    PoseId::SittingSideNeutralBackWrapped,
+    PoseId::SittingSillySideNeutralAhead,
+    PoseId::SittingSillySideNeutralBack,
+    PoseId::StandingSideNeutralAhead,
+    PoseId::StandingSideNeutralBack,
+    PoseId::LayingSideNeutralAhead,
+    PoseId::LayingSideNeutralBack,
+    PoseId::LayingSideNeutral2Ahead,
+    PoseId::LayingSideNeutral2Back,
+    PoseId::SittingSideLookingDownAhead,
+    PoseId::SittingSideLookingDownBack,
+    PoseId::SittingSideLookingDownAheadWrapped,
+    PoseId::SittingSideLookingDownBackWrapped,
+    PoseId::StandingSideNeutralLookingDownAhead,
+    PoseId::StandingSideNeutralLookingDownBack,
+    PoseId::LeaningForwardSideNeutralAhead,
+    PoseId::LeaningForwardSideNeutralBack,
+    PoseId::StandingSideSniffingAhead,
+    PoseId::StandingSideSniffingBack,
+    PoseId::LeaningForwardSideSniffingAhead,
+    PoseId::LeaningForwardSideSniffingBack,
+    PoseId::SittingSideLow,
+    PoseId::SittingSideLowAhead,
+    PoseId::SittingSideLowBack,
+    PoseId::SittingSideLowWrapped,
+    PoseId::SittingSideLowAheadWrapped,
+    PoseId::SittingSideLowBackWrapped,
+    PoseId::SittingSillySideLow,
+    PoseId::SittingSillySideLowAhead,
+    PoseId::SittingSillySideLowBack,
+    PoseId::LayingSideLow,
+    PoseId::LayingSideLowAhead,
+    PoseId::LayingSideLowBack,
+    PoseId::SittingForwardOut,
+    PoseId::SittingForwardOutAhead,
+    PoseId::SittingForwardOutBack,
+    PoseId::LayingSideOut,
+    PoseId::LayingSideOutAhead,
+    PoseId::LayingSideOutBack,
+    PoseId::LayingSideOut2,
+    PoseId::LayingSideOut2Ahead,
+    PoseId::LayingSideOut2Back,
+    PoseId::SittingForwardOutUp,
+    PoseId::SittingForwardOutUpAhead,
+    PoseId::SittingForwardOutUpBack,
+    PoseId::SittingForwardOutDown,
+    PoseId::SittingForwardOutDownAhead,
+    PoseId::SittingForwardOutDownBack,
+    PoseId::LayingSideOutUp,
+    PoseId::LayingSideOutUpAhead,
+    PoseId::LayingSideOutUpBack,
+    PoseId::LayingSideOutDown,
+    PoseId::LayingSideOutDownAhead,
+    PoseId::LayingSideOutDownBack,
+    PoseId::LayingSideOut2Up,
+    PoseId::LayingSideOut2UpAhead,
+    PoseId::LayingSideOut2UpBack,
+    PoseId::LayingSideOut2Down,
+    PoseId::LayingSideOut2DownAhead,
+    PoseId::LayingSideOut2DownBack,
+    PoseId::SittingForwardOutStare,
+    PoseId::LayingSideOutStare,
+    PoseId::LayingSideOut2Stare,
 ];

@@ -1,5 +1,5 @@
 //! Storming off: a cat that refused the player while upset
-//! (`common::refusal`) snubs them, standing aloof, then stomps away, head
+//! (`common::refusal`) stands glaring at them, irked, then stomps away, head
 //! down, to the far side of the room and flops down there, ears back. It is
 //! body language only: the refusal already cost what it costs, so there's
 //! no stat change here. Only ever chained from a refusal (or the debug
@@ -19,7 +19,7 @@ const EDGE_MARGIN: i32 = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    /// Standing aloof, not looking at the player.
+    /// Standing irked, glaring.
     Snub,
     /// Head down, marching off.
     March,
@@ -52,7 +52,7 @@ impl StormingOffBehavior {
             speed: 22.0,
             target_x: 0,
             walker_accum: 0.0,
-            pose_id: PoseId::StandingSideAloof,
+            pose_id: PoseId::StandingSideIrked,
         }
     }
 
@@ -90,7 +90,7 @@ impl Behavior for StormingOffBehavior {
         let right = ctx.scene_x_max - EDGE_MARGIN;
         let x = character.pos.x;
         self.target_x = if x - left > right - x { left } else { right };
-        self.go(Phase::Snub, PoseId::StandingSideAloof);
+        self.go(Phase::Snub, PoseId::StandingSideIrked);
     }
 
     fn update(

@@ -11,8 +11,10 @@ use core::fmt::Write as _;
 use heapless::String;
 
 use crate::{
+    assets::character::{Look, LookKind, PoseId},
     behaviors::common::is_home_room,
     context::GameContext,
+    rand,
     scene::SceneId,
     t,
     ui::menu::MenuItem,
@@ -136,4 +138,55 @@ pub fn log_end(game: SceneId, end: End, score: Option<u32>, best: Option<u32>) {
             }
         })
     );
+}
+
+/// Seconds the cat looks one way before its eyes wander.
+const LOOK_MIN_SECS: f32 = 2.0;
+const LOOK_MAX_SECS: f32 = 7.0;
+/// Shortest it looks somewhere that takes another kind of eyes (`LookKind`).
+const LOOK_NEW_KIND_SECS: f32 = 4.0;
+/// How often it looks at the player while it's their go, and up at the
+/// board, on their go and on its own. Otherwise it's just neutral.
+const LOOK_AT_PLAYER: f32 = 0.2;
+const LOOK_AT_BOARD: f32 = 0.35;
+const LOOK_AT_BOARD_OWN_GO: f32 = 0.55;
+/// How often it looks about the room, either go.
+const LOOK_ABOUT: f32 = 0.2;
+
+/// Where the cat beside a game is looking: its eyes wander between the
+/// board, up in front of it, the player, the room, and nowhere much.
+pub struct WanderingEyes {
+    look: Option<Look>,
+    left: f32,
+}
+
+impl WanderingEyes {
+    pub const fn new() -> Self {
+        Self { look: None, left: 0.0 }
+    }
+
+    /// `base`, a neutral pose, with its eyes where they are now.
+    pub fn update(&mut self, rng: &mut u32, base: PoseId, players_go: bool, dt: f32) -> PoseId {
+        self.left -= dt;
+        // It gets on with its own go rather than watching the player.
+        if self.left <= 0.0 || (!players_go && self.look == Some(Look::Player)) {
+            let before = LookKind::of(self.look);
+            let (player, board) =
+                if players_go { (LOOK_AT_PLAYER, LOOK_AT_BOARD) } else { (0.0, LOOK_AT_BOARD_OWN_GO) };
+            let roll = rand::rand_f32(rng);
+            self.look = if roll < player {
+                Some(Look::Player)
+            } else if roll < player + board {
+                Some(Look::UpAhead)
+            } else if roll < player + board + LOOK_ABOUT {
+                Some(if rand::rand_bool(rng, 0.5) { Look::Ahead } else { Look::Back })
+            } else {
+                None
+            };
+            let shortest =
+                if LookKind::of(self.look) == before { LOOK_MIN_SECS } else { LOOK_NEW_KIND_SECS };
+            self.left = rand::rand_range_f32(rng, shortest, LOOK_MAX_SECS);
+        }
+        self.look.and_then(|l| base.looking(l)).unwrap_or(base)
+    }
 }

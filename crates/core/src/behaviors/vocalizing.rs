@@ -178,7 +178,9 @@ impl Behavior for VocalizingBehavior {
             Phase::Vocalizing if self.phase_timer >= self.vocalize_duration => {
                 self.phase = Phase::Settling;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::SittingSideNeutral;
+                // Well? It looks at the player, facing the way it called.
+                self.pose_id =
+                    if self.side { PoseId::SittingSideStare } else { PoseId::SittingForwardOutStare };
             }
             Phase::Settling if self.phase_timer >= self.settle_duration => {
                 return BehaviorState::Completed;

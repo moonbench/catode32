@@ -208,6 +208,7 @@ pub struct ReversiScene {
     options_menu: Menu<ReversiAction>,
     menu_active: bool,
     character: Character,
+    eyes: minigame::WanderingEyes,
     result_popup: Popup,
 
     round_number: u32,
@@ -237,6 +238,7 @@ impl ReversiScene {
             options_menu: Menu::new(OPTIONS_ITEMS),
             menu_active: false,
             character: Character::new(Point::new(100, 63)),
+            eyes: minigame::WanderingEyes::new(),
             result_popup: Popup::new(14, 0, 100, 40),
 
             round_number: 0,
@@ -777,6 +779,11 @@ impl Scene for ReversiScene {
             return None;
         }
 
+        if matches!(self.state, State::PlayerTurn | State::PetTurn) {
+            let players_go = self.state == State::PlayerTurn;
+            let pose = self.eyes.update(&mut ctx.rng, PoseId::LayingSideNeutral, players_go, dt);
+            self.character.set_pose(pose);
+        }
         self.character.animate(dt);
 
         match self.state {

@@ -51,6 +51,8 @@ enum Phase {
 }
 
 pub struct SniffingBehavior {
+    /// Its eyes wandering over the ground as it sniffs.
+    scan: common::Scan,
     phase: Phase,
     phase_timer: f32,
     phase_duration: f32,
@@ -69,6 +71,7 @@ pub struct SniffingBehavior {
 impl SniffingBehavior {
     pub fn new() -> Self {
         Self {
+            scan: common::Scan::floor(),
             phase: Phase::Sniffing,
             phase_timer: 0.0,
             phase_duration: 2.0,
@@ -203,6 +206,8 @@ impl Behavior for SniffingBehavior {
                         return BehaviorState::Completed;
                     }
                     self.start_pause(ctx);
+                } else {
+                    self.pose_id = self.scan.update(&mut ctx.rng, self.stance.sniff_pose(), dt);
                 }
             }
             Phase::Pausing => {

@@ -190,7 +190,7 @@ impl Behavior for DrinkingBehavior {
                 if self.phase_timer >= self.lap_duration {
                     self.phase = Phase::Finishing;
                     self.phase_timer = 0.0;
-                    self.pose_id = PoseId::LeaningForwardSideNeutral;
+                    self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
                 }
             }
             Phase::Finishing => {

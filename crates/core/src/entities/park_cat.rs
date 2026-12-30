@@ -432,11 +432,15 @@ impl ParkCat {
             }
             Act::Observe => {
                 let p = self.pick(&[PoseId::SittingSideLookingDown, PoseId::LeaningForwardSideNeutral]);
+                let p = common::vary_down(&mut self.rng, p);
                 common::maybe_wrap_tail(&mut self.rng, p)
             }
             Act::Lounge => self.pick(&[PoseId::LayingSideNeutral, PoseId::LayingSideHappy]),
             Act::Nap => PoseId::SleepingSideModest,
-            Act::SniffGround => self.pick(&[PoseId::LeaningForwardSideSniffing, PoseId::StandingSideSniffing]),
+            Act::SniffGround => {
+                let p = self.pick(&[PoseId::LeaningForwardSideSniffing, PoseId::StandingSideSniffing]);
+                common::vary_down(&mut self.rng, p)
+            }
             Act::Groom => PoseId::SittingLickingSideLickingPaw,
             Act::Zoom => PoseId::RunningSideAngry,
             Act::Meow => PoseId::YellingForwardLiftAndYell,

@@ -25,7 +25,7 @@ use micromath::F32Ext;
 
 use crate::{
     assets::{
-        character::PoseId,
+        character::{Look, PoseId},
         items::{
             BUBBLE1, BUBBLE2, BUBBLE_POP, BUBBLE_WAND, HAND_SCRATCH, MOUSE_TOY, YARN_BALL,
         },
@@ -216,6 +216,27 @@ const BUBBLE_SURPRISED_POSES: &[PoseId] = &[
     PoseId::StandingSideCrazy,
 ];
 
+/// Chance the cat watches a toy with just its eyes following it, sitting
+/// side-on or facing out. Otherwise it's wowed.
+const SIDE_WATCH_CHANCE: f32 = 0.3;
+const OUT_WATCH_CHANCE: f32 = 0.25;
+/// Following with its eyes, the chance it watches a string or feather's trailing end rather
+/// than up where it hangs from.
+const WATCH_TIP_CHANCE: f32 = 0.5;
+
+/// The pose to watch a toy in with only the eyes following it, or `None` to
+/// be wowed by it.
+fn pick_eyes_follow(rng: &mut u32) -> Option<PoseId> {
+    let roll = rand::rand_f32(rng);
+    if roll < SIDE_WATCH_CHANCE {
+        Some(PoseId::SittingSideNeutral)
+    } else if roll < SIDE_WATCH_CHANCE + OUT_WATCH_CHANCE {
+        Some(PoseId::SittingForwardOut)
+    } else {
+        None
+    }
+}
+
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
     PoseId::SittingSideLookingDown,
@@ -223,6 +244,8 @@ const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideBored,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideAnnoyed,
+    PoseId::SittingSideIrked,
+    PoseId::LayingSideIrked,
     PoseId::LayingSideAnnoyed,
     PoseId::LayingSideContent,
     PoseId::SittingLickingSideLickingLeg,
@@ -272,6 +295,10 @@ pub struct PlayingBehavior {
     progress_v: f32,
     pose_id: PoseId,
     eye_frame: Option<usize>,
+    /// Watching side-on, its eyes on the toy.
+    eyes_follow: Option<PoseId>,
+    watch_tip: bool,
+    gaze: common::Gaze,
 
     // Cached character screen position (refreshed from ctx.scene_camera_x).
     play_char_x: f32,
@@ -343,6 +370,9 @@ impl PlayingBehavior {
             progress_v: 0.0,
             pose_id: PoseId::SittingForwardShocked,
             eye_frame: None,
+            eyes_follow: None,
+            watch_tip: false,
+            gaze: common::Gaze::default(),
 
             play_char_x: 64.0,
             play_char_y: 40.0,
@@ -445,8 +475,12 @@ impl PlayingBehavior {
         let (lo, hi) = self.pounce_delay_range();
         self.pounce_timer = rand::rand_range_f32(&mut ctx.rng, lo, hi);
         self.eye_frame = Some(compute_eye_frame(0.0, false));
+        self.eyes_follow = None;
         self.phase = Phase::Watching;
         self.pose_id = pose;
+        if pose == PoseId::PlayfulForwardWowed {
+            self.watch_toy(ctx);
+        }
     }
 
     fn start_string(&mut self, ctx: &mut GameContext) {
@@ -467,8 +501,46 @@ impl PlayingBehavior {
         self.pounces_done = 0;
         let (lo, hi) = self.pounce_delay_range();
         self.pounce_timer = rand::rand_range_f32(&mut ctx.rng, lo, hi);
+        self.watch_toy(ctx);
+    }
+
+    /// Settle down to watch the toy, from the front or side-on.
+    fn watch_toy(&mut self, ctx: &mut GameContext) {
         self.phase = Phase::Watching;
-        self.pose_id = PoseId::PlayfulForwardWowed;
+        self.eyes_follow = pick_eyes_follow(&mut ctx.rng);
+        self.gaze = common::Gaze::new(&mut ctx.rng);
+        self.watch_tip = rand::rand_bool(&mut ctx.rng, WATCH_TIP_CHANCE);
+        self.pose_id = self.eyes_follow.unwrap_or(PoseId::PlayfulForwardWowed);
+    }
+
+    /// Keep the eyes on something at screen `(x, y)`. Only the eyes move:
+    /// they can look back too, so the cat stays facing the way it is.
+    fn follow_toy(&mut self, character: &Character, x: f32, y: f32, dt: f32) {
+        let Some(base) = self.eyes_follow else { return };
+        let offset = (x - self.play_char_x) as i32;
+        let ahead = if character.mirror_h { offset } else { -offset };
+        let height = (self.play_char_y - y) as i32;
+        self.pose_id = self.gaze.follow(base, ahead, height, dt);
+    }
+
+    /// The bubble floating nearest the cat, on screen.
+    fn nearest_bubble(&self) -> Option<(f32, f32)> {
+        self.bubbles
+            .iter()
+            .filter(|b| b.pop_timer < 0.0)
+            .min_by(|a, b| (a.x - self.play_char_x).abs().total_cmp(&(b.x - self.play_char_x).abs()))
+            .map(|b| (b.x, b.y))
+    }
+
+    /// A new way of watching the bubbles: amazed, or looking up at them.
+    fn pick_bubble_pose(&mut self, ctx: &mut GameContext) {
+        self.eyes_follow = pick_eyes_follow(&mut ctx.rng);
+        self.gaze = common::Gaze::new(&mut ctx.rng);
+        self.pose_id = match self.eyes_follow {
+            Some(base) => base.looking(Look::Up).unwrap_or(base),
+            None => common::pick_pose(&mut ctx.rng, BUBBLE_SURPRISED_POSES),
+        };
+        self.bubble_pose_timer = rand::rand_range_f32(&mut ctx.rng, 1.5, 3.0);
     }
 
     fn refresh_screen_xy(&mut self, ctx: &GameContext, character: &Character) {
@@ -548,6 +620,9 @@ impl PlayingBehavior {
             self.pounce_timer = rand::rand_range_f32(&mut ctx.rng, lo, hi);
         }
         self.progress_v = self.pounces_done as f32 / self.pounces_total.max(1) as f32;
+        if self.eyes_follow.is_some() && !self.rejecting {
+            self.follow_toy(character, self.toy_x, self.play_char_y - self.toy_height(), dt);
+        }
     }
 
     fn begin_pounce(&mut self, offset_x: f32) {
@@ -596,9 +671,8 @@ impl PlayingBehavior {
                 let (lo, hi) = self.pounce_delay_range();
                 self.pounce_timer = rand::rand_range_f32(&mut ctx.rng, lo, hi);
                 self.eye_frame = Some(compute_eye_frame(offset_x, false));
-                self.phase = Phase::Watching;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::PlayfulForwardWowed;
+                self.watch_toy(ctx);
             }
         }
         let _ = dt;
@@ -1022,6 +1096,12 @@ impl PlayingBehavior {
                 self.pounce_timer = rand::rand_range_f32(&mut ctx.rng, lo, hi);
             }
             self.progress_v = self.pounces_done as f32 / self.pounces_total.max(1) as f32;
+            if self.eyes_follow.is_some() && !self.rejecting {
+                // The end trails on the floor; the second node is up near
+                // where it hangs from.
+                let i = if self.watch_tip { self.str_node_count - 1 } else { 1 };
+                self.follow_toy(character, self.str_px[i], self.str_py[i], dt);
+            }
         }
     }
 
@@ -1062,9 +1142,8 @@ impl PlayingBehavior {
             } else {
                 let (lo, hi) = self.pounce_delay_range();
                 self.pounce_timer = rand::rand_range_f32(&mut ctx.rng, lo, hi);
-                self.phase = Phase::Watching;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::PlayfulForwardWowed;
+                self.watch_toy(ctx);
             }
         }
     }
@@ -1186,27 +1265,21 @@ impl PlayingBehavior {
 
         let has_bubbles = !self.bubbles.is_empty();
         if has_bubbles && !self.had_bubbles {
-            let idx = rand::rand_range_u32(
-                &mut ctx.rng,
-                0,
-                (BUBBLE_SURPRISED_POSES.len() as u32) - 1,
-            ) as usize;
-            self.pose_id = BUBBLE_SURPRISED_POSES[idx];
+            self.pick_bubble_pose(ctx);
             self.had_bubbles = true;
-            self.bubble_pose_timer = rand::rand_range_f32(&mut ctx.rng, 1.5, 3.0);
         } else if !has_bubbles && self.had_bubbles {
             self.pose_id = PoseId::SittingForwardNeutral;
             self.had_bubbles = false;
         } else if has_bubbles {
             self.bubble_pose_timer -= dt;
             if self.bubble_pose_timer <= 0.0 {
-                let idx = rand::rand_range_u32(
-                    &mut ctx.rng,
-                    0,
-                    (BUBBLE_SURPRISED_POSES.len() as u32) - 1,
-                ) as usize;
-                self.pose_id = BUBBLE_SURPRISED_POSES[idx];
-                self.bubble_pose_timer = rand::rand_range_f32(&mut ctx.rng, 1.5, 3.0);
+                self.pick_bubble_pose(ctx);
+            }
+        }
+
+        if self.eyes_follow.is_some() && has_bubbles && !self.rejecting {
+            if let Some((x, y)) = self.nearest_bubble() {
+                self.follow_toy(character, x, y, dt);
             }
         }
 
@@ -1245,14 +1318,8 @@ impl PlayingBehavior {
                 self.phase = Phase::Watching;
                 self.phase_timer = 0.0;
                 if !self.bubbles.is_empty() {
-                    let idx = rand::rand_range_u32(
-                        &mut ctx.rng,
-                        0,
-                        (BUBBLE_SURPRISED_POSES.len() as u32) - 1,
-                    ) as usize;
-                    self.pose_id = BUBBLE_SURPRISED_POSES[idx];
+                    self.pick_bubble_pose(ctx);
                     self.had_bubbles = true;
-                    self.bubble_pose_timer = rand::rand_range_f32(&mut ctx.rng, 1.5, 3.0);
                 } else {
                     self.pose_id = PoseId::SittingForwardNeutral;
                     self.had_bubbles = false;
@@ -1362,7 +1429,9 @@ impl Behavior for PlayingBehavior {
         self.pose_id
     }
     fn eye_frame_override(&self) -> Option<usize> {
-        self.eye_frame
+        // Only this pose's eyes track the toy frame by frame; on any other
+        // the frames are its blink.
+        self.eye_frame.filter(|_| self.pose_id == PoseId::PlayfulForwardWowed)
     }
     fn captures_dpad(&self) -> bool {
         true

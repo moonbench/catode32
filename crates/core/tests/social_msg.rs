@@ -5,10 +5,10 @@
 #![cfg(feature = "desktop")]
 
 use catode32_core::{
-    assets::{accessories::{AccessoryId, ALL_ACCESSORIES}, character::PoseId},
+    assets::{accessories::{AccessoryId, ALL_ACCESSORIES}, character::{PoseId, ALL_POSES}},
     context::PET_NAME_MAX,
     social_msg::{
-        decode_named, decode_vst, encode_named, encode_vst, pet_id, scene_id_to_wire, vst_stopped, FRAME_MAX,
+        decode_named, decode_vst, encode_named, encode_vst, pet_id, pose_to_wire, scene_id_to_wire, vst_stopped, FRAME_MAX,
         NAMED_FRAME_MAX, TAG_HELLO, TAG_VOK, TAG_VREQ,
     },
     scene::SceneId,
@@ -145,13 +145,16 @@ fn vst_carries_what_the_cat_wears() {
 }
 
 #[test]
-fn vst_from_firmware_before_accessories_still_decodes() {
-    // Older firmware sends a 7-byte body: read it as wearing nothing.
-    let frame = encode_vst(-3, PoseId::WalkingSideNeutral, true, 12.0, Some(SceneId::Kitchen), 4, Some(AccessoryId::Cape));
-    let old = &frame[..frame.len() - 1];
-    let d = decode_vst(old).expect("short frame decodes");
-    assert_eq!((d.x, d.pose, d.room, d.moves), (-3, PoseId::WalkingSideNeutral, Some(SceneId::Kitchen), 4));
-    assert_eq!(d.accessory, None);
+fn vst_carries_every_pose() {
+    for &pose in ALL_POSES {
+        let frame = encode_vst(-3, pose, true, 12.0, Some(SceneId::Kitchen), 4, None);
+        assert!(frame.len() <= FRAME_MAX);
+        let d = decode_vst(&frame).unwrap();
+        assert_eq!((d.x, d.pose, d.mirror, d.vx), (-3, pose, true, 12.0));
+        assert_eq!((d.room, d.moves), (Some(SceneId::Kitchen), 4));
+    }
+    // Two bytes, side by side, low one first.
+    assert_eq!(pose_to_wire(ALL_POSES[200]).to_le_bytes(), encode_vst(0, ALL_POSES[200], false, 0.0, None, 0, None)[6..8]);
 }
 
 #[test]

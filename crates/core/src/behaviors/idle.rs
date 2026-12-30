@@ -1,10 +1,10 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
-    assets::character::PoseId,
+    assets::character::{Look, PoseId},
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
     behaviors::common,
-    context::{GameContext, StatId},
+    context::{CritterSpot, GameContext, StatId},
     entities::character::Character,
     rand,
     render::Renderer,
@@ -18,8 +18,8 @@ const NEUTRAL: &[PoseId] = &[
     PoseId::SittingSideNeutral,
     PoseId::SittingSideLookingDown,
     PoseId::SittingForwardNeutral,
-    PoseId::SittingForwardSleepy,
     PoseId::SittingForwardContent,
+    PoseId::SittingForwardOut,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideNeutral,
     PoseId::StandingSideNeutralLookingDown,
@@ -31,8 +31,8 @@ const HAPPY: &[PoseId] = &[
     PoseId::SittingSideNeutral,
     PoseId::SittingSideLookingDown,
     PoseId::SittingForwardNeutral,
-    PoseId::SittingForwardSleepy,
     PoseId::SittingForwardContent,
+    PoseId::SittingForwardOut,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideNeutral,
     PoseId::StandingSideNeutralLookingDown,
@@ -53,8 +53,8 @@ const UPSET: &[PoseId] = &[
     PoseId::SittingSideNeutral,
     PoseId::SittingSideLookingDown,
     PoseId::SittingForwardNeutral,
-    PoseId::SittingForwardSleepy,
     PoseId::SittingForwardContent,
+    PoseId::SittingForwardOut,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideNeutral,
     PoseId::StandingSideNeutralLookingDown,
@@ -64,14 +64,20 @@ const UPSET: &[PoseId] = &[
     PoseId::SittingSideAnnoyed,
     PoseId::SittingSillySideAnnoyed,
     PoseId::SittingSillySideAngry,
+    PoseId::StandingSideIrked,
+    PoseId::SittingSideIrked,
+    PoseId::SittingSillySideIrked,
 ];
 
 /// Waiting for the player at their usual hour (`spirit::visits`): sitting
-/// facing out of the screen, toward where they'll be.
+/// looking out of the screen, toward where they'll be.
 const WAITING: &[PoseId] = &[
     PoseId::SittingForwardNeutral,
     PoseId::SittingForwardContent,
     PoseId::SittingForwardHappy,
+    PoseId::SittingForwardOut,
+    PoseId::SittingForwardOutStare,
+    PoseId::SittingSideStare,
 ];
 /// How long it waits, in seconds of game time. Long enough that a visit at
 /// about the usual time often finds it still waiting.
@@ -122,13 +128,40 @@ pub fn mood(ctx: &GameContext) -> Mood {
 
 const MIN_POSE_DURATION: f32 = 15.0;
 const MAX_POSE_DURATION: f32 = 60.0;
+/// It doesn't change pose with less than this left of the idle, or the new
+/// one would be gone again in a moment.
+const LAST_POSE_SECS: f32 = 10.0;
+/// Chance that a tired cat sitting facing out has sleepy eyes.
+const SLEEPY_CHANCE: f32 = 0.5;
+const SLEEPY_BELOW: f32 = 40.0;
 
 /// Musing: how long it has been idle before a thought may show, and how
 /// long its bubble does.
 const MUSE_AFTER: f32 = 3.0;
 const MUSE_SECS: f32 = 5.0;
 
+/// A critter flying past overhead or down on the ground nearby: the chance a
+/// second of watching it,
+/// how far off it can be in front and behind, and for how long.
+const LOOK_RATE: f32 = 0.06;
+const LOOK_AHEAD: i32 = 70;
+const LOOK_BEHIND: i32 = 50;
+const LOOK_MIN_SECS: f32 = 3.0;
+const LOOK_MAX_SECS: f32 = 8.0;
+
+/// Watching a critter without getting up.
+struct Watching {
+    id: u8,
+    left: f32,
+    gaze: common::Gaze,
+    pose: PoseId,
+}
+
 pub struct IdleBehavior {
+    watching: Option<Watching>,
+    glances: common::Glances,
+    /// `pose_id` with its eyes where they've wandered to.
+    glance_pose: PoseId,
     /// Waiting for the player (set on enter from `ctx.spirit.waiting`).
     waiting: bool,
     pose_id: PoseId,
@@ -145,6 +178,9 @@ pub struct IdleBehavior {
 impl IdleBehavior {
     pub fn new() -> Self {
         Self {
+            watching: None,
+            glances: common::Glances::default(),
+            glance_pose: PoseId::SittingSideNeutral,
             waiting: false,
             pose_id: PoseId::SittingSideNeutral,
             elapsed: 0.0,
@@ -176,6 +212,54 @@ impl IdleBehavior {
         }
     }
 
+    /// Now and then look about the room or over the floor for a bit.
+    fn glance_about(&mut self, ctx: &mut GameContext, dt: f32) {
+        if self.waiting || self.watching.is_some() {
+            self.glances.stop();
+            self.glance_pose = self.pose_id;
+        } else {
+            self.glance_pose = self.glances.update(&mut ctx.rng, self.pose_id, dt);
+        }
+    }
+
+    /// Now and then watch a critter flying past or on the ground nearby,
+    /// following it with its eyes until it's bored or it's out of sight.
+    fn watch_critters(&mut self, ctx: &mut GameContext, character: &Character, dt: f32) {
+        let in_view = |c: &CritterSpot| {
+            (-LOOK_BEHIND..=LOOK_AHEAD).contains(&common::ahead_of(character, c.x))
+        };
+        if let Some(mut w) = self.watching.take() {
+            w.left -= dt;
+            let spot = ctx.critters.iter().find(|c| c.id == w.id).filter(|c| in_view(c));
+            // It ends once the eyes have held long enough, gone or not.
+            if w.left > 0.0 && spot.is_some() || !w.gaze.settled() {
+                match spot {
+                    Some(c) => {
+                        w.pose =
+                            w.gaze.follow(self.pose_id, common::ahead_of(character, c.x), c.height, dt);
+                    }
+                    None => w.gaze.linger(dt),
+                }
+                self.watching = Some(w);
+            }
+            return;
+        }
+        if self.waiting || !self.glances.settled() || ctx.perch.is_some() || self.pose_id.looking(Look::Ahead).is_none() {
+            return;
+        }
+        let Some(id) = ctx.critters.iter().find(|c| in_view(c)).map(|c| c.id) else {
+            return;
+        };
+        if rand::rand_bool(&mut ctx.rng, LOOK_RATE * dt) {
+            self.watching = Some(Watching {
+                id,
+                left: rand::rand_range_f32(&mut ctx.rng, LOOK_MIN_SECS, LOOK_MAX_SECS),
+                gaze: common::Gaze::new(&mut ctx.rng),
+                pose: self.pose_id,
+            });
+        }
+    }
+
     fn pick_new_pose(&mut self, ctx: &mut GameContext) {
         if self.waiting {
             let i = rand::rand_range_u32(&mut ctx.rng, 0, WAITING.len() as u32 - 1) as usize;
@@ -186,11 +270,17 @@ impl IdleBehavior {
         let weight = Self::look_away_weight(ctx.last_main_scene) as usize;
         // Python excludes the current pose from the candidate list when it's
         // in the pool and the pool has at least 2 entries.
-        // A wrapped-tail sit counts as its plain pose here.
+        // A pose with its other eyes or its tail wrapped counts as the plain
+        // one here.
         let current = pool
             .iter()
             .copied()
-            .find(|p| p.tail_wrapped() == Some(self.pose_id))
+            .find(|&p| {
+                [Some(p), p.other_eyes(), p.other_down()]
+                    .into_iter()
+                    .flatten()
+                    .any(|p| p == self.pose_id || p.tail_wrapped() == Some(self.pose_id))
+            })
             .unwrap_or(self.pose_id);
         let exclude = pool.len() > 1 && pool.iter().any(|p| *p == current);
         let pool_slots = if exclude { pool.len() - 1 } else { pool.len() };
@@ -222,6 +312,14 @@ impl IdleBehavior {
         } else {
             pool[roll]
         };
+        self.pose_id = common::maybe_other_eyes(ctx, self.pose_id);
+        self.pose_id = common::vary_down(&mut ctx.rng, self.pose_id);
+        if matches!(self.pose_id, PoseId::SittingForwardNeutral | PoseId::SittingForwardContent)
+            && ctx.energy < SLEEPY_BELOW
+            && rand::rand_bool(&mut ctx.rng, SLEEPY_CHANCE)
+        {
+            self.pose_id = PoseId::SittingForwardSleepy;
+        }
         self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, self.pose_id);
         detail!(
             Cat, "idle pose: scene {:?}, weight {}, {:?}",
@@ -240,12 +338,14 @@ impl Behavior for IdleBehavior {
     }
 
     fn pose(&self) -> PoseId {
-        self.pose_id
+        self.watching.as_ref().map_or(self.glance_pose, |w| w.pose)
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _character: &mut Character) {
         self.elapsed = 0.0;
         self.pose_timer = 0.0;
+        self.watching = None;
+        self.glances.stop();
         self.waiting = ctx.spirit.waiting;
         self.duration = if self.waiting {
             rand::rand_range_f32(&mut ctx.rng, WAIT_MIN, WAIT_MAX)
@@ -257,6 +357,7 @@ impl Behavior for IdleBehavior {
         self.pose_change_in =
             rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
         self.pick_new_pose(ctx);
+        self.glance_pose = self.pose_id;
         self.musing = !self.waiting && brain::might_muse(ctx);
         self.thought = None;
     }
@@ -264,16 +365,28 @@ impl Behavior for IdleBehavior {
     fn update(
         &mut self,
         ctx: &mut GameContext,
-        _character: &mut Character,
+        character: &mut Character,
         dt: f32,
     ) -> BehaviorState {
         self.elapsed += dt;
         self.pose_timer += dt;
-        if self.pose_timer >= self.pose_change_in {
+        // Nothing on its mind but how it sits, and for a while now. (Waiting
+        // for the player, it never looks about.)
+        let settled = self.watching.is_none() && (self.waiting || self.glances.settled());
+        if self.pose_timer >= self.pose_change_in
+            && settled
+            && self.elapsed + LAST_POSE_SECS <= self.duration
+        {
             self.pose_timer = 0.0;
             self.pose_change_in =
                 rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
             self.pick_new_pose(ctx);
+            self.glances.stop();
+        }
+        // Past its time it only finishes what it's looking at.
+        if self.elapsed < self.duration || !settled {
+            self.watch_critters(ctx, character, dt);
+            self.glance_about(ctx, dt);
         }
         if self.musing && self.elapsed >= MUSE_AFTER {
             if let Some(icon) = brain::muse(ctx) {
@@ -286,8 +399,8 @@ impl Behavior for IdleBehavior {
                 self.thought = None;
             }
         }
-        // It finishes its thought first.
-        if self.elapsed >= self.duration && self.thought.is_none() {
+        // It finishes its thought, and its look round, first.
+        if self.elapsed >= self.duration && settled && self.thought.is_none() {
             BehaviorState::Completed
         } else {
             BehaviorState::Running
@@ -308,9 +421,11 @@ impl Behavior for IdleBehavior {
     }
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
-        crate::behaviors::bewitched::maybe_transform(ctx)
+        crate::behaviors::crying::maybe_cry(ctx)
+            .or_else(|| crate::behaviors::bewitched::maybe_transform(ctx))
             .or_else(|| crate::behaviors::leaf_dive::maybe_dive(ctx))
             .or_else(|| crate::behaviors::critter_play::maybe_play_with_critter(ctx))
+            .or_else(|| crate::behaviors::looking_up::maybe_hear(ctx))
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {

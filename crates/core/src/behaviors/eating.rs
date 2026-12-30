@@ -18,6 +18,9 @@ use crate::{
 const FOOD_OFFSET_X: i32 = 34;
 const REJECTION_LOOK_DURATION: f32 = 4.5;
 const LOWER_DURATION: f32 = 1.0;
+/// Chance it looks up at the food coming down, and until how far down.
+const LOOK_UP_CHANCE: f32 = 0.5;
+const LOOK_UP_UNTIL: f32 = 0.6;
 const PAUSE_DURATION: f32 = 1.5;
 /// Chance a finished meal queues a post-meal groom (see self_grooming).
 const POST_MEAL_GROOM_CHANCE: f32 = 0.5;
@@ -117,7 +120,11 @@ impl Behavior for EatingBehavior {
             log!(Cat, "turns its nose up at it (fullness {:.0})", ctx.fullness);
         }
 
-        self.pose_id = PoseId::StandingSideHappy;
+        self.pose_id = if rand::rand_bool(&mut ctx.rng, LOOK_UP_CHANCE) {
+            PoseId::StandingSideUpAhead
+        } else {
+            PoseId::StandingSideHappy
+        };
 
         // Don't serve the meal on top of the scene's water bowl: if the food
         // would land on it, turn around so it lands on the other side.
@@ -141,6 +148,9 @@ impl Behavior for EatingBehavior {
         match self.phase {
             Phase::Lowering => {
                 self.food_y_progress = (self.phase_timer / LOWER_DURATION).min(1.0);
+                if self.food_y_progress >= LOOK_UP_UNTIL {
+                    self.pose_id = PoseId::StandingSideHappy;
+                }
                 if self.phase_timer >= LOWER_DURATION {
                     self.phase_timer = 0.0;
                     if self.rejecting {
@@ -153,7 +163,7 @@ impl Behavior for EatingBehavior {
                         self.pose_id = REJECTION_POSES[i];
                     } else {
                         self.phase = Phase::PreEating;
-                        self.pose_id = PoseId::LeaningForwardSideNeutral;
+                        self.pose_id = crate::behaviors::common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
                     }
                 }
             }
@@ -171,7 +181,7 @@ impl Behavior for EatingBehavior {
                     self.food_frame = n;
                     self.phase = Phase::PostEating;
                     self.phase_timer = 0.0;
-                    self.pose_id = PoseId::LeaningForwardSideNeutral;
+                    self.pose_id = crate::behaviors::common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
                 }
             }
             Phase::Rejecting => {

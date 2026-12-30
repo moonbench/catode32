@@ -165,7 +165,7 @@ impl Behavior for GreetingBehavior {
         // (visit greeting / proximity sniff). Falls back to an in-place sniff
         // when none was.
         self.spot = ctx.pending_greeting.take();
-        self.sniff_pose = PoseId::StandingSideSniffing;
+        self.sniff_pose = common::vary_down(&mut ctx.rng, PoseId::StandingSideSniffing);
         self.walker_accum = 0.0;
         self.phase_timer = 0.0;
         self.bubble_progress = 0.0;

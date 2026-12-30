@@ -25,6 +25,7 @@ const REJECTION_STAT_MULTIPLIER: f32 = 0.5;
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideNeutral2,
     PoseId::LayingSideBored,
+    PoseId::LayingSideIrked,
     PoseId::LayingSideAnnoyed,
     PoseId::LayingSideContent,
 ];
@@ -95,7 +96,7 @@ impl Behavior for BeingGroomedBehavior {
         self.phase_timer = 0.0;
         self.enjoy_duration = rand::rand_range_u32(&mut ctx.rng, 10, 30) as f32;
         let chance = Self::rejection_chance(ctx);
-        self.rejecting = rand::rand_f32(&mut ctx.rng) < chance;
+        self.rejecting = rand::rand_f32(&mut ctx.rng) < chance && !ctx.was_crying;
 
         if self.rejecting {
             // Skip straight to "enjoying" so the cat just lays there
@@ -104,7 +105,7 @@ impl Behavior for BeingGroomedBehavior {
             (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
         } else {
             self.phase = Phase::Accepting;
-            self.pose_id = PoseId::LeaningForwardSideNeutral;
+            self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
         }
     }
 

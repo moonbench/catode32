@@ -38,6 +38,8 @@ const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideBored,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideAnnoyed,
+    PoseId::SittingSideIrked,
+    PoseId::LayingSideIrked,
     PoseId::LayingSideAnnoyed,
     PoseId::LayingSideContent,
     PoseId::SittingLickingSideLickingLeg,
@@ -186,8 +188,13 @@ impl Game {
     }
 }
 
-/// The cat watches the game, cheers a hit, and grumbles at a miss.
-const WATCH_POSE: PoseId = PoseId::BeggingSideArmUp2;
+/// How the cat watches the game, picked each round: its paw, the player, or
+/// up at what they're doing. It cheers a hit, and grumbles at a miss.
+const WATCH_POSES: &[PoseId] = &[
+    PoseId::BeggingSideArmUp2,
+    PoseId::BeggingSideStare,
+    PoseId::BeggingSideUpAhead,
+];
 
 fn outcome_pose(outcome: Outcome) -> PoseId {
     match outcome {
@@ -282,7 +289,7 @@ impl TrainingBehavior {
         log!(Cat, "{:?} training done: {}/{}", self.kind, self.hits, self.rounds_done);
         self.phase = Phase::CoolingDown;
         self.phase_timer = 0.0;
-        self.pose_id = PoseId::SittingSideLookingDown;
+        self.pose_id = common::vary_down(&mut ctx.rng, PoseId::SittingSideLookingDown);
         self.cheer(ctx, character);
     }
 
@@ -356,7 +363,7 @@ impl Behavior for TrainingBehavior {
 
         self.phase = Phase::WarmingUp;
         self.game.start_round(0, &mut ctx.rng);
-        self.pose_id = WATCH_POSE;
+        self.pose_id = common::pick_pose(&mut ctx.rng, WATCH_POSES);
     }
 
     fn update(
@@ -421,7 +428,7 @@ impl Behavior for TrainingBehavior {
                     self.phase = Phase::Playing;
                     self.phase_timer = 0.0;
                     self.game.start_round(self.rounds_done, &mut ctx.rng);
-                    self.pose_id = WATCH_POSE;
+                    self.pose_id = common::pick_pose(&mut ctx.rng, WATCH_POSES);
                 }
             }
             _ => {}

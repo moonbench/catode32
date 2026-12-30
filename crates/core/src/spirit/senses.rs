@@ -477,7 +477,8 @@ pub fn behavior(id: BehaviorId) -> Option<Sense> {
         | BehaviorId::Sulking
         | BehaviorId::Hiding
         | BehaviorId::Pacing
-        | BehaviorId::StormingOff => Some(Sense::SelfCare),
+        | BehaviorId::StormingOff
+        | BehaviorId::Crying => Some(Sense::SelfCare),
         BehaviorId::Eating
         | BehaviorId::Sleeping
         | BehaviorId::Drinking
@@ -489,7 +490,8 @@ pub fn behavior(id: BehaviorId) -> Option<Sense> {
         | BehaviorId::Puzzled
         | BehaviorId::Meandering
         | BehaviorId::Chattering
-        | BehaviorId::Hearing => Some(Sense::Higher),
+        | BehaviorId::Hearing
+        | BehaviorId::LookingUp => Some(Sense::Higher),
         // On the way somewhere, or something done to it.
         BehaviorId::Idle
         | BehaviorId::GoTo

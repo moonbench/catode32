@@ -1,5 +1,5 @@
 use crate::{
-    assets::character::PoseId,
+    assets::character::{Look, LookKind, PoseId, ALL_POSES},
     behavior::{BehaviorId, NextBehavior},
     context::{GameContext, StatId},
     entities::character::Character,
@@ -53,7 +53,6 @@ pub const NEUTRAL_POSES: &[PoseId] = &[
     PoseId::SittingSideNeutral,
     PoseId::SittingSideLookingDown,
     PoseId::SittingForwardNeutral,
-    PoseId::SittingForwardSleepy,
     PoseId::SittingForwardContent,
     PoseId::SittingSillySideNeutral,
     PoseId::StandingSideNeutral,
@@ -99,6 +98,286 @@ pub fn maybe_wrap_tail(rng: &mut u32, pose: PoseId) -> PoseId {
     }
 }
 
+/// Chance that a neutral side pose is shown with its other eyes, which look
+/// a little unhappy: rare when nothing's wrong, more when the cat is hungry,
+/// bored or sleepy, by how many of those it is (0 to 3).
+const OTHER_EYES_CHANCE: [f32; 4] = [0.02, 0.10, 0.125, 0.15];
+/// Fullness, fulfillment or energy under this counts as hungry, bored or
+/// sleepy.
+const OTHER_EYES_BELOW: f32 = 40.0;
+
+/// `pose`, or sometimes the same pose with its other neutral eyes
+/// (`PoseId::other_eyes`). Like `maybe_wrap_tail`, it rolls on top of a
+/// pick; call it first, so either look can have its tail wrapped.
+pub fn maybe_other_eyes(ctx: &mut GameContext, pose: PoseId) -> PoseId {
+    let Some(other) = pose.other_eyes() else {
+        return pose;
+    };
+    let wants = [ctx.fullness, ctx.fulfillment, ctx.energy]
+        .iter()
+        .filter(|v| **v < OTHER_EYES_BELOW)
+        .count();
+    if rand::rand_bool(&mut ctx.rng, OTHER_EYES_CHANCE[wants]) {
+        other
+    } else {
+        pose
+    }
+}
+
+/// Chance that a pose looking down is shown with its other eyes.
+const OTHER_DOWN_CHANCE: f32 = 0.4;
+
+/// `pose`, or sometimes the same pose with its other looking-down eyes
+/// (`PoseId::other_down`). Like `maybe_wrap_tail`, it rolls on top of a
+/// pick; call it first, so either look can have its tail wrapped.
+pub fn vary_down(rng: &mut u32, pose: PoseId) -> PoseId {
+    match pose.other_down() {
+        Some(other) if rand::rand_bool(rng, OTHER_DOWN_CHANCE) => other,
+        _ => pose,
+    }
+}
+
+/// How long the eyes rest on one spot while looking about, and how often
+/// they're straight ahead.
+const SCAN_MIN_SECS: f32 = 1.0;
+const SCAN_MAX_SECS: f32 = 3.5;
+const SCAN_STRAIGHT: f32 = 0.4;
+
+/// Straight, ahead and back, in one kind of eyes (`LookKind`).
+type ScanLooks = [Option<Look>; 3];
+const ROOM_LOOKS: ScanLooks = [None, Some(Look::Ahead), Some(Look::Back)];
+const DOWN_LOOKS: ScanLooks = [Some(Look::Down), Some(Look::DownAhead), Some(Look::DownBack)];
+const LOW_LOOKS: ScanLooks = [Some(Look::Low), Some(Look::LowAhead), Some(Look::LowBack)];
+
+/// Eyes wandering over the floor or about the room. They stay in one kind of
+/// eyes throughout, only changing which way they look.
+pub struct Scan {
+    /// Not picked yet for a scan of the floor, which has two kinds.
+    looks: Option<ScanLooks>,
+    look: Option<Look>,
+    left: f32,
+}
+
+impl Scan {
+    /// Over the floor: down, ahead and back.
+    pub const fn floor() -> Self {
+        Self { looks: None, look: None, left: 0.0 }
+    }
+
+    /// About the room: ahead and back.
+    pub const fn room() -> Self {
+        Self { looks: Some(ROOM_LOOKS), look: None, left: 0.0 }
+    }
+
+    pub fn update(&mut self, rng: &mut u32, base: PoseId, dt: f32) -> PoseId {
+        let looks = *self.looks.get_or_insert_with(|| {
+            if rand::rand_bool(rng, LOW_EYES_CHANCE) { LOW_LOOKS } else { DOWN_LOOKS }
+        });
+        self.left -= dt;
+        if self.left <= 0.0 {
+            self.left = rand::rand_range_f32(rng, SCAN_MIN_SECS, SCAN_MAX_SECS);
+            self.look = if rand::rand_bool(rng, SCAN_STRAIGHT) {
+                looks[0]
+            } else {
+                looks[rand::rand_range_u32(rng, 1, 2) as usize]
+            };
+        }
+        self.look.and_then(|l| base.looking(l)).unwrap_or(base)
+    }
+}
+
+/// Looking about at nothing much: the chance a second, for how long, and how
+/// often it's about the room rather than over the floor.
+const GLANCE_RATE: f32 = 0.04;
+const GLANCE_MIN_SECS: f32 = 4.0;
+const GLANCE_MAX_SECS: f32 = 9.0;
+const GLANCE_ROOM: f32 = 0.6;
+/// How often a cat facing out looks at the player instead, if it stares.
+const GLANCE_STARE: f32 = 0.35;
+/// How long the pose shows as it is before or between glances, so a new
+/// face isn't gone again in a moment.
+const GLANCE_REST_SECS: f32 = 5.0;
+
+/// A cat sitting or lying about, now and then looking around itself.
+#[derive(Default)]
+pub struct Glances {
+    /// Looking about, or with no scan, staring at the player.
+    now: Option<(Option<Scan>, f32)>,
+    /// Seconds since it last was, or since the pose changed.
+    rested: f32,
+    stares: bool,
+}
+
+impl Glances {
+    /// Glances that, from a pose facing out, are sometimes a stare at the
+    /// player.
+    pub fn with_stares() -> Self {
+        Self { stares: true, ..Self::default() }
+    }
+
+    /// The pose has shown as it is for long enough to change it.
+    pub fn settled(&self) -> bool {
+        self.now.is_none() && self.rested >= GLANCE_REST_SECS
+    }
+
+    /// Stop looking about: the pose is new, or something else has its eye.
+    pub fn stop(&mut self) {
+        self.now = None;
+        self.rested = 0.0;
+    }
+
+    /// `base`, with its eyes where they are now.
+    pub fn update(&mut self, rng: &mut u32, base: PoseId, dt: f32) -> PoseId {
+        if let Some((scan, left)) = &mut self.now {
+            *left -= dt;
+            if *left > 0.0 {
+                return match scan {
+                    Some(scan) => scan.update(rng, base, dt),
+                    None => base.looking(Look::Player).unwrap_or(base),
+                };
+            }
+            self.stop();
+            return base;
+        }
+        self.rested += dt;
+        if !self.settled() {
+            return base;
+        }
+        let room = base.looking(Look::Ahead).is_some();
+        let floor = base.looking(Look::Down).is_some();
+        if (room || floor) && rand::rand_bool(rng, GLANCE_RATE * dt) {
+            let stare = self.stares && base.looks_out() && rand::rand_bool(rng, GLANCE_STARE);
+            // Its other neutral eyes can't look aside: the plain ones would
+            // come and go.
+            let other = ALL_POSES
+                .iter()
+                .filter_map(|p| p.other_eyes())
+                .any(|p| p == base || p.tail_wrapped() == Some(base));
+            let room = room && (!floor || (!other && rand::rand_bool(rng, GLANCE_ROOM)));
+            let secs = rand::rand_range_f32(rng, GLANCE_MIN_SECS, GLANCE_MAX_SECS);
+            let scan = if room { Scan::room() } else { Scan::floor() };
+            self.now = Some(((!stare).then_some(scan), secs));
+        }
+        base
+    }
+}
+
+/// The eyes of a side pose: how far in front of the cat's `pos.x`, and how
+/// high above the floor.
+const EYES_AHEAD: i32 = 12;
+const EYES_HEIGHT: i32 = 26;
+/// Height above the floor from which something is worth looking up at.
+pub const LOOK_UP_FROM: i32 = 34;
+/// Height above the floor under which it's worth looking down at.
+pub const LOOK_DOWN_UNDER: i32 = 18;
+/// How far either side of the eyes counts as straight down.
+const DOWN_SPAN: i32 = 14;
+/// How far off something low has to be before the eyes are about level on it.
+const FAR_SPAN: i32 = 42;
+/// Facing out, how far to either side something up or level has to be to look
+/// that way.
+const OUT_SPAN: i32 = 10;
+/// Chance of following things on the floor with the lower eyes.
+const LOW_EYES_CHANCE: f32 = 0.5;
+/// Shortest a look is held, so the eyes don't flicker after a thing that
+/// bobs about.
+const LOOK_HOLD_SECS: f32 = 0.8;
+/// Shortest one kind of eyes is held before another (`LookKind`).
+const KIND_HOLD_SECS: f32 = 2.0;
+
+/// Eyes following something in the air or on the floor, by swapping the
+/// pose's eyes (`PoseId::looking`).
+#[derive(Default)]
+pub struct Gaze {
+    /// Follow low things with the lower eyes.
+    low: bool,
+    shown: Option<(PoseId, LookKind)>,
+    held: f32,
+    kind_held: f32,
+}
+
+impl Gaze {
+    /// Starting to watch something, with either set of looking-down eyes.
+    pub fn new(rng: &mut u32) -> Self {
+        Self { low: rand::rand_bool(rng, LOW_EYES_CHANCE), ..Self::default() }
+    }
+
+    /// The kind of eyes shown has been held long enough to stop watching.
+    pub fn settled(&self) -> bool {
+        self.kind_held >= KIND_HOLD_SECS
+    }
+
+    /// Nothing to follow any more: the eyes stay put for `dt`.
+    pub fn linger(&mut self, dt: f32) {
+        self.held += dt;
+        self.kind_held += dt;
+    }
+
+    /// `base` looking at something `ahead` px in front of the cat (negative
+    /// behind it) and `height` px above its floor. Something right under its
+    /// nose level with the eyes, and poses that can't look that way, get
+    /// `base` itself.
+    pub fn follow(&mut self, base: PoseId, ahead: i32, height: i32, dt: f32) -> PoseId {
+        self.linger(dt);
+        // Sitting facing out, the head is right over its feet.
+        let eyes = if base == PoseId::SittingForwardOut { 0 } else { EYES_AHEAD };
+        let off = ahead - eyes;
+        let level = (LOOK_DOWN_UNDER..LOOK_UP_FROM).contains(&height);
+        let look = if base.looks_out() && height >= LOOK_DOWN_UNDER {
+            let up = height >= LOOK_UP_FROM;
+            // The higher it is, the further off before it's to one side.
+            let span = OUT_SPAN.max((height - EYES_HEIGHT) / 2);
+            match (off.abs() < span, off > 0) {
+                (true, _) => up.then_some(Look::Up),
+                (_, true) => Some(if up { Look::UpAhead } else { Look::Ahead }),
+                (_, false) => Some(if up { Look::UpBack } else { Look::Back }),
+            }
+        } else if height >= LOOK_UP_FROM {
+            Some(if off > (height - EYES_HEIGHT) / 2 { Look::UpAhead } else { Look::Up })
+        } else if off > FAR_SPAN || (level && off > DOWN_SPAN) {
+            Some(Look::Ahead)
+        } else if off < -FAR_SPAN || (level && off < -DOWN_SPAN) {
+            Some(Look::Back)
+        } else if level {
+            None
+        } else {
+            let [down, front, back] = if self.low {
+                [Look::Low, Look::LowAhead, Look::LowBack]
+            } else {
+                [Look::Down, Look::DownAhead, Look::DownBack]
+            };
+            Some(if off > DOWN_SPAN {
+                front
+            } else if off < -DOWN_SPAN {
+                back
+            } else {
+                down
+            })
+        };
+        let look = look.filter(|&l| base.looking(l).is_some());
+        let want = look.and_then(|l| base.looking(l)).unwrap_or(base);
+        let kind = LookKind::of(look);
+        if let Some((shown, shown_kind)) = self.shown {
+            let too_soon = self.held < LOOK_HOLD_SECS
+                || (kind != shown_kind && self.kind_held < KIND_HOLD_SECS);
+            if shown == want || too_soon {
+                return shown;
+            }
+            if kind != shown_kind {
+                self.kind_held = 0.0;
+            }
+        }
+        self.shown = Some((want, kind));
+        self.held = 0.0;
+        want
+    }
+}
+
+/// How far in front of the cat `x` is, negative behind it.
+pub fn ahead_of(character: &Character, x: i32) -> i32 {
+    (x - character.pos.x) * if character.mirror_h { 1 } else { -1 }
+}
+
 /// Where a walk ends: sitting down aloof, or staying on its feet.
 pub fn aloof_stop(rng: &mut u32) -> PoseId {
     if rand::rand_bool(rng, 0.5) {
@@ -120,7 +399,8 @@ const STORM_OFF_CHANCE: f32 = 0.5;
 pub fn refusal(ctx: &mut GameContext, calm: &[PoseId]) -> (PoseId, bool) {
     let upset = crate::behaviors::idle::mood(ctx) == crate::behaviors::idle::Mood::Upset;
     if !upset || ctx.sickness >= 2.0 {
-        return (pick_pose(&mut ctx.rng, calm), false);
+        let pose = pick_pose(&mut ctx.rng, calm);
+        return (vary_down(&mut ctx.rng, pose), false);
     }
     if ctx.perch.is_none() && rand::rand_bool(&mut ctx.rng, STORM_OFF_CHANCE) {
         (PoseId::StandingSideAnnoyed, true)

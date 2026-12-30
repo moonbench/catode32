@@ -396,6 +396,7 @@ pub struct PurrimeterScene {
     options_menu: Menu<PurrimeterAction>,
     menu_active: bool,
     character: Character,
+    eyes: minigame::WanderingEyes,
     result_popup: Popup,
 
     level: u32,
@@ -431,6 +432,7 @@ impl PurrimeterScene {
             options_menu: Menu::new(OPTIONS_ITEMS),
             menu_active: false,
             character: Character::new(Point::new(104, 63)),
+            eyes: minigame::WanderingEyes::new(),
             result_popup: Popup::new(14, 0, 100, 40),
 
             level: 1,
@@ -966,6 +968,11 @@ impl Scene for PurrimeterScene {
             return None;
         }
 
+        if matches!(self.state, State::PlayerTurn | State::PetTurn) {
+            let players_go = self.state == State::PlayerTurn;
+            let pose = self.eyes.update(&mut ctx.rng, PoseId::LayingSideNeutral, players_go, dt);
+            self.character.set_pose(pose);
+        }
         self.character.animate(dt);
         self.blink_timer = (self.blink_timer + dt) % (2.0 * BLINK_HALF);
         self.last_pet_timer += dt;

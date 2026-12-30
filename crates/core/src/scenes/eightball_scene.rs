@@ -115,6 +115,7 @@ pub struct EightBallScene {
     state: State,
     jitter: (i32, i32),
     character: Character,
+    eyes: super::minigame::WanderingEyes,
     options_menu: Menu<EightBallAction>,
     menu_active: bool,
 }
@@ -143,6 +144,7 @@ impl EightBallScene {
             state: State::Idle,
             jitter: (0, 0),
             character: Character::new(Point::new(CAT_X, 63)),
+            eyes: super::minigame::WanderingEyes::new(),
             options_menu: Menu::new(OPTIONS_ITEMS),
             menu_active: false,
         }
@@ -251,7 +253,10 @@ impl Scene for EightBallScene {
         }
 
         match self.state {
-            State::Idle => {}
+            State::Idle => {
+                let pose = self.eyes.update(&mut ctx.rng, PoseId::SittingSideNeutral, true, dt);
+                self.character.set_pose(pose);
+            }
             State::Shaking { left } => {
                 let left = left - dt;
                 if left <= 0.0 {

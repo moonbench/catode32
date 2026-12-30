@@ -25,6 +25,7 @@ const SICK_POSES: &[PoseId] = &[PoseId::LayingSideSulking, PoseId::LayingSideSul
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideNeutral2,
     PoseId::LayingSideBored,
+    PoseId::LayingSideIrked,
     PoseId::LayingSideAnnoyed,
     PoseId::LayingSideContent,
 ];
@@ -115,7 +116,7 @@ impl Behavior for AffectionBehavior {
         self.phase_timer = 0.0;
 
         let chance = Self::rejection_chance(ctx);
-        self.rejecting = rand::rand_f32(&mut ctx.rng) < chance;
+        self.rejecting = rand::rand_f32(&mut ctx.rng) < chance && !ctx.was_crying;
         self.sick = ctx.sickness >= 2.0;
 
         self.storm = false;

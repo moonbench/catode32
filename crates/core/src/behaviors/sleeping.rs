@@ -132,7 +132,8 @@ impl Behavior for SleepingBehavior {
         self.rest_pending = 0.0;
         self.wake_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 10.0);
         self.sleep_pose = common::pick_sleep_pose(ctx, SLEEP_POSES);
-        self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, PoseId::SittingSideLookingDown);
+        let pose = common::vary_down(&mut ctx.rng, PoseId::SittingSideLookingDown);
+        self.pose_id = common::maybe_wrap_tail(&mut ctx.rng, pose);
     }
 
     fn update(
@@ -147,7 +148,7 @@ impl Behavior for SleepingBehavior {
             Phase::Considering if self.phase_timer >= self.considering_duration => {
                 self.phase = Phase::Settling;
                 self.phase_timer = 0.0;
-                self.pose_id = PoseId::LeaningForwardSideNeutral;
+                self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
             }
             Phase::Settling if self.phase_timer >= self.settle_duration => {
                 self.phase = Phase::Sleeping;

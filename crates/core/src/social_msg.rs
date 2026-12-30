@@ -49,22 +49,18 @@ pub const TAG_VBYE: [u8; 4] = *b"vbye";
 /// that missed the `vok` takes this as the answer.
 pub const TAG_VWAIT: [u8; 4] = *b"vwt ";
 /// Visitor state heartbeat. Body shape:
-///   `[x_lo, x_hi, pose_idx, mirror, vx_q2, room, moves, accessory]`
-/// where `x` is a little-endian i16, `pose_idx` is the index into
-/// [`ALL_POSES`], `mirror` is 0/1, and `vx_q2` is an i8 storing
+///   `[x_lo, x_hi, pose_lo, pose_hi, mirror, vx_q2, room, moves, accessory]`
+/// where `x` is a little-endian i16, `pose` is a little-endian u16
+/// index into [`ALL_POSES`], `mirror` is 0/1, and `vx_q2` is an i8 storing
 /// `vx * 2.0` (so range +/-63.5 px/s, enough for a zooming cat).
 /// `room` is the sender's room (see [`scene_id_to_wire`]; 0xFF for
 /// none) and `moves` its room-move count, which keep the two pets in
 /// the same room (see [`crate::room_sync`]). `accessory` is what the
-/// cat is wearing ([`AccessoryId::id`]; 0xFF for nothing). Firmware
-/// before accessories sends the first seven bytes only, read as wearing
-/// nothing; it ignores the eighth.
+/// cat is wearing ([`AccessoryId::id`]; 0xFF for nothing).
 pub const TAG_VST: [u8; 4] = *b"vst ";
 
-/// Wire size of the `vst ` body we send, after the 4-byte tag.
-pub const VST_BODY_LEN: usize = 8;
-/// Shortest `vst ` body accepted (from firmware before accessories).
-const VST_BODY_MIN_LEN: usize = 7;
+/// Wire size of the `vst ` body, after the 4-byte tag.
+pub const VST_BODY_LEN: usize = 9;
 /// `accessory` byte for "wearing nothing".
 const NO_ACCESSORY: u8 = 0xFF;
 /// `room` byte for "not in a room".
@@ -359,24 +355,24 @@ pub fn matches_tag(tag: [u8; 4], data: &[u8]) -> bool {
     data.len() >= 4 && data[0..4] == tag
 }
 
-/// Map a [`PoseId`] to the byte we put on the wire (the index into
+/// Map a [`PoseId`] to the number we put on the wire (the index into
 /// [`ALL_POSES`]). Returns 0 (which is `SittingSideNeutral`) if the
 /// pose somehow isn't in the array; that shouldn't happen but a
 /// sane default beats panicking on a broadcast hot path.
-pub fn pose_to_wire(pose: PoseId) -> u8 {
+pub fn pose_to_wire(pose: PoseId) -> u16 {
     ALL_POSES
         .iter()
         .position(|p| *p == pose)
-        .unwrap_or(0) as u8
+        .unwrap_or(0) as u16
 }
 
-/// Inverse of [`pose_to_wire`]. Out-of-range bytes fall back to
+/// Inverse of [`pose_to_wire`]. Out-of-range numbers fall back to
 /// [`PoseId::SittingSideNeutral`].
-pub fn pose_from_wire(b: u8) -> PoseId {
-    *ALL_POSES.get(b as usize).unwrap_or(&PoseId::SittingSideNeutral)
+pub fn pose_from_wire(id: u16) -> PoseId {
+    *ALL_POSES.get(id as usize).unwrap_or(&PoseId::SittingSideNeutral)
 }
 
-/// Encode a `vst ` frame: tag + i16-LE x + u8 pose index + u8 mirror
+/// Encode a `vst ` frame: tag + i16-LE x + u16-LE pose index + u8 mirror
 /// + i8 quantized vx + u8 room + u8 move count + u8 accessory.
 pub fn encode_vst(
     x: i32,
@@ -391,15 +387,15 @@ pub fn encode_vst(
     buf[0..4].copy_from_slice(&TAG_VST);
     let x_i16 = x.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
     buf[4..6].copy_from_slice(&x_i16.to_le_bytes());
-    buf[6] = pose_to_wire(pose);
-    buf[7] = if mirror { 1 } else { 0 };
+    buf[6..8].copy_from_slice(&pose_to_wire(pose).to_le_bytes());
+    buf[8] = if mirror { 1 } else { 0 };
     // Quantize vx to i8 with 0.5 px/s precision. Saturating cast
     // means very fast cats just clamp to the rails, which is fine.
     let vx_q2 = (vx * 2.0).round().clamp(i8::MIN as f32, i8::MAX as f32) as i8;
-    buf[8] = vx_q2 as u8;
-    buf[9] = room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
-    buf[10] = moves;
-    buf[11] = accessory.map(AccessoryId::id).unwrap_or(NO_ACCESSORY);
+    buf[9] = vx_q2 as u8;
+    buf[10] = room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
+    buf[11] = moves;
+    buf[12] = accessory.map(AccessoryId::id).unwrap_or(NO_ACCESSORY);
     buf
 }
 
@@ -411,7 +407,7 @@ pub fn vst_stopped(frame: &[u8]) -> Option<[u8; 4 + VST_BODY_LEN]> {
     }
     let mut buf = [0u8; 4 + VST_BODY_LEN];
     buf.copy_from_slice(frame);
-    buf[8] = 0;
+    buf[9] = 0;
     Some(buf)
 }
 
@@ -431,22 +427,22 @@ pub struct DecodedVst {
 /// Decode a `vst ` frame. Returns `None` on a tag mismatch or short
 /// buffer.
 pub fn decode_vst(data: &[u8]) -> Option<DecodedVst> {
-    if data.len() < 4 + VST_BODY_MIN_LEN || data[0..4] != TAG_VST {
+    if data.len() < 4 + VST_BODY_LEN || data[0..4] != TAG_VST {
         return None;
     }
     let x = i16::from_le_bytes([data[4], data[5]]) as i32;
-    let pose = pose_from_wire(data[6]);
-    let mirror = data[7] != 0;
-    let vx_q2 = data[8] as i8;
+    let pose = pose_from_wire(u16::from_le_bytes([data[6], data[7]]));
+    let mirror = data[8] != 0;
+    let vx_q2 = data[9] as i8;
     let vx = vx_q2 as f32 / 2.0;
     Some(DecodedVst {
         x,
         pose,
         mirror,
         vx,
-        room: scene_id_from_wire(data[9]),
-        moves: data[10],
-        accessory: data.get(11).copied().and_then(AccessoryId::from_id),
+        room: scene_id_from_wire(data[10]),
+        moves: data[11],
+        accessory: AccessoryId::from_id(data[12]),
     })
 }
 
@@ -513,6 +509,8 @@ wire_enum_option! {
     StormingOff   => 38,
     Puzzled       => 39,
     Litterbox     => 40,
+    LookingUp     => 41,
+    Crying        => 42,
 }
 
 /// Encode a `venv` frame.
@@ -843,6 +841,9 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 ///    room: with one of them, the pets don't wander there or invite each
 ///    other in (their pet would stay behind).
 /// 5. There's a study. As with the bathroom, still plays with the rest.
+/// 6. `vst ` sends the pose as two bytes, for more than 256 poses, which
+///    moves everything after it. Pets before 6 would misread it, so it
+///    plays only with 6 and later.
 ///
 /// `venv` later grew again, to carry the host's holidays and year, without
 /// a bump: older pets read only the bytes they know, and a guest shows no
@@ -851,7 +852,7 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// those bits clear (the guest shows neither), older guests never look.
 /// So too whether the host's litterbox smells. Birds in the host's sky
 /// (`vbd `) needed no bump either: older guests ignore them.
-pub const PLAYDATE_PROTOCOL: u8 = 5;
+pub const PLAYDATE_PROTOCOL: u8 = 6;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;
 /// The first protocol that knows the bathroom.
@@ -861,7 +862,7 @@ pub const STUDY_PROTOCOL: u8 = 5;
 /// The oldest protocol we can still play with. Raise it, noting why
 /// above, when a change leaves older pets unable to play with this one;
 /// they're then told they need an update.
-pub const MIN_PEER_PROTOCOL: u8 = 1;
+pub const MIN_PEER_PROTOCOL: u8 = 6;
 
 /// A pet's playdate version, from its `ver ` frames.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
