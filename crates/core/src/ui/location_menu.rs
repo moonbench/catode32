@@ -395,6 +395,7 @@ fn scene_label(s: SceneId) -> &'static str {
         SceneId::Treehouse => t!("To Treehouse"),
         SceneId::Garage => t!("To Garage"),
         SceneId::Bathroom => t!("To Bathroom"),
+        SceneId::Study => t!("To Study"),
         _ => "To ???",
     }
 }
@@ -415,6 +416,7 @@ const PLANTABLE_SCENES: &[SceneId] = &[
     SceneId::Treehouse,
     SceneId::Garage,
     SceneId::Bathroom,
+    SceneId::Study,
 ];
 
 fn build_page(

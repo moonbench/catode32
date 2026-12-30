@@ -785,6 +785,7 @@ wire_enum_subset_option! {
     VacationAquarium => 8,
     VacationBeach    => 9,
     Bathroom         => 10,
+    Study            => 11,
 }
 
 pub fn decode_vse(data: &[u8]) -> Option<DecodedVse> {
@@ -839,6 +840,7 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// 4. There's a bathroom. Still plays with the rest, which don't know the
 ///    room: with one of them, the pets don't wander there or invite each
 ///    other in (their pet would stay behind).
+/// 5. There's a study. As with the bathroom, still plays with the rest.
 ///
 /// `venv` later grew again, to carry the host's holidays and year, without
 /// a bump: older pets read only the bytes they know, and a guest shows no
@@ -847,11 +849,13 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// those bits clear (the guest shows neither), older guests never look.
 /// So too whether the host's litterbox smells. Birds in the host's sky
 /// (`vbd `) needed no bump either: older guests ignore them.
-pub const PLAYDATE_PROTOCOL: u8 = 4;
+pub const PLAYDATE_PROTOCOL: u8 = 5;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;
 /// The first protocol that knows the bathroom.
 pub const BATHROOM_PROTOCOL: u8 = 4;
+/// The first protocol that knows the study.
+pub const STUDY_PROTOCOL: u8 = 5;
 /// The oldest protocol we can still play with. Raise it, noting why
 /// above, when a change leaves older pets unable to play with this one;
 /// they're then told they need an update.

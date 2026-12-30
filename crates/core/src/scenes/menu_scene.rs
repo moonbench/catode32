@@ -30,6 +30,7 @@ const LOCATIONS: &[MenuItem<MenuAction>] = &[
     MenuItem { label: t!("Bedroom"),     icon: Some(icons::HOUSE), submenu: None, action: Some(Go(SceneId::Bedroom)),   confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Kitchen"),     icon: Some(icons::MEAL),  submenu: None, action: Some(Go(SceneId::Kitchen)),   confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Bathroom"),    icon: Some(icons::CLEANLINESS), submenu: None, action: Some(Go(SceneId::Bathroom)), confirm: None, confirm_on_vacation: END_VAC },
+    MenuItem { label: t!("Study"),       icon: Some(icons::HOUSE), submenu: None, action: Some(Go(SceneId::Study)),     confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Outside"),     icon: Some(icons::SUN),   submenu: None, action: Some(Go(SceneId::Outside)),   confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Treehouse"),   icon: Some(icons::TREES), submenu: None, action: Some(Go(SceneId::Treehouse)), confirm: None, confirm_on_vacation: END_VAC },
     MenuItem { label: t!("Garage"),      icon: Some(icons::GARAGE), submenu: None, action: Some(Go(SceneId::Garage)),    confirm: None, confirm_on_vacation: END_VAC },

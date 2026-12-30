@@ -89,6 +89,7 @@ Within your pet's home there are a few different spaces for them to hang out.
 - Bedroom
 - Kitchen
 - Bathroom
+- Study
 - Outside (Back yard)
 - Treehouse
 

@@ -3541,6 +3541,31 @@ impl PoseId {
         }
     }
 
+    /// Lying down side on, awake or asleep: longer than sitting, with the
+    /// head and paws reaching out in front.
+    pub fn lying(self) -> bool {
+        use PoseId::*;
+        matches!(
+            self,
+            LayingSideNeutral
+                | LayingSideNeutral2
+                | LayingSideAnnoyed
+                | LayingSideHappy
+                | LayingSideAloof
+                | LayingSideAngry
+                | LayingSideBored
+                | LayingSideContent
+                | LayingSideBliss
+                | LayingSideSulking
+                | LayingSideSulking2
+                | LayingSideSick
+                | SleepingSideSploot
+                | SleepingSideModest
+                | SleepingSideCrossed
+                | SleepingSideCurled
+        )
+    }
+
     /// The same side sit with the tail wrapped around the feet, for the
     /// poses that have one.
     pub fn tail_wrapped(self) -> Option<PoseId> {

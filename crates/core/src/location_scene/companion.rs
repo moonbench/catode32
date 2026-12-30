@@ -98,9 +98,9 @@ impl OtherPet {
         }
     }
 
-    fn draw(&self, renderer: &mut Renderer, camera_x: i32) {
+    fn draw(&self, renderer: &mut Renderer, camera_x: i32, raise: i32) {
         match self {
-            OtherPet::Remote(v) => v.draw(renderer, camera_x),
+            OtherPet::Remote(v) => v.draw(renderer, camera_x, raise),
             OtherPet::Park(c) => c.draw(renderer, camera_x),
         }
     }
@@ -226,6 +226,20 @@ impl LocationScene {
             Some(OtherPet::Remote(_)) => self.peer_here(ctx),
             None => false,
         }
+    }
+
+    /// The other pet is asleep in the cat bed, going by where it lies.
+    fn other_in_cat_bed(&self, ctx: &GameContext) -> bool {
+        let Some(other) = self.other.as_ref().filter(|_| self.other_shown(ctx)) else {
+            return false;
+        };
+        matches!(self.peer_behavior, Some(BehaviorId::Sleeping | BehaviorId::Napping))
+            && ctx.cat_bed_x.is_some_and(|bx| (other.x() - bx).abs() < 8)
+    }
+
+    /// Someone is asleep in the cat bed, so its near side goes over them.
+    pub fn cat_bed_taken(&self, ctx: &GameContext) -> bool {
+        ctx.in_cat_bed || self.other_in_cat_bed(ctx)
     }
 
     /// The other pet is to be drawn.
@@ -599,7 +613,8 @@ impl LocationScene {
         let Some(other) = self.other.as_ref().filter(|_| self.other_shown(ctx)) else {
             return;
         };
-        other.draw(renderer, camera_offset);
+        let raise = if self.other_in_cat_bed(ctx) { ctx.cat_bed_raise } else { 0 };
+        other.draw(renderer, camera_offset, raise);
         if let Some(b) = self.visitor_bubble {
             let progress = if b.max > 0.0 { 1.0 - b.remaining / b.max } else { 0.0 };
             bubble::draw_above_char(renderer, b.icon, other.x() - camera_offset, other.y(), progress, other.mirror_h());

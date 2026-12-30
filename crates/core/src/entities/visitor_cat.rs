@@ -115,8 +115,9 @@ impl VisitorCat {
         self.anim.update(self.pose_id.data(), dt);
     }
 
-    pub fn draw(&self, renderer: &mut Renderer, camera_x: i32) {
-        let screen_pos = Point::new(self.pos.x - camera_x, self.pos.y);
+    /// Drawn `raise` pixels up from where it stands.
+    pub fn draw(&self, renderer: &mut Renderer, camera_x: i32, raise: i32) {
+        let screen_pos = Point::new(self.pos.x - camera_x, self.pos.y - raise);
         draw_pose(
             renderer,
             self.pose_id.data(),

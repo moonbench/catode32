@@ -86,5 +86,7 @@ pub fn draw_window_cold(renderer: &mut Renderer, temp: f32, win_sx: i32, win_y: 
         let mirrored = SpriteOpts { mirror_h: true, ..Default::default() };
         renderer.draw_sprite(s, Point::new(right + 1 - s.width as i32, y), mirrored);
     }
-    draw_icicles(renderer, temp, left, (win_y + 1).max(0), WINDOW_ICICLES);
+    // Only the ones that fit across this window's glass.
+    let fits = WINDOW_ICICLES.iter().take_while(|i| left + i.x as i32 + 3 <= right).count();
+    draw_icicles(renderer, temp, left, (win_y + 1).max(0), &WINDOW_ICICLES[..fits]);
 }

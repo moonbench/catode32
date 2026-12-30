@@ -306,6 +306,7 @@ pub(crate) fn scene_id(s: SceneId) -> u8 {
         SceneId::Treehouse => 4,
         SceneId::Garage => 5,
         SceneId::Bathroom => 6,
+        SceneId::Study => 7,
         // Inside, and anything that isn't a room.
         _ => 0,
     }
@@ -320,6 +321,7 @@ pub(crate) fn scene_from_id(v: u8) -> Option<SceneId> {
         4 => SceneId::Treehouse,
         5 => SceneId::Garage,
         6 => SceneId::Bathroom,
+        7 => SceneId::Study,
         _ => return None,
     })
 }

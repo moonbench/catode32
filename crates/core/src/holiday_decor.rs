@@ -228,12 +228,12 @@ impl RoomDecor {
 }
 
 /// How far a floor's decorations' left edges may go (`x_max: 0` is as far
-/// as its layer pans).
+/// as its layer pans, in a room with the usual background).
 fn floor_x_max(floor: &PlantSurface, world_width: i32) -> i32 {
     if floor.x_max != 0 {
         return floor.x_max;
     }
-    let p = floor.layer.parallax();
+    let p = crate::environment::PARALLAX[floor.layer.to_env() as usize];
     (128.0 * (1.0 - p) + world_width as f32 * p) as i32
 }
 

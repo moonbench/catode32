@@ -5,6 +5,7 @@
 use catode32_core::{
     assets::plants::PotKind,
     context::GameContext,
+    environment::Environment,
     gardening_ui::{rehome_stranded_plants, PlantSurface},
     led::Led,
     plant_system::{get_plant, place_empty_pot, PlantLayer},
@@ -31,7 +32,7 @@ fn a_plant_follows_its_shelf_to_another_layer() {
     let mut ctx = ctx();
     let id = place_empty_pot(&mut ctx, SceneId::Garage, PlantLayer::Midground, 50, 36, PotKind::Small).unwrap();
 
-    rehome_stranded_plants(&mut ctx, SceneId::Garage, SURFACES, WORLD_W);
+    rehome_stranded_plants(&mut ctx, SceneId::Garage, SURFACES, &Environment::new(WORLD_W));
 
     let p = get_plant(&ctx, id).unwrap();
     assert_eq!((p.layer, p.x, p.y_snap), (PlantLayer::Background, 50, 36));
@@ -42,7 +43,7 @@ fn a_plant_whose_shelf_is_gone_lands_on_the_floor() {
     let mut ctx = ctx();
     let id = place_empty_pot(&mut ctx, SceneId::Garage, PlantLayer::Midground, 50, 29, PotKind::Small).unwrap();
 
-    rehome_stranded_plants(&mut ctx, SceneId::Garage, SURFACES, WORLD_W);
+    rehome_stranded_plants(&mut ctx, SceneId::Garage, SURFACES, &Environment::new(WORLD_W));
 
     let p = get_plant(&ctx, id).unwrap();
     assert_eq!((p.layer, p.y_snap), (PlantLayer::Foreground, 63));
@@ -60,7 +61,7 @@ fn a_plant_follows_its_shelf_along_the_layer() {
     let id = place_empty_pot(&mut ctx, SceneId::Bedroom, PlantLayer::Midground, 208, 12, PotKind::Small).unwrap();
     let other = place_empty_pot(&mut ctx, SceneId::Bedroom, PlantLayer::Midground, 207, 12, PotKind::Small).unwrap();
 
-    rehome_stranded_plants(&mut ctx, SceneId::Bedroom, MOVED, WORLD_W);
+    rehome_stranded_plants(&mut ctx, SceneId::Bedroom, MOVED, &Environment::new(WORLD_W));
 
     let p = get_plant(&ctx, id).unwrap();
     assert_eq!((p.layer, p.x, p.y_snap), (PlantLayer::Midground, 260, 12));

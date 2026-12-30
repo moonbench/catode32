@@ -231,10 +231,6 @@ impl PlantLayer {
             PlantLayer::Foreground => crate::environment::Layer::Foreground,
         }
     }
-
-    pub fn parallax(self) -> f32 {
-        crate::environment::PARALLAX[self.to_env() as usize]
-    }
 }
 
 // ---------------------------------------------------------------------------

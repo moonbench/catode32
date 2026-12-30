@@ -312,6 +312,7 @@ pub const ROOMS: &[(SceneId, &str)] = &[
     (SceneId::Treehouse, "treehouse"),
     (SceneId::Garage, "garage"),
     (SceneId::Bathroom, "bathroom"),
+    (SceneId::Study, "study"),
 ];
 
 fn new_buttons() -> Buttons {

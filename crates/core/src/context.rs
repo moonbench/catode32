@@ -181,9 +181,13 @@ impl VisitState {
         self.peer_protocol >= crate::social_msg::VERSUS_PROTOCOL
     }
 
-    /// The other pet's firmware has a bathroom to follow us into.
-    pub fn knows_bathroom(&self) -> bool {
-        self.peer_protocol >= crate::social_msg::BATHROOM_PROTOCOL
+    /// The other pet's firmware has `room`, so it can follow us there.
+    pub fn knows_room(&self, room: SceneId) -> bool {
+        match room {
+            SceneId::Bathroom => self.peer_protocol >= crate::social_msg::BATHROOM_PROTOCOL,
+            SceneId::Study => self.peer_protocol >= crate::social_msg::STUDY_PROTOCOL,
+            _ => true,
+        }
     }
 }
 
@@ -868,6 +872,9 @@ pub struct GameContext {
     /// Foreground world-x span (left, right) of the cat bed rim, for
     /// behaviors that interact with the bed's edge (e.g. pawing at it).
     pub cat_bed_span: Option<(i32, i32)>,
+    /// How many pixels further up the floor (further back) than usual the
+    /// cat bed stands.
+    pub cat_bed_raise: i32,
     /// The backyard's leaf pile, when there is one: its foreground world-x
     /// span and whether it's heaped up (not scattered).
     pub leaf_pile: Option<LeafPileSpot>,
@@ -893,6 +900,8 @@ pub struct GameContext {
     pub in_cat_bed: bool,
     /// Furniture in this scene the cat can hop up onto (couch, bed).
     pub perches: &'static [crate::behaviors::climbing::Perch],
+    /// What the cat last hopped up on one for, which decides which suit it.
+    pub climb_for: crate::behavior::BehaviorId,
     /// Set while the cat is up on one of `perches`.
     pub perch: Option<crate::behaviors::climbing::Perched>,
     /// Foreground-layer camera offset, refreshed by LocationScene each frame
@@ -1212,6 +1221,7 @@ impl GameContext {
             scene_x_max: 118,
             cat_bed_x: None,
             cat_bed_span: None,
+            cat_bed_raise: 0,
             leaf_pile: None,
             leaf_pile_hit: None,
             critters: Vec::new(),
@@ -1222,6 +1232,7 @@ impl GameContext {
             in_litterbox: false,
             in_cat_bed: false,
             perches: &[],
+            climb_for: crate::behavior::BehaviorId::Idle,
             perch: None,
             scene_camera_x: 0,
             input: InputSnapshot::default(),
@@ -1362,16 +1373,22 @@ impl GameContext {
         }
     }
 
+    /// How many days into the moon's phase it is where we are: the host's
+    /// on a playdate (if its firmware says), else ours.
+    pub fn moon_day(&self) -> u32 {
+        crate::visit_world::guest(self)
+            .and_then(|g| g.host_moon_day)
+            .map_or(self.day_number % crate::time_system::MOON_PHASE_DAYS, u32::from)
+    }
+
     /// How far through its cycle the moon in the sky is right now (0 new,
     /// 0.5 full), which says where it is: it rises later each day. Goes by
     /// the phase shown (so the debug override and a playdate's host moon
     /// move it too), how many days into that phase the host is on a
     /// playdate (if its firmware says), else ours, and the hour.
     pub fn moon_age(&self) -> f32 {
-        use crate::time_system::{moon_age_at, MOON_PHASE_DAYS};
-        let day_in_phase = crate::visit_world::guest(self)
-            .and_then(|g| g.host_moon_day)
-            .map_or(self.day_number % MOON_PHASE_DAYS, u32::from);
+        use crate::time_system::moon_age_at;
+        let day_in_phase = self.moon_day();
         let hours = self.time_hours as f32 + self.time_minutes as f32 / 60.0;
         moon_age_at(self.moon_phase, day_in_phase, hours)
     }

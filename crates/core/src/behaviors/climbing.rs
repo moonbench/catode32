@@ -27,6 +27,12 @@ pub struct Perch {
     pub x_max: i32,
     /// The cat's `pos.y` when sitting on top.
     pub top_y: i32,
+    /// A chair with its back on the right, only big enough for a cat curled
+    /// up facing left with its tail in: just for sleeping in.
+    pub snug: bool,
+    /// How much further right the cat lies down when facing left, so that its
+    /// head and paws don't hang off the left end of something small.
+    pub lie_dx: i32,
 }
 
 impl Perch {
@@ -34,6 +40,12 @@ impl Perch {
     /// this perch's layer.
     pub fn fg_x(&self, x: i32, camera_x: i32) -> i32 {
         foreground_x(x, self.layer, camera_x)
+    }
+
+    /// `fg_x` of a cat sitting at `x`, or lying there, in `pose`.
+    pub fn cat_fg_x(&self, x: i32, pose: PoseId, mirror_h: bool, camera_x: i32) -> i32 {
+        let dx = if pose.lying() && !mirror_h { self.lie_dx } else { 0 };
+        self.fg_x(x + dx, camera_x)
     }
 }
 
@@ -73,6 +85,61 @@ pub fn perch_safe(id: BehaviorId) -> bool {
             | BehaviorId::Bewitched
             | BehaviorId::Yawning
     )
+}
+
+/// Of those, the ones for a snug perch: rest, and what the player does
+/// with it. The cat hops down for anything it needs room for.
+pub fn snug_safe(id: BehaviorId) -> bool {
+    matches!(
+        id,
+        BehaviorId::Sleeping
+            | BehaviorId::Napping
+            | BehaviorId::Yawning
+            | BehaviorId::BeingGroomed
+            | BehaviorId::Affection
+            | BehaviorId::Attention
+            | BehaviorId::Hearing
+            | BehaviorId::Climbing
+    )
+}
+
+/// `pose` as it fits on a snug perch: curled up, or sitting side on with the
+/// tail in. Poses with no such version become the nearest one in feeling.
+pub fn snug_pose(pose: PoseId) -> PoseId {
+    use PoseId::*;
+    if let Some(wrapped) = pose.tail_wrapped() {
+        return wrapped;
+    }
+    match pose {
+        SleepingSideCurled
+        | SittingSideNeutralWrapped
+        | SittingSideHappyWrapped
+        | SittingSideAloofWrapped
+        | SittingSideLookingDownWrapped
+        | SittingSideDrowsyWrapped
+        | SittingSideYawnOpenWrapped
+        | SittingSideYawnWideWrapped => pose,
+        SleepingSideSploot | SleepingSideModest | SleepingSideCrossed => SleepingSideCurled,
+        // The big front-on yawn.
+        YellingForwardLiftAndYell => SittingSideYawnWideWrapped,
+        SittingSillySideHappy | LayingSideHappy | LayingSideContent | LayingSideBliss => SittingSideHappyWrapped,
+        SittingSillySideAloof | LayingSideAnnoyed | LayingSideBored | LayingSideSulking | LayingSideAngry
+        | StandingSideAnnoyed => SittingSideAloofWrapped,
+        LeaningForwardSideNeutral | StandingSideNeutralLookingDown | SittingLickingSideLickingLeg => {
+            SittingSideLookingDownWrapped
+        }
+        _ => SittingSideNeutralWrapped,
+    }
+}
+
+/// Whether the cat is up on a snug perch.
+pub fn is_snug(ctx: &GameContext) -> bool {
+    ctx.perch.and_then(|at| ctx.perches.get(at.idx as usize)).is_some_and(|p| p.snug)
+}
+
+/// Whether the cat may hop up on `p` for `id`.
+pub fn perch_suits(p: &Perch, id: BehaviorId) -> bool {
+    !p.snug || matches!(id, BehaviorId::Sleeping | BehaviorId::Napping)
 }
 
 /// Chance the cat hops up somewhere before starting `id`.
@@ -155,8 +222,16 @@ impl Behavior for ClimbingBehavior {
             if ctx.perch.is_some() || ctx.perches.is_empty() {
                 return;
             }
-            let idx = rand::rand_range_u32(&mut ctx.rng, 0, ctx.perches.len() as u32 - 1) as usize;
-            let p = ctx.perches[idx];
+            let (perches, id) = (ctx.perches, ctx.climb_for);
+            let suits = |p: &Perch| perch_suits(p, id);
+            let n = perches.iter().filter(|p| suits(p)).count() as u32;
+            if n == 0 {
+                return;
+            }
+            let pick = rand::rand_range_u32(&mut ctx.rng, 0, n - 1) as usize;
+            let Some((idx, &p)) = perches.iter().enumerate().filter(|(_, p)| suits(p)).nth(pick) else {
+                return;
+            };
             let x = p.x_min + rand::rand_range_u32(&mut ctx.rng, 0, (p.x_max - p.x_min) as u32) as i32;
             self.target = (idx as u8, x);
             self.floor_y = character.pos.y;
@@ -166,7 +241,8 @@ impl Behavior for ClimbingBehavior {
             self.target = (at.idx, at.x);
             self.floor_y = at.floor_y;
             // Hop down the way the cat is facing, unless that's into a wall.
-            let x = character.pos.x;
+            // From where it sits, which may not be where it was lying.
+            let x = ctx.perches.get(at.idx as usize).map_or(character.pos.x, |p| p.fg_x(at.x, ctx.scene_camera_x));
             let dir = if character.mirror_h { 1 } else { -1 };
             let land = |d: i32| (x + d * HOP_DX).clamp(ctx.scene_x_min, ctx.scene_x_max);
             self.land_x = land(dir);

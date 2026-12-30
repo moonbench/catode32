@@ -89,7 +89,7 @@ pub fn errand(ctx: &mut GameContext) -> Option<NextBehavior> {
         SceneId::Bathroom if ctx.litterbox_x.is_some() => return Some(NextBehavior::Litterbox),
         SceneId::Treehouse => SceneId::Outside,
         SceneId::Outside | SceneId::Kitchen | SceneId::Garage => SceneId::Inside,
-        SceneId::Inside | SceneId::Bedroom => SceneId::Bathroom,
+        SceneId::Inside | SceneId::Bedroom | SceneId::Study => SceneId::Bathroom,
         _ => return None,
     };
     log!(Pick, "needs the litterbox: off to {:?}", next);

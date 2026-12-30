@@ -111,6 +111,7 @@ pub enum SceneId {
     StarMap,
     CrystalBall,
     Bathroom,
+    Study,
 }
 
 impl SceneId {
@@ -216,6 +217,7 @@ impl SceneId {
         SceneId::StarMap,
         SceneId::CrystalBall,
         SceneId::Bathroom,
+        SceneId::Study,
     ];
 
     pub fn to_u8(self) -> u8 {

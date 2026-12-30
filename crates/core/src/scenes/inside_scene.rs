@@ -118,6 +118,8 @@ const PERCHES: &[Perch] = &[Perch {
     x_min: COUCH_WORLD_X + 24,
     x_max: COUCH_WORLD_X + 60,
     top_y: COUCH_Y + COUCH_SEAT_Y + 1,
+    snug: false,
+    lie_dx: 0,
 }];
 
 /// Floors holiday decorations stand on: the back wall's floor between the

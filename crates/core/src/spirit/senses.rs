@@ -242,7 +242,7 @@ pub fn clothing(worn: Option<AccessoryId>) -> Sense {
 pub fn place(scene: SceneId) -> Option<Sense> {
     Some(match scene {
         SceneId::Outside | SceneId::Treehouse => Sense::Outside,
-        SceneId::Inside | SceneId::Bedroom => Sense::Comfy,
+        SceneId::Inside | SceneId::Bedroom | SceneId::Study => Sense::Comfy,
         SceneId::Kitchen | SceneId::Garage | SceneId::Bathroom => Sense::Utility,
         SceneId::VacationPark
         | SceneId::VacationForest

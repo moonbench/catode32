@@ -13,15 +13,19 @@ pub enum Layer {
     Foreground = 2,
 }
 
+/// How fast each layer scrolls against the camera. A room can bring its
+/// background nearer: see [`Environment::set_background_parallax`].
 pub(crate) const PARALLAX: [f32; 3] = [0.3, 0.6, 1.0];
 
-/// How far `layer` has scrolled when the camera is at `camera_x`.
+/// How far `layer` has scrolled when the camera is at `camera_x`, in a room
+/// with the usual background.
 pub fn parallax_offset(camera_x: i32, layer: Layer) -> i32 {
     (camera_x as f32 * PARALLAX[layer as usize]) as i32
 }
 
 /// The foreground world-x that's on screen at the same spot as `x` on
-/// `layer`, with the camera at `camera_x`.
+/// `layer`, with the camera at `camera_x`, in a room with the usual
+/// background.
 pub fn foreground_x(x: i32, layer: Layer, camera_x: i32) -> i32 {
     x - parallax_offset(camera_x, layer) + camera_x
 }
@@ -37,6 +41,7 @@ pub struct EnvObject {
 pub struct Environment {
     pub world_width: i32,
     pub camera_x: i32,
+    background_parallax: f32,
     layers: [Vec<EnvObject, MAX_OBJECTS_PER_LAYER>; 3],
 }
 
@@ -45,6 +50,7 @@ impl Environment {
         Self {
             world_width,
             camera_x: 0,
+            background_parallax: PARALLAX[Layer::Background as usize],
             layers: [Vec::new(), Vec::new(), Vec::new()],
         }
     }
@@ -71,7 +77,28 @@ impl Environment {
     }
 
     pub fn camera_offset(&self, layer: Layer) -> i32 {
-        parallax_offset(self.camera_x, layer)
+        (self.camera_x as f32 * self.parallax(layer)) as i32
+    }
+
+    /// How fast `layer` scrolls against the camera in this room.
+    pub fn parallax(&self, layer: Layer) -> f32 {
+        match layer {
+            Layer::Background => self.background_parallax,
+            _ => PARALLAX[layer as usize],
+        }
+    }
+
+    /// Have the background scroll at `ratio` of the camera's speed, not the
+    /// usual 0.3. Nearer the midground's 0.6, the two drift apart less as the
+    /// room pans, and the same back wall fits in a narrower world.
+    pub fn set_background_parallax(&mut self, ratio: f32) {
+        self.background_parallax = ratio;
+    }
+
+    /// The furthest world x of `layer` that comes on screen.
+    pub fn layer_right(&self, layer: Layer) -> i32 {
+        let p = self.parallax(layer);
+        (DISPLAY_WIDTH as f32 * (1.0 - p) + self.world_width as f32 * p) as i32
     }
 
     pub fn draw_layer(&self, renderer: &mut Renderer, layer: Layer) {

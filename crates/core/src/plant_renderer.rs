@@ -15,7 +15,8 @@ use crate::{
 
 const DISPLAY_WIDTH: i32 = 128;
 
-/// Draw all pots and plants for one scene + one layer. The plant with id
+/// Draw the pots and plants for one scene + one layer that stand on a
+/// `y_snap` that `keep` says to. The plant with id
 /// `hidden` (if any) is skipped, e.g. while it is being moved and drawn at
 /// the placement cursor instead.
 pub fn draw_plants_layer(
@@ -24,11 +25,12 @@ pub fn draw_plants_layer(
     env: &Environment,
     scene: SceneId,
     layer: PlantLayer,
+    keep: fn(i32) -> bool,
     hidden: Option<u32>,
 ) {
     let offset = env.camera_offset(layer.to_env());
     for plant in ctx.plants.iter() {
-        if plant.scene != scene || plant.layer != layer || Some(plant.id) == hidden {
+        if plant.scene != scene || plant.layer != layer || Some(plant.id) == hidden || !keep(plant.y_snap) {
             continue;
         }
         draw_plant_at(renderer, plant, plant.x - offset, plant.y_snap);
@@ -42,10 +44,11 @@ pub fn draw_shown_plants(
     env: &Environment,
     scene: SceneId,
     layer: PlantLayer,
+    keep: fn(i32) -> bool,
     plants: &[crate::visit_world::ShownPlant],
 ) {
     let offset = env.camera_offset(layer.to_env());
-    for shown in plants.iter().filter(|p| p.layer == layer) {
+    for shown in plants.iter().filter(|p| p.layer == layer && keep(p.y as i32)) {
         let plant = shown.to_plant(scene);
         draw_plant_at(renderer, &plant, plant.x - offset, plant.y_snap);
     }

@@ -146,13 +146,14 @@ const CAT_BED_CURL_ODDS: f32 = 2.0;
 /// likelier in the cold and in the cat bed. A chance on top of the pick,
 /// so sleeps and naps curl up as often whatever their pools hold. Chance
 /// of curling: winter 50%, spring and fall 33%, summer 20%; in the bed
-/// 67%, 50% and 33%.
+/// 67%, 50% and 33%. Always on a snug perch.
 pub fn pick_sleep_pose(ctx: &mut GameContext, poses: &[PoseId]) -> PoseId {
     let mut odds = curl_odds(ctx.season);
     if ctx.in_cat_bed {
         odds *= CAT_BED_CURL_ODDS;
     }
-    if rand::rand_bool(&mut ctx.rng, odds / (1.0 + odds)) {
+    let curl = rand::rand_bool(&mut ctx.rng, odds / (1.0 + odds));
+    if curl || crate::behaviors::climbing::is_snug(ctx) {
         PoseId::SleepingSideCurled
     } else {
         pick_pose(&mut ctx.rng, poses)
@@ -223,30 +224,37 @@ pub fn distance_to(character: &Character, target_x: i32) -> i32 {
     (character.pos.x - target_x).abs()
 }
 
-/// Scene transition table for auto scene-exit selection. Where the bathroom
-/// is an option it comes last (see `neighbor_rooms`).
+/// Scene transition table for auto scene-exit selection. Rooms
+/// older firmware doesn't have come last, newest at the end (see
+/// `neighbor_rooms`).
 fn transitions_for(scene: SceneId) -> &'static [SceneId] {
     match scene {
-        SceneId::Inside => &[SceneId::Bedroom, SceneId::Kitchen, SceneId::Outside, SceneId::Garage, SceneId::Bathroom],
-        SceneId::Bedroom => &[SceneId::Inside, SceneId::Kitchen, SceneId::Bathroom],
+        SceneId::Inside => &[SceneId::Bedroom, SceneId::Kitchen, SceneId::Outside, SceneId::Garage, SceneId::Bathroom, SceneId::Study],
+        SceneId::Bedroom => &[SceneId::Inside, SceneId::Kitchen, SceneId::Bathroom, SceneId::Study],
         SceneId::Kitchen => &[SceneId::Inside, SceneId::Bedroom],
         SceneId::Outside => &[SceneId::Inside, SceneId::Treehouse, SceneId::Garage],
         SceneId::Treehouse => &[SceneId::Outside],
         SceneId::Garage => &[SceneId::Inside, SceneId::Outside],
-        SceneId::Bathroom => &[SceneId::Inside, SceneId::Bedroom],
+        SceneId::Bathroom => &[SceneId::Inside, SceneId::Bedroom, SceneId::Study],
+        SceneId::Study => &[SceneId::Inside, SceneId::Bedroom, SceneId::Bathroom],
         _ => &[],
     }
 }
 
-/// The rooms a pet can walk to from `scene` (none on vacation). Not the
-/// bathroom on a playdate with a pet whose firmware doesn't have one: it
-/// would be left behind.
+/// The rooms a pet can walk to from `scene` (none on vacation). On a
+/// playdate, not the rooms the other pet's firmware doesn't have: it would
+/// be left behind.
 pub fn neighbor_rooms(ctx: &GameContext, scene: SceneId) -> &'static [SceneId] {
-    let rooms = transitions_for(scene);
-    match rooms.split_last() {
-        Some((SceneId::Bathroom, rest)) if ctx.visit.as_ref().is_some_and(|v| !v.knows_bathroom()) => rest,
-        _ => rooms,
+    let mut rooms = transitions_for(scene);
+    if let Some(visit) = ctx.visit.as_ref() {
+        while let Some((&last, rest)) = rooms.split_last() {
+            if visit.knows_room(last) {
+                break;
+            }
+            rooms = rest;
+        }
     }
+    rooms
 }
 
 /// A room the pet lives in and wanders between on its own.

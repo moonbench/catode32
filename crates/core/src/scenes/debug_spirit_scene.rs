@@ -551,7 +551,7 @@ fn draw_mood_map(ctx: &GameContext, r: &mut Renderer) {
 }
 
 /// Room labels and widths, by room save id.
-const ROOMS: [(&str, i32); 7] = [
+const ROOMS: [(&str, i32); 8] = [
     ("Ins", crate::scenes::inside_scene::WORLD_WIDTH),
     ("Out", crate::scenes::outside_scene::WORLD_WIDTH),
     ("Bed", crate::scenes::bedroom_scene::WORLD_WIDTH),
@@ -559,11 +559,12 @@ const ROOMS: [(&str, i32); 7] = [
     ("Tre", crate::scenes::treehouse_scene::WORLD_WIDTH),
     ("Gar", crate::scenes::garage_scene::WORLD_WIDTH),
     ("Bth", crate::scenes::bathroom_scene::WORLD_WIDTH),
+    ("Stu", crate::scenes::study_scene::WORLD_WIDTH),
 ];
 const STRIP_X: i32 = 18;
-const STRIP_H: i32 = 9;
+const STRIP_H: i32 = 8;
 /// Height of a spot fully learned.
-const SPOT_PEAK: f32 = 8.0;
+const SPOT_PEAK: f32 = 7.0;
 
 /// Each room's favourite resting spot, across the room's width: a bell
 /// round where rests go well, as wide as they're spread and as tall as

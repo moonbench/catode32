@@ -93,6 +93,8 @@ const PERCHES: &[Perch] = &[Perch {
     x_min: BED_WORLD_X + 26,
     x_max: BED_WORLD_X + 42,
     top_y: BED_Y + BED_MATTRESS_Y + 1,
+    snug: false,
+    lie_dx: 0,
 }];
 
 /// Each frame of the crystal ball's sparkle shows this long.

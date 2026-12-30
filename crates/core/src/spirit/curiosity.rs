@@ -42,7 +42,7 @@ pub const OVERWHELM_EXCESS: f32 = 0.3;
 pub const ROOM_STALE_HALF_LIFE: f32 = 3.0 * 3600.0;
 
 /// The rooms the cat lives in and patrols.
-const ROOMS: [SceneId; 7] = [
+const ROOMS: [SceneId; 8] = [
     SceneId::Inside,
     SceneId::Bedroom,
     SceneId::Kitchen,
@@ -50,6 +50,7 @@ const ROOMS: [SceneId; 7] = [
     SceneId::Treehouse,
     SceneId::Garage,
     SceneId::Bathroom,
+    SceneId::Study,
 ];
 
 fn room_index(scene: SceneId) -> Option<usize> {

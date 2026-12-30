@@ -47,6 +47,7 @@ pub mod herding_scene;
 pub mod hideseek_scene;
 pub mod inside_scene;
 pub mod bathroom_scene;
+pub mod study_scene;
 pub mod kitchen_scene;
 pub mod laserbounce_scene;
 pub mod life_scene;
@@ -146,6 +147,7 @@ use herding_scene::HerdingScene;
 use hideseek_scene::HideSeekScene;
 use inside_scene::InsideScene;
 use bathroom_scene::BathroomScene;
+use study_scene::StudyScene;
 use kitchen_scene::KitchenScene;
 use life_scene::LifeScene;
 use lightsout_scene::LightsOutScene;
@@ -218,6 +220,7 @@ crate::dispatch_enum! {
         Kitchen(KitchenScene)                     = KitchenScene::new(),
         Treehouse(TreehouseScene)                 = TreehouseScene::new(),
         Bathroom(BathroomScene)                   = BathroomScene::new(),
+        Study(StudyScene)                         = StudyScene::new(),
         Garage(GarageScene)                       = GarageScene::new(),
         SaveRecovery(SaveRecoveryScene)           = SaveRecoveryScene::new(),
         Menu(MenuScene)                           = MenuScene::new(),

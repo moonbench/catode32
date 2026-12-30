@@ -2,14 +2,19 @@ use embedded_graphics::prelude::{Point, Size};
 
 use crate::render::{Renderer, Sprite, SpriteOpts};
 
-/// Bookshelf and dresser share a 69x48 cabinet: a capped frame with a
-/// middle shelf, standing on a patterned baseboard. The frame is drawn in
-/// code; only the books, baseboard and drawer handles are sprites.
+/// Bookshelves and the dresser share a 69-wide cabinet: a capped frame with
+/// its shelves 20 apart, standing on a patterned baseboard. The frame is
+/// drawn in code; only the books, baseboard and drawer handles are sprites.
 pub const CABINET_W: i32 = 69;
-pub const CABINET_H: i32 = 48;
-/// Rows of the two shelf boards (each 2 thick), from the cabinet's top.
-const CABINET_SHELF_YS: [i32; 2] = [20, 40];
-const CABINET_BASE_Y: i32 = 43;
+/// Height with two shelves (see `cabinet_h`).
+pub const CABINET_H: i32 = cabinet_h(2);
+/// From one shelf board (2 thick) to the next.
+const CABINET_SHELF_H: i32 = 20;
+
+/// Height of a cabinet with this many shelves.
+pub const fn cabinet_h(shelves: i32) -> i32 {
+    shelves * CABINET_SHELF_H + 8
+}
 
 const CABINET_BASE_FRAMES: &[&[u8]] = &[b"\x3f\xff\xff\xff\xff\xff\xff\xff\xe0\x20\x20\x20\x20\x20\x20\x20\x20\x20\x77\x77\x77\x77\x77\x77\x77\x77\x70\xe2\x02\x02\x02\x02\x02\x02\x02\x38\xff\xff\xff\xff\xff\xff\xff\xff\xf8"];
 pub static CABINET_BASE: Sprite = Sprite { width: 69, height: 5, frames: CABINET_BASE_FRAMES, fill_frames: None };
@@ -25,8 +30,10 @@ pub static DRESSER_HANDLE: Sprite = Sprite { width: 10, height: 3, frames: DRESS
 
 /// Black out the cabinet's footprint and draw the empty frame and base,
 /// top-left corner at (x, y).
-fn draw_cabinet(renderer: &mut Renderer, x: i32, y: i32) {
+fn draw_cabinet(renderer: &mut Renderer, x: i32, y: i32, shelves: i32) {
     let w = CABINET_W;
+    let bottom_shelf = shelves * CABINET_SHELF_H;
+    let base_y = bottom_shelf + 3;
     let rect = |r: &mut Renderer, x0: i32, y0: i32, rw: i32, rh: i32| {
         r.draw_rect(Point::new(x + x0, y + y0), Size::new(rw as u32, rh as u32), true);
     };
@@ -36,33 +43,42 @@ fn draw_cabinet(renderer: &mut Renderer, x: i32, y: i32) {
         r.fill_rect_off(Point::new(x + x0, y + y0), Size::new(rw as u32, rh as u32));
     };
     mask(renderer, 0, -1, w, 5);
-    mask(renderer, 1, 4, w - 2, CABINET_BASE_Y - 4);
-    mask(renderer, 0, CABINET_BASE_Y, w, 5);
-    mask(renderer, -1, CABINET_BASE_Y + 2, w + 2, 3);
+    mask(renderer, 1, 4, w - 2, base_y - 4);
+    mask(renderer, 0, base_y, w, 5);
+    mask(renderer, -1, base_y + 2, w + 2, 3);
     // Cap, overhanging the sides by a pixel with a bracket underneath.
     rect(renderer, 1, 0, w - 2, 2);
     rect(renderer, 1, 2, 3, 1);
     rect(renderer, w - 4, 2, 3, 1);
     // Sides and shelf boards.
-    let side_h = CABINET_SHELF_YS[1] + 2 - 3;
+    let side_h = bottom_shelf + 2 - 3;
     rect(renderer, 2, 3, 2, side_h);
     rect(renderer, w - 4, 3, 2, side_h);
-    for sy in CABINET_SHELF_YS {
-        rect(renderer, 2, sy, w - 4, 2);
+    for i in 1..=shelves {
+        rect(renderer, 2, i * CABINET_SHELF_H, w - 4, 2);
     }
-    renderer.draw_sprite(&CABINET_BASE, Point::new(x, y + CABINET_BASE_Y), SpriteOpts::default());
+    renderer.draw_sprite(&CABINET_BASE, Point::new(x, y + base_y), SpriteOpts::default());
 }
 
-/// Bookshelf, top-left corner at (x, y). Its base ends at `y + CABINET_H`.
+/// Two-shelf bookshelf, top-left corner at (x, y). Its base ends at
+/// `y + CABINET_H`.
 pub fn draw_bookshelf(renderer: &mut Renderer, x: i32, y: i32) {
-    draw_cabinet(renderer, x, y);
-    renderer.draw_sprite(&BOOKSHELF_BOOKS1, Point::new(x + 5, y + 5), SpriteOpts::default());
-    renderer.draw_sprite(&BOOKSHELF_BOOKS2, Point::new(x + 5, y + 24), SpriteOpts::default());
+    draw_tall_bookshelf(renderer, x, y, 2);
+}
+
+/// Bookshelf with any number of shelves, top-left corner at (x, y). Its
+/// base ends at `y + cabinet_h(shelves)`.
+pub fn draw_tall_bookshelf(renderer: &mut Renderer, x: i32, y: i32, shelves: i32) {
+    draw_cabinet(renderer, x, y, shelves);
+    for i in 0..shelves {
+        let (books, dy) = if i % 2 == 0 { (&BOOKSHELF_BOOKS1, 5) } else { (&BOOKSHELF_BOOKS2, 4) };
+        renderer.draw_sprite(books, Point::new(x + 5, y + i * CABINET_SHELF_H + dy), SpriteOpts::default());
+    }
 }
 
 /// Dresser: one wide drawer over two, top-left corner at (x, y).
 pub fn draw_dresser(renderer: &mut Renderer, x: i32, y: i32) {
-    draw_cabinet(renderer, x, y);
+    draw_cabinet(renderer, x, y, 2);
     // (left, top, width, height) of each drawer front.
     let drawers = [(5, 4, 59, 15), (5, 23, 29, 16), (35, 23, 29, 16)];
     for (dx, dy, dw, dh) in drawers {

@@ -20,7 +20,7 @@ use catode32_core::{
     time_system::{Season, Weather},
 };
 
-pub const ROOMS: [SceneId; 7] = [
+pub const ROOMS: [SceneId; 8] = [
     SceneId::Inside,
     SceneId::Outside,
     SceneId::Bedroom,
@@ -28,6 +28,7 @@ pub const ROOMS: [SceneId; 7] = [
     SceneId::Treehouse,
     SceneId::Garage,
     SceneId::Bathroom,
+    SceneId::Study,
 ];
 
 const STAGES: [PlantStage; 18] = [

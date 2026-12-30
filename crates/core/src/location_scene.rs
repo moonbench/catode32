@@ -401,7 +401,7 @@ impl LocationScene {
         self.plant_surfaces = plant_surfaces;
         // A guest leaves its own plants alone; it's at someone else's place.
         if !plant_surfaces.is_empty() && !is_guest(ctx) {
-            rehome_stranded_plants(ctx, scene_id, plant_surfaces, self.environment.world_width);
+            rehome_stranded_plants(ctx, scene_id, plant_surfaces, &self.environment);
         }
         self.sky.reseed_stars(world_seed(ctx));
         // From a copy of the game's RNG: the weather's dice follow a seeded
@@ -568,7 +568,7 @@ impl LocationScene {
         ctx.perch = slot.perch;
         ctx.in_cat_bed = slot.in_cat_bed;
         self.behaviors.resume_from(&mut slot.behavior, ctx);
-        self.character.set_pose(self.behaviors.current_pose());
+        self.pose_cat(ctx);
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.vst.rebase(self.character.pos.x);
         self.sync_perch(ctx);
@@ -703,8 +703,7 @@ impl LocationScene {
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
         self.behaviors.update(ctx, &mut self.character, dt);
-        let pose = self.behaviors.current_pose();
-        self.character.set_pose(pose);
+        self.pose_cat(ctx);
         self.character.animate(dt);
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
@@ -741,6 +740,28 @@ impl LocationScene {
         }
     }
 
+    /// Put the cat in its behavior's pose, tucked in to fit if it's on a
+    /// snug perch.
+    fn pose_cat(&mut self, ctx: &GameContext) {
+        use crate::behaviors::climbing::{is_snug, snug_pose};
+        let mut pose = self.behaviors.current_pose();
+        if is_snug(ctx) {
+            pose = snug_pose(pose);
+            self.character.mirror_h = false;
+        }
+        self.character.set_pose(pose);
+        // It may lie down further along than it sat.
+        self.place_on_perch(ctx);
+    }
+
+    fn place_on_perch(&mut self, ctx: &GameContext) {
+        let c = &mut self.character;
+        if let Some((at, p)) = ctx.perch.and_then(|at| Some((at, ctx.perches.get(at.idx as usize)?))) {
+            c.pos.x = p.cat_fg_x(at.x, c.pose_id, c.mirror_h, self.environment.camera_x);
+            c.pos.y = p.top_y;
+        }
+    }
+
     /// Keep a perched cat on its furniture as the layers scroll at their
     /// own speeds, and put the cat back on the floor if a hop down was cut
     /// short. A behavior's pin (drinking from a bowl further back) holds the
@@ -750,11 +771,8 @@ impl LocationScene {
         if let Some((layer, x)) = self.behaviors.current_pin() {
             self.character.pos.x = foreground_x(x, layer, self.environment.camera_x);
         }
-        if let Some(at) = ctx.perch {
-            if let Some(p) = ctx.perches.get(at.idx as usize) {
-                self.character.pos.x = p.fg_x(at.x, self.environment.camera_x);
-                self.character.pos.y = p.top_y;
-            }
+        if ctx.perch.is_some() {
+            self.place_on_perch(ctx);
         } else if self.behaviors.current_id() != BehaviorId::Climbing {
             self.character.pos.y = self.floor_y;
         }
@@ -820,8 +838,7 @@ impl LocationScene {
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
         self.behaviors.update(ctx, &mut self.character, dt);
-        let pose = self.behaviors.current_pose();
-        self.character.set_pose(pose);
+        self.pose_cat(ctx);
         self.character.animate(dt);
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
@@ -1301,12 +1318,19 @@ impl LocationScene {
     }
 
     pub fn draw_plants(&self, ctx: &GameContext, renderer: &mut Renderer, layer: PlantLayer) {
+        self.draw_plants_where(ctx, renderer, layer, |_| true);
+    }
+
+    /// `draw_plants`, but only those standing at heights (`y_snap`) that
+    /// `keep` says to, for a layer with something between its surfaces
+    /// (the study's window sill is behind its monitor).
+    pub fn draw_plants_where(&self, ctx: &GameContext, renderer: &mut Renderer, layer: PlantLayer, keep: fn(i32) -> bool) {
         if self.plant_surfaces.is_empty() {
             return;
         }
         // A guest sees the host's plants here, not its own.
         if let Some(guest) = crate::visit_world::guest(ctx) {
-            draw_shown_plants(renderer, &self.environment, self.scene_id, layer, guest.plants.for_room(self.scene_id));
+            draw_shown_plants(renderer, &self.environment, self.scene_id, layer, keep, guest.plants.for_room(self.scene_id));
             return;
         }
         let moving = self.placement.moving_plant();
@@ -1316,13 +1340,14 @@ impl LocationScene {
             &self.environment,
             self.scene_id,
             layer,
+            keep,
             moving.map(|(id, ..)| id),
         );
         // The plant being moved follows the cursor, drawn in the layer it
         // would land on. Looked up by id, not scene, so a plant arriving
         // from another scene shows up too.
         if let Some((id, move_layer, x, y_snap)) = moving {
-            if move_layer == layer {
+            if move_layer == layer && keep(y_snap) {
                 if let Some(plant) = ctx.plants.iter().find(|p| p.id == id) {
                     let offset = self.environment.camera_offset(layer.to_env());
                     draw_plant_at(renderer, plant, x - offset, y_snap);
@@ -1415,10 +1440,6 @@ impl LocationScene {
 #[allow(unused_imports)]
 pub use plant_system::scene_plant_health_score as plant_health;
 
-/// A window in a wall looking out on the sky. Call it right after
-/// `draw_sky`: it blacks out everything outside the opening (tall sky
-/// sprites such as the balloon or plane included), then draws the frame and a
-/// filled sill. `win_sx` is the opening's left edge on screen.
 fn done(ok: bool) -> &'static str {
     if ok { "done" } else { "couldn't" }
 }
@@ -1454,6 +1475,10 @@ fn log_action(ctx: &GameContext, action: LocationAction) {
     }
 }
 
+/// A window in a wall looking out on the sky. Call it right after
+/// `draw_sky`: it blacks out everything outside the opening (tall sky
+/// sprites such as the balloon or plane included), then draws the frame and a
+/// filled sill. `win_sx` is the opening's left edge on screen.
 pub fn draw_window_cutout(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
     draw_window_cutout_with(renderer, win_sx, win_y, win_w, win_h, true);
 }
@@ -1464,6 +1489,30 @@ pub fn draw_window_cutout_no_sill(renderer: &mut Renderer, win_sx: i32, win_y: i
 }
 
 fn draw_window_cutout_with(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32, sill: bool) {
+    use embedded_graphics::prelude::Size;
+    black_out_wall(renderer, win_sx, win_y, win_w, win_h);
+    // Inner outline, outer outline, and a filled sill.
+    renderer.draw_rect(
+        Point::new(win_sx, win_y),
+        Size::new(win_w as u32, win_h as u32),
+        false,
+    );
+    renderer.draw_rect(
+        Point::new(win_sx - 4, win_y - 4),
+        Size::new((win_w + 8) as u32, (win_h + 8) as u32),
+        false,
+    );
+    if sill {
+        renderer.draw_rect(
+            Point::new(win_sx - 6, win_y + win_h + 4),
+            Size::new((win_w + 12) as u32, 3),
+            true,
+        );
+    }
+}
+
+/// Black out everything outside a window's opening: the wall it's in.
+pub fn black_out_wall(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
     use embedded_graphics::prelude::Size;
     const DISPLAY_WIDTH: i32 = 128;
     const DISPLAY_HEIGHT: i32 = 64;
@@ -1496,25 +1545,6 @@ fn draw_window_cutout_with(renderer: &mut Renderer, win_sx: i32, win_y: i32, win
                 (screen_right - screen_left) as u32,
                 (DISPLAY_HEIGHT - wall_bottom) as u32,
             ),
-        );
-    }
-
-    // Inner outline, outer outline, and a filled sill.
-    renderer.draw_rect(
-        Point::new(win_sx, win_y),
-        Size::new(win_w as u32, win_h as u32),
-        false,
-    );
-    renderer.draw_rect(
-        Point::new(win_sx - 4, win_y - 4),
-        Size::new((win_w + 8) as u32, (win_h + 8) as u32),
-        false,
-    );
-    if sill {
-        renderer.draw_rect(
-            Point::new(win_sx - 6, win_y + win_h + 4),
-            Size::new((win_w + 12) as u32, 3),
-            true,
         );
     }
 }

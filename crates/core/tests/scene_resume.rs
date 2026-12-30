@@ -171,6 +171,8 @@ fn every_room_is_a_location_scene() {
         SceneId::Kitchen,
         SceneId::Treehouse,
         SceneId::Garage,
+        SceneId::Bathroom,
+        SceneId::Study,
         SceneId::VacationPark,
         SceneId::VacationForest,
         SceneId::VacationAquarium,

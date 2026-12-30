@@ -835,7 +835,7 @@ impl BehaviorManager {
             if let Some(bx) = ctx.cat_bed_x {
                 if (character.pos.x - bx).abs() < 8 {
                     ctx.in_cat_bed = true;
-                    character.draw_y_offset = -4;
+                    character.draw_y_offset = -4 - ctx.cat_bed_raise;
                 }
             }
         }
@@ -919,13 +919,13 @@ impl BehaviorManager {
         ctx: &mut GameContext,
         character: &Character,
     ) -> NextBehavior {
-        use crate::behaviors::climbing::{climb_chance, perch_safe};
+        use crate::behaviors::climbing::{climb_chance, is_snug, perch_safe, perch_suits, snug_safe};
         let id = next.id();
         if id == BehaviorId::Climbing {
             return next;
         }
         if ctx.perch.is_some() {
-            if perch_safe(id) {
+            if perch_safe(id) && (!is_snug(ctx) || snug_safe(id)) {
                 return next;
             }
             self.after_climb = Some(next);
@@ -933,7 +933,7 @@ impl BehaviorManager {
         }
         // Stay on the floor during a playdate (the other device draws this
         // cat on its floor) and when the cat has just walked to its bed.
-        if ctx.perches.is_empty() || ctx.visit.is_some() {
+        if !ctx.perches.iter().any(|p| perch_suits(p, id)) || ctx.visit.is_some() {
             return next;
         }
         if let Some(bx) = ctx.cat_bed_x {
@@ -945,6 +945,7 @@ impl BehaviorManager {
         if p <= 0.0 || !crate::rand::rand_bool(&mut ctx.rng, p) {
             return next;
         }
+        ctx.climb_for = id;
         self.after_climb = Some(next);
         NextBehavior::Climbing(true)
     }

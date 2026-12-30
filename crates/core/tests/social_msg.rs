@@ -38,7 +38,7 @@ fn room_round_trip(room: Option<SceneId>) -> Option<SceneId> {
 
 #[test]
 fn home_rooms_and_vacations_round_trip() {
-    for id in HOME_ROOMS.iter().chain(VACATIONS.iter()) {
+    for id in HOME_ROOMS.iter().chain(VACATIONS.iter()).chain(&[SceneId::Bathroom, SceneId::Study]) {
         assert_eq!(room_round_trip(Some(*id)), Some(*id));
     }
 }

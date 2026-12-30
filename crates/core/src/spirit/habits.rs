@@ -31,7 +31,7 @@ use crate::scene::SceneId;
 pub const SLOTS: usize = 48;
 pub const TOYS: usize = 8;
 pub const FOODS: usize = 24;
-pub const ROOMS: usize = 7;
+pub const ROOMS: usize = 8;
 
 /// How far one episode moves an affinity, per unit of advantage.
 const AFFINITY_RATE: f32 = 0.05;

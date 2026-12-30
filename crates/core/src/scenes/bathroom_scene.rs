@@ -42,14 +42,17 @@ const PLANT_SURFACES: &[PlantSurface] = &[
     PlantSurface { y_snap: CABINET_Y, layer: PlantLayer::Background, x_min: CABINET_X, x_max: CABINET_X + 32 },
 ];
 
-/// Nearly everything is on the background layer, which scrolls at 0.3, so
-/// it takes a wide room to see it all: this pans across world x 0..278.
-pub(crate) const WORLD_WIDTH: i32 = 628;
+/// Faster than other rooms' 0.3, so that the bathmats and the litterbox drift
+/// less against the back wall as the room pans.
+const BACKGROUND_PARALLAX: f32 = 0.5;
+/// Nearly everything is on the background layer, which pans across world x
+/// 0..278.
+pub(crate) const WORLD_WIDTH: i32 = 428;
 /// Just left of the litterbox, which shows at the edge of the screen.
 const CHAR_WORLD_X: i32 = LITTERBOX_X - 48;
 const CHAR_WORLD_Y: i32 = 64;
 /// Pets on a playdate meet in front of the bath, with room on both sides.
-const VISIT_ANCHOR_X: i32 = 310;
+const VISIT_ANCHOR_X: i32 = 212;
 
 /// The row where the back wall meets the floor.
 const WALL_FOOT_Y: i32 = 59;
@@ -81,7 +84,7 @@ const RIGHT_SHELF_W: i32 = 43;
 
 // Bathmats on the midground, in front of the sink and the bath when those
 // are in the middle of the screen.
-const MAT_XS: [i32; 2] = [50, 196];
+const MAT_XS: [i32; 2] = [49, 137];
 const MAT_W: i32 = 32;
 const MAT_Y: i32 = 61;
 
@@ -114,6 +117,7 @@ pub struct BathroomScene {
 impl BathroomScene {
     pub fn new() -> Self {
         let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
+        base.environment.set_background_parallax(BACKGROUND_PARALLAX);
         base.visit_anchor_x = VISIT_ANCHOR_X;
         Self { base, stink_t: 0.0, uses: 0, sparkle: BurstEffect::new() }
     }

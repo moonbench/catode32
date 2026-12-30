@@ -342,9 +342,10 @@ fn migrates_largest_possible_v0_save() {
     want.temp_history = Default::default();
     want.telescope = false;
     want.crystal_ball = false;
-    // ...and the bathroom, the last of the rooms its plants are spread over.
+    // ...and the bathroom and later rooms: its plants are spread over the
+    // first six.
     for (i, p) in want.plants.iter_mut().enumerate() {
-        p.scene = ROOMS[i % (ROOMS.len() - 1)];
+        p.scene = ROOMS[i % 6];
     }
     want.litterbox = Default::default();
     want.snow_depth = 0.0;

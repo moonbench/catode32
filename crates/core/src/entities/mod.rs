@@ -6,6 +6,7 @@ pub mod flyer;
 pub mod jumper;
 pub mod leaves;
 pub mod leaf_pile;
+pub mod monitor;
 pub mod park_cat;
 pub mod snow;
 pub mod spider;
