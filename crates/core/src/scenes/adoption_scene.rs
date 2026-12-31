@@ -285,7 +285,7 @@ impl AdoptionScene {
         self.moment_timer = 0.0;
         self.bubble_prog = 0.0;
         self.moment_phase = MomentPhase::Walking;
-        self.moment_pose = PoseId::WalkingSideNeutral;
+        self.moment_pose = PoseId::WalkingSideNeutralAhead;
         self.moment_anim = PoseAnim::new(seed_to_u32(cand.seed));
         self.moment_anim.reseed_for(self.moment_pose.data());
         self.state = State::Moment;

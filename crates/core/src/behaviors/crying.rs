@@ -223,7 +223,7 @@ impl Behavior for CryingBehavior {
         // A few seconds in, once it's clear that it's crying.
         let t = self.timer - self.secs[Phase::Crying as usize] * 0.4;
         if self.phase == Phase::Crying && (0.0..BUBBLE_SECS).contains(&t) {
-            bubble::draw_above_char(renderer, self.cause, char_screen.x, char_screen.y, t / BUBBLE_SECS, mirror_h);
+            bubble::draw_thought(renderer, self.cause, char_screen.x, char_screen.y, t / BUBBLE_SECS, mirror_h);
         }
     }
 }

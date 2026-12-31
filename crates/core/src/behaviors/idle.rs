@@ -212,7 +212,8 @@ impl IdleBehavior {
         }
     }
 
-    /// Now and then look about the room or over the floor for a bit.
+    /// Now and then look about the room, over the floor or at the player for
+    /// a bit.
     fn glance_about(&mut self, ctx: &mut GameContext, dt: f32) {
         if self.waiting || self.watching.is_some() {
             self.glances.stop();
@@ -416,7 +417,7 @@ impl Behavior for IdleBehavior {
 
     fn draw(&self, renderer: &mut Renderer, _ctx: &GameContext, char_screen: Point, mirror_h: bool) {
         if let Some((icon, t)) = self.thought {
-            bubble::draw_above_char(renderer, icon, char_screen.x, char_screen.y, t / MUSE_SECS, mirror_h);
+            bubble::draw_thought(renderer, icon, char_screen.x, char_screen.y, t / MUSE_SECS, mirror_h);
         }
     }
 

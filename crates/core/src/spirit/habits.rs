@@ -101,7 +101,7 @@ impl Spot {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Episode {
+pub struct Episode {
     id: BehaviorId,
     /// How it felt at the start.
     felt: f32,
@@ -200,6 +200,16 @@ pub fn begin(ctx: &mut GameContext, id: BehaviorId) {
     }
     let by_player = core::mem::take(&mut h.next_by_player);
     h.episode = Some(Episode { id, felt, since, by_player });
+}
+
+/// Set the running behaviour's episode aside while the player pets or
+/// grooms the cat; [`put_back`] carries on with it.
+pub fn set_aside(ctx: &mut GameContext) -> Option<Episode> {
+    ctx.spirit.habits.episode.take()
+}
+
+pub fn put_back(ctx: &mut GameContext, episode: Option<Episode>) {
+    ctx.spirit.habits.episode = episode;
 }
 
 /// The running behaviour ended (`completed` or cut short). `subject` is

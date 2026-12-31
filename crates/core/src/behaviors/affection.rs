@@ -1,6 +1,4 @@
 use embedded_graphics::prelude::Point;
-#[cfg(not(feature = "desktop"))]
-use micromath::F32Ext;
 
 use crate::{
     assets::{
@@ -8,9 +6,9 @@ use crate::{
         items::{HAND, HAND_SCRATCH, HAND_SCRATCH_FPS},
     },
     behavior::{AffectionVariant, Behavior, BehaviorId, BehaviorState, NextBehavior},
-    behaviors::{being_groomed::GROOM_CLEAN_SHARE, common},
+    behaviors::{being_groomed::GROOM_CLEAN_SHARE, common::{self, Stroke}},
     care_memory::{CareKind, PETTING_CLEAN_SHARE},
-    character::{chin_pos, head_top_y},
+    character::{chin_pos, head_center_x, head_top_y},
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
@@ -19,6 +17,8 @@ use crate::{
 };
 
 const REJECTION_STAT_MULTIPLIER: f32 = 0.5;
+
+const PET_STROKE: Stroke = Stroke { sweeps_per_sec: 1.2, span: 30.0, lift: 5.0, back_secs: 2.5 };
 
 const SICK_POSES: &[PoseId] = &[PoseId::LayingSideSulking, PoseId::LayingSideSulking2];
 
@@ -110,7 +110,7 @@ impl Behavior for AffectionBehavior {
         self.pose_id
     }
 
-    fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {
+    fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
         let cfg = self.variant.cfg();
         self.duration = cfg.duration;
         self.phase_timer = 0.0;
@@ -123,13 +123,17 @@ impl Behavior for AffectionBehavior {
         if self.rejecting {
             self.show_bubble = false;
             (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
+        } else if self.sick && character.pose_id.lies_down() {
+            self.show_bubble = true;
+            self.pose_id = character.pose_id;
         } else if self.sick {
             self.show_bubble = true;
             let i = rand::rand_range_u32(&mut ctx.rng, 0, (SICK_POSES.len() as u32) - 1) as usize;
             self.pose_id = SICK_POSES[i];
         } else {
             self.show_bubble = true;
-            self.pose_id = cfg.pose;
+            // Just as it is, if it can be.
+            self.pose_id = common::cared_pose(ctx, character.pose_id).unwrap_or(cfg.pose);
         }
     }
 
@@ -150,6 +154,10 @@ impl Behavior for AffectionBehavior {
 
     fn next(&self, _ctx: &GameContext) -> Option<NextBehavior> {
         (self.rejecting && self.storm).then_some(NextBehavior::StormingOff)
+    }
+
+    fn refused(&self) -> bool {
+        self.rejecting
     }
 
     fn exit(&mut self, ctx: &mut GameContext, completed: bool) {
@@ -215,10 +223,11 @@ impl Behavior for AffectionBehavior {
     fn draw(
         &self,
         renderer: &mut Renderer,
-        _ctx: &GameContext,
+        ctx: &GameContext,
         char_screen: Point,
         mirror_h: bool,
     ) {
+        let char_screen = char_screen + Point::new(0, common::bed_lift(ctx));
         if self.show_bubble {
             bubble::draw_above_char(
                 renderer,
@@ -234,32 +243,9 @@ impl Behavior for AffectionBehavior {
 
         match self.variant {
             AffectionVariant::Pets => {
-                let sweep_speed = 1.2_f32;
-                let raw = (self.phase_timer * sweep_speed) % 2.0;
-                let t = if raw <= 1.0 { raw } else { 2.0 - raw };
-
-                let arc_span = 30.0_f32;
-                let arc_lift = 5.0_f32;
-                // Palm rests on the head at the bottom of the arc.
-                let base_y = (head_top - HAND.height as i32) as f32 - arc_lift;
-
-                let offset = (arc_span * (t - 0.5)) as i32;
-                let hand_x = if mirror_h {
-                    char_screen.x + offset
-                } else {
-                    char_screen.x - offset
-                } - (HAND.width as i32) / 2;
-                let hand_y =
-                    (base_y + arc_lift * (core::f32::consts::PI * t).sin()) as i32;
-
-                renderer.draw_sprite(
-                    &HAND,
-                    Point::new(hand_x, hand_y),
-                    SpriteOpts {
-                        mirror_h,
-                        ..Default::default()
-                    },
-                );
+                let size = (HAND.width, HAND.height);
+                let at = PET_STROKE.at(self.pose_id, char_screen, mirror_h, self.phase_timer, size);
+                renderer.draw_sprite(&HAND, at, SpriteOpts { mirror_h, ..Default::default() });
             }
             AffectionVariant::Scratching => {
                 let scratch_speed = 3.5_f32;
@@ -274,11 +260,9 @@ impl Behavior for AffectionBehavior {
                     - vertical_range;
 
                 let offset = (jitter_span * (t - 0.5)) as i32;
-                let hand_x = if mirror_h {
-                    char_screen.x + offset
-                } else {
-                    char_screen.x - offset
-                } - (HAND_SCRATCH.width as i32) / 2;
+                let head_x = head_center_x(self.pose_id.data(), char_screen, mirror_h);
+                let hand_x = if mirror_h { head_x + offset } else { head_x - offset }
+                    - (HAND_SCRATCH.width as i32) / 2;
                 let hand_y = (base_y + vertical_range * t) as i32;
 
                 let frame = (self.phase_timer * HAND_SCRATCH_FPS) as usize
@@ -302,7 +286,11 @@ impl Behavior for AffectionBehavior {
                 let dig_in = 3.0_f32;
                 let vertical_range = 3.0_f32;
                 let jitter_span = 4.0_f32;
-                let chin = chin_pos(self.pose_id.data(), char_screen, mirror_h);
+                let mut chin = chin_pos(self.pose_id.data(), char_screen, mirror_h);
+                // Its head on the floor: no room under it, so at the cheek.
+                if chin.y > char_screen.y - 8 {
+                    chin.x += if mirror_h { 7 } else { -7 };
+                }
                 let offset = (jitter_span * (t - 0.5)) as i32;
                 let hand_x = if mirror_h { chin.x + offset } else { chin.x - offset }
                     - (HAND_SCRATCH.width as i32) / 2;

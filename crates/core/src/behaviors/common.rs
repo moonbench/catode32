@@ -1,6 +1,11 @@
+use embedded_graphics::prelude::Point;
+#[cfg(not(feature = "desktop"))]
+use micromath::F32Ext;
+
 use crate::{
     assets::character::{Look, LookKind, PoseId, ALL_POSES},
     behavior::{BehaviorId, NextBehavior},
+    character::{back_stroke, head_center_x, head_top_y},
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
@@ -98,6 +103,29 @@ pub fn maybe_wrap_tail(rng: &mut u32, pose: PoseId) -> PoseId {
     }
 }
 
+/// A cat on its way somewhere glances aside this often, first after
+/// `ASIDE_AFTER_SECS`, for `ASIDE_SECS`.
+const ASIDE_EVERY_SECS: f32 = 4.5;
+const ASIDE_AFTER_SECS: f32 = 1.5;
+const ASIDE_SECS: f32 = 1.2;
+
+fn aside(pose: PoseId, look: Look, t: f32) -> PoseId {
+    let now = (ASIDE_AFTER_SECS..ASIDE_AFTER_SECS + ASIDE_SECS).contains(&(t % ASIDE_EVERY_SECS));
+    pose.looking(look).filter(|_| now).unwrap_or(pose)
+}
+
+/// `pose`, `t` seconds in, now and then glancing back over its shoulder. For
+/// walks and runs whose eyes don't turn by themselves.
+pub fn over_shoulder(pose: PoseId, t: f32) -> PoseId {
+    aside(pose, Look::Back, t)
+}
+
+/// Angry `pose`, `t` seconds in, now and then glaring at the player. For the
+/// ones whose eyes don't turn by themselves.
+pub fn glare(pose: PoseId, t: f32) -> PoseId {
+    aside(pose, Look::Player, t)
+}
+
 /// Chance that a neutral side pose is shown with its other eyes, which look
 /// a little unhappy: rare when nothing's wrong, more when the cat is hungry,
 /// bored or sleepy, by how many of those it is (0 to 3).
@@ -192,8 +220,9 @@ const GLANCE_RATE: f32 = 0.04;
 const GLANCE_MIN_SECS: f32 = 4.0;
 const GLANCE_MAX_SECS: f32 = 9.0;
 const GLANCE_ROOM: f32 = 0.6;
-/// How often a cat facing out looks at the player instead, if it stares.
-const GLANCE_STARE: f32 = 0.35;
+/// How often it looks at the player instead, facing out and side-on.
+const GLANCE_STARE_OUT: f32 = 0.35;
+const GLANCE_STARE_SIDE: f32 = 0.15;
 /// How long the pose shows as it is before or between glances, so a new
 /// face isn't gone again in a moment.
 const GLANCE_REST_SECS: f32 = 5.0;
@@ -205,16 +234,9 @@ pub struct Glances {
     now: Option<(Option<Scan>, f32)>,
     /// Seconds since it last was, or since the pose changed.
     rested: f32,
-    stares: bool,
 }
 
 impl Glances {
-    /// Glances that, from a pose facing out, are sometimes a stare at the
-    /// player.
-    pub fn with_stares() -> Self {
-        Self { stares: true, ..Self::default() }
-    }
-
     /// The pose has shown as it is for long enough to change it.
     pub fn settled(&self) -> bool {
         self.now.is_none() && self.rested >= GLANCE_REST_SECS
@@ -246,7 +268,8 @@ impl Glances {
         let room = base.looking(Look::Ahead).is_some();
         let floor = base.looking(Look::Down).is_some();
         if (room || floor) && rand::rand_bool(rng, GLANCE_RATE * dt) {
-            let stare = self.stares && base.looks_out() && rand::rand_bool(rng, GLANCE_STARE);
+            let stare_chance = if base.looks_out() { GLANCE_STARE_OUT } else { GLANCE_STARE_SIDE };
+            let stare = base.looking(Look::Player).is_some() && rand::rand_bool(rng, stare_chance);
             // Its other neutral eyes can't look aside: the plain ones would
             // come and go.
             let other = ALL_POSES
@@ -320,7 +343,11 @@ impl Gaze {
     pub fn follow(&mut self, base: PoseId, ahead: i32, height: i32, dt: f32) -> PoseId {
         self.linger(dt);
         // Sitting facing out, the head is right over its feet.
-        let eyes = if base == PoseId::SittingForwardOut { 0 } else { EYES_AHEAD };
+        let front = matches!(
+            base,
+            PoseId::SittingForwardOut | PoseId::SittingForwardAloof | PoseId::SittingForwardContent
+        );
+        let eyes = if front { 0 } else { EYES_AHEAD };
         let off = ahead - eyes;
         let level = (LOOK_DOWN_UNDER..LOOK_UP_FROM).contains(&height);
         let look = if base.looks_out() && height >= LOOK_DOWN_UNDER {
@@ -497,6 +524,71 @@ pub fn step_walker_to(
         character.pos.x = target_x;
     }
     bounced
+}
+
+/// How far the cat bed lifts a cat sleeping in it, as a draw offset
+/// (negative is up); 0 when it isn't in the bed.
+pub fn bed_lift(ctx: &GameContext) -> i32 {
+    if ctx.in_cat_bed { -4 - ctx.cat_bed_raise } else { 0 }
+}
+
+/// The pose to pet or groom the cat in without moving it
+/// (`PoseId::petted`). A sick cat that's lying down stays just as it is.
+pub fn cared_pose(ctx: &GameContext, pose: PoseId) -> Option<PoseId> {
+    if ctx.sickness >= 2.0 && pose.lies_down() {
+        return Some(pose);
+    }
+    pose.petted()
+}
+
+/// How a hand or brush moves over the cat.
+pub struct Stroke {
+    /// Sweeping to and fro over the head of a cat that's up: sweeps a
+    /// second, how wide, and how far it lifts at the ends.
+    pub sweeps_per_sec: f32,
+    pub span: f32,
+    pub lift: f32,
+    /// Stroking the whole back of a cat that's lying down: seconds for a
+    /// stroke and the way back.
+    pub back_secs: f32,
+}
+
+/// Share of a back stroke spent on the fur; the rest is the lifted return.
+const STROKE_SHARE: f32 = 0.72;
+/// How high the hand lifts on its way back to the head.
+const RETURN_LIFT: f32 = 8.0;
+
+impl Stroke {
+    /// Top-left of a `width` by `height` sprite, `time` seconds in.
+    pub fn at(
+        &self,
+        pose: PoseId,
+        screen: Point,
+        mirror_h: bool,
+        time: f32,
+        (width, height): (u16, u16),
+    ) -> Point {
+        let (width, height) = (width as i32, height as i32);
+        let data = pose.data();
+        if pose.lies_down() {
+            let cycle = (time / self.back_secs) % 1.0;
+            let (t, lift) = if cycle < STROKE_SHARE {
+                (cycle / STROKE_SHARE, 0.0)
+            } else {
+                let back = (cycle - STROKE_SHARE) / (1.0 - STROKE_SHARE);
+                (1.0 - back, RETURN_LIFT * (core::f32::consts::PI * back).sin())
+            };
+            let p = back_stroke(data, screen, mirror_h, t);
+            return Point::new(p.x - width / 2, p.y - height - lift as i32);
+        }
+        let raw = (time * self.sweeps_per_sec) % 2.0;
+        let t = if raw <= 1.0 { raw } else { 2.0 - raw };
+        // Resting on the head at the bottom of the arc.
+        let base_y = (head_top_y(data, screen, mirror_h) - height) as f32 - self.lift;
+        let offset = (self.span * (t - 0.5)) as i32;
+        let x = head_center_x(data, screen, mirror_h) + if mirror_h { offset } else { -offset };
+        Point::new(x - width / 2, (base_y + self.lift * (core::f32::consts::PI * t).sin()) as i32)
+    }
 }
 
 /// Distance from character.x to a target_x.

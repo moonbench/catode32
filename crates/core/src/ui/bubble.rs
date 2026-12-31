@@ -17,6 +17,18 @@ pub const SPEECH_BUBBLE: Sprite = Sprite {
     fill_frames: None,
 };
 
+/// Thought bubble (27x21), its trailing dots at the bottom left.
+const THOUGHT_BUBBLE_FRAMES: &[&[u8]] = &[
+    b"\x00\x00\x3f\x00\x00\xf1\xff\x80\x01\xff\xff\xc0\x03\xff\xff\xc0\x03\xff\xff\xc0\x07\xff\xff\x80\x07\xff\xff\x80\x03\xff\xff\x80\x03\xff\xff\xc0\x01\xff\xff\xc0\x01\xff\xff\xe0\x03\xff\xff\xe0\x03\xff\xff\xe0\x01\xff\xff\xc0\x0c\xff\xff\x80\x1e\x1f\xff\x00\x1e\x00\x3c\x00\x0c\x00\x00\x00\x60\x00\x00\x00\xf0\x00\x00\x00\x60\x00\x00\x00",
+];
+
+const THOUGHT_BUBBLE: Sprite = Sprite {
+    width: 27,
+    height: 21,
+    frames: THOUGHT_BUBBLE_FRAMES,
+    fill_frames: None,
+};
+
 /// 9x9 content sprites drawn inside the bubble, inverted.
 pub const BUBBLE_W: u16 = 9;
 pub const BUBBLE_H: u16 = 9;
@@ -217,7 +229,8 @@ impl BubbleIcon {
     }
 }
 
-/// Draw a speech bubble above a character.
+/// Draw a speech bubble above a character: a sound it makes, or a reaction.
+/// For what's only on its mind, use [`draw_thought`].
 ///
 /// `char_x`/`char_y` is the character's screen position. `progress` (0.0-1.0)
 /// drifts the bubble upward up to 10 pixels. `mirror=true` puts the bubble on
@@ -247,11 +260,50 @@ pub fn draw_above_char(
         },
     );
 
+    draw_icon(renderer, icon, bubble_x + 4, bubble_y + 2);
+}
+
+/// Draw a thought bubble above a character: something on its mind (a musing,
+/// a dream, what it's upset about), where nothing is said aloud.
+///
+/// Takes the same arguments as [`draw_above_char`] and sits on the same side.
+/// It drifts less, being taller, to stay on the screen.
+pub fn draw_thought(
+    renderer: &mut Renderer,
+    icon: BubbleIcon,
+    char_x: i32,
+    char_y: i32,
+    progress: f32,
+    mirror: bool,
+) {
+    const DRIFT: i32 = 6;
+    let bubble_y = char_y - 49 - (progress * DRIFT as f32) as i32;
+    // The dots lead to the character. Drawn as is, they're at the bottom
+    // left, the opposite of the speech bubble's tail.
+    let (bubble_x, icon_dx) = if mirror {
+        (char_x + 15, 12)
+    } else {
+        (char_x - THOUGHT_BUBBLE.width as i32 - 15, 6)
+    };
+
+    renderer.draw_sprite(
+        &THOUGHT_BUBBLE,
+        Point::new(bubble_x, bubble_y),
+        SpriteOpts {
+            mirror_h: !mirror,
+            ..Default::default()
+        },
+    );
+    draw_icon(renderer, icon, bubble_x + icon_dx, bubble_y + 3);
+}
+
+/// Draw a bubble's icon, inverted, with its top left corner at `x`, `y`.
+fn draw_icon(renderer: &mut Renderer, icon: BubbleIcon, x: i32, y: i32) {
     renderer.draw_sprite_raw(
         icon.data(),
         BUBBLE_W,
         BUBBLE_H,
-        Point::new(bubble_x + 4, bubble_y + 2),
+        Point::new(x, y),
         SpriteOpts {
             invert: true,
             transparent: true,
@@ -315,16 +367,5 @@ pub fn draw_heard(renderer: &mut Renderer, icon: BubbleIcon, corner: Corner, y_o
     );
 
     // Body occupies the lower ~13 rows once flipped; offset down past the tail.
-    renderer.draw_sprite_raw(
-        icon.data(),
-        BUBBLE_W,
-        BUBBLE_H,
-        Point::new(bubble_x + 4, y_offset + 5),
-        SpriteOpts {
-            invert: true,
-            transparent: true,
-            transparent_color: true,
-            ..Default::default()
-        },
-    );
+    draw_icon(renderer, icon, bubble_x + 4, y_offset + 5);
 }

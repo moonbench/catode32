@@ -76,7 +76,11 @@ impl Behavior for StormingOffBehavior {
     }
 
     fn pose(&self) -> PoseId {
-        self.pose_id
+        match self.phase {
+            // Is anyone coming after it?
+            Phase::March => common::over_shoulder(self.pose_id, self.phase_timer),
+            _ => self.pose_id,
+        }
     }
 
     fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {

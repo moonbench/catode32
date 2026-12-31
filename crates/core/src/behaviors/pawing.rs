@@ -20,7 +20,10 @@ use crate::{
 
 pub const PAWING_POSES: &[PoseId] = &[
     PoseId::PawingSideAngry,
+    PoseId::PawingSideAngryStare,
     PoseId::PawingSideNeutral,
+    PoseId::PawingSideNeutralAhead,
+    PoseId::PawingSideNeutralBack,
     PoseId::PawingSideHappy,
     PoseId::PawingSideHappy2,
 ];
@@ -214,6 +217,11 @@ fn pick_target(ctx: &mut GameContext, from_x: i32, facing_right: bool) -> Target
 
 const WALK_SPEED: f32 = 14.0;
 const APPROACH_TIMEOUT: f32 = 15.0;
+/// How often a neutral bout is spent looking back, to see if anyone's
+/// watching.
+const LOOK_BACK_CHANCE: f32 = 0.2;
+/// How often an angry bout is spent glaring at the player.
+const GLARE_CHANCE: f32 = 0.4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -269,6 +277,12 @@ impl PawingBehavior {
         self.phase = Phase::Pawing;
         self.phase_timer = 0.0;
         self.pose_id = paw_pose(ctx, false);
+        if self.pose_id == PoseId::PawingSideNeutral && rand::rand_bool(&mut ctx.rng, LOOK_BACK_CHANCE) {
+            self.pose_id = PoseId::PawingSideNeutralBack;
+        }
+        if self.pose_id == PoseId::PawingSideAngry && rand::rand_bool(&mut ctx.rng, GLARE_CHANCE) {
+            self.pose_id = PoseId::PawingSideAngryStare;
+        }
         self.bout_duration = rand::rand_range_f32(&mut ctx.rng, 2.0, 3.5);
     }
 }

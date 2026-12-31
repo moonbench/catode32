@@ -193,6 +193,7 @@ impl Game {
 const WATCH_POSES: &[PoseId] = &[
     PoseId::BeggingSideArmUp2,
     PoseId::BeggingSideStare,
+    PoseId::BeggingSideUp,
     PoseId::BeggingSideUpAhead,
 ];
 

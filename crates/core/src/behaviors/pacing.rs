@@ -71,7 +71,10 @@ impl Behavior for PacingBehavior {
         }
     }
     fn pose(&self) -> PoseId {
-        self.pose_id
+        match self.phase {
+            Phase::Pacing => common::over_shoulder(self.pose_id, self.phase_timer),
+            _ => self.pose_id,
+        }
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {

@@ -1,12 +1,9 @@
 use embedded_graphics::prelude::Point;
-#[cfg(not(feature = "desktop"))]
-use micromath::F32Ext;
 
 use crate::{
     assets::{character::PoseId, items::HAIR_BRUSH},
     behavior::{Behavior, BehaviorId, BehaviorState, NextBehavior},
-    behaviors::common,
-    character::head_top_y,
+    behaviors::common::{self, Stroke},
     context::{GameContext, StatId},
     entities::character::Character,
     rand,
@@ -19,6 +16,8 @@ pub const GROOM_CLEAN_SHARE: f32 = 0.55;
 const ACCEPT_DURATION: f32 = 1.5;
 const SATISFY_DURATION: f32 = 1.5;
 const BUBBLE_WINDOW: f32 = 5.0;
+
+const BRUSH_STROKE: Stroke = Stroke { sweeps_per_sec: 0.7, span: 32.0, lift: 6.0, back_secs: 3.2 };
 
 const REJECTION_STAT_MULTIPLIER: f32 = 0.5;
 
@@ -42,6 +41,8 @@ pub struct BeingGroomedBehavior {
     phase_timer: f32,
     enjoy_duration: f32,
     pose_id: PoseId,
+    /// Groomed as it was, holding one pose throughout.
+    in_place: bool,
     rejecting: bool,
     /// Refused while upset: storms off afterwards (`common::refusal`).
     storm: bool,
@@ -54,6 +55,7 @@ impl BeingGroomedBehavior {
             phase_timer: 0.0,
             enjoy_duration: 16.0,
             pose_id: PoseId::LeaningForwardSideNeutral,
+            in_place: false,
             rejecting: false,
             storm: false,
         }
@@ -92,7 +94,7 @@ impl Behavior for BeingGroomedBehavior {
         self.pose_id
     }
 
-    fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {
+    fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
         self.phase_timer = 0.0;
         self.enjoy_duration = rand::rand_range_u32(&mut ctx.rng, 10, 30) as f32;
         let chance = Self::rejection_chance(ctx);
@@ -105,7 +107,12 @@ impl Behavior for BeingGroomedBehavior {
             (self.pose_id, self.storm) = common::refusal(ctx, REJECTION_POSES);
         } else {
             self.phase = Phase::Accepting;
-            self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
+            let here = common::cared_pose(ctx, character.pose_id);
+            self.in_place = here.is_some();
+            self.pose_id = match here {
+                Some(pose) => pose,
+                None => common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral),
+            };
         }
     }
 
@@ -121,7 +128,9 @@ impl Behavior for BeingGroomedBehavior {
                 if self.phase_timer >= ACCEPT_DURATION {
                     self.phase = Phase::Enjoying;
                     self.phase_timer = 0.0;
-                    self.pose_id = PoseId::LayingSideBliss;
+                    if !self.in_place {
+                        self.pose_id = PoseId::LayingSideBliss;
+                    }
                 }
             }
             Phase::Enjoying => {
@@ -131,7 +140,9 @@ impl Behavior for BeingGroomedBehavior {
                     }
                     self.phase = Phase::Satisfied;
                     self.phase_timer = 0.0;
-                    self.pose_id = PoseId::SittingSideHappy;
+                    if !self.in_place {
+                        self.pose_id = PoseId::SittingSideHappy;
+                    }
                     character.play_bursts(&mut ctx.rng, 5);
                 }
             }
@@ -158,6 +169,10 @@ impl Behavior for BeingGroomedBehavior {
         } else {
             None
         }
+    }
+
+    fn refused(&self) -> bool {
+        self.rejecting
     }
 
     fn exit(&mut self, ctx: &mut GameContext, completed: bool) {
@@ -211,10 +226,11 @@ impl Behavior for BeingGroomedBehavior {
     fn draw(
         &self,
         renderer: &mut Renderer,
-        _ctx: &GameContext,
+        ctx: &GameContext,
         char_screen: Point,
         mirror_h: bool,
     ) {
+        let char_screen = char_screen + Point::new(0, common::bed_lift(ctx));
         if !matches!(self.phase, Phase::Enjoying) {
             return;
         }
@@ -236,28 +252,11 @@ impl Behavior for BeingGroomedBehavior {
             }
         }
 
-        // Brush triangle-wave sweep with parabolic arc lift.
-        let sweep_speed = 0.7_f32;
-        let raw = (self.phase_timer * sweep_speed) % 2.0;
-        let t = if raw <= 1.0 { raw } else { 2.0 - raw };
-
-        let arc_span = 32.0_f32;
-        let arc_lift = 6.0_f32;
-        // Bristles rest on the head at the bottom of the arc.
-        let head_top = head_top_y(self.pose_id.data(), char_screen, mirror_h);
-        let base_y = (head_top - HAIR_BRUSH.height as i32) as f32 - arc_lift;
-
-        let offset = (arc_span * (t - 0.5)) as i32;
-        let brush_x = if mirror_h {
-            char_screen.x + offset
-        } else {
-            char_screen.x - offset
-        } - (HAIR_BRUSH.width as i32) / 2;
-        let brush_y = (base_y + arc_lift * (core::f32::consts::PI * t).sin()) as i32;
-
+        let size = (HAIR_BRUSH.width, HAIR_BRUSH.height);
+        let at = BRUSH_STROKE.at(self.pose_id, char_screen, mirror_h, self.phase_timer, size);
         renderer.draw_sprite(
             &HAIR_BRUSH,
-            Point::new(brush_x, brush_y),
+            at,
             SpriteOpts {
                 mirror_h,
                 ..Default::default()

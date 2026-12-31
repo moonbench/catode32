@@ -844,6 +844,9 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// 6. `vst ` sends the pose as two bytes, for more than 256 poses, which
 ///    moves everything after it. Pets before 6 would misread it, so it
 ///    plays only with 6 and later.
+/// 7. The poses were renumbered, to keep similar ones together in
+///    [`ALL_POSES`]. Pets before 7 would show the wrong ones, so it plays
+///    only with 7 and later.
 ///
 /// `venv` later grew again, to carry the host's holidays and year, without
 /// a bump: older pets read only the bytes they know, and a guest shows no
@@ -852,7 +855,7 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// those bits clear (the guest shows neither), older guests never look.
 /// So too whether the host's litterbox smells. Birds in the host's sky
 /// (`vbd `) needed no bump either: older guests ignore them.
-pub const PLAYDATE_PROTOCOL: u8 = 6;
+pub const PLAYDATE_PROTOCOL: u8 = 7;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;
 /// The first protocol that knows the bathroom.
@@ -862,7 +865,7 @@ pub const STUDY_PROTOCOL: u8 = 5;
 /// The oldest protocol we can still play with. Raise it, noting why
 /// above, when a change leaves older pets unable to play with this one;
 /// they're then told they need an update.
-pub const MIN_PEER_PROTOCOL: u8 = 6;
+pub const MIN_PEER_PROTOCOL: u8 = 7;
 
 /// A pet's playdate version, from its `ver ` frames.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

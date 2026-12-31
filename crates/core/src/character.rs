@@ -255,9 +255,11 @@ impl PoseAnim {
     /// wherever the fur is. Anything else starts afresh, as `reseed_for`,
     /// except that looping parts both poses share carry on where they were:
     /// stepping through a yawn doesn't restart the tail or the blinks. New
-    /// eyes on the same body (only the face changing) start open, at the
-    /// start of their rest, so a jaw clicking open and shut doesn't blink
-    /// each time it shuts.
+    /// eyes on the same body (only the face changing) blink when the old
+    /// ones would have ([`carry_blink`]), so looking about doesn't put it
+    /// off. After eyes that don't blink they start open, at the start of
+    /// their rest, so a jaw clicking open and shut doesn't blink each time
+    /// it shuts.
     pub fn switch(&mut self, from: &Pose, to: &Pose) {
         let shared = core::ptr::eq(from.body, to.body) && core::ptr::eq(from.tail, to.tail);
         if !shared || from.play == Play::Loop || to.play == Play::Loop {
@@ -276,6 +278,14 @@ impl PoseAnim {
             }
             match (from.eyes, to.eyes) {
                 (Some(a), Some(b)) if core::ptr::eq(a, b) => self.eyes = before.3,
+                (Some(a), Some(b))
+                    if core::ptr::eq(from.body, to.body)
+                        && to.play == Play::Loop
+                        && a.extra_frames > 0
+                        && b.extra_frames > 0 =>
+                {
+                    self.eyes = carry_blink(before.3, a, b);
+                }
                 (_, Some(b)) if core::ptr::eq(from.body, to.body) && to.play == Play::Loop => {
                     self.eyes = if b.extra_frames > 0 { b.sprite.frames.len() as f32 } else { 0.0 };
                 }
@@ -284,8 +294,13 @@ impl PoseAnim {
             return;
         }
         let shown = (self.body_frame(from), self.tail_frame(from));
-        let (body, tail, ripple_in) = (self.body, self.tail, self.ripple_in);
+        let (body, tail, eyes, ripple_in) = (self.body, self.tail, self.eyes, self.ripple_in);
         self.reseed_for(to);
+        if let (Some(a), Some(b)) = (from.eyes, to.eyes) {
+            if a.extra_frames > 0 && b.extra_frames > 0 {
+                self.eyes = carry_blink(eyes, a, b);
+            }
+        }
         let flip = |play: Play| matches!(play, Play::Fall);
         if flip(from.play) == flip(to.play) {
             (self.body, self.tail, self.ripple_in) = (body, tail, ripple_in);
@@ -337,6 +352,17 @@ impl PoseAnim {
             self.eyes = advance(self.eyes, eyes.speed, dt, eyes.sprite.frames.len(), eyes.extra_frames);
         }
     }
+}
+
+/// The timer for eyes `to` taking over from `from` at `timer`: as long until
+/// the next blink, or as far through the one under way.
+fn carry_blink(timer: f32, from: &CharPart, to: &CharPart) -> f32 {
+    let (from_len, to_len) = (from.sprite.frames.len() as f32, to.sprite.frames.len() as f32);
+    if timer < from_len {
+        return timer / from_len * to_len;
+    }
+    let left = (from_len + from.extra_frames as f32 - timer) / from.speed;
+    (to_len + to.extra_frames as f32 - left * to.speed).max(to_len)
 }
 
 fn last_frame(frames_len: usize) -> f32 {
@@ -507,6 +533,35 @@ const HEAD_EAR_HEIGHT: i16 = 6;
 pub fn head_top_y(pose: &Pose, pos: Point, mirror_h: bool) -> i32 {
     let layout = pose_layout(pose, pos, mirror_h);
     (layout.head.1 + HEAD_EAR_HEIGHT) as i32
+}
+
+/// Screen x of the middle of the cat's head for `pose` drawn at `pos`.
+pub fn head_center_x(pose: &Pose, pos: Point, mirror_h: bool) -> i32 {
+    let layout = pose_layout(pose, pos, mirror_h);
+    layout.head.0 as i32 + pose.head.sprite.width as i32 / 2
+}
+
+/// Screen point on a lying cat's outline, `t` of the way (0 to 1) from the
+/// top of its head, down the back of the neck and along its back to the
+/// rump. A stroking hand or brush rests there.
+pub fn back_stroke(pose: &Pose, pos: Point, mirror_h: bool, t: f32) -> Point {
+    /// In from the back edge of the head, and of the body.
+    const NAPE_IN: f32 = 4.0;
+    const RUMP_IN: f32 = 5.0;
+    /// How far along the neck takes to come down to the back.
+    const NECK: f32 = 7.0;
+    // Worked out facing left; facing right is the same, reflected in `pos`.
+    let layout = pose_layout(pose, pos, false);
+    let head_w = pose.head.sprite.width as f32;
+    let crown = layout.head.0 as f32 + head_w / 2.0;
+    let nape = layout.head.0 as f32 + head_w - NAPE_IN;
+    let rump = (layout.body.0 as f32 + pose.body.sprite.width as f32 - RUMP_IN).max(crown);
+    let x = crown + (rump - crown) * t.clamp(0.0, 1.0);
+    let head_y = (layout.head.1 + HEAD_EAR_HEIGHT) as f32;
+    let down = ((x - nape) / NECK).clamp(0.0, 1.0);
+    let y = head_y + (layout.body.1 as f32 - head_y) * down;
+    let x = x as i32;
+    Point::new(if mirror_h { 2 * pos.x - x } else { x }, y as i32)
 }
 
 /// Screen point under the front of the head: the chin, on the side-on
@@ -695,5 +750,12 @@ mod tests {
         let (head, eyes) = (anim.head, anim.eyes);
         anim.switch(drowsy, down);
         assert_eq!((anim.body, anim.head, anim.eyes), (body, head, eyes));
+        // Looking about doesn't put off the next blink.
+        let (aloof, ahead) = (PoseId::SittingSideAloof.data(), PoseId::SittingSideAloofAhead.data());
+        anim.switch(down, aloof);
+        anim.update(aloof, 1.0);
+        let eyes = anim.eyes;
+        anim.switch(aloof, ahead);
+        assert!((anim.eyes - eyes).abs() < 0.001);
     }
 }

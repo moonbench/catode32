@@ -69,6 +69,11 @@ impl SleepingBehavior {
         }
     }
 
+    /// Wake in about 3 seconds, unless it was about to anyway.
+    fn rouse(&mut self) {
+        self.sleep_duration = self.sleep_duration.min(self.phase_timer + 3.0);
+    }
+
     pub fn can_trigger(ctx: &GameContext) -> bool {
         if ctx.sickness >= 8.0 {
             return true;
@@ -300,7 +305,7 @@ impl Behavior for SleepingBehavior {
         // Dreaming: the thought, not the z's.
         if let (Some(icon), Some(t)) = (self.dream, self.dream_t) {
             if t < DREAM_SECS {
-                bubble::draw_above_char(renderer, icon, char_screen.x, char_screen.y, t / DREAM_SECS, mirror_h);
+                bubble::draw_thought(renderer, icon, char_screen.x, char_screen.y, t / DREAM_SECS, mirror_h);
                 return;
             }
         }
@@ -330,7 +335,18 @@ impl Behavior for SleepingBehavior {
             ctx.pending_wake_greeting = false;
             return;
         }
-        // Rouse in ~3 seconds.
-        self.sleep_duration = self.phase_timer + 3.0;
+        self.rouse();
+    }
+
+    fn petted_awake(&mut self, ctx: &mut GameContext) {
+        if self.phase != Phase::Sleeping {
+            return;
+        }
+        // A gentle hand: less likely to wake it than the screen lighting up.
+        let calm = (ctx.serenity / 100.0).clamp(0.0, 1.0);
+        let wake_chance = 0.40 + (0.05 - 0.40) * calm;
+        if rand::rand_bool(&mut ctx.rng, wake_chance) {
+            self.rouse();
+        }
     }
 }

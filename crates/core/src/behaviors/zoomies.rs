@@ -72,7 +72,10 @@ impl Behavior for ZoomiesBehavior {
         }
     }
     fn pose(&self) -> PoseId {
-        self.pose_id
+        match self.phase {
+            Phase::Zooming => common::glare(self.pose_id, self.phase_timer),
+            _ => self.pose_id,
+        }
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {

@@ -70,7 +70,7 @@ impl LoungingBehavior {
             pose_id: PoseId::KneadingSideNeutral,
             lounge_pose: PoseId::LayingSideNeutral,
             heard: false,
-            glances: common::Glances::with_stares(),
+            glances: common::Glances::default(),
         }
     }
 

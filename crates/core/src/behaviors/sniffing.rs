@@ -53,6 +53,9 @@ enum Phase {
 pub struct SniffingBehavior {
     /// Its eyes wandering over the ground as it sniffs.
     scan: common::Scan,
+    /// This bout, its eyes wander. The other looking-down eyes
+    /// (`PoseId::other_down`) stay put.
+    scanning: bool,
     phase: Phase,
     phase_timer: f32,
     phase_duration: f32,
@@ -72,6 +75,7 @@ impl SniffingBehavior {
     pub fn new() -> Self {
         Self {
             scan: common::Scan::floor(),
+            scanning: true,
             phase: Phase::Sniffing,
             phase_timer: 0.0,
             phase_duration: 2.0,
@@ -126,7 +130,9 @@ impl SniffingBehavior {
         self.phase = Phase::Sniffing;
         self.phase_timer = 0.0;
         self.phase_duration = rand::rand_range_f32(&mut ctx.rng, 1.5, 3.0);
-        self.pose_id = self.stance.sniff_pose();
+        let pose = self.stance.sniff_pose();
+        self.pose_id = common::vary_down(&mut ctx.rng, pose);
+        self.scanning = self.pose_id == pose;
     }
 
     fn start_pause(&mut self, ctx: &mut GameContext) {
@@ -206,7 +212,7 @@ impl Behavior for SniffingBehavior {
                         return BehaviorState::Completed;
                     }
                     self.start_pause(ctx);
-                } else {
+                } else if self.scanning {
                     self.pose_id = self.scan.update(&mut ctx.rng, self.stance.sniff_pose(), dt);
                 }
             }

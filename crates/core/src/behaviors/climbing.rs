@@ -44,7 +44,7 @@ impl Perch {
 
     /// `fg_x` of a cat sitting at `x`, or lying there, in `pose`.
     pub fn cat_fg_x(&self, x: i32, pose: PoseId, mirror_h: bool, camera_x: i32) -> i32 {
-        let dx = if pose.lying() && !mirror_h { self.lie_dx } else { 0 };
+        let dx = if pose.lies_down() && !mirror_h { self.lie_dx } else { 0 };
         self.fg_x(x + dx, camera_x)
     }
 }
@@ -132,6 +132,8 @@ pub fn snug_pose(pose: PoseId) -> PoseId {
         | SittingSideLookingDown2Wrapped
         | SittingSideHappyWrapped
         | SittingSideAloofWrapped
+        | SittingSideAloofAheadWrapped
+        | SittingSideAloofBackWrapped
         | SittingSideLookingDownWrapped
         | SittingSideDrowsyWrapped
         | SittingSideYawnOpenWrapped

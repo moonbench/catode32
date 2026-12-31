@@ -8,6 +8,8 @@ use crate::{
 };
 
 const PLOT_DURATION: f32 = 1.5;
+/// Plotting is over before a glare would come round, so it starts nearer one.
+const PLOT_GLARE_EARLY: f32 = 1.0;
 const MISCHIEF_DURATION: f32 = 8.0;
 const SATISFY_DURATION: f32 = 1.5;
 const ZOOM_SPEED: f32 = 50.0;
@@ -79,7 +81,12 @@ impl Behavior for MischiefBehavior {
         }
     }
     fn pose(&self) -> PoseId {
-        self.pose_id
+        match self.phase {
+            // It knows it's being naughty.
+            Phase::Plotting => common::glare(self.pose_id, self.phase_timer + PLOT_GLARE_EARLY),
+            Phase::Mischief => common::glare(self.pose_id, self.phase_timer),
+            Phase::Satisfied => self.pose_id,
+        }
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {

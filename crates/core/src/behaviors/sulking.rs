@@ -218,7 +218,7 @@ impl Behavior for SulkingBehavior {
             return;
         }
         let progress = (t / BUBBLE_DURATION).clamp(0.0, 1.0);
-        bubble::draw_above_char(
+        bubble::draw_thought(
             renderer,
             self.sulk_cause,
             char_screen.x,

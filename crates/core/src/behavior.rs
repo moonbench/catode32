@@ -5,7 +5,7 @@ use embedded_graphics::prelude::Point;
 use crate::ui::bubble::BubbleIcon;
 use crate::{
     assets::character::PoseId,
-    behaviors::{auto_select, ActiveBehavior},
+    behaviors::{self, auto_select, ActiveBehavior},
     context::{FoodItem, GameContext},
     entities::character::Character,
     environment::Layer,
@@ -472,6 +472,15 @@ pub trait Behavior {
     /// or veto the wake transition based on the cat's state.
     fn mark_almost_done(&mut self, _ctx: &mut GameContext) {}
 
+    /// The cat won't have what the player offered (petting, grooming).
+    fn refused(&self) -> bool {
+        false
+    }
+
+    /// Picked back up after being petted or groomed through it. A sleeping
+    /// cat may wake.
+    fn petted_awake(&mut self, _ctx: &mut GameContext) {}
+
     /// True if this behavior steals the d-pad while it's running. The location
     /// scene uses this to suppress camera panning so the player can steer the
     /// active toy instead. Only PlayingBehavior overrides today.
@@ -502,6 +511,59 @@ pub struct BehaviorManager {
     /// it happens where the walk ended, with no detour to the bed, the
     /// furniture or a favourite spot.
     arrived: bool,
+    /// The rest the cat is being petted or groomed through, to carry on
+    /// with afterwards.
+    held: Option<Held>,
+}
+
+/// A rest set aside while the player pets or grooms the cat, with its
+/// habits episode.
+struct Held {
+    rest: Rest,
+    episode: Option<crate::spirit::habits::Episode>,
+}
+
+impl Held {
+    /// The rest won't be resumed: end it, paying its partial reward.
+    fn abort(self, ctx: &mut GameContext) {
+        let running = crate::spirit::habits::set_aside(ctx);
+        crate::spirit::habits::put_back(ctx, self.episode);
+        abort_behavior(&mut self.rest.into_active(), ctx);
+        crate::spirit::habits::put_back(ctx, running);
+    }
+}
+
+/// The rests the cat can be petted or groomed through. Not a whole
+/// `ActiveBehavior`, which is as big as the biggest behaviour.
+enum Rest {
+    Sleeping(behaviors::SleepingBehavior),
+    Napping(behaviors::NappingBehavior),
+    Lounging(behaviors::LoungingBehavior),
+    Kneading(behaviors::KneadingBehavior),
+}
+
+impl Rest {
+    /// Take the rest out of `current`, leaving a fresh one there to be
+    /// replaced. `None` if it's doing something else.
+    fn take(current: &mut ActiveBehavior) -> Option<Self> {
+        use core::mem::replace;
+        Some(match current {
+            ActiveBehavior::Sleeping(b) => Rest::Sleeping(replace(b, behaviors::SleepingBehavior::new())),
+            ActiveBehavior::Napping(b) => Rest::Napping(replace(b, behaviors::NappingBehavior::new())),
+            ActiveBehavior::Lounging(b) => Rest::Lounging(replace(b, behaviors::LoungingBehavior::new())),
+            ActiveBehavior::Kneading(b) => Rest::Kneading(replace(b, behaviors::KneadingBehavior::new())),
+            _ => return None,
+        })
+    }
+
+    fn into_active(self) -> ActiveBehavior {
+        match self {
+            Rest::Sleeping(b) => ActiveBehavior::Sleeping(b),
+            Rest::Napping(b) => ActiveBehavior::Napping(b),
+            Rest::Lounging(b) => ActiveBehavior::Lounging(b),
+            Rest::Kneading(b) => ActiveBehavior::Kneading(b),
+        }
+    }
 }
 
 #[allow(dead_code)]
@@ -514,6 +576,7 @@ impl BehaviorManager {
             metabolism: crate::needs::Pending::default(),
             after_climb: None,
             arrived: false,
+            held: None,
         }
     }
 
@@ -613,10 +676,48 @@ impl BehaviorManager {
         ctx: &mut GameContext,
         character: &mut Character,
     ) {
+        if matches!(next.id(), BehaviorId::Affection | BehaviorId::BeingGroomed) {
+            return self.care(next, ctx, character);
+        }
         self.abort_current(ctx);
         self.after_climb = None;
         ctx.spirit.habits.next_by_player = true;
         self.swap_to(next, ctx, character);
+    }
+
+    /// Pet or groom the cat where and as it is. A rest is set aside to
+    /// carry on with afterwards, unless the cat won't have it.
+    fn care(&mut self, next: NextBehavior, ctx: &mut GameContext, character: &mut Character) {
+        if let Some(rest) = Rest::take(&mut self.current) {
+            self.held = Some(Held { rest, episode: crate::spirit::habits::set_aside(ctx) });
+        } else {
+            self.abort_current_only(ctx);
+        }
+        self.after_climb = None;
+        ctx.spirit.habits.next_by_player = true;
+        if !ctx.in_cat_bed {
+            character.draw_y_offset = 0;
+        }
+        self.start_next(next, ctx, character);
+        if self.current.as_dyn().refused() {
+            self.drop_held(ctx);
+        }
+    }
+
+    /// Carry on with the rest the cat was petted or groomed through.
+    fn resume_held(&mut self, held: Held, ctx: &mut GameContext) {
+        self.current = held.rest.into_active();
+        crate::spirit::habits::put_back(ctx, held.episode);
+        let name = self.current.as_dyn().name();
+        ctx.current_behavior_name = Some(name);
+        log!(Cat, "back to {}", name);
+        self.current.as_dyn_mut().petted_awake(ctx);
+    }
+
+    fn drop_held(&mut self, ctx: &mut GameContext) {
+        if let Some(held) = self.held.take() {
+            held.abort(ctx);
+        }
     }
 
     /// Break off for something that happened to the cat (thunder), not
@@ -649,8 +750,13 @@ impl BehaviorManager {
     }
 
     /// Cut the current behavior short, paying out a share of its reward
-    /// along `partial_reward_scale`.
+    /// along `partial_reward_scale`, and any rest it was holding up too.
     fn abort_current(&mut self, ctx: &mut GameContext) {
+        self.abort_current_only(ctx);
+        self.drop_held(ctx);
+    }
+
+    fn abort_current_only(&mut self, ctx: &mut GameContext) {
         abort_behavior(&mut self.current, ctx);
     }
 
@@ -661,6 +767,7 @@ impl BehaviorManager {
     pub fn suspend_into(&mut self, slot: &mut SuspendedBehavior) {
         core::mem::swap(&mut self.current, &mut slot.current);
         slot.after_climb = self.after_climb.take();
+        slot.held = self.held.take();
         slot.sickness_pending = core::mem::take(&mut self.sickness_pending);
         slot.metabolism = core::mem::take(&mut self.metabolism);
         self.started = false;
@@ -673,6 +780,7 @@ impl BehaviorManager {
         core::mem::swap(&mut self.current, &mut slot.current);
         slot.current.as_dyn_mut().exit(ctx, false);
         self.after_climb = slot.after_climb.take();
+        self.held = slot.held.take();
         self.sickness_pending = core::mem::take(&mut slot.sickness_pending);
         self.metabolism = core::mem::take(&mut slot.metabolism);
         self.started = true;
@@ -770,6 +878,13 @@ impl BehaviorManager {
             }
         }
 
+        if let Some(held) = self.held.take() {
+            if shelter.is_none() {
+                return self.resume_held(held, ctx);
+            }
+            held.abort(ctx);
+        }
+
         self.arrived = id == BehaviorId::GoTo && completed && chained.is_some();
         let next = if let Some(n) = chained {
             n
@@ -848,7 +963,7 @@ impl BehaviorManager {
             if let Some(bx) = ctx.cat_bed_x {
                 if (character.pos.x - bx).abs() < 8 {
                     ctx.in_cat_bed = true;
-                    character.draw_y_offset = -4 - ctx.cat_bed_raise;
+                    character.draw_y_offset = crate::behaviors::common::bed_lift(ctx);
                 }
             }
         }
@@ -866,6 +981,7 @@ impl BehaviorManager {
 pub struct SuspendedBehavior {
     current: ActiveBehavior,
     after_climb: Option<NextBehavior>,
+    held: Option<Held>,
     sickness_pending: f32,
     metabolism: crate::needs::Pending,
 }
@@ -875,6 +991,7 @@ impl SuspendedBehavior {
         Self {
             current: ActiveBehavior::from_next(NextBehavior::Idle),
             after_climb: None,
+            held: None,
             sickness_pending: 0.0,
             metabolism: crate::needs::Pending::default(),
         }
@@ -894,6 +1011,9 @@ impl SuspendedBehavior {
     /// are when a scene is rebuilt.
     pub fn abort(&mut self, ctx: &mut GameContext) {
         abort_behavior(&mut self.current, ctx);
+        if let Some(held) = self.held.take() {
+            held.abort(ctx);
+        }
         self.after_climb = None;
         self.sickness_pending = 0.0;
         self.metabolism = crate::needs::Pending::default();

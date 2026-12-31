@@ -115,7 +115,11 @@ impl Behavior for LitterboxBehavior {
     }
 
     fn pose(&self) -> PoseId {
-        self.pose_id
+        match self.phase {
+            // Is anyone watching?
+            Phase::Walking => common::over_shoulder(self.pose_id, self.t),
+            _ => self.pose_id,
+        }
     }
 
     fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
