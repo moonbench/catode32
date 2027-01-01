@@ -30,7 +30,7 @@ use crate::{
         persist,
         time::{Duration, Instant},
     },
-    render::Renderer,
+    render::{small_text_width, Renderer},
 };
 
 const fn bit(button: Button) -> u8 {
@@ -306,7 +306,7 @@ impl Shape {
             }
             Shape::Wide { x, y, label } => {
                 box_shape(r, x, y, WIDE_W, WIDE_H, look);
-                let at = Point::new(x + (WIDE_W - 4 * label.len() as i32) / 2 + 1, y + 3);
+                let at = Point::new(x + (WIDE_W - small_text_width(label)) / 2 + 1, y + 3);
                 if ink {
                     r.draw_text_small(label, at);
                 } else {

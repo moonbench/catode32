@@ -634,8 +634,7 @@ impl LuckyLandingScene {
 
             let mut label: String<4> = String::new();
             let _ = write!(label, "x{}", pad.mult);
-            let label_x = (x0 + x1) / 2 - label.len() as i32 * 2; // FONT_4X6
-            renderer.draw_text_small(label.as_str(), Point::new(label_x, y + 4));
+            renderer.draw_text_small_centered(&label, (x0 + x1) / 2, y + 4);
         }
     }
 

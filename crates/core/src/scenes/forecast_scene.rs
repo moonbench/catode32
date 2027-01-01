@@ -8,7 +8,7 @@ use crate::{
     assets::icons,
     context::GameContext,
     input::{Button, Buttons},
-    render::{Renderer, SpriteOpts, CHAR_W, SMALL_CHAR_W},
+    render::{Renderer, SpriteOpts, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     scenes::store_scene::StoreSection,
     temperature_system::get_temperature,
@@ -100,9 +100,7 @@ impl ForecastScene {
             renderer.draw_text_small(line, Point::new(0, MSG_Y + i as i32 * MSG_LINE_H));
         }
 
-        let footer = t!("A:Store  B:Back");
-        let footer_x = (128 - footer.chars().count() as i32 * CHAR_W) / 2;
-        renderer.draw_text(footer, Point::new(footer_x, FOOTER_Y));
+        renderer.draw_text_centered(t!("A:Store  B:Back"), 64, FOOTER_Y);
     }
 }
 
@@ -323,8 +321,7 @@ impl Scene for ForecastScene {
 
             let mut label: String<4> = String::new();
             fmt_hour(slot.hour, &mut label);
-            let label_x = col_x + (COL_W - label.len() as i32 * CHAR_W) / 2;
-            renderer.draw_text(label.as_str(), Point::new(label_x, LABEL_Y));
+            renderer.draw_text_centered(&label, col_x + COL_W / 2, LABEL_Y);
 
             renderer.draw_sprite_raw(
                 icon_for(slot.weather, slot.hour),
@@ -350,7 +347,6 @@ impl Scene for ForecastScene {
         // Centred temperature for the selected slot.
         let mut temp_str: String<6> = String::new();
         fmt_temp(sel.temp_c, &mut temp_str);
-        let temp_x = (128 - temp_str.len() as i32 * CHAR_W) / 2;
-        renderer.draw_text(temp_str.as_str(), Point::new(temp_x, 55));
+        renderer.draw_text_centered(&temp_str, 64, 55);
     }
 }

@@ -552,8 +552,7 @@ impl ZoomiesScene {
     fn draw_score(&self, renderer: &mut Renderer) {
         let mut s: String<8> = String::new();
         let _ = write!(s, "{}", self.score);
-        let x = DISPLAY_W - (s.len() as i32 * CHAR_W) - 2;
-        renderer.draw_text(s.as_str(), Point::new(x, 2));
+        renderer.draw_text_right(&s, DISPLAY_W - 2, 2);
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {

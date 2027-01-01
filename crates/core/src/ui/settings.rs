@@ -5,7 +5,7 @@ use heapless::{String, Vec};
 
 use crate::{
     input::{Button, Buttons},
-    render::Renderer,
+    render::{text_width, Renderer},
     ui::{list_nav::ListNav, scrollbar::Scrollbar},
 };
 
@@ -269,7 +269,7 @@ impl Settings {
 
         let value_str = item.value.display();
         let padding = if selected { 16 } else { 12 };
-        let value_x = CONTENT_WIDTH - padding - (value_str.len() as i32) * 6;
+        let value_x = CONTENT_WIDTH - padding - text_width(&value_str);
         if selected {
             renderer.draw_text_inverted(value_str.as_str(), Point::new(value_x, text_y));
         } else {

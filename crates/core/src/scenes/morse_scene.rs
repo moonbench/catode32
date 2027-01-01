@@ -21,7 +21,7 @@ use crate::{
     led::scale_rgb,
     platform::time::{now_ms, now_us},
     rand::rand_range_u32,
-    render::Renderer,
+    render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::menu::{Menu, MenuItem, MenuResult},
@@ -315,7 +315,7 @@ impl MorseScene {
 
     fn draw_title(&self, r: &mut Renderer) {
         let label = self.mode().label();
-        let w = label.chars().count() as i32 * 6;
+        let w = text_width(label);
         let x = 64 - w / 2;
         if self.on_title {
             r.draw_rect(Point::new(x - 2, 0), Size::new(w as u32 + 3, 11), true);
@@ -328,8 +328,7 @@ impl MorseScene {
     }
 
     fn draw_hint(&self, r: &mut Renderer, text: &str) {
-        let w = text.chars().count() as i32 * 6;
-        r.draw_text(text, Point::new(64 - w / 2, 53));
+        r.draw_text_centered(text, 64, 53);
     }
 
     fn draw_learn(&self, r: &mut Renderer) {

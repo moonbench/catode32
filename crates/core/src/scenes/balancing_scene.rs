@@ -503,10 +503,8 @@ impl BalancingScene {
         }
 
         if self.perfect_timer > 0.0 {
-            let text = t!("Perfect!");
-            let x = (DISPLAY_W - 4 * text.chars().count() as i32) / 2;
             let cat_top = screen_y(row_world_y(self.height), self.cam) - PLATFORMER_CAT_SIT.height as i32;
-            r.draw_text_small(text, Point::new(x, cat_top - 7));
+            r.draw_text_small_centered(t!("Perfect!"), DISPLAY_W / 2, cat_top - 7);
         }
     }
 

@@ -15,11 +15,10 @@ use crate::scenes::minigame;
 use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::minigame_assets::{CAT_THIN_DOWN, CAT_THIN_RIGHT},
-    board::DISPLAY_WIDTH,
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts, CHAR_W},
+    render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
 };
 
@@ -616,11 +615,6 @@ impl HerdingScene {
     }
 }
 
-fn draw_centered(renderer: &mut Renderer, text: &str, y: i32) {
-    let w = text.chars().count() as i32 * CHAR_W;
-    renderer.draw_text(text, Point::new((DISPLAY_WIDTH as i32 - w) / 2, y));
-}
-
 impl Scene for HerdingScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.session_carved = 0;
@@ -698,9 +692,9 @@ impl Scene for HerdingScene {
         match self.state {
             State::Lose if !frozen => {
                 if self.best > 0 {
-                    draw_centered(renderer, &minigame::best_line(self.best, false), 14);
+                    renderer.draw_text_centered(&minigame::best_line(self.best, false), 64, 14);
                 }
-                draw_centered(renderer, t!("A: RETRY"), 27);
+                renderer.draw_text_centered(t!("A: RETRY"), 64, 27);
                 return;
             }
             State::Win if !frozen => {
@@ -711,10 +705,10 @@ impl Scene for HerdingScene {
                 let mut next: String<24> = String::new();
                 crate::i18n::substitute(&mut next, t!("Level {n}"), &[("n", n.as_str())]);
                 let title = if self.new_best { t!("NEW BEST!") } else { t!("YOU WIN!") };
-                draw_centered(renderer, title, 6);
-                draw_centered(renderer, &pct, 19);
-                draw_centered(renderer, &next, 32);
-                draw_centered(renderer, t!("A: START"), 48);
+                renderer.draw_text_centered(title, 64, 6);
+                renderer.draw_text_centered(&pct, 64, 19);
+                renderer.draw_text_centered(&next, 64, 32);
+                renderer.draw_text_centered(t!("A: START"), 64, 48);
                 return;
             }
             _ => {}

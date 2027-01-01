@@ -36,7 +36,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::rand_range_u32,
-    render::{Renderer, SMALL_CHAR_W},
+    render::Renderer,
     scene::{Scene, SceneId},
     scenes::minigame,
     ui::menu::{Menu, MenuItem, MenuResult},
@@ -904,8 +904,7 @@ fn draw_cursor(r: &mut Renderer, gx: i32, cell: usize, state: u8) {
 
 /// Short status text right-aligned above the grid at `gx`.
 fn draw_status(r: &mut Renderer, gx: i32, text: &str) {
-    let w = text.chars().count() as i32 * SMALL_CHAR_W;
-    r.draw_text_small(text, Point::new(gx + SPAN + 1 - w, 0));
+    r.draw_text_small_right(text, gx + SPAN + 1, 0);
 }
 
 #[cfg(feature = "ble")]

@@ -24,7 +24,7 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_u32, xorshift32},
-    render::{Renderer, SpriteOpts, CHAR_W},
+    render::{text_width, Renderer, SpriteOpts},
     scene::{Scene, SceneId},
 };
 
@@ -1005,9 +1005,8 @@ impl Scene for BreakoutScene {
         if self.score > 0 {
             let mut s: String<8> = String::new();
             let _ = write!(s, "{}", self.score);
-            let score_x = CAT_X + (CAT_AVATAR1.width as i32 - s.len() as i32 * CHAR_W) / 2;
-            let score_y = CAT_Y - 10;
-            renderer.draw_text(s.as_str(), Point::new(score_x, score_y));
+            let score_x = CAT_X + (CAT_AVATAR1.width as i32 - text_width(&s)) / 2;
+            renderer.draw_text(&s, Point::new(score_x, CAT_Y - 10));
         }
 
         match self.state {
@@ -1016,8 +1015,7 @@ impl Scene for BreakoutScene {
             State::Lose => {
                 renderer.draw_text(t!("GAME OVER"), Point::new(34, 30));
                 let best = minigame::best_line(self.best, self.new_best);
-                let x = (DISPLAY_W - best.chars().count() as i32 * CHAR_W) / 2;
-                renderer.draw_text(best.as_str(), Point::new(x, 42));
+                renderer.draw_text_centered(&best, DISPLAY_W / 2, 42);
             }
             State::Playing => {}
         }

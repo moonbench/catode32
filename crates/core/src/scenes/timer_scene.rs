@@ -21,7 +21,7 @@ use crate::{
     input::{Button, Buttons},
     led::{scale_rgb, LedLatch},
     platform::time::now_ms,
-    render::Renderer,
+    render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -356,7 +356,7 @@ impl TimerScene {
                 phase.as_str()
             }
         };
-        let w = text.chars().count() as i32 * 6;
+        let w = text_width(text);
         let x = 64 - w / 2;
         if self.idle() && self.focus == 0 {
             r.draw_rect(Point::new(x - 2, 0), Size::new(w as u32 + 3, 11), true);
@@ -401,18 +401,17 @@ impl TimerScene {
         } else {
             t!("A: go  B: reset")
         };
-        let w = hint.chars().count() as i32 * 6;
-        r.draw_text(hint, Point::new(64 - w / 2, 53));
+        r.draw_text_centered(hint, 64, 53);
     }
 
     fn draw_setting(&self, r: &mut Renderer, y: i32, label: &str, value: &str, selected: bool) {
         if selected {
             r.draw_rect(Point::new(0, y - 1), Size::new(128, 11), true);
             r.draw_text_inverted(label, Point::new(4, y));
-            r.draw_text_inverted(value, Point::new(124 - value.chars().count() as i32 * 6, y));
+            r.draw_text_inverted(value, Point::new(124 - text_width(value), y));
         } else {
             r.draw_text(label, Point::new(4, y));
-            r.draw_text(value, Point::new(124 - value.chars().count() as i32 * 6, y));
+            r.draw_text_right(value, 124, y);
         }
     }
 }
@@ -523,8 +522,7 @@ impl Scene for TimerScene {
                         let mut line: heapless::String<24> = heapless::String::new();
                         let n = self.lap_count as usize - i;
                         let _ = write!(line, "{:>2}  {}", n, timefmt::clock(*lap, true));
-                        let w = line.chars().count() as i32 * 6;
-                        r.draw_text(&line, Point::new(64 - w / 2, 33 + i as i32 * 10));
+                        r.draw_text_centered(&line, 64, 33 + i as i32 * 10);
                     }
                 }
             }

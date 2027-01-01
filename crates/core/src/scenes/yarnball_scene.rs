@@ -20,7 +20,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::xorshift32,
-    render::Renderer,
+    render::{small_text_width, Renderer},
     scene::{Scene, SceneId},
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
@@ -391,7 +391,7 @@ impl YarnballScene {
             let _ = write!(num, "{}", self.level);
         }
         crate::i18n::substitute(&mut level, t!("Level {n}"), &[("n", num.as_str())]);
-        let x = PANEL_CX - 2 * level.chars().count() as i32;
+        let x = PANEL_CX - small_text_width(&level) / 2;
         r.draw_text_small(level.as_str(), Point::new(x.max(BOARD_AREA_W), 2));
     }
 }

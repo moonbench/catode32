@@ -18,7 +18,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::rand_range_u32,
-    render::{Renderer, CHAR_W},
+    render::Renderer,
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -202,8 +202,7 @@ impl EightBallScene {
         // the block is centred on the window.
         let top = 32 - lines.len() as i32 * LINE_H / 2 - 1;
         for (i, line) in lines.iter().enumerate() {
-            let w = line.chars().count() as i32 * CHAR_W;
-            r.draw_text(line, Point::new(64 - w / 2, top + i as i32 * LINE_H));
+            r.draw_text_centered(line, 64, top + i as i32 * LINE_H);
         }
 
         // Fade in: hide each pixel until its dither threshold is passed.

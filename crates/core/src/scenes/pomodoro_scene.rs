@@ -26,7 +26,7 @@ use crate::{
     input::{Button, Buttons},
     led::{scale_rgb, LedLatch},
     platform::time::now_ms,
-    render::Renderer,
+    render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -222,7 +222,7 @@ impl PomodoroScene {
         use core::fmt::Write;
         let mut value: heapless::String<8> = heapless::String::new();
         let _ = write!(value, "{}m", minutes);
-        let vx = 91 - value.len() as i32 * 6;
+        let vx = 91 - text_width(&value);
         if selected {
             r.draw_rect(Point::new(0, y - 1), Size::new(92, 11), true);
             r.draw_text_inverted(label, Point::new(1, y));

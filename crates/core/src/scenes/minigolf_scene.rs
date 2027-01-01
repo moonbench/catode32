@@ -25,7 +25,7 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_u32},
-    render::Renderer,
+    render::{small_text_width, Renderer},
     scene::{Scene, SceneId},
     ui::confirm::{Confirm, ConfirmResult},
     ui::menu::{Menu, MenuItem, MenuResult},
@@ -1468,7 +1468,7 @@ impl MiniGolfScene {
     fn draw_hud(&self, r: &mut Renderer) {
         let mut text: String<12> = String::new();
         let _ = write!(text, "S{}/P{}", self.strokes, self.green.par);
-        let w = text.len() as i32 * 4 + 1;
+        let w = small_text_width(&text) + 1;
         let (bx, by) = self.ball_screen();
         let mut x = DISPLAY_W - w;
         if by < 12 && bx > x - 6 {
@@ -1487,7 +1487,7 @@ impl MiniGolfScene {
         } else {
             let _ = write!(buf, "{:+}", rel);
         }
-        r.draw_text(&buf, Point::new(DISPLAY_W - 2 - buf.len() as i32 * 6, 1));
+        r.draw_text_right(&buf, DISPLAY_W - 2, 1);
 
         const X0: i32 = 22;
         const COL: i32 = 10;

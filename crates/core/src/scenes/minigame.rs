@@ -8,7 +8,7 @@
 //! [`best_line`], and raise it with [`record_best`].
 
 use core::fmt::Write as _;
-use embedded_graphics::prelude::Point;
+use embedded_graphics::prelude::{Point, Size};
 use heapless::String;
 
 use crate::{
@@ -17,7 +17,7 @@ use crate::{
     board::DISPLAY_W,
     context::GameContext,
     rand,
-    render::{Renderer, SMALL_CHAR_W},
+    render::{text_width, Renderer},
     scene::SceneId,
     t,
     ui::menu::MenuItem,
@@ -98,10 +98,16 @@ pub fn draw_score(r: &mut Renderer, score: u32, best: u32) {
 
     let best = best.max(score);
     if best > 0 {
-        let best = best_line(best, false);
-        let x = DISPLAY_W - 1 - SMALL_CHAR_W * best.chars().count() as i32;
-        r.draw_text_small(best.as_str(), Point::new(x, 1));
+        r.draw_text_small_right(&best_line(best, false), DISPLAY_W - 1, 1);
     }
+}
+
+/// A line of text across the middle of a running game, on a cleared
+/// background so the game doesn't show through it.
+pub fn draw_message(r: &mut Renderer, text: &str, y: i32) {
+    let w = text_width(text);
+    r.fill_rect_off(Point::new((DISPLAY_W - w) / 2 - 1, y - 1), Size::new(w as u32 + 2, 12));
+    r.draw_text_centered(text, DISPLAY_W / 2, y);
 }
 
 /// A finished run's score, how it stands against the best, and how to go

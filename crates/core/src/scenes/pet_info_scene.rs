@@ -15,7 +15,7 @@ use crate::{
     pet_seed::{PetGender, Temperament},
     render::{Renderer, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
-    ui::text_page::{wrap_intro, TextPage, FULL_CPL},
+    ui::text_page::TextPage,
 };
 
 pub struct PetInfoScene {
@@ -76,13 +76,7 @@ impl PetInfoScene {
             t!("{name} is a {days} day old {gnoun}."),
             &[("name", name), ("days", days_buf.as_str()), ("gnoun", p.noun)],
         );
-        wrap_intro(
-            &mut self.page.lines,
-            intro1.as_str(),
-            narrow_cpl,
-            FULL_CPL,
-            self.narrow_lines,
-        );
+        self.page.push_beside(intro1.as_str(), narrow_cpl, self.narrow_lines);
         self.page.push_blank();
 
         let temper_lower: String<24> = to_lower(temper.label());

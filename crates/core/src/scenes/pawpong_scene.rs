@@ -22,12 +22,12 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_f32, rand_range_f32, rand_range_u32},
-    assets::icons,
-    render::{Renderer, SpriteOpts, CHAR_W, SMALL_CHAR_W},
+    render::Renderer,
     scene::{Scene, SceneId},
     scenes::minigame,
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
+    ui::{scroll::draw_page_arrows, wrap},
 };
 
 #[derive(Clone, Copy)]
@@ -1151,25 +1151,8 @@ impl PawPongScene {
             f(n, None, "");
             f(n + 1, Some(kind), kind.name());
             n += 2;
-            let mut line: String<{ INFO_CPL * 4 }> = String::new();
-            let mut chars = 0;
-            for word in kind.description().split(' ') {
-                let len = word.chars().count();
-                if chars > 0 && chars + 1 + len > INFO_CPL {
-                    f(n, None, &line);
-                    n += 1;
-                    line.clear();
-                    chars = 0;
-                }
-                if chars > 0 {
-                    let _ = line.push(' ');
-                    chars += 1;
-                }
-                let _ = line.push_str(word);
-                chars += len;
-            }
-            if chars > 0 {
-                f(n, None, &line);
+            for line in wrap::lines(kind.description(), INFO_CPL) {
+                f(n, None, line);
                 n += 1;
             }
         }
@@ -1230,20 +1213,7 @@ impl PawPongScene {
             renderer.draw_text(text, Point::new(x, y));
         });
 
-        let opts = SpriteOpts::default();
-        if scroll > 0 {
-            renderer.draw_sprite_raw(icons::UP_ARROW, icons::ARROW_W, icons::ARROW_H, Point::new(119, 0), opts);
-        }
-        if scroll < Self::info_max_scroll() {
-            renderer.draw_sprite_raw(icons::DOWN_ARROW, icons::ARROW_W, icons::ARROW_H, Point::new(119, 56), opts);
-        }
-    }
-
-    fn draw_message(renderer: &mut Renderer, text: &str) {
-        let w = text.chars().count() as i32 * CHAR_W;
-        let x = (DISPLAY_W - w) / 2;
-        renderer.fill_rect_off(Point::new(x - 1, MESSAGE_Y - 1), Size::new((w + 2) as u32, 12));
-        renderer.draw_text(text, Point::new(x, MESSAGE_Y));
+        draw_page_arrows(renderer, scroll > 0, scroll < Self::info_max_scroll());
     }
 
     fn apply_rewards(&self, ctx: &mut GameContext) {
@@ -1420,8 +1390,7 @@ impl Scene for PawPongScene {
 
         let mut s: String<4> = String::new();
         let _ = write!(s, "{}", self.scores[0]);
-        let w = s.len() as i32 * SMALL_CHAR_W;
-        renderer.draw_text_small(s.as_str(), Point::new(DISPLAY_W / 2 - 6 - w, 0));
+        renderer.draw_text_small_right(s.as_str(), DISPLAY_W / 2 - 6, 0);
         s.clear();
         let _ = write!(s, "{}", self.scores[1]);
         renderer.draw_text_small(s.as_str(), Point::new(DISPLAY_W / 2 + 6, 0));
@@ -1430,7 +1399,7 @@ impl Scene for PawPongScene {
         Self::draw_held_powerups(renderer, &self.paddles[1], DISPLAY_W / 2 + 6, HUD_STEP);
 
         match self.state {
-            State::Ready => Self::draw_message(renderer, t!("A: Start")),
+            State::Ready => minigame::draw_message(renderer, t!("A: Start"), MESSAGE_Y),
             State::MatchOver => self.result_popup.draw(renderer, false),
             State::Serve | State::Playing => {}
         }

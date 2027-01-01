@@ -196,8 +196,7 @@ impl Scene for PoseScene {
         if let Some(acc) = self.accessory {
             // "(n/a)" flags a head with no mount or drawing for this item.
             let label = if acc_placed.is_some() { acc.name() } else { "(n/a)" };
-            let x = 128 - 6 * label.len() as i32;
-            renderer.draw_text(label, Point::new(x, 0));
+            renderer.draw_text_right(label, 128, 0);
         }
 
         if self.show_anchors {

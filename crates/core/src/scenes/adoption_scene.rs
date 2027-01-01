@@ -28,6 +28,7 @@ use crate::{
         bubble::{self, BubbleIcon},
         keyboard::{Charset, OnScreenKeyboard},
         popup::Popup,
+        wrap,
     },
 };
 
@@ -375,9 +376,7 @@ impl AdoptionScene {
     // ------------------------------------------------------------------
 
     fn draw_grid(&self, renderer: &mut Renderer) {
-        let title = t!("Adoptable Pets");
-        let title_x = (128 - title.len() as i32 * 8) / 2;
-        renderer.draw_text(title, Point::new(title_x, 0));
+        renderer.draw_text_centered(t!("Adoptable Pets"), 64, 0);
 
         for (i, cand) in self.candidates.iter().enumerate() {
             let col = (i % 2) as i32;
@@ -442,7 +441,9 @@ impl AdoptionScene {
         renderer.fill_rect_off(Point::new(5, 13), Size::new(118, 38));
         renderer.draw_rect(Point::new(4, 12), Size::new(120, 40), false);
         let q = t!("Is this the cat you want to adopt?");
-        wrap_and_draw_confirm(renderer, q);
+        for (i, line) in wrap::lines(q, 14).enumerate() {
+            renderer.draw_text(line, Point::new(8, 14 + i as i32 * 8));
+        }
         renderer.draw_text(t!("[A]Yes [B]No"), Point::new(20, 42));
     }
 
@@ -614,35 +615,4 @@ fn food_label(item: crate::context::FoodItem) -> &'static str {
 
 fn toy_label(toy: crate::context::ToyVariant) -> &'static str {
     toy.label()
-}
-
-/// Word-wrap a confirm prompt to ~14 chars/line and draw inside the dialog
-/// frame at (8, 14..). Same metrics as `ui::menu`.
-fn wrap_and_draw_confirm(renderer: &mut Renderer, text: &str) {
-    const CHARS_PER_LINE: usize = 14;
-    const LINE_BUF: usize = 24;
-    let mut current: String<LINE_BUF> = String::new();
-    let mut line_idx: i32 = 0;
-    let flush =
-        |line: &mut String<LINE_BUF>, line_idx: &mut i32, renderer: &mut Renderer| {
-            if !line.is_empty() {
-                renderer.draw_text(line.as_str(), Point::new(8, 14 + *line_idx * 8));
-                *line_idx += 1;
-                line.clear();
-            }
-        };
-    for word in text.split(' ') {
-        let needs_space = !current.is_empty();
-        let extra = if needs_space { 1 } else { 0 } + word.len();
-        if current.len() + extra <= CHARS_PER_LINE {
-            if needs_space {
-                let _ = current.push(' ');
-            }
-            let _ = current.push_str(word);
-        } else {
-            flush(&mut current, &mut line_idx, renderer);
-            let _ = current.push_str(&word[..word.len().min(CHARS_PER_LINE)]);
-        }
-    }
-    flush(&mut current, &mut line_idx, renderer);
 }

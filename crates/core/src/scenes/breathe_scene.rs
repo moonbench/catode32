@@ -16,7 +16,7 @@ use crate::{
     input::{Button, Buttons},
     led::{scale_rgb, LedLatch},
     platform::time::now_ms,
-    render::Renderer,
+    render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -242,9 +242,7 @@ impl Scene for BreatheScene {
             self.options_menu.draw(r);
             return;
         }
-        let title = self.title();
-        let w = title.chars().count() as i32 * 6;
-        r.draw_text(&title, Point::new(64 - w / 2, 1));
+        r.draw_text_centered(&self.title(), 64, 1);
         tool::draw_arrow(r, 4, 5, -1);
         tool::draw_arrow(r, 123, 5, 1);
 
@@ -273,19 +271,18 @@ impl Scene for BreatheScene {
                 2 => t!("Out"),
                 _ => t!("Hold"),
             };
-            let ww = word.chars().count() as i32 * 6;
+            let ww = text_width(word);
             if ww * 2 <= 60 {
                 r.draw_text_scaled(word, Point::new(RIGHT_CX - ww, 14), 2, true);
             } else {
-                r.draw_text(word, Point::new(RIGHT_CX - ww / 2, 18));
+                r.draw_text_centered(word, RIGHT_CX, 18);
             }
             let mut secs: String<4> = String::new();
             let _ = write!(secs, "{}", left.ceil_u32());
             let sw = tiny_font::str_width(&secs, 3);
             tiny_font::draw_str_scaled(r, &secs, RIGHT_CX - sw / 2, 36, 3, true);
             if !self.running {
-                let pw = t!("Paused").chars().count() as i32 * 6;
-                r.draw_text(t!("Paused"), Point::new(RIGHT_CX - pw / 2, 54));
+                r.draw_text_centered(t!("Paused"), RIGHT_CX, 54);
             }
         }
 
@@ -298,7 +295,7 @@ impl Scene for BreatheScene {
             }
         } else if started && self.running {
             let clock = timefmt::clock(self.elapsed_ms(), false);
-            r.draw_text(&clock, Point::new(RIGHT_CX - clock.len() as i32 * 3, 54));
+            r.draw_text_centered(&clock, RIGHT_CX, 54);
         }
     }
 }

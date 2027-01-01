@@ -1,68 +1,96 @@
 //! Word wrapping for short text blocks, without allocating: lines are
-//! slices of the original string.
+//! slices of the original string. Widths count characters, not bytes, so
+//! accented text wraps and centres like any other.
 
-use embedded_graphics::prelude::Point;
 use heapless::Vec;
 
-use crate::render::{Renderer, CHAR_W, SMALL_CHAR_W};
+use crate::render::Renderer;
 
-/// Break `text` at spaces into lines of at most `max_chars` characters.
-/// A single word longer than that gets a line to itself. Lines past `N`
-/// are dropped.
-pub fn wrap<const N: usize>(text: &str, max_chars: usize) -> Vec<&str, N> {
-    let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut start = 0;
-        let mut end = 0;
-        let mut len = 0;
-        for (i, word) in word_spans(paragraph) {
-            let wlen = word.chars().count();
-            if len == 0 {
-                start = i;
-                end = i + word.len();
-                len = wlen;
-            } else if len + 1 + wlen <= max_chars {
-                end = i + word.len();
-                len += 1 + wlen;
-            } else {
-                if lines.push(&paragraph[start..end]).is_err() {
-                    return lines;
-                }
-                start = i;
-                end = i + word.len();
-                len = wlen;
-            }
-        }
-        if lines.push(&paragraph[start..end]).is_err() {
-            return lines;
-        }
-    }
-    lines
+/// The line [`first_line`] took off a text.
+pub struct Line<'a> {
+    pub text: &'a str,
+    /// What's left for the lines after it.
+    pub rest: &'a str,
+    /// The line ends inside a word.
+    pub broken: bool,
 }
 
-/// Words with their byte offsets.
-fn word_spans(s: &str) -> impl Iterator<Item = (usize, &str)> {
-    s.split(' ')
-        .scan(0usize, |pos, w| {
-            let start = *pos;
-            *pos += w.len() + 1;
-            Some((start, w))
+/// Take the first line off `text`: as many words as fit in `max` characters.
+/// A word too long for a whole line is broken, `short` characters early to
+/// leave room for a hyphen.
+pub fn first_line(text: &str, max: usize, short: usize) -> Line<'_> {
+    let text = text.trim_start_matches(' ');
+    // Where the last word that fits ends.
+    let mut end = None;
+    let mut in_word = false;
+    for (n, (i, c)) in text.char_indices().chain([(text.len(), ' ')]).enumerate() {
+        if n > max {
+            break;
+        }
+        if c == ' ' && in_word {
+            // French puts a space before these. Keep them with their word.
+            let mark = cfg!(feature = "lang-fr")
+                && matches!(text[i..].chars().nth(1), Some('?' | '!' | ':' | ';'));
+            if !mark || end.is_none() {
+                end = Some(i);
+            }
+        }
+        in_word = c != ' ';
+    }
+    let broken = end.is_none() && !text.is_empty();
+    let cut = end.unwrap_or_else(|| {
+        let keep = max.saturating_sub(short).max(1);
+        text.char_indices().nth(keep).map_or(text.len(), |(i, _)| i)
+    });
+    Line { text: &text[..cut], rest: text[cut..].trim_start_matches(' '), broken }
+}
+
+/// Break `text` at spaces into lines of at most `max` characters, starting a
+/// new line at each newline. A word longer than that carries on over the
+/// next line.
+pub fn lines(text: &str, max: usize) -> impl Iterator<Item = &str> {
+    text.split('\n').flat_map(move |paragraph| {
+        let mut rest = Some(paragraph);
+        core::iter::from_fn(move || {
+            let line = first_line(rest?, max, 0);
+            rest = (!line.rest.is_empty()).then_some(line.rest);
+            Some(line.text)
         })
-        .filter(|(_, w)| !w.is_empty())
+    })
+}
+
+/// The first `N` of the [`lines`] of `text`.
+pub fn wrap<const N: usize>(text: &str, max: usize) -> Vec<&str, N> {
+    lines(text, max).take(N).collect()
 }
 
 /// Draw wrapped lines centred on `cx` in the small font, starting at `y`.
 pub fn draw_centered_small(r: &mut Renderer, lines: &[&str], cx: i32, y: i32, line_h: i32) {
     for (i, line) in lines.iter().enumerate() {
-        let w = line.chars().count() as i32 * SMALL_CHAR_W;
-        r.draw_text_small(line, Point::new(cx - w / 2, y + i as i32 * line_h));
+        r.draw_text_small_centered(line, cx, y + i as i32 * line_h);
     }
 }
 
 /// Draw wrapped lines centred on `cx` in the regular 6x10 font.
 pub fn draw_centered(r: &mut Renderer, lines: &[&str], cx: i32, y: i32, line_h: i32) {
     for (i, line) in lines.iter().enumerate() {
-        let w = line.chars().count() as i32 * CHAR_W;
-        r.draw_text(line, Point::new(cx - w / 2, y + i as i32 * line_h));
+        r.draw_text_centered(line, cx, y + i as i32 * line_h);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn breaks_at_spaces_and_newlines() {
+        assert_eq!(wrap::<8>("the cat sat on the mat", 10)[..], ["the cat", "sat on the", "mat"]);
+        assert_eq!(wrap::<8>("one\n\ntwo", 10)[..], ["one", "", "two"]);
+    }
+
+    #[test]
+    fn counts_characters_and_never_loses_part_of_a_word() {
+        assert_eq!(wrap::<8>("été déjà", 8)[..], ["été déjà"]);
+        assert_eq!(wrap::<8>("a ééééééé b", 5)[..], ["a", "ééééé", "éé b"]);
     }
 }

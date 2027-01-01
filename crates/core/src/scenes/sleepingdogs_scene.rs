@@ -494,9 +494,7 @@ impl Scene for SleepingDogsScene {
         if self.state == State::Spooked {
             self.character.draw(renderer, 0, ctx.accessory_worn);
             // Centred in the space right of the cat.
-            let text = t!("Spooked!");
-            let w = text.chars().count() as i32 * 6;
-            renderer.draw_text(text, Point::new(TEXT_X + (128 - TEXT_X - w) / 2, 28));
+            renderer.draw_text_centered(t!("Spooked!"), (TEXT_X + 128) / 2, 28);
             return;
         }
 

@@ -24,7 +24,7 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_f32, xorshift32},
-    render::Renderer,
+    render::{small_text_width, Renderer},
     scene::{Scene, SceneId},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
     ui::menu::{Menu, MenuItem, MenuResult},
@@ -711,8 +711,8 @@ impl LaserBounceScene {
         let widest = (0..3).max_by_key(|&k| gaps[k].1 - gaps[k].0).unwrap_or(1);
         let (g0, g1) = gaps[widest];
         let room = g1 - g0 - 4;
-        let text = if label.chars().count() as i32 * 4 <= room { label.as_str() } else { n.as_str() };
-        let w = text.chars().count() as i32 * 4;
+        let text = if small_text_width(&label) <= room { label.as_str() } else { n.as_str() };
+        let w = small_text_width(text);
         if w <= room {
             r.draw_text_small(text, Point::new(g0 + (g1 - g0 - w) / 2, 1));
         }

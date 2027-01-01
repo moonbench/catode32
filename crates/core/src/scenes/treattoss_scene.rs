@@ -55,7 +55,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_f32, rand_range_u32},
-    render::{Renderer, SpriteOpts},
+    render::{small_text_width, Renderer, SpriteOpts},
     scene::{Scene, SceneId},
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
@@ -2005,7 +2005,7 @@ impl TreatTossScene {
     }
 
     fn draw_label(&self, r: &mut Renderer, text: &str, right: bool) {
-        let w = text.chars().count() as i32 * 4 + 1;
+        let w = small_text_width(text) + 1;
         let x = if right { DISPLAY_W - w } else { (DISPLAY_W - w) / 2 };
         let y = if right { 0 } else { 14 };
         r.draw_rect(Point::new(x, y), Size::new(w as u32, 7), true);
@@ -2056,7 +2056,7 @@ impl TreatTossScene {
         crate::i18n::substitute(&mut text, t!("Score: {n}"), &[("n", n.as_str())]);
         r.draw_text(&text, Point::new(2, 14));
         let best = minigame::best_line(self.best, self.new_best);
-        r.draw_text(&best, Point::new(DISPLAY_W - 6 * best.chars().count() as i32 - 2, 27));
+        r.draw_text_right(&best, DISPLAY_W - 2, 27);
         for (i, s) in self.scores.iter().enumerate() {
             let y = 25 + i as i32 * 7;
             r.draw_sprite(&TREAT, Point::new(4, y + 1), SpriteOpts::default());
@@ -2071,7 +2071,7 @@ impl TreatTossScene {
             }
             r.draw_text_small(&line, Point::new(12, y));
         }
-        r.draw_text_small(t!("A: Next"), Point::new(DISPLAY_W - 4 * t!("A: Next").chars().count() as i32 - 2, 56));
+        r.draw_text_small_right(t!("A: Next"), DISPLAY_W - 2, 56);
     }
 }
 

@@ -40,7 +40,7 @@ use crate::{
     i18n::substitute,
     input::{Button, Buttons},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts, CHAR_W, SMALL_CHAR_W},
+    render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
     scenes::treehouse_scene::telescope_camera_x,
     sky::{
@@ -512,8 +512,7 @@ impl StarMapScene {
                 Some(Eclipse::Partial { .. }) if h == Holiday::Eclipse => t!("Partial eclipse"),
                 _ => h.label(),
             };
-            let w = name.chars().count() as i32 * SMALL_CHAR_W;
-            r.draw_text_small(name, Point::new(128 - w, 58));
+            r.draw_text_small_right(name, 128, 58);
         }
     }
 
@@ -565,8 +564,7 @@ impl StarMapScene {
             let _ = write!(num, "{n}");
             let mut label: String<8> = String::new();
             substitute(&mut label, t!("{n}d"), &[("n", num.as_str())]);
-            let lx = x + (NIGHT_W - label.chars().count() as i32 * CHAR_W) / 2;
-            r.draw_text(label.as_str(), Point::new(lx, LABEL_Y));
+            r.draw_text_centered(&label, x + NIGHT_W / 2, LABEL_Y);
             let mini = Point::new(x + (NIGHT_W - MOON_MINI.width as i32) / 2, MINI_Y);
             r.draw_sprite(&MOON_MINI, mini, SpriteOpts { frame: moon_phase_for_day(day) as usize, ..Default::default() });
             if shower {
@@ -578,9 +576,7 @@ impl StarMapScene {
         r.draw_rect(Point::new(px, PICK_Y), Size::new(NIGHT_W as u32, PICK_H), false);
 
         if self.showers[self.night] {
-            let text = t!("Meteor shower");
-            let w = text.chars().count() as i32 * CHAR_W;
-            r.draw_text(text, Point::new((128 - w) / 2, FOOTER_Y));
+            r.draw_text_centered(t!("Meteor shower"), 64, FOOTER_Y);
         }
     }
 

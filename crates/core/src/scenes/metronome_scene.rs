@@ -267,7 +267,6 @@ impl Scene for MetronomeScene {
         }
 
         let hint = if self.running { t!("A: stop  B: tap") } else { t!("A: start  B: tap") };
-        let hw = hint.chars().count() as i32 * 6;
-        r.draw_text(hint, Point::new(64 - hw / 2, 53));
+        r.draw_text_centered(hint, 64, 53);
     }
 }

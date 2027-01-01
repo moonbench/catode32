@@ -24,7 +24,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::{rand_range_f32, rand_range_u32},
-    render::{Renderer, SpriteOpts},
+    render::{text_width, Renderer, SpriteOpts},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -542,7 +542,7 @@ impl DiceScene {
     fn draw_setup(&self, r: &mut Renderer) {
         // Kind name, boxed when selected.
         let label = self.kind().label();
-        let lw = label.chars().count() as i32 * 6;
+        let lw = text_width(label);
         let lx = TABLE_CX - lw / 2;
         if self.focus == 0 {
             r.draw_rect(Point::new(lx - 2, 0), Size::new(lw as u32 + 3, 11), true);
@@ -609,9 +609,7 @@ impl DiceScene {
             self.draw_coin(r, &still, 0.0);
         }
 
-        let hint = t!("A: roll");
-        let hw = hint.chars().count() as i32 * 6;
-        r.draw_text(hint, Point::new(TABLE_CX - hw / 2, 53));
+        r.draw_text_centered(t!("A: roll"), TABLE_CX, 53);
     }
 
     fn draw_result_panel(&self, r: &mut Renderer) {
@@ -695,8 +693,7 @@ impl Scene for DiceScene {
                     }
                     if self.coins.len() == 1 && self.state == State::Done {
                         let word = if self.coins[0].heads { t!("Heads") } else { t!("Tails") };
-                        let w = word.chars().count() as i32 * 6;
-                        r.draw_text(word, Point::new(TABLE_CX - w / 2, 50));
+                        r.draw_text_centered(word, TABLE_CX, 50);
                     }
                 }
                 Kind::Range => {
@@ -709,9 +706,7 @@ impl Scene for DiceScene {
                     for v in self.history.iter() {
                         let _ = write!(line, "{} ", v);
                     }
-                    let line = line.trim_end();
-                    let w = line.chars().count() as i32 * 6;
-                    r.draw_text(line, Point::new(TABLE_CX - w / 2, 50));
+                    r.draw_text_centered(line.trim_end(), TABLE_CX, 50);
                 }
             }
             if self.state == State::Done {

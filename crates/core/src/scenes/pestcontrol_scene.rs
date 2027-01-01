@@ -20,7 +20,7 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts, CHAR_W},
+    render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
 };
 
@@ -502,18 +502,6 @@ impl PestControlScene {
         });
     }
 
-    fn draw_message(renderer: &mut Renderer, text: &str) {
-        Self::draw_message_at(renderer, text, MESSAGE_Y);
-    }
-
-    fn draw_message_at(renderer: &mut Renderer, text: &str, y: i32) {
-        let w = text.chars().count() as i32 * CHAR_W;
-        let x = (DISPLAY_W - w) / 2;
-        // Clear behind the text so pests don't run through it.
-        renderer.fill_rect_off(Point::new(x - 1, y - 1), Size::new((w + 2) as u32, 12));
-        renderer.draw_text(text, Point::new(x, y));
-    }
-
     fn apply_rewards(&self, ctx: &mut GameContext) {
         rewards(self.session_pests as u32, self.session_waves as u32).apply(ctx);
     }
@@ -714,18 +702,18 @@ impl Scene for PestControlScene {
         renderer.draw_text_small(s.as_str(), Point::new(0, 0));
 
         match self.state {
-            State::Ready => Self::draw_message(renderer, t!("A: Start")),
+            State::Ready => minigame::draw_message(renderer, t!("A: Start"), MESSAGE_Y),
             State::Intro => {
                 let mut n: String<8> = String::new();
                 let _ = write!(n, "{}", self.wave);
                 let mut text: String<24> = String::new();
                 crate::i18n::substitute(&mut text, t!("Level {n}"), &[("n", n.as_str())]);
-                Self::draw_message(renderer, &text);
+                minigame::draw_message(renderer, &text, MESSAGE_Y);
             }
             State::Lose => {
-                Self::draw_message(renderer, t!("GAME OVER"));
+                minigame::draw_message(renderer, t!("GAME OVER"), MESSAGE_Y);
                 let best = minigame::best_line(self.best, self.new_best);
-                Self::draw_message_at(renderer, &best, MESSAGE_Y + 12);
+                minigame::draw_message(renderer, &best, MESSAGE_Y + 12);
             }
             State::Playing | State::Poof => {}
         }

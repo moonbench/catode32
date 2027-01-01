@@ -19,7 +19,7 @@ use crate::{
     input::{Button, Buttons},
     led::{scale_rgb, LedLatch},
     platform::{rng::device_id, time::now_ms},
-    render::Renderer,
+    render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     storage,
@@ -68,10 +68,6 @@ fn mode_label(mode: Mode) -> &'static str {
         Mode::Slides => t!("Slides"),
         Mode::Media => t!("Media"),
     }
-}
-
-fn text_width(text: &str) -> i32 {
-    text.chars().count() as i32 * 6
 }
 
 /// A 6x8 picture of a d-pad button (or its letter for A/B) at `(x, y)`.
@@ -349,7 +345,7 @@ impl Scene for RemoteScene {
         let info: &str = &info;
         if !info.is_empty() {
             let shown = &info[..info.char_indices().nth(LINE_CHARS).map_or(info.len(), |(i, _)| i)];
-            r.draw_text(shown, Point::new(64 - text_width(shown) / 2, INFO_Y));
+            r.draw_text_centered(shown, 64, INFO_Y);
         }
 
         let hint = t!("M2: change mode");

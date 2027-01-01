@@ -19,7 +19,7 @@ use heapless::{String, Vec};
 use crate::{
     context::GameContext,
     input::{Button, Buttons},
-    render::{Renderer, CHAR_W},
+    render::{small_text_width, text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -34,7 +34,6 @@ const VALUE_ROW: usize = 2;
 const ROW_H: i32 = 13;
 const BAR_H: u32 = 12;
 const RESULT_Y: i32 = 52;
-const SMALL_W: i32 = 4;
 const LINE_CHARS: usize = 21;
 /// Widest text that leaves room for the `<` `>` hints.
 const ARROW_ROOM: i32 = 112;
@@ -317,11 +316,10 @@ impl ConverterScene {
         let mut shown: String<{ MAX_TEXT + 1 }> = String::new();
         let _ = shown.push_str(&pad.entry.text);
         let _ = shown.push('_');
-        let len = shown.chars().count() as i32;
-        if len <= LINE_CHARS as i32 {
-            r.draw_text(&shown, Point::new(127 - len * CHAR_W, 14));
+        if shown.chars().count() <= LINE_CHARS {
+            r.draw_text_right(&shown, 127, 14);
         } else {
-            r.draw_text_small(&shown, Point::new(128 - len * SMALL_W, 16));
+            r.draw_text_small_right(&shown, 128, 16);
         }
 
         let cols = pad_cols(pad.keys.len());
@@ -333,7 +331,7 @@ impl ConverterScene {
             let x = left + (i % cols) as i32 * w;
             let y = top + (i / cols) as i32 * PAD_ROW_H;
             let label = key.label();
-            let p = Point::new(x + (w - label.chars().count() as i32 * CHAR_W) / 2, y + 1);
+            let p = Point::new(x + (w - text_width(label)) / 2, y + 1);
             if i == pad.key {
                 r.draw_rect(Point::new(x + 1, y), Size::new(w as u32 - 2, PAD_ROW_H as u32 - 1), true);
                 r.draw_text_inverted(label, p);
@@ -359,9 +357,8 @@ fn with_symbol(prefix: &str, text: &str, sym: &str) -> String<48> {
 /// Centre `text` on the row at `y`; long text drops to the small font.
 /// Returns the text's width.
 fn draw_centred(r: &mut Renderer, text: &str, y: i32, inverted: bool) -> i32 {
-    let len = text.chars().count() as i32;
-    if len <= LINE_CHARS as i32 {
-        let w = len * CHAR_W;
+    if text.chars().count() <= LINE_CHARS {
+        let w = text_width(text);
         let p = Point::new((128 - w) / 2, y);
         if inverted {
             r.draw_text_inverted(text, p);
@@ -370,7 +367,7 @@ fn draw_centred(r: &mut Renderer, text: &str, y: i32, inverted: bool) -> i32 {
         }
         w
     } else {
-        let w = len * SMALL_W;
+        let w = small_text_width(text);
         let p = Point::new((128 - w) / 2, y + 2);
         if inverted {
             r.draw_text_small_inverted(text, p);

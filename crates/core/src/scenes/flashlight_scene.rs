@@ -20,7 +20,7 @@ use crate::{
     context::{FlashlightPrefs, GameContext},
     input::{Button, Buttons},
     led::scale_rgb,
-    render::Renderer,
+    render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -263,7 +263,7 @@ impl FlashlightScene {
 
     fn draw_title(&self, r: &mut Renderer) {
         let label = self.mode().label();
-        let w = label.chars().count() as i32 * 6;
+        let w = text_width(label);
         let x = 64 - w / 2;
         let selected = self.mode() == Mode::Rgb && self.focus == 0;
         if selected {
@@ -292,7 +292,7 @@ impl FlashlightScene {
             }
             let mut s: String<3> = String::new();
             let _ = write!(s, "{}", value);
-            r.draw_text(&s, Point::new(128 - s.len() as i32 * 6, y));
+            r.draw_text_right(&s, 128, y);
         }
         let mut hex: String<8> = String::new();
         let _ = write!(hex, "#{:02X}{:02X}{:02X}", self.rgb[0], self.rgb[1], self.rgb[2]);

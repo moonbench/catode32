@@ -12,7 +12,7 @@ use heapless::String;
 use crate::{
     context::GameContext,
     i18n::substitute,
-    render::{Renderer, CHAR_W, SMALL_CHAR_W},
+    render::{text_width, Renderer, CHAR_W},
     t,
     temp_history::{HighLow, HISTORY_DAYS},
     temperature_system::get_temperature,
@@ -135,8 +135,7 @@ impl Thermograph {
             let ty = y(t as f32);
             let mut s: String<4> = String::new();
             let _ = write!(s, "{}", t);
-            let w = s.len() as i32 * SMALL_CHAR_W;
-            r.draw_text_small(s.as_str(), Point::new(PLOT_X - 3 - w, ty - 2));
+            r.draw_text_small_right(&s, PLOT_X - 3, ty - 2);
             r.draw_pixel(Point::new(PLOT_X - 3, ty), true);
             let mut x = PLOT_X;
             while x < 128 {
@@ -218,10 +217,8 @@ impl Thermograph {
                 let _ = values.push_str(t!("No record"));
             }
         }
-        let vw = values.chars().count() as i32 * CHAR_W;
-        r.draw_text(values.as_str(), Point::new(128 - vw, 0));
-        let ww = when.chars().count() as i32;
-        if ww * CHAR_W + vw + CHAR_W <= 128 {
+        r.draw_text_right(&values, 128, 0);
+        if text_width(&when) + text_width(&values) + CHAR_W <= 128 {
             r.draw_text(when.as_str(), Point::new(0, 0));
         } else {
             r.draw_text_small(when.as_str(), Point::new(0, 2));

@@ -28,7 +28,7 @@ use crate::{
     i18n::substitute,
     input::{Button, Buttons},
     pet_seed::{derive_favorites, derive_trait_offsets, Gene, PetGender, BASES},
-    render::{Renderer, CHAR_W, SMALL_CHAR_W},
+    render::{small_text_width, text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::pet_info_scene::{location_label, weather_label},
     t,
@@ -244,11 +244,10 @@ impl GenomeScene {
         gene_value(ctx, g, &mut value);
         let mut line: String<48> = String::new();
         let _ = write!(line, "{}: {}", gene_label(g), value);
-        let w = line.chars().count() as i32;
-        if w * CHAR_W <= 116 {
-            r.draw_text(line.as_str(), Point::new(64 - w * CHAR_W / 2, GENE_Y));
+        if text_width(&line) <= 116 {
+            r.draw_text_centered(&line, 64, GENE_Y);
         } else {
-            r.draw_text_small(line.as_str(), Point::new(64 - w * SMALL_CHAR_W / 2, GENE_Y + 2));
+            r.draw_text_small_centered(&line, 64, GENE_Y + 2);
         }
         r.draw_text_small("<", Point::new(0, GENE_Y + 2));
         r.draw_text_small(">", Point::new(124, GENE_Y + 2));
@@ -258,8 +257,7 @@ impl GenomeScene {
         let _ = write!(n, "{}", bases);
         let mut count: String<32> = String::new();
         substitute(&mut count, t!("{n} of 32 bases"), &[("n", n.as_str())]);
-        let w = count.chars().count() as i32 * SMALL_CHAR_W;
-        r.draw_text_small(count.as_str(), Point::new(64 - w / 2, COUNT_Y));
+        r.draw_text_small_centered(&count, 64, COUNT_Y);
     }
 
     fn draw_radar(&self, ctx: &GameContext, r: &mut Renderer) {
@@ -292,7 +290,7 @@ impl GenomeScene {
         // Trait names round the rim.
         for i in 0..5 {
             let label = trait_label(i);
-            let w = label.chars().count() as i32 * SMALL_CHAR_W;
+            let w = small_text_width(label);
             let (vx, vy) = radar_point(i, 100.0);
             let (vx, vy) = ((vx + 0.5) as i32, (vy + 0.5) as i32);
             let at = match i {

@@ -175,8 +175,7 @@ impl Scene for CalculatorScene {
                 let mut preview: String<16> = String::new();
                 let _ = preview.push('=');
                 let _ = preview.push_str(result);
-                let w = preview.chars().count() as i32 * CHAR_W;
-                r.draw_text(&preview, Point::new(RIGHT_X + 1 - w, 11));
+                r.draw_text_right(&preview, RIGHT_X + 1, 11);
             }
         }
 

@@ -1427,10 +1427,8 @@ impl PlatformerScene {
         let _ = write!(n_buf, "{}", self.level_num);
         let mut text: String<16> = String::new();
         crate::i18n::substitute(&mut text, t!("Level {n}"), &[("n", n_buf.as_str())]);
-        let tw = text.len() as i32 * 8;
-        let bx = (128 - tw) / 2;
         let by = 20 - (prog * LEVEL_BANNER_RISE) as i32;
-        renderer.draw_text(&text, Point::new(bx, by));
+        renderer.draw_text_centered(&text, 64, by);
     }
 
     fn open_menu(&mut self) {

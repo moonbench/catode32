@@ -27,6 +27,17 @@ pub const CHAR_W: i32 = 6;
 /// Advance of FONT_4X6, as drawn by `Renderer::draw_text_small`.
 pub const SMALL_CHAR_W: i32 = 4;
 
+/// Width of `text` in pixels in the 6x10 font. Counts characters, not
+/// bytes: an accented letter is two bytes long but one letter wide.
+pub fn text_width(text: &str) -> i32 {
+    text.chars().count() as i32 * CHAR_W
+}
+
+/// [`text_width`] for the small font.
+pub fn small_text_width(text: &str) -> i32 {
+    text.chars().count() as i32 * SMALL_CHAR_W
+}
+
 pub struct Sprite {
     pub width: u16,
     pub height: u16,
@@ -177,6 +188,16 @@ impl Renderer {
             .unwrap();
     }
 
+    /// Draw `text` centred on `cx`.
+    pub fn draw_text_centered(&mut self, text: &str, cx: i32, y: i32) {
+        self.draw_text(text, Point::new(cx - text_width(text) / 2, y));
+    }
+
+    /// Draw `text` so that it ends just before `right`.
+    pub fn draw_text_right(&mut self, text: &str, right: i32, y: i32) {
+        self.draw_text(text, Point::new(right - text_width(text), y));
+    }
+
     pub fn draw_text_inverted(&mut self, text: &str, pos: Point) {
         let style = MonoTextStyle::new(&FONT_6X10_DOTS, BinaryColor::Off);
         Text::with_baseline(text, pos, style, Baseline::Top)
@@ -198,6 +219,16 @@ impl Renderer {
         Text::with_baseline(text, pos, style, Baseline::Top)
             .draw(&mut self.display)
             .unwrap();
+    }
+
+    /// [`Self::draw_text_centered`] in the small font.
+    pub fn draw_text_small_centered(&mut self, text: &str, cx: i32, y: i32) {
+        self.draw_text_small(text, Point::new(cx - small_text_width(text) / 2, y));
+    }
+
+    /// [`Self::draw_text_right`] in the small font.
+    pub fn draw_text_small_right(&mut self, text: &str, right: i32, y: i32) {
+        self.draw_text_small(text, Point::new(right - small_text_width(text), y));
     }
 
     pub fn draw_text_small_inverted(&mut self, text: &str, pos: Point) {
