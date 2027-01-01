@@ -8,9 +8,12 @@
 
 use embedded_graphics::prelude::Point;
 
-use crate::{render::Renderer, scene::SceneId};
+use crate::{render::Renderer, scene::SceneId, ui::menu::MenuItem};
 
-pub use super::minigame::{exit_item, exit_scene, item};
+pub use super::minigame::{exit_item, exit_scene};
+
+/// The options menu of a tool whose only option is to leave.
+pub const EXIT_ONLY: &[MenuItem<()>] = &[exit_item(())];
 
 /// Every tool, in the order the big menu's Tools list shows them.
 pub const ALL: &[SceneId] = &[

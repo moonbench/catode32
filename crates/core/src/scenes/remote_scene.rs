@@ -23,7 +23,7 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     storage,
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
 };
 
 #[derive(Clone, Copy)]
@@ -35,10 +35,10 @@ enum Action {
 
 /// Menu2 opens straight onto the modes, then Forget and Exit.
 const OPTIONS: &[MenuItem<Action>] = &[
-    MenuItem { label: t!("Camera"), icon: None, submenu: None, action: Some(Action::Mode(0)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Slides"), icon: None, submenu: None, action: Some(Action::Mode(1)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Media"),  icon: None, submenu: None, action: Some(Action::Mode(2)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Forget pairings"), icon: None, submenu: None, action: Some(Action::Forget), confirm: Some(t!("Forget every paired device?")), confirm_on_vacation: None },
+    MenuItem::new(t!("Camera"), Action::Mode(0)),
+    MenuItem::new(t!("Slides"), Action::Mode(1)),
+    MenuItem::new(t!("Media"), Action::Mode(2)),
+    MenuItem::new(t!("Forget pairings"), Action::Forget).confirm(t!("Forget every paired device?")),
     tool::exit_item(Action::Exit),
 ];
 
@@ -91,8 +91,7 @@ fn draw_button_glyph(r: &mut Renderer, button: Button, x: i32, y: i32, on: bool)
 
 pub struct RemoteScene {
     mode: usize,
-    menu: Menu<Action>,
-    menu_open: bool,
+    menu: OptionsMenu<Action>,
     /// The radio was busy (Wi-Fi, or a playdate) when we tried to start.
     blocked: bool,
     bonds: Vec<BondRecord, MAX_BONDS>,
@@ -108,8 +107,7 @@ impl RemoteScene {
     pub fn new() -> Self {
         Self {
             mode: 0,
-            menu: Menu::new(OPTIONS),
-            menu_open: false,
+            menu: OptionsMenu::new(),
             blocked: false,
             bonds: Vec::new(),
             sent_at: None,
@@ -167,21 +165,15 @@ impl RemoteScene {
         self.start(ctx);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_open = false,
-            MenuResult::Action(action) => {
-                self.menu_open = false;
-                match action {
-                    Action::Mode(i) => {
-                        self.mode = i.min(keys::MODES.len() - 1);
-                        ctx.tool_prefs.remote_mode = self.mode as u8;
-                    }
-                    Action::Forget => self.forget(ctx),
-                    Action::Exit => return Some(tool::exit_scene(ctx)),
-                }
+    /// A menu row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: Action) -> Option<SceneId> {
+        match action {
+            Action::Mode(i) => {
+                self.mode = i.min(keys::MODES.len() - 1);
+                ctx.tool_prefs.remote_mode = self.mode as u8;
             }
+            Action::Forget => self.forget(ctx),
+            Action::Exit => return Some(tool::exit_scene(ctx)),
         }
         None
     }
@@ -279,7 +271,7 @@ impl RemoteScene {
 impl Scene for RemoteScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.mode = (ctx.tool_prefs.remote_mode as usize).min(keys::MODES.len() - 1);
-        self.menu_open = false;
+        self.menu.close();
         self.led.forget();
         self.start(ctx);
     }
@@ -300,12 +292,11 @@ impl Scene for RemoteScene {
         let status = ble::status();
 
         let mut to = None;
-        if self.menu_open {
-            to = self.handle_menu(ctx, buttons);
+        if self.menu.is_open() {
+            to = self.menu.picked(buttons).and_then(|a| self.pick_option(ctx, a));
         } else if buttons.was_just_pressed(Button::Menu2) {
-            self.menu.reset_to(OPTIONS);
+            self.menu.open(OPTIONS);
             self.menu.select(self.mode);
-            self.menu_open = true;
         } else if self.blocked || status == Status::Failed {
             if buttons.was_just_pressed(Button::A) {
                 self.start(ctx);
@@ -324,7 +315,7 @@ impl Scene for RemoteScene {
             }
         }
 
-        self.held = if self.menu_open { 0 } else { buttons.pressed_mask() };
+        self.held = if self.menu.is_open() { 0 } else { buttons.pressed_mask() };
         let flashing = self.sent_at.is_some_and(|t| self.now - t < SENT_FLASH_MS);
         let rgb = if flashing { scale_rgb(BLUE, LED_LEVEL) } else { (0, 0, 0) };
         self.led.show(&mut ctx.led, rgb);
@@ -333,8 +324,7 @@ impl Scene for RemoteScene {
     }
 
     fn draw(&self, ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_open {
-            self.menu.draw(r);
+        if self.menu.draw(r) {
             return;
         }
         let status = ble::status();

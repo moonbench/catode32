@@ -25,7 +25,7 @@ use crate::{
     render::Renderer,
     scene::{Scene, SceneId},
     scenes::minigame,
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
     ui::{scroll::draw_page_arrows, wrap},
 };
@@ -38,8 +38,8 @@ enum PawPongAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<PawPongAction>] = &[
-    minigame::item(t!("Powerups"), PawPongAction::Powerups),
-    minigame::item(t!("New Game"), PawPongAction::NewGame),
+    MenuItem::new(t!("Powerups"), PawPongAction::Powerups),
+    MenuItem::new(t!("New Game"), PawPongAction::NewGame),
     minigame::exit_item(PawPongAction::Exit),
 ];
 
@@ -550,8 +550,7 @@ pub struct PawPongScene {
     /// The powerup info page is open over the paused game.
     info_open: bool,
     info_scroll: usize,
-    options_menu: Menu<PawPongAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<PawPongAction>,
 
     session_points: u32,
     session_wins: u32,
@@ -588,8 +587,7 @@ impl PawPongScene {
             pet_hold_target: DISPLAY_H as f32 / 2.0,
             info_open: false,
             info_scroll: 0,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             session_points: 0,
             session_wins: 0,
             rally_hits: 0,
@@ -1163,26 +1161,18 @@ impl PawPongScene {
         Self::for_each_info_line(|_, _, _| {}).saturating_sub(INFO_ROWS)
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    PawPongAction::Powerups => {
-                        self.info_open = true;
-                        self.info_scroll = 0;
-                    }
-                    PawPongAction::NewGame => {
-                        let mut rng = ctx.rng;
-                        self.new_match(&mut rng);
-                        self.state = State::Ready;
-                        ctx.rng = rng;
-                    }
-                    PawPongAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: PawPongAction) -> Option<SceneId> {
+        match action {
+            PawPongAction::Powerups => {
+                self.info_open = true;
+                self.info_scroll = 0;
             }
+            PawPongAction::NewGame => {
+                self.new_match(&mut ctx.rng);
+                self.state = State::Ready;
+            }
+            PawPongAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1256,13 +1246,13 @@ impl Scene for PawPongScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
             self.info_open = false;
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
         if self.info_open {
@@ -1311,8 +1301,7 @@ impl Scene for PawPongScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         if self.info_open {

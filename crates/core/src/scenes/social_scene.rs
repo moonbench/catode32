@@ -69,7 +69,7 @@ enum VisitAction {
 }
 
 const fn game_row(game: Game, label: &'static str) -> MenuItem<VisitAction> {
-    MenuItem { label, icon: None, submenu: None, action: Some(VisitAction::Play(game)), confirm: None, confirm_on_vacation: None }
+    MenuItem::new(label, VisitAction::Play(game))
 }
 
 /// The games, in the Games menu's order. Scratch stays untranslated there
@@ -84,8 +84,8 @@ const VISIT_GAMES: &[MenuItem<VisitAction>] = &[
 
 /// During a playdate with a pet that plays games with us.
 const VISIT_MENU: &[MenuItem<VisitAction>] = &[
-    MenuItem { label: t!("Play a game"), icon: None, submenu: Some(VISIT_GAMES), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("End visit"), icon: None, submenu: None, action: Some(VisitAction::End), confirm: Some(t!("End visit?")), confirm_on_vacation: None },
+    MenuItem::submenu(t!("Play a game"), VISIT_GAMES),
+    MenuItem::new(t!("End visit"), VisitAction::End).confirm(t!("End visit?")),
 ];
 
 const HELLO_INTERVAL: f32 = 2.0;

@@ -22,7 +22,7 @@ use crate::{
     rand::xorshift32,
     render::{small_text_width, Renderer},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
     ui::tiny_font,
 };
@@ -101,14 +101,14 @@ enum YarnballAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<YarnballAction>] = &[
-    MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(YarnballAction::NewBoard), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Clear"),     icon: None, submenu: None, action: Some(YarnballAction::Clear),    confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Board"), YarnballAction::NewBoard),
+    MenuItem::new(t!("Clear"), YarnballAction::Clear),
     minigame::exit_item(YarnballAction::Exit),
 ];
 
 /// A solved board has nothing left to clear.
 const WON_ITEMS: &[MenuItem<YarnballAction>] = &[
-    minigame::item(t!("New Board"), YarnballAction::NewBoard),
+    MenuItem::new(t!("New Board"), YarnballAction::NewBoard),
     minigame::exit_item(YarnballAction::Exit),
 ];
 
@@ -136,8 +136,7 @@ pub struct YarnballScene {
     /// Levels of boards solved this visit, for the exit rewards.
     session_points: u32,
 
-    options_menu: Menu<YarnballAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<YarnballAction>,
 }
 
 impl YarnballScene {
@@ -160,8 +159,7 @@ impl YarnballScene {
             level: 1,
             session_points: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -300,26 +298,12 @@ impl YarnballScene {
         }
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        let items = if self.state == State::Won { WON_ITEMS } else { OPTIONS_ITEMS };
-        self.options_menu.reset_to(items);
-    }
-
-    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => {
-                self.menu_active = false;
-            }
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    YarnballAction::NewBoard => self.new_board(ctx),
-                    YarnballAction::Clear => self.clear_all(),
-                    YarnballAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: YarnballAction) -> Option<SceneId> {
+        match action {
+            YarnballAction::NewBoard => self.new_board(ctx),
+            YarnballAction::Clear => self.clear_all(),
+            YarnballAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -584,7 +568,7 @@ impl Scene for YarnballScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.level = 1;
         self.session_points = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         self.new_board(ctx);
     }
 
@@ -601,11 +585,13 @@ impl Scene for YarnballScene {
         self.character.animate(dt);
         self.blink_timer = (self.blink_timer + dt) % (2.0 * BLINK_HALF);
 
-        if self.menu_active {
-            return self.handle_menu(buttons, ctx);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            let items = if self.state == State::Won { WON_ITEMS } else { OPTIONS_ITEMS };
+            self.options_menu.open(items);
             return None;
         }
 
@@ -621,8 +607,7 @@ impl Scene for YarnballScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

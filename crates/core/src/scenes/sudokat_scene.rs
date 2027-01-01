@@ -22,7 +22,7 @@ use crate::{
     rand::{rand_bool, rand_range_f32, rand_range_u32, xorshift32},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
     ui::tiny_font,
 };
@@ -141,14 +141,14 @@ enum SudokatAction {
 }
 
 const DIFFICULTY_ITEMS: &[MenuItem<SudokatAction>] = &[
-    MenuItem { label: t!("Easy"),   icon: None, submenu: None, action: Some(SudokatAction::Easy),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Normal"), icon: None, submenu: None, action: Some(SudokatAction::Normal), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Hard"),   icon: None, submenu: None, action: Some(SudokatAction::Hard),   confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Easy"), SudokatAction::Easy),
+    MenuItem::new(t!("Normal"), SudokatAction::Normal),
+    MenuItem::new(t!("Hard"), SudokatAction::Hard),
 ];
 
 const OPTIONS_ITEMS: &[MenuItem<SudokatAction>] = &[
-    MenuItem { label: t!("New Board"),  icon: None, submenu: None,                   action: Some(SudokatAction::NewBoard), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Difficulty"), icon: None, submenu: Some(DIFFICULTY_ITEMS), action: None,                          confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Board"), SudokatAction::NewBoard),
+    MenuItem::submenu(t!("Difficulty"), DIFFICULTY_ITEMS),
     minigame::exit_item(SudokatAction::Exit),
 ];
 
@@ -171,8 +171,7 @@ pub struct SudokatScene {
     /// Difficulty points of boards solved this visit, for the exit rewards.
     session_points: u32,
 
-    options_menu: Menu<SudokatAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<SudokatAction>,
 }
 
 impl SudokatScene {
@@ -193,8 +192,7 @@ impl SudokatScene {
             state: State::Playing,
             session_points: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -313,29 +311,16 @@ impl SudokatScene {
         }
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
-    }
-
-    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => {
-                self.menu_active = false;
-            }
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    SudokatAction::NewBoard => {}
-                    SudokatAction::Easy => self.difficulty = Difficulty::Easy,
-                    SudokatAction::Normal => self.difficulty = Difficulty::Normal,
-                    SudokatAction::Hard => self.difficulty = Difficulty::Hard,
-                    SudokatAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-                self.new_board(ctx);
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: SudokatAction) -> Option<SceneId> {
+        match action {
+            SudokatAction::NewBoard => {}
+            SudokatAction::Easy => self.difficulty = Difficulty::Easy,
+            SudokatAction::Normal => self.difficulty = Difficulty::Normal,
+            SudokatAction::Hard => self.difficulty = Difficulty::Hard,
+            SudokatAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
+        self.new_board(ctx);
         None
     }
 
@@ -690,11 +675,12 @@ impl Scene for SudokatScene {
         self.character.animate(dt);
         self.tick_pose(ctx, dt);
 
-        if self.menu_active {
-            return self.handle_menu(buttons, ctx);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -729,8 +715,7 @@ impl Scene for SudokatScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

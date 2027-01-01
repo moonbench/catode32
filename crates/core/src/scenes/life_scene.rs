@@ -14,7 +14,7 @@ use crate::{
     rand::xorshift32,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
 };
 
 const W: i32 = 128;
@@ -102,26 +102,26 @@ enum LifeAction {
 }
 
 const SPEED_ITEMS: &[MenuItem<LifeAction>] = &[
-    MenuItem { label: t!("Slow"),   icon: None, submenu: None, action: Some(LifeAction::Speed(SPEED_SLOW)),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Normal"), icon: None, submenu: None, action: Some(LifeAction::Speed(SPEED_NORMAL)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Fast"),   icon: None, submenu: None, action: Some(LifeAction::Speed(SPEED_FAST)),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Max"),    icon: None, submenu: None, action: Some(LifeAction::Speed(SPEED_MAX)),    confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Slow"), LifeAction::Speed(SPEED_SLOW)),
+    MenuItem::new(t!("Normal"), LifeAction::Speed(SPEED_NORMAL)),
+    MenuItem::new(t!("Fast"), LifeAction::Speed(SPEED_FAST)),
+    MenuItem::new(t!("Max"), LifeAction::Speed(SPEED_MAX)),
 ];
 
 const PATTERN_ITEMS: &[MenuItem<LifeAction>] = &[
-    MenuItem { label: t!("Glider"),      icon: None, submenu: None, action: Some(LifeAction::Pattern(Pattern::Glider)),     confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Glider Gun"),  icon: None, submenu: None, action: Some(LifeAction::Pattern(Pattern::GliderGun)),  confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Pulsar"),      icon: None, submenu: None, action: Some(LifeAction::Pattern(Pattern::Pulsar)),     confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("R-pentomino"), icon: None, submenu: None, action: Some(LifeAction::Pattern(Pattern::RPentomino)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Acorn"),       icon: None, submenu: None, action: Some(LifeAction::Pattern(Pattern::Acorn)),      confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Glider"), LifeAction::Pattern(Pattern::Glider)),
+    MenuItem::new(t!("Glider Gun"), LifeAction::Pattern(Pattern::GliderGun)),
+    MenuItem::new(t!("Pulsar"), LifeAction::Pattern(Pattern::Pulsar)),
+    MenuItem::new(t!("R-pentomino"), LifeAction::Pattern(Pattern::RPentomino)),
+    MenuItem::new(t!("Acorn"), LifeAction::Pattern(Pattern::Acorn)),
 ];
 
 const OPTIONS_ITEMS: &[MenuItem<LifeAction>] = &[
-    MenuItem { label: t!("Speed"),     icon: None, submenu: Some(SPEED_ITEMS),   action: None,                    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Step"),      icon: None, submenu: None,                action: Some(LifeAction::Step),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Patterns"),  icon: None, submenu: Some(PATTERN_ITEMS), action: None,                    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Random"),    icon: None, submenu: None,                action: Some(LifeAction::Random), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Clear All"), icon: None, submenu: None,                action: Some(LifeAction::Clear),  confirm: None, confirm_on_vacation: None },
+    MenuItem::submenu(t!("Speed"), SPEED_ITEMS),
+    MenuItem::new(t!("Step"), LifeAction::Step),
+    MenuItem::submenu(t!("Patterns"), PATTERN_ITEMS),
+    MenuItem::new(t!("Random"), LifeAction::Random),
+    MenuItem::new(t!("Clear All"), LifeAction::Clear),
     minigame::exit_item(LifeAction::Exit),
 ];
 
@@ -154,8 +154,7 @@ pub struct LifeScene {
     cells_edited: u32,
     generations_run: u32,
 
-    options_menu: Menu<LifeAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<LifeAction>,
 }
 
 impl LifeScene {
@@ -179,8 +178,7 @@ impl LifeScene {
             cells_edited: 0,
             generations_run: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -264,37 +262,25 @@ impl LifeScene {
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => {
-                self.menu_active = false;
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: LifeAction) -> Option<SceneId> {
+        match action {
+            LifeAction::Speed(s) => self.speed = s,
+            LifeAction::Step => {
+                self.running = false;
+                self.step();
             }
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    LifeAction::Speed(s) => self.speed = s,
-                    LifeAction::Step => {
-                        self.running = false;
-                        self.step();
-                    }
-                    LifeAction::Clear => {
-                        self.cells = [0; H];
-                        self.running = false;
-                    }
-                    LifeAction::Random => {
-                        let mut rng = ctx.rng;
-                        self.randomize(&mut rng);
-                        ctx.rng = rng;
-                    }
-                    LifeAction::Pattern(p) => {
-                        self.cells = [0; H];
-                        self.running = false;
-                        self.load_pattern(p);
-                    }
-                    LifeAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
+            LifeAction::Clear => {
+                self.cells = [0; H];
+                self.running = false;
             }
+            LifeAction::Random => self.randomize(&mut ctx.rng),
+            LifeAction::Pattern(p) => {
+                self.cells = [0; H];
+                self.running = false;
+                self.load_pattern(p);
+            }
+            LifeAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -355,7 +341,7 @@ impl Scene for LifeScene {
         self.cells_edited = 0;
         self.generations_run = 0;
         self.running = false;
-        self.menu_active = false;
+        self.options_menu.close();
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
@@ -369,13 +355,13 @@ impl Scene for LifeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
 
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -411,8 +397,7 @@ impl Scene for LifeScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

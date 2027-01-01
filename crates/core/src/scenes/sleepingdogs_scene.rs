@@ -23,7 +23,7 @@ use crate::{
     rand::xorshift32,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -92,14 +92,14 @@ enum SleepingDogsAction {
 }
 
 const DIFFICULTY_ITEMS: &[MenuItem<SleepingDogsAction>] = &[
-    MenuItem { label: t!("Easy"),   icon: None, submenu: None, action: Some(SleepingDogsAction::Easy),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Normal"), icon: None, submenu: None, action: Some(SleepingDogsAction::Normal), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Hard"),   icon: None, submenu: None, action: Some(SleepingDogsAction::Hard),   confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Easy"), SleepingDogsAction::Easy),
+    MenuItem::new(t!("Normal"), SleepingDogsAction::Normal),
+    MenuItem::new(t!("Hard"), SleepingDogsAction::Hard),
 ];
 
 const OPTIONS_ITEMS: &[MenuItem<SleepingDogsAction>] = &[
-    MenuItem { label: t!("New Board"),  icon: None, submenu: None,                   action: Some(SleepingDogsAction::NewBoard), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Difficulty"), icon: None, submenu: Some(DIFFICULTY_ITEMS), action: None,                               confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Board"), SleepingDogsAction::NewBoard),
+    MenuItem::submenu(t!("Difficulty"), DIFFICULTY_ITEMS),
     minigame::exit_item(SleepingDogsAction::Exit),
 ];
 
@@ -275,8 +275,7 @@ pub struct SleepingDogsScene {
     session_wins: u32,
     session_coins: i32,
 
-    options_menu: Menu<SleepingDogsAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<SleepingDogsAction>,
 }
 
 impl SleepingDogsScene {
@@ -294,8 +293,7 @@ impl SleepingDogsScene {
             session_wins: 0,
             session_coins: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -327,22 +325,16 @@ impl SleepingDogsScene {
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    SleepingDogsAction::NewBoard => {}
-                    SleepingDogsAction::Easy => self.difficulty = Difficulty::Easy,
-                    SleepingDogsAction::Normal => self.difficulty = Difficulty::Normal,
-                    SleepingDogsAction::Hard => self.difficulty = Difficulty::Hard,
-                    SleepingDogsAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-                self.new_board();
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: SleepingDogsAction) -> Option<SceneId> {
+        match action {
+            SleepingDogsAction::NewBoard => {}
+            SleepingDogsAction::Easy => self.difficulty = Difficulty::Easy,
+            SleepingDogsAction::Normal => self.difficulty = Difficulty::Normal,
+            SleepingDogsAction::Hard => self.difficulty = Difficulty::Hard,
+            SleepingDogsAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
+        self.new_board();
         None
     }
 
@@ -407,7 +399,7 @@ impl Scene for SleepingDogsScene {
     fn enter(&mut self, _ctx: &mut GameContext) {
         self.session_wins = 0;
         self.session_coins = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         self.new_board();
     }
 
@@ -421,12 +413,12 @@ impl Scene for SleepingDogsScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -487,8 +479,7 @@ impl Scene for SleepingDogsScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         if self.state == State::Spooked {

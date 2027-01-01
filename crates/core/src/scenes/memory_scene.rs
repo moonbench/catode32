@@ -11,7 +11,7 @@ use micromath::F32Ext;
 use crate::t;
 
 use crate::scenes::minigame;
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -120,13 +120,12 @@ enum MemoryAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<MemoryAction>] = &[
-    minigame::item(t!("New Board"), MemoryAction::NewBoard),
+    MenuItem::new(t!("New Board"), MemoryAction::NewBoard),
     minigame::exit_item(MemoryAction::Exit),
 ];
 
 pub struct MemoryScene {
-    options_menu: Menu<MemoryAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<MemoryAction>,
     character: Character,
     win_popup: Popup,
 
@@ -162,8 +161,7 @@ pub struct MemoryScene {
 impl MemoryScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             character: Character::new(Point::new(102, 63)),
             win_popup: Popup::new(14, 12, 100, 40),
 
@@ -346,31 +344,18 @@ impl MemoryScene {
         self.win_timer = 0.0;
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    MemoryAction::NewBoard => {
-                        // Skipping a board deals another of the same size;
-                        // only a solved one moves on to a bigger board.
-                        if self.state != State::Win {
-                            self.game_count = self.game_count.saturating_sub(1);
-                        }
-                        self.init_game(&mut rng);
-                    }
-                    MemoryAction::Exit => return Some(minigame::exit_scene(ctx)),
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: MemoryAction) -> Option<SceneId> {
+        match action {
+            MemoryAction::NewBoard => {
+                // Skipping a board deals another of the same size;
+                // only a solved one moves on to a bigger board.
+                if self.state != State::Win {
+                    self.game_count = self.game_count.saturating_sub(1);
                 }
-                ctx.rng = rng;
+                self.init_game(&mut ctx.rng);
             }
+            MemoryAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -402,11 +387,12 @@ impl Scene for MemoryScene {
         if self.state == State::Win {
             self.save_best(ctx);
         }
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -484,8 +470,7 @@ impl Scene for MemoryScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         for i in 0..self.total {

@@ -10,7 +10,7 @@ use crate::{
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
 };
 
 const CHAR_X: i32 = 64;
@@ -25,33 +25,29 @@ enum PoseAction {
     Accessory(Option<AccessoryId>),
 }
 
-const fn item(label: &'static str, action: PoseAction) -> MenuItem<PoseAction> {
-    MenuItem { label, icon: None, submenu: None, action: Some(action), confirm: None, confirm_on_vacation: None }
-}
-
 /// One row per entry in `ALL_ACCESSORIES`, plus None.
 const ACCESSORY_ITEMS: &[MenuItem<PoseAction>] = &[
-    item(t!("None"), PoseAction::Accessory(None)),
-    item(t!("Bowtie"), PoseAction::Accessory(Some(AccessoryId::Bowtie))),
-    item(t!("Hairbow"), PoseAction::Accessory(Some(AccessoryId::Hairbow))),
-    item(t!("Fancy bowtie"), PoseAction::Accessory(Some(AccessoryId::FancyBowtie))),
-    item(t!("Fancy hairbow"), PoseAction::Accessory(Some(AccessoryId::FancyHairbow))),
-    item(t!("Clover"), PoseAction::Accessory(Some(AccessoryId::Clover))),
-    item(t!("Flower"), PoseAction::Accessory(Some(AccessoryId::Flower))),
-    item(t!("Headband"), PoseAction::Accessory(Some(AccessoryId::Headband))),
-    item(t!("Collar"), PoseAction::Accessory(Some(AccessoryId::Collar))),
-    item(t!("Collar + tag"), PoseAction::Accessory(Some(AccessoryId::CollarTag))),
-    item(t!("Collar + bell"), PoseAction::Accessory(Some(AccessoryId::CollarBell))),
-    item(t!("Bandana"), PoseAction::Accessory(Some(AccessoryId::Bandana))),
-    item(t!("Scarf"), PoseAction::Accessory(Some(AccessoryId::Scarf))),
-    item(t!("Cape"), PoseAction::Accessory(Some(AccessoryId::Cape))),
-    item(t!("Visor"), PoseAction::Accessory(Some(AccessoryId::Visor))),
-    item(t!("Tie"), PoseAction::Accessory(Some(AccessoryId::Tie))),
+    MenuItem::new(t!("None"), PoseAction::Accessory(None)),
+    MenuItem::new(t!("Bowtie"), PoseAction::Accessory(Some(AccessoryId::Bowtie))),
+    MenuItem::new(t!("Hairbow"), PoseAction::Accessory(Some(AccessoryId::Hairbow))),
+    MenuItem::new(t!("Fancy bowtie"), PoseAction::Accessory(Some(AccessoryId::FancyBowtie))),
+    MenuItem::new(t!("Fancy hairbow"), PoseAction::Accessory(Some(AccessoryId::FancyHairbow))),
+    MenuItem::new(t!("Clover"), PoseAction::Accessory(Some(AccessoryId::Clover))),
+    MenuItem::new(t!("Flower"), PoseAction::Accessory(Some(AccessoryId::Flower))),
+    MenuItem::new(t!("Headband"), PoseAction::Accessory(Some(AccessoryId::Headband))),
+    MenuItem::new(t!("Collar"), PoseAction::Accessory(Some(AccessoryId::Collar))),
+    MenuItem::new(t!("Collar + tag"), PoseAction::Accessory(Some(AccessoryId::CollarTag))),
+    MenuItem::new(t!("Collar + bell"), PoseAction::Accessory(Some(AccessoryId::CollarBell))),
+    MenuItem::new(t!("Bandana"), PoseAction::Accessory(Some(AccessoryId::Bandana))),
+    MenuItem::new(t!("Scarf"), PoseAction::Accessory(Some(AccessoryId::Scarf))),
+    MenuItem::new(t!("Cape"), PoseAction::Accessory(Some(AccessoryId::Cape))),
+    MenuItem::new(t!("Visor"), PoseAction::Accessory(Some(AccessoryId::Visor))),
+    MenuItem::new(t!("Tie"), PoseAction::Accessory(Some(AccessoryId::Tie))),
 ];
 
 const OPTIONS_ITEMS: &[MenuItem<PoseAction>] = &[
-    item(t!("Flip pet"), PoseAction::Flip),
-    MenuItem { label: t!("Accessory"), icon: None, submenu: Some(ACCESSORY_ITEMS), action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Flip pet"), PoseAction::Flip),
+    MenuItem::submenu(t!("Accessory"), ACCESSORY_ITEMS),
 ];
 
 pub struct PoseScene {
@@ -62,8 +58,7 @@ pub struct PoseScene {
     anim: PoseAnim,
     accessory: Option<AccessoryId>,
     mirror_h: bool,
-    options_menu: Menu<PoseAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<PoseAction>,
 }
 
 impl PoseScene {
@@ -76,8 +71,7 @@ impl PoseScene {
             anim: PoseAnim::new(1),
             accessory: None,
             mirror_h: false,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -85,17 +79,11 @@ impl PoseScene {
         ALL_POSES[self.pose_index]
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons) {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                match action {
-                    PoseAction::Flip => self.mirror_h = !self.mirror_h,
-                    PoseAction::Accessory(acc) => self.accessory = acc,
-                }
-                self.menu_active = false;
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, action: PoseAction) {
+        match action {
+            PoseAction::Flip => self.mirror_h = !self.mirror_h,
+            PoseAction::Accessory(acc) => self.accessory = acc,
         }
     }
 }
@@ -113,13 +101,14 @@ impl Scene for PoseScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            self.handle_menu(buttons);
+        if self.options_menu.is_open() {
+            if let Some(action) = self.options_menu.picked(buttons) {
+                self.pick_option(action);
+            }
             return None;
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
         if buttons.was_just_pressed(Button::Left) {
@@ -152,8 +141,7 @@ impl Scene for PoseScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         if self.show_grid {

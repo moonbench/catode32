@@ -24,7 +24,7 @@ use crate::{
     render::{text_width, Renderer},
     scene::{Scene, SceneId},
     scenes::tool,
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
 };
 
 #[derive(Clone, Copy)]
@@ -35,9 +35,9 @@ enum MorseAction {
 
 /// Rows in `MODES` order, so the open mode can be preselected.
 const OPTIONS_ITEMS: &[MenuItem<MorseAction>] = &[
-    tool::item(t!("Learn"), MorseAction::Mode(0)),
-    tool::item(t!("Quiz"), MorseAction::Mode(1)),
-    tool::item(t!("Key"), MorseAction::Mode(2)),
+    MenuItem::new(t!("Learn"), MorseAction::Mode(0)),
+    MenuItem::new(t!("Quiz"), MorseAction::Mode(1)),
+    MenuItem::new(t!("Key"), MorseAction::Mode(2)),
     tool::exit_item(MorseAction::Exit),
 ];
 
@@ -129,8 +129,7 @@ pub struct MorseScene {
     text: String<TEXT_MAX>,
     word_gap_pending: bool,
     now_ms: u64,
-    options_menu: Menu<MorseAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<MorseAction>,
 }
 
 impl MorseScene {
@@ -148,27 +147,20 @@ impl MorseScene {
             text: String::new(),
             word_gap_pending: false,
             now_ms: 0,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    MorseAction::Mode(i) => {
-                        self.mode = i.min(MODES.len() - 1);
-                        self.on_title = false;
-                        log!(Tool, "Morse: {:?}", self.mode());
-                        self.enter_mode(ctx);
-                    }
-                    MorseAction::Exit => return Some(tool::exit_scene(ctx)),
-                }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: MorseAction) -> Option<SceneId> {
+        match action {
+            MorseAction::Mode(i) => {
+                self.mode = i.min(MODES.len() - 1);
+                self.on_title = false;
+                log!(Tool, "Morse: {:?}", self.mode());
+                self.enter_mode(ctx);
             }
+            MorseAction::Exit => return Some(tool::exit_scene(ctx)),
         }
         None
     }
@@ -434,14 +426,13 @@ impl Scene for MorseScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now_ms = now_ms();
-        if self.menu_active {
-            let to = self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let to = self.options_menu.picked(buttons).and_then(|a| self.pick_option(ctx, a));
             self.tick_background(ctx, dt);
             return to;
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             self.options_menu.select(self.mode);
             return None;
         }
@@ -530,8 +521,7 @@ impl Scene for MorseScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         self.draw_title(r);

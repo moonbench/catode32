@@ -23,7 +23,7 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::OptionsMenu,
         repeat::HoldRepeat,
     },
     units::{digit_char, Category, Kind, CATEGORIES, MAX_TEXT},
@@ -154,21 +154,13 @@ struct Slot {
     value: f64,
 }
 
-#[derive(Clone, Copy)]
-enum ConverterAction {
-    Exit,
-}
-
-const OPTIONS_ITEMS: &[MenuItem<ConverterAction>] = &[tool::exit_item(ConverterAction::Exit)];
-
 pub struct ConverterScene {
     cat: usize,
     slots: [Slot; CATEGORIES.len()],
     row: usize,
     repeat: HoldRepeat,
     pad: Option<Pad>,
-    options_menu: Menu<ConverterAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<()>,
 }
 
 impl Default for ConverterScene {
@@ -189,21 +181,8 @@ impl ConverterScene {
             row: 0,
             repeat: HoldRepeat::new(),
             pad: None,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(ConverterAction::Exit) => {
-                self.menu_active = false;
-                return Some(tool::exit_scene(ctx));
-            }
-        }
-        None
     }
 
     fn category(&self) -> &'static Category {
@@ -380,12 +359,11 @@ fn draw_centred(r: &mut Renderer, text: &str, y: i32, inverted: bool) -> i32 {
 
 impl Scene for ConverterScene {
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            return self.options_menu.picked(buttons).map(|()| tool::exit_scene(ctx));
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(tool::EXIT_ONLY);
             self.repeat.reset();
             return None;
         }
@@ -435,8 +413,7 @@ impl Scene for ConverterScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         if let Some(pad) = self.pad.as_ref() {

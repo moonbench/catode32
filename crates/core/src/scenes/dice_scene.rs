@@ -28,7 +28,7 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::{MenuItem, OptionsMenu},
         repeat::HoldRepeat,
         tiny_font,
     },
@@ -41,7 +41,7 @@ enum DiceAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<DiceAction>] = &[
-    tool::item(t!("Settings"), DiceAction::Settings),
+    MenuItem::new(t!("Settings"), DiceAction::Settings),
     tool::exit_item(DiceAction::Exit),
 ];
 
@@ -206,8 +206,7 @@ pub struct DiceScene {
     flicker: f32,
     roll_time: f32,
     character: Character,
-    options_menu: Menu<DiceAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<DiceAction>,
 }
 
 impl DiceScene {
@@ -229,8 +228,7 @@ impl DiceScene {
             flicker: 0.0,
             roll_time: 0.0,
             character: Character::new(Point::new(PANEL_CX, 63)),
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -240,17 +238,11 @@ impl DiceScene {
         self.character.set_pose(PoseId::SittingSideNeutral);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    DiceAction::Settings => self.to_setup(),
-                    DiceAction::Exit => return Some(tool::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: DiceAction) -> Option<SceneId> {
+        match action {
+            DiceAction::Settings => self.to_setup(),
+            DiceAction::Exit => return Some(tool::exit_scene(ctx)),
         }
         None
     }
@@ -644,12 +636,12 @@ impl Scene for DiceScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             self.repeat.reset();
             return None;
         }
@@ -674,8 +666,7 @@ impl Scene for DiceScene {
     }
 
     fn draw(&self, ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         if self.state == State::Setup {

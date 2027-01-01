@@ -21,17 +21,10 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::OptionsMenu,
         wrap,
     },
 };
-
-#[derive(Clone, Copy)]
-enum LuckyAction {
-    Exit,
-}
-
-const OPTIONS_ITEMS: &[MenuItem<LuckyAction>] = &[tool::exit_item(LuckyAction::Exit)];
 
 
 pub const LUCKY_COUNT: usize = 6;
@@ -121,8 +114,7 @@ pub struct LuckyScene {
     tumble_t: f32,
     /// What unrevealed balls currently show.
     tumbling: [u8; LUCKY_COUNT],
-    options_menu: Menu<LuckyAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<()>,
 }
 
 impl LuckyScene {
@@ -134,21 +126,8 @@ impl LuckyScene {
             t: 0.0,
             tumble_t: 0.0,
             tumbling: [0; LUCKY_COUNT],
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(LuckyAction::Exit) => {
-                self.menu_active = false;
-                return Some(tool::exit_scene(ctx));
-            }
-        }
-        None
     }
 
     fn revealed(&self) -> usize {
@@ -178,12 +157,11 @@ impl Scene for LuckyScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            return self.options_menu.picked(buttons).map(|()| tool::exit_scene(ctx));
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(tool::EXIT_ONLY);
             return None;
         }
         // Midnight passed while watching: draw again.
@@ -205,8 +183,7 @@ impl Scene for LuckyScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         let revealed = self.revealed();

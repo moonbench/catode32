@@ -19,7 +19,7 @@ use crate::t;
 
 use crate::scenes::climb_sky::{ClimbSky, ClimbSkyCfg, Odds};
 use crate::scenes::minigame;
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::{
         effects::{POOF, POOF_FRAME_DUR},
@@ -187,13 +187,12 @@ enum BalancingAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<BalancingAction>] = &[
-    minigame::item(t!("New Round"), BalancingAction::NewRound),
+    MenuItem::new(t!("New Round"), BalancingAction::NewRound),
     minigame::exit_item(BalancingAction::Exit),
 ];
 
 pub struct BalancingScene {
-    options_menu: Menu<BalancingAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<BalancingAction>,
     state: State,
     /// The last `RING` placed rows, row `k` at `k % RING`.
     rows: [Row; RING],
@@ -235,8 +234,7 @@ pub struct BalancingScene {
 impl BalancingScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             state: State::Ready,
             rows: [Row { x: 0, w: 0 }; RING],
             height: 0,
@@ -514,31 +512,18 @@ impl BalancingScene {
         self.sparkles.draw(r, Point::new(x, y));
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    BalancingAction::NewRound => {
-                        // Bank the tower in progress, as leaving would. A
-                        // fallen one was banked when it fell.
-                        if matches!(self.state, State::Ready | State::Playing) {
-                            self.session_total += self.score();
-                        }
-                        self.reset_round(&mut rng);
-                    }
-                    BalancingAction::Exit => return Some(minigame::exit_scene(ctx)),
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: BalancingAction) -> Option<SceneId> {
+        match action {
+            BalancingAction::NewRound => {
+                // Bank the tower in progress, as leaving would. A
+                // fallen one was banked when it fell.
+                if matches!(self.state, State::Ready | State::Playing) {
+                    self.session_total += self.score();
                 }
-                ctx.rng = rng;
+                self.reset_round(&mut ctx.rng);
             }
+            BalancingAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -578,11 +563,12 @@ impl Scene for BalancingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -617,8 +603,7 @@ impl Scene for BalancingScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         self.sky.draw(renderer, self.cam);

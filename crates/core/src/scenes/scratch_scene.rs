@@ -39,7 +39,7 @@ use crate::{
     rand::{rand_bool, rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -151,7 +151,7 @@ enum ScratchAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<ScratchAction>] = &[
-    MenuItem { label: t!("New Game"), icon: None, submenu: None, action: Some(ScratchAction::NewGame), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Game"), ScratchAction::NewGame),
     minigame::exit_item(ScratchAction::Exit),
 ];
 
@@ -495,8 +495,7 @@ pub struct ScratchScene {
     session_games: u32,
     session_wins: u32,
 
-    options_menu: Menu<ScratchAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<ScratchAction>,
     /// Who won the game just over, and who lost it on the 8 and how.
     over: Option<(u8, Option<(u8, &'static str)>)>,
 
@@ -540,8 +539,7 @@ impl ScratchScene {
             session_games: 0,
             session_wins: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             over: None,
             #[cfg(feature = "ble")]
             lobby: None,
@@ -806,17 +804,11 @@ impl ScratchScene {
         self.popup.set_text(&text, false, true);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    ScratchAction::NewGame => self.new_game(ctx),
-                    ScratchAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: ScratchAction) -> Option<SceneId> {
+        match action {
+            ScratchAction::NewGame => self.new_game(ctx),
+            ScratchAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1230,7 +1222,7 @@ impl Scene for ScratchScene {
         self.wins = [0; 2];
         self.session_games = 0;
         self.session_wins = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         #[cfg(feature = "ble")]
         {
             self.versus = None;
@@ -1258,18 +1250,18 @@ impl Scene for ScratchScene {
         if let Some(next) = self.update_versus(ctx, buttons, dt) {
             return next;
         }
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
 
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
             #[cfg(feature = "ble")]
             if self.versus() {
-                self.options_menu.reset_to(VERSUS_ITEMS);
+                self.options_menu.open(VERSUS_ITEMS);
                 return None;
             }
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -1372,8 +1364,7 @@ impl Scene for ScratchScene {
             lobby.draw(renderer);
             return;
         }
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         self.draw_table(renderer);

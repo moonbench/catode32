@@ -22,7 +22,7 @@ use crate::t;
 
 use crate::scenes::climb_sky::{ClimbSky, ClimbSkyCfg, Odds, PLANT_MAX_H};
 use crate::scenes::minigame;
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::{
         effects::{POOF, POOF_FRAME_DUR},
@@ -323,13 +323,12 @@ enum CatTreeAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<CatTreeAction>] = &[
-    minigame::item(t!("New Round"), CatTreeAction::NewRound),
+    MenuItem::new(t!("New Round"), CatTreeAction::NewRound),
     minigame::exit_item(CatTreeAction::Exit),
 ];
 
 pub struct CatTreeScene {
-    options_menu: Menu<CatTreeAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<CatTreeAction>,
     state: State,
 
     // The cat. `x` is its centre, `feet` the world y it stands on.
@@ -378,8 +377,7 @@ pub struct CatTreeScene {
 impl CatTreeScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             state: State::Ready,
 
             x: WF / 2.0,
@@ -1020,32 +1018,19 @@ impl CatTreeScene {
         self.sparkles.draw(r, at);
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    CatTreeAction::NewRound => {
-                        // Bank the climb in progress, as leaving would. A
-                        // fall was banked when it happened.
-                        if matches!(self.state, State::Ready | State::Playing) {
-                            self.session_total += self.score();
-                        }
-                        self.reset_round(&mut rng);
-                        self.start_run();
-                    }
-                    CatTreeAction::Exit => return Some(minigame::exit_scene(ctx)),
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: CatTreeAction) -> Option<SceneId> {
+        match action {
+            CatTreeAction::NewRound => {
+                // Bank the climb in progress, as leaving would. A
+                // fall was banked when it happened.
+                if matches!(self.state, State::Ready | State::Playing) {
+                    self.session_total += self.score();
                 }
-                ctx.rng = rng;
+                self.reset_round(&mut ctx.rng);
+                self.start_run();
             }
+            CatTreeAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1167,11 +1152,12 @@ impl Scene for CatTreeScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -1209,8 +1195,7 @@ impl Scene for CatTreeScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         self.sky.draw(renderer, self.lift());

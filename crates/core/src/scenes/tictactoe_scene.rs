@@ -14,7 +14,7 @@ use crate::{
     scenes::versus::{Lobby, LobbyOut, Versus},
     versus::{Game, Match},
 };
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::{
         character::PoseId,
@@ -60,7 +60,7 @@ enum TicTacToeAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<TicTacToeAction>] = &[
-    minigame::item(t!("New Game"), TicTacToeAction::NewGame),
+    MenuItem::new(t!("New Game"), TicTacToeAction::NewGame),
     minigame::exit_item(TicTacToeAction::Exit),
 ];
 
@@ -73,8 +73,7 @@ const VERSUS_ITEMS: &[MenuItem<TicTacToeAction>] = &[minigame::exit_item(TicTacT
 const MSG_MOVE: u8 = crate::versus::MSG_GAME;
 
 pub struct TicTacToeScene {
-    options_menu: Menu<TicTacToeAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<TicTacToeAction>,
     character: Character,
     eyes: minigame::WanderingEyes,
     result_popup: Popup,
@@ -107,8 +106,7 @@ pub struct TicTacToeScene {
 impl TicTacToeScene {
     pub fn new() -> Self {
         let mut scene = Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             character: Character::new(Point::new(100, 63)),
             eyes: minigame::WanderingEyes::new(),
             result_popup: Popup::new(14, 0, 100, 40),
@@ -605,33 +603,26 @@ impl TicTacToeScene {
     }
 
     fn open_menu(&mut self) {
-        self.menu_active = true;
         #[cfg(feature = "ble")]
         if self.versus() {
-            self.options_menu.reset_to(VERSUS_ITEMS);
+            self.options_menu.open(VERSUS_ITEMS);
             return;
         }
-        self.options_menu.reset_to(OPTIONS_ITEMS);
+        self.options_menu.open(OPTIONS_ITEMS);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    TicTacToeAction::NewGame => {
-                        // A finished game counts, as it does when A starts
-                        // the next one. An abandoned one replays the round.
-                        if self.round_over() {
-                            self.round_number += 1;
-                        }
-                        self.start_game();
-                    }
-                    TicTacToeAction::Exit => return Some(minigame::exit_scene(ctx)),
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: TicTacToeAction) -> Option<SceneId> {
+        match action {
+            TicTacToeAction::NewGame => {
+                // A finished game counts, as it does when A starts
+                // the next one. An abandoned one replays the round.
+                if self.round_over() {
+                    self.round_number += 1;
                 }
+                self.start_game();
             }
+            TicTacToeAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -768,8 +759,9 @@ impl Scene for TicTacToeScene {
         if let Some(next) = self.update_versus(ctx, buttons, dt) {
             return next;
         }
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
             self.open_menu();
@@ -845,8 +837,7 @@ impl Scene for TicTacToeScene {
             lobby.draw(renderer);
             return;
         }
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         self.draw_board(renderer);

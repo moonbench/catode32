@@ -20,17 +20,10 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::OptionsMenu,
         timefmt, tiny_font, wrap,
     },
 };
-
-#[derive(Clone, Copy)]
-enum BreatheAction {
-    Exit,
-}
-
-const OPTIONS_ITEMS: &[MenuItem<BreatheAction>] = &[tool::exit_item(BreatheAction::Exit)];
 
 /// A breathing pattern: seconds of in, hold, out, hold.
 pub struct Pattern {
@@ -88,8 +81,7 @@ pub struct BreatheScene {
     level_shown_at: Option<u64>,
     led: LedLatch,
     now: u64,
-    options_menu: Menu<BreatheAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<()>,
 }
 
 impl BreatheScene {
@@ -103,21 +95,8 @@ impl BreatheScene {
             level_shown_at: None,
             led: LedLatch::new(),
             now: 0,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(BreatheAction::Exit) => {
-                self.menu_active = false;
-                return Some(tool::exit_scene(ctx));
-            }
-        }
-        None
     }
 
     fn elapsed_ms(&self) -> u64 {
@@ -182,14 +161,13 @@ impl Scene for BreatheScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now = now_ms();
-        if self.menu_active {
-            let to = self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let to = self.options_menu.picked(buttons).map(|()| tool::exit_scene(ctx));
             self.tick_background(ctx, dt);
             return to;
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(tool::EXIT_ONLY);
             return None;
         }
         let n = PATTERNS.len();
@@ -238,8 +216,7 @@ impl Scene for BreatheScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         r.draw_text_centered(&self.title(), 64, 1);

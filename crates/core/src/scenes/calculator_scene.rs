@@ -22,7 +22,7 @@ use crate::{
     scenes::tool,
     t,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::{MenuItem, OptionsMenu},
         tiny_font,
     },
 };
@@ -69,7 +69,7 @@ enum CalcAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<CalcAction>] = &[
-    tool::item(t!("Clear all"), CalcAction::Clear),
+    MenuItem::new(t!("Clear all"), CalcAction::Clear),
     tool::exit_item(CalcAction::Exit),
 ];
 
@@ -77,8 +77,7 @@ pub struct CalculatorScene {
     calc: Calculator,
     row: usize,
     col: usize,
-    options_menu: Menu<CalcAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<CalcAction>,
 }
 
 impl CalculatorScene {
@@ -87,22 +86,15 @@ impl CalculatorScene {
             calc: Calculator::new(),
             row: 3,
             col: 4,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    CalcAction::Clear => self.calc.press(Key::Clear),
-                    CalcAction::Exit => return Some(tool::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: CalcAction) -> Option<SceneId> {
+        match action {
+            CalcAction::Clear => self.calc.press(Key::Clear),
+            CalcAction::Exit => return Some(tool::exit_scene(ctx)),
         }
         None
     }
@@ -110,12 +102,12 @@ impl CalculatorScene {
 
 impl Scene for CalculatorScene {
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, _dt: f32) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
         if buttons.was_just_pressed(Button::Up) {
@@ -140,8 +132,7 @@ impl Scene for CalculatorScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         // Expression with real times/divide signs, scrolled so the newest

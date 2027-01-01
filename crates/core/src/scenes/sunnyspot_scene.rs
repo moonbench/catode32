@@ -33,7 +33,7 @@ use crate::{
     rand::rand_range_u32,
     render::Renderer,
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -183,14 +183,14 @@ enum SunnySpotAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<SunnySpotAction>] = &[
-    MenuItem { label: t!("Retry"),     icon: None, submenu: None, action: Some(SunnySpotAction::Retry),    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(SunnySpotAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Retry"), SunnySpotAction::Retry),
+    MenuItem::new(t!("New Board"), SunnySpotAction::NewBoard),
     minigame::exit_item(SunnySpotAction::Exit),
 ];
 
 /// Retrying a solved board would pay for the same solve twice.
 const WON_ITEMS: &[MenuItem<SunnySpotAction>] = &[
-    minigame::item(t!("New Board"), SunnySpotAction::NewBoard),
+    MenuItem::new(t!("New Board"), SunnySpotAction::NewBoard),
     minigame::exit_item(SunnySpotAction::Exit),
 ];
 
@@ -218,8 +218,7 @@ pub struct SunnySpotScene {
     /// Board-size points of puzzles solved this visit, for the exit rewards.
     session_points: u32,
 
-    options_menu: Menu<SunnySpotAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<SunnySpotAction>,
 }
 
 impl SunnySpotScene {
@@ -247,8 +246,7 @@ impl SunnySpotScene {
             puzzle_index: 0,
             session_points: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -388,25 +386,16 @@ impl SunnySpotScene {
         if self.state == State::Exiting {
             self.finish();
         }
-        self.menu_active = true;
         let items = if self.state == State::Won { WON_ITEMS } else { OPTIONS_ITEMS };
-        self.options_menu.reset_to(items);
+        self.options_menu.open(items);
     }
 
-    fn handle_menu(&mut self, buttons: &mut Buttons, ctx: &mut GameContext) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => {
-                self.menu_active = false;
-            }
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    SunnySpotAction::Retry => self.reset_board(),
-                    SunnySpotAction::NewBoard => self.load_puzzle(&mut ctx.rng),
-                    SunnySpotAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: SunnySpotAction) -> Option<SceneId> {
+        match action {
+            SunnySpotAction::Retry => self.reset_board(),
+            SunnySpotAction::NewBoard => self.load_puzzle(&mut ctx.rng),
+            SunnySpotAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -507,7 +496,7 @@ impl Scene for SunnySpotScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.level = 1;
         self.session_points = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         self.load_puzzle(&mut ctx.rng);
     }
 
@@ -523,8 +512,9 @@ impl Scene for SunnySpotScene {
     ) -> Option<SceneId> {
         self.character.animate(dt);
 
-        if self.menu_active {
-            return self.handle_menu(buttons, ctx);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
             self.open_menu();
@@ -574,8 +564,7 @@ impl Scene for SunnySpotScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

@@ -12,7 +12,7 @@ use micromath::F32Ext;
 use crate::t;
 
 use crate::scenes::minigame;
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::minigame_assets::{CAT_THIN_DOWN, CAT_THIN_RIGHT},
     context::{GameContext, StatId},
@@ -91,20 +91,19 @@ enum HerdingAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<HerdingAction>] = &[
-    minigame::item(t!("Retry"), HerdingAction::Retry),
-    minigame::item(t!("New Game"), HerdingAction::NewGame),
+    MenuItem::new(t!("Retry"), HerdingAction::Retry),
+    MenuItem::new(t!("New Game"), HerdingAction::NewGame),
     minigame::exit_item(HerdingAction::Exit),
 ];
 
 /// Retrying a cleared level would pay for the same clear twice.
 const WON_ITEMS: &[MenuItem<HerdingAction>] = &[
-    minigame::item(t!("New Game"), HerdingAction::NewGame),
+    MenuItem::new(t!("New Game"), HerdingAction::NewGame),
     minigame::exit_item(HerdingAction::Exit),
 ];
 
 pub struct HerdingScene {
-    options_menu: Menu<HerdingAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<HerdingAction>,
     state: State,
     level: i32,
     /// The saved highest level cleared (`ctx.herding_best_level`).
@@ -142,8 +141,7 @@ pub struct HerdingScene {
 impl HerdingScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             state: State::Playing,
             level: 1,
             best: 0,
@@ -587,29 +585,15 @@ impl HerdingScene {
         }
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
-        self.options_menu.reset_to(items);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    HerdingAction::Retry => self.start_level(&mut rng),
-                    HerdingAction::NewGame => {
-                        self.level = 1;
-                        self.start_level(&mut rng);
-                    }
-                    HerdingAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-                ctx.rng = rng;
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: HerdingAction) -> Option<SceneId> {
+        match action {
+            HerdingAction::Retry => self.start_level(&mut ctx.rng),
+            HerdingAction::NewGame => {
+                self.level = 1;
+                self.start_level(&mut ctx.rng);
             }
+            HerdingAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -636,11 +620,13 @@ impl Scene for HerdingScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
+            self.options_menu.open(items);
             return None;
         }
 
@@ -684,8 +670,7 @@ impl Scene for HerdingScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         let frozen = self.end_timer > 0.0;

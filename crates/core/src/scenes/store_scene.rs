@@ -122,9 +122,9 @@ const COLLARS: &[MenuItem<StoreAction>] = &[
 ];
 
 const WARDROBE: &[MenuItem<StoreAction>] = &[
-    MenuItem { label: t!("Neck"),    icon: None, submenu: Some(NECKWEAR), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Head"),    icon: None, submenu: Some(HEADWEAR), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Collars"), icon: None, submenu: Some(COLLARS),  action: None, confirm: None, confirm_on_vacation: None },
+    MenuItem::submenu(t!("Neck"), NECKWEAR),
+    MenuItem::submenu(t!("Head"), HEADWEAR),
+    MenuItem::submenu(t!("Collars"), COLLARS),
 ];
 
 const POTS: &[MenuItem<StoreAction>] = &[
@@ -148,87 +148,38 @@ const TOOLS: &[MenuItem<StoreAction>] = &[
 ];
 
 const WEATHER: &[MenuItem<StoreAction>] = &[
-    MenuItem {
-        label: t!("Station"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyStation(StationDeal::Buy)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
+    MenuItem::new(t!("Station"), StoreAction::BuyStation(StationDeal::Buy)),
 ];
 
 const GARDEN: &[MenuItem<StoreAction>] = &[
-    MenuItem { label: t!("Pots"),       icon: None, submenu: Some(POTS),  action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Seeds"),      icon: None, submenu: Some(SEEDS), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Tools"),      icon: None, submenu: Some(TOOLS), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Weather"),    icon: None, submenu: Some(WEATHER), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem {
-        label: t!("Fertilizer"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyFertilizer(FERTILIZER_COST)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
+    MenuItem::submenu(t!("Pots"), POTS),
+    MenuItem::submenu(t!("Seeds"), SEEDS),
+    MenuItem::submenu(t!("Tools"), TOOLS),
+    MenuItem::submenu(t!("Weather"), WEATHER),
+    MenuItem::new(t!("Fertilizer"), StoreAction::BuyFertilizer(FERTILIZER_COST)),
 ];
 
 const HOME: &[MenuItem<StoreAction>] = &[
-    MenuItem { label: t!("Telescope"), icon: None, submenu: None, action: Some(StoreAction::BuyTelescope), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Crystal"), icon: None, submenu: None, action: Some(StoreAction::BuyCrystalBall), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Telescope"), StoreAction::BuyTelescope),
+    MenuItem::new(t!("Crystal"), StoreAction::BuyCrystalBall),
 ];
 
 const TRIPS: &[MenuItem<StoreAction>] = &[
-    MenuItem {
-        label: t!("Park"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyTrip(SceneId::VacationPark, 15)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-    MenuItem {
-        label: t!("Forest"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyTrip(SceneId::VacationForest, 25)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-    MenuItem {
-        label: t!("Aqua."),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyTrip(SceneId::VacationAquarium, 50)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-    MenuItem {
-        label: t!("Beach"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyTrip(SceneId::VacationBeach, 100)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
+    MenuItem::new(t!("Park"), StoreAction::BuyTrip(SceneId::VacationPark, 15)),
+    MenuItem::new(t!("Forest"), StoreAction::BuyTrip(SceneId::VacationForest, 25)),
+    MenuItem::new(t!("Aqua."), StoreAction::BuyTrip(SceneId::VacationAquarium, 50)),
+    MenuItem::new(t!("Beach"), StoreAction::BuyTrip(SceneId::VacationBeach, 100)),
 ];
 
 const ROOT: &[MenuItem<StoreAction>] = &[
-    MenuItem { label: t!("Food"),    icon: None, submenu: Some(FOOD),    action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Snacks"),  icon: None, submenu: Some(SNACKS),  action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Toys"),    icon: None, submenu: Some(TOYS),    action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Wardrobe"), icon: None, submenu: Some(WARDROBE), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Garden"),  icon: None, submenu: Some(GARDEN),  action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Home"),    icon: None, submenu: Some(HOME),    action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Trips"),   icon: None, submenu: Some(TRIPS),   action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem {
-        label: t!("Exit"),
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::Leave),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
+    MenuItem::submenu(t!("Food"), FOOD),
+    MenuItem::submenu(t!("Snacks"), SNACKS),
+    MenuItem::submenu(t!("Toys"), TOYS),
+    MenuItem::submenu(t!("Wardrobe"), WARDROBE),
+    MenuItem::submenu(t!("Garden"), GARDEN),
+    MenuItem::submenu(t!("Home"), HOME),
+    MenuItem::submenu(t!("Trips"), TRIPS),
+    MenuItem::new(t!("Exit"), StoreAction::Leave),
 ];
 
 /// A store section that a link elsewhere in the game can open directly, via
@@ -286,69 +237,27 @@ fn row_opening(list: &[MenuItem<StoreAction>], items: &'static [MenuItem<StoreAc
 // Per-item confirm strings are built at action time by `confirm_text` so they
 // can pull from translation keys like "{item}({uses}): {cost}c".
 const fn food_item(label: &'static str, item: FoodItem, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyFood(item, cost)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
+    MenuItem::new(label, StoreAction::BuyFood(item, cost))
 }
 
 const fn toy_item(label: &'static str, variant: ToyVariant, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyToy(variant, cost)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
+    MenuItem::new(label, StoreAction::BuyToy(variant, cost))
 }
 
 const fn accessory_item(label: &'static str, id: AccessoryId) -> MenuItem<StoreAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyAccessory(id)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
+    MenuItem::new(label, StoreAction::BuyAccessory(id))
 }
 
 const fn pot_item(label: &'static str, pot: PotSize, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyPot(pot, cost)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
+    MenuItem::new(label, StoreAction::BuyPot(pot, cost))
 }
 
 const fn seed_item(label: &'static str, seed: SeedKind, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuySeeds(seed, cost)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
+    MenuItem::new(label, StoreAction::BuySeeds(seed, cost))
 }
 
 const fn tool_item(label: &'static str, tool: ToolKind, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(StoreAction::BuyTool(tool, cost)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
+    MenuItem::new(label, StoreAction::BuyTool(tool, cost))
 }
 
 pub struct StoreScene {

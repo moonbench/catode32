@@ -27,7 +27,7 @@ use crate::{
     render::{small_text_width, Renderer},
     scene::{Scene, SceneId},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
 };
 
 const COLS: usize = 14;
@@ -178,14 +178,14 @@ enum LaserBounceAction {
 }
 
 const DIFFICULTY_ITEMS: &[MenuItem<LaserBounceAction>] = &[
-    MenuItem { label: t!("Easy"),   icon: None, submenu: None, action: Some(LaserBounceAction::Easy),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Normal"), icon: None, submenu: None, action: Some(LaserBounceAction::Normal), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Hard"),   icon: None, submenu: None, action: Some(LaserBounceAction::Hard),   confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Easy"), LaserBounceAction::Easy),
+    MenuItem::new(t!("Normal"), LaserBounceAction::Normal),
+    MenuItem::new(t!("Hard"), LaserBounceAction::Hard),
 ];
 
 const OPTIONS_ITEMS: &[MenuItem<LaserBounceAction>] = &[
-    MenuItem { label: t!("New Board"),  icon: None, submenu: None,                   action: Some(LaserBounceAction::NewBoard), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Difficulty"), icon: None, submenu: Some(DIFFICULTY_ITEMS), action: None,                              confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Board"), LaserBounceAction::NewBoard),
+    MenuItem::submenu(t!("Difficulty"), DIFFICULTY_ITEMS),
     minigame::exit_item(LaserBounceAction::Exit),
 ];
 
@@ -569,8 +569,7 @@ pub struct LaserBounceScene {
     session_wins: u32,
     session_coins: i32,
 
-    options_menu: Menu<LaserBounceAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<LaserBounceAction>,
 }
 
 impl LaserBounceScene {
@@ -592,8 +591,7 @@ impl LaserBounceScene {
             session_wins: 0,
             session_coins: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -660,27 +658,21 @@ impl LaserBounceScene {
         }
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let difficulty = match action {
-                    LaserBounceAction::Exit => return Some(minigame::exit_scene(ctx)),
-                    LaserBounceAction::NewBoard => None,
-                    LaserBounceAction::Easy => Some(Difficulty::Easy),
-                    LaserBounceAction::Normal => Some(Difficulty::Normal),
-                    LaserBounceAction::Hard => Some(Difficulty::Hard),
-                };
-                // A new difficulty starts a new streak.
-                if let Some(d) = difficulty {
-                    self.difficulty = d;
-                    self.streak = 0;
-                }
-                self.new_board(ctx);
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: LaserBounceAction) -> Option<SceneId> {
+        let difficulty = match action {
+            LaserBounceAction::Exit => return Some(minigame::exit_scene(ctx)),
+            LaserBounceAction::NewBoard => None,
+            LaserBounceAction::Easy => Some(Difficulty::Easy),
+            LaserBounceAction::Normal => Some(Difficulty::Normal),
+            LaserBounceAction::Hard => Some(Difficulty::Hard),
+        };
+        // A new difficulty starts a new streak.
+        if let Some(d) = difficulty {
+            self.difficulty = d;
+            self.streak = 0;
         }
+        self.new_board(ctx);
         None
     }
 
@@ -791,7 +783,7 @@ impl Scene for LaserBounceScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.session_wins = 0;
         self.session_coins = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         self.new_board(ctx);
     }
 
@@ -805,12 +797,12 @@ impl Scene for LaserBounceScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -851,8 +843,7 @@ impl Scene for LaserBounceScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

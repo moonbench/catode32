@@ -23,53 +23,71 @@ enum MenuAction {
 }
 use MenuAction::Go;
 
-const END_VAC: Option<&'static str> = Some(t!("End vacation?"));
+/// A row that leaves for `scene`. That ends a vacation, so it asks first
+/// while on one.
+const fn go(label: &'static str, icon: &'static [u8], scene: SceneId) -> MenuItem<MenuAction> {
+    page(label, icon, scene).confirm_on_vacation(t!("End vacation?"))
+}
+
+/// A row that opens `scene`, no questions asked.
+const fn page(label: &'static str, icon: &'static [u8], scene: SceneId) -> MenuItem<MenuAction> {
+    MenuItem::new(label, Go(scene)).icon(icon)
+}
+
+/// A row that leads into `items`.
+const fn list(
+    label: &'static str,
+    icon: &'static [u8],
+    items: &'static [MenuItem<MenuAction>],
+) -> MenuItem<MenuAction> {
+    MenuItem::submenu(label, items).icon(icon)
+}
 
 const LOCATIONS: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Living Room"), icon: Some(icons::HOUSE), submenu: None, action: Some(Go(SceneId::Inside)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Bedroom"),     icon: Some(icons::HOUSE), submenu: None, action: Some(Go(SceneId::Bedroom)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Kitchen"),     icon: Some(icons::MEAL),  submenu: None, action: Some(Go(SceneId::Kitchen)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Bathroom"),    icon: Some(icons::CLEANLINESS), submenu: None, action: Some(Go(SceneId::Bathroom)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Study"),       icon: Some(icons::HOUSE), submenu: None, action: Some(Go(SceneId::Study)),     confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Outside"),     icon: Some(icons::SUN),   submenu: None, action: Some(Go(SceneId::Outside)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Treehouse"),   icon: Some(icons::TREES), submenu: None, action: Some(Go(SceneId::Treehouse)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Garage"),      icon: Some(icons::GARAGE), submenu: None, action: Some(Go(SceneId::Garage)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Vacations..."), icon: Some(icons::SUN),  submenu: None, action: Some(MenuAction::Store(Some(StoreSection::Trips))), confirm: None, confirm_on_vacation: None },
+    go(t!("Living Room"), icons::HOUSE, SceneId::Inside),
+    go(t!("Bedroom"), icons::HOUSE, SceneId::Bedroom),
+    go(t!("Kitchen"), icons::MEAL, SceneId::Kitchen),
+    go(t!("Bathroom"), icons::CLEANLINESS, SceneId::Bathroom),
+    go(t!("Study"), icons::HOUSE, SceneId::Study),
+    go(t!("Outside"), icons::SUN, SceneId::Outside),
+    go(t!("Treehouse"), icons::TREES, SceneId::Treehouse),
+    go(t!("Garage"), icons::GARAGE, SceneId::Garage),
+    MenuItem::new(t!("Vacations..."), MenuAction::Store(Some(StoreSection::Trips))).icon(icons::SUN),
 ];
 
 const MINIGAMES: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Zoomies"),   icon: Some(icons::ZOOMIES),    submenu: None, action: Some(Go(SceneId::Zoomies)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Hunter"),    icon: Some(icons::PLATFORMER), submenu: None, action: Some(Go(SceneId::Platformer)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Snake"),     icon: Some(icons::SNAKE),      submenu: None, action: Some(Go(SceneId::Snake)),      confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Breakout"),  icon: Some(icons::BREAKOUT),   submenu: None, action: Some(Go(SceneId::Breakout)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Paw Pong"),  icon: Some(icons::PAW_PONG),   submenu: None, action: Some(Go(SceneId::PawPong)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Pest Control"), icon: Some(icons::PEST_CONTROL), submenu: None, action: Some(Go(SceneId::PestControl)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Meowteor"),  icon: Some(icons::MEOWTEOR),   submenu: None, action: Some(Go(SceneId::Meowteor)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Herding"),   icon: Some(icons::HERDING),    submenu: None, action: Some(Go(SceneId::Herding)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Lucky Landing"), icon: Some(icons::LUCKY_LANDING), submenu: None, action: Some(Go(SceneId::LuckyLanding)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Balancing Act"), icon: Some(icons::BALANCING_ACT), submenu: None, action: Some(Go(SceneId::BalancingAct)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Cat Tree"),  icon: Some(icons::CAT_TREE),   submenu: None, action: Some(Go(SceneId::CatTree)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Treat Toss"), icon: Some(icons::TREAT_TOSS), submenu: None, action: Some(Go(SceneId::TreatToss)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Mini Golf"), icon: Some(icons::MINI_GOLF),  submenu: None, action: Some(Go(SceneId::MiniGolf)),   confirm: None, confirm_on_vacation: END_VAC },
+    go(t!("Zoomies"), icons::ZOOMIES, SceneId::Zoomies),
+    go(t!("Hunter"), icons::PLATFORMER, SceneId::Platformer),
+    go(t!("Snake"), icons::SNAKE, SceneId::Snake),
+    go(t!("Breakout"), icons::BREAKOUT, SceneId::Breakout),
+    go(t!("Paw Pong"), icons::PAW_PONG, SceneId::PawPong),
+    go(t!("Pest Control"), icons::PEST_CONTROL, SceneId::PestControl),
+    go(t!("Meowteor"), icons::MEOWTEOR, SceneId::Meowteor),
+    go(t!("Herding"), icons::HERDING, SceneId::Herding),
+    go(t!("Lucky Landing"), icons::LUCKY_LANDING, SceneId::LuckyLanding),
+    go(t!("Balancing Act"), icons::BALANCING_ACT, SceneId::BalancingAct),
+    go(t!("Cat Tree"), icons::CAT_TREE, SceneId::CatTree),
+    go(t!("Treat Toss"), icons::TREAT_TOSS, SceneId::TreatToss),
+    go(t!("Mini Golf"), icons::MINI_GOLF, SceneId::MiniGolf),
     // Untranslated, like the other game names: t!("Scratch") is the verb.
-    MenuItem { label: "Scratch",       icon: Some(icons::SCRATCH),    submenu: None, action: Some(Go(SceneId::Scratch)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("TicTacToe"), icon: Some(icons::TICTACTOE),  submenu: None, action: Some(Go(SceneId::TicTacToe)),  confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Reversi"),   icon: Some(icons::REVERSI),    submenu: None, action: Some(Go(SceneId::Reversi)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Hide & Seek"), icon: Some(icons::HIDE_SEEK), submenu: None, action: Some(Go(SceneId::HideSeek)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Purrimeter"), icon: Some(icons::PURRIMETER), submenu: None, action: Some(Go(SceneId::Purrimeter)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Memory"),    icon: Some(icons::MEMORY),     submenu: None, action: Some(Go(SceneId::Memory)),     confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Maze"),      icon: Some(icons::MAZE),       submenu: None, action: Some(Go(SceneId::Maze)),       confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Lights Out"), icon: Some(icons::POWER),     submenu: None, action: Some(Go(SceneId::LightsOut)),  confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Meowltiply"), icon: Some(icons::MEOWLTIPLY), submenu: None, action: Some(Go(SceneId::Meowltiply)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Pipes"),     icon: Some(icons::PLUMBING),   submenu: None, action: Some(Go(SceneId::Pipes)),      confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Sunny Spot"), icon: Some(icons::SUN),       submenu: None, action: Some(Go(SceneId::SunnySpot)),  confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Boxed In"),  icon: Some(icons::BOXED_IN),   submenu: None, action: Some(Go(SceneId::BoxedIn)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Laser Bounce"), icon: Some(icons::LASER_BOUNCE), submenu: None, action: Some(Go(SceneId::LaserBounce)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Yarnball"),  icon: Some(icons::YARNBALL),   submenu: None, action: Some(Go(SceneId::Yarnball)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Sleeping Dogs"), icon: Some(icons::SLEEPING_DOGS), submenu: None, action: Some(Go(SceneId::SleepingDogs)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Hanjie"),    icon: Some(icons::HANJIE),     submenu: None, action: Some(Go(SceneId::Hanjie)),     confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Sudokat"),   icon: Some(icons::SUDOKAT),    submenu: None, action: Some(Go(SceneId::Sudokat)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Game of Life"), icon: Some(icons::LIFE), submenu: None, action: Some(Go(SceneId::Life)), confirm: None, confirm_on_vacation: END_VAC },
+    go("Scratch", icons::SCRATCH, SceneId::Scratch),
+    go(t!("TicTacToe"), icons::TICTACTOE, SceneId::TicTacToe),
+    go(t!("Reversi"), icons::REVERSI, SceneId::Reversi),
+    go(t!("Hide & Seek"), icons::HIDE_SEEK, SceneId::HideSeek),
+    go(t!("Purrimeter"), icons::PURRIMETER, SceneId::Purrimeter),
+    go(t!("Memory"), icons::MEMORY, SceneId::Memory),
+    go(t!("Maze"), icons::MAZE, SceneId::Maze),
+    go(t!("Lights Out"), icons::POWER, SceneId::LightsOut),
+    go(t!("Meowltiply"), icons::MEOWLTIPLY, SceneId::Meowltiply),
+    go(t!("Pipes"), icons::PLUMBING, SceneId::Pipes),
+    go(t!("Sunny Spot"), icons::SUN, SceneId::SunnySpot),
+    go(t!("Boxed In"), icons::BOXED_IN, SceneId::BoxedIn),
+    go(t!("Laser Bounce"), icons::LASER_BOUNCE, SceneId::LaserBounce),
+    go(t!("Yarnball"), icons::YARNBALL, SceneId::Yarnball),
+    go(t!("Sleeping Dogs"), icons::SLEEPING_DOGS, SceneId::SleepingDogs),
+    go(t!("Hanjie"), icons::HANJIE, SceneId::Hanjie),
+    go(t!("Sudokat"), icons::SUDOKAT, SceneId::Sudokat),
+    go(t!("Game of Life"), icons::LIFE, SceneId::Life),
 ];
 
 /// Every minigame's menu icon (the crystal ball shows one as a game to
@@ -79,63 +97,63 @@ pub(crate) fn minigame_icons() -> impl Iterator<Item = &'static [u8]> {
 }
 
 const TOOLS: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Calculator"),    icon: Some(icons::CALCULATOR), submenu: None, action: Some(Go(SceneId::Calculator)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Unit Converter"), icon: Some(icons::CONVERT),  submenu: None, action: Some(Go(SceneId::Converter)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Timer"),         icon: Some(icons::TIMER),      submenu: None, action: Some(Go(SceneId::Timer)),        confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Pomodoro"),      icon: Some(icons::TOMATO),     submenu: None, action: Some(Go(SceneId::Pomodoro)),     confirm: None, confirm_on_vacation: END_VAC },
-   #[cfg(rgb_led)]
-    MenuItem { label: t!("Flashlight"),    icon: Some(icons::FLASHLIGHT), submenu: None, action: Some(Go(SceneId::Flashlight)),   confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Dice"),          icon: Some(icons::DICE),       submenu: None, action: Some(Go(SceneId::Dice)),         confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Metronome"),     icon: Some(icons::METRONOME),  submenu: None, action: Some(Go(SceneId::Metronome)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Breathe"),       icon: Some(icons::BREATHE),    submenu: None, action: Some(Go(SceneId::Breathe)),      confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Lucky Numbers"), icon: Some(icons::CLOVER),     submenu: None, action: Some(Go(SceneId::LuckyNumbers)), confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Magic 8 Ball"),  icon: Some(icons::EIGHTBALL),  submenu: None, action: Some(Go(SceneId::EightBall)),    confirm: None, confirm_on_vacation: END_VAC },
-    MenuItem { label: t!("Morse Code"),    icon: Some(icons::MORSE),      submenu: None, action: Some(Go(SceneId::Morse)),        confirm: None, confirm_on_vacation: END_VAC },
+    go(t!("Calculator"), icons::CALCULATOR, SceneId::Calculator),
+    go(t!("Unit Converter"), icons::CONVERT, SceneId::Converter),
+    go(t!("Timer"), icons::TIMER, SceneId::Timer),
+    go(t!("Pomodoro"), icons::TOMATO, SceneId::Pomodoro),
+    #[cfg(rgb_led)]
+    go(t!("Flashlight"), icons::FLASHLIGHT, SceneId::Flashlight),
+    go(t!("Dice"), icons::DICE, SceneId::Dice),
+    go(t!("Metronome"), icons::METRONOME, SceneId::Metronome),
+    go(t!("Breathe"), icons::BREATHE, SceneId::Breathe),
+    go(t!("Lucky Numbers"), icons::CLOVER, SceneId::LuckyNumbers),
+    go(t!("Magic 8 Ball"), icons::EIGHTBALL, SceneId::EightBall),
+    go(t!("Morse Code"), icons::MORSE, SceneId::Morse),
     #[cfg(feature = "ble")]
-    MenuItem { label: t!("Remote"),        icon: Some(icons::BLUETOOTH),  submenu: None, action: Some(Go(SceneId::Remote)),       confirm: None, confirm_on_vacation: END_VAC },
+    go(t!("Remote"), icons::BLUETOOTH, SceneId::Remote),
     #[cfg(feature = "wifi")]
-    MenuItem { label: t!("WiFi Scanner"),  icon: Some(icons::WIFI),       submenu: None, action: Some(Go(SceneId::WifiScanner)),  confirm: None, confirm_on_vacation: END_VAC },
+    go(t!("WiFi Scanner"), icons::WIFI, SceneId::WifiScanner),
 ];
 
 #[cfg(debug_menu)]
 const VACATIONS: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Park"),     icon: Some(icons::TREES), submenu: None, action: Some(Go(SceneId::VacationPark)),     confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Forest"),   icon: Some(icons::TREES), submenu: None, action: Some(Go(SceneId::VacationForest)),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Aquarium"), icon: Some(icons::FISH),  submenu: None, action: Some(Go(SceneId::VacationAquarium)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Beach"),    icon: Some(icons::SUN),   submenu: None, action: Some(Go(SceneId::VacationBeach)),    confirm: None, confirm_on_vacation: None },
+    page(t!("Park"), icons::TREES, SceneId::VacationPark),
+    page(t!("Forest"), icons::TREES, SceneId::VacationForest),
+    page(t!("Aquarium"), icons::FISH, SceneId::VacationAquarium),
+    page(t!("Beach"), icons::SUN, SceneId::VacationBeach),
 ];
 
 #[cfg(all(debug_menu, feature = "ble"))]
 const WIRELESS: &[MenuItem<MenuAction>] = &[
     #[cfg(feature = "wifi")]
-    MenuItem { label: t!("Wifi"),    icon: Some(icons::WIFI),      submenu: None, action: Some(Go(SceneId::DebugWifi)),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Social link"), icon: Some(icons::BLUETOOTH), submenu: None, action: Some(Go(SceneId::DebugSocial)), confirm: None, confirm_on_vacation: None },
+    page(t!("Wifi"), icons::WIFI, SceneId::DebugWifi),
+    page(t!("Social link"), icons::BLUETOOTH, SceneId::DebugSocial),
 ];
 
 #[cfg(debug_menu)]
 const DEBUG: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Environment"), icon: Some(icons::SUN),    submenu: None,             action: Some(Go(SceneId::DebugEnv)),       confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Poses"),       icon: Some(icons::CAT),    submenu: None,             action: Some(Go(SceneId::PoseViewer)),     confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Behaviors"),   icon: Some(icons::CAT),    submenu: None,             action: Some(Go(SceneId::DebugBehaviors)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Stats"),       icon: Some(icons::CAT),    submenu: None,             action: Some(Go(SceneId::DebugStats)),     confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Plants"),      icon: Some(icons::TREES),  submenu: None,             action: Some(Go(SceneId::DebugPlants)),    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Vacations"),   icon: Some(icons::SUN),    submenu: Some(VACATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Time Speed"),  icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugTime)),      confirm: None, confirm_on_vacation: None },
+    page(t!("Environment"), icons::SUN, SceneId::DebugEnv),
+    page(t!("Poses"), icons::CAT, SceneId::PoseViewer),
+    page(t!("Behaviors"), icons::CAT, SceneId::DebugBehaviors),
+    page(t!("Stats"), icons::CAT, SceneId::DebugStats),
+    page(t!("Plants"), icons::TREES, SceneId::DebugPlants),
+    list(t!("Vacations"), icons::SUN, VACATIONS),
+    page(t!("Time Speed"), icons::WRENCH, SceneId::DebugTime),
     #[cfg(rgb_led)]
-    MenuItem { label: t!("RGB LED"),     icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugLed)),       confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Power"),       icon: Some(icons::POWER),  submenu: None,             action: Some(Go(SceneId::DebugPower)),     confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Hardware test"), icon: Some(icons::WRENCH), submenu: None,           action: Some(Go(SceneId::DebugHwTest)),    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Context"), icon: Some(icons::WRENCH), submenu: None,             action: Some(Go(SceneId::DebugContext)),   confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Spirit"),      icon: Some(icons::CAT),    submenu: None,             action: Some(Go(SceneId::DebugSpirit)),    confirm: None, confirm_on_vacation: None },
+    page(t!("RGB LED"), icons::WRENCH, SceneId::DebugLed),
+    page(t!("Power"), icons::POWER, SceneId::DebugPower),
+    page(t!("Hardware test"), icons::WRENCH, SceneId::DebugHwTest),
+    page(t!("Context"), icons::WRENCH, SceneId::DebugContext),
+    page(t!("Spirit"), icons::CAT, SceneId::DebugSpirit),
     #[cfg(feature = "ble")]
-    MenuItem { label: t!("Wireless"),    icon: Some(icons::WIFI),   submenu: Some(WIRELESS),   action: None,                          confirm: None, confirm_on_vacation: None },
+    list(t!("Wireless"), icons::WIFI, WIRELESS),
 ];
 
 // Only on boards where a button can wake the chip from deep sleep (see
 // `deep_wake` in `build.rs`); never on desktop.
 #[cfg(deep_wake)]
 const POWER: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Hibernate"), icon: Some(icons::POWER), submenu: None, action: Some(MenuAction::Hibernate), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Hibernate"), MenuAction::Hibernate).icon(icons::POWER),
 ];
 
 /// Open the Hibernate prompt. People took it for the way to put the device
@@ -159,21 +177,21 @@ fn ask_hibernate(prompt: &mut LongConfirm, on_vacation: bool) {
 // `build.rs`). Social is compiled out without `ble`. Power only with
 // `deep_wake`.
 const BIG_MENU: &[MenuItem<MenuAction>] = &[
-    MenuItem { label: t!("Pet stats"),  icon: Some(icons::STATS),     submenu: None,             action: Some(Go(SceneId::Stats)),          confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Locations"),  icon: Some(icons::HOUSE),     submenu: Some(LOCATIONS),  action: None,                          confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Games"),      icon: Some(icons::MINIGAMES), submenu: Some(MINIGAMES),  action: None,                          confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Store"),      icon: Some(icons::STORE),     submenu: None,             action: Some(MenuAction::Store(None)),    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Vet"),        icon: Some(icons::PILL),      submenu: None,             action: Some(Go(SceneId::Vet)),            confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Pet info"),   icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::PetInfo)),        confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Forecast"),   icon: Some(icons::SUN),       submenu: None,             action: Some(Go(SceneId::Forecast)),       confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Tools"),      icon: Some(icons::TOOLS),     submenu: Some(TOOLS),      action: None,                          confirm: None, confirm_on_vacation: None },
+    page(t!("Pet stats"), icons::STATS, SceneId::Stats),
+    list(t!("Locations"), icons::HOUSE, LOCATIONS),
+    list(t!("Games"), icons::MINIGAMES, MINIGAMES),
+    MenuItem::new(t!("Store"), MenuAction::Store(None)).icon(icons::STORE),
+    page(t!("Vet"), icons::PILL, SceneId::Vet),
+    page(t!("Pet info"), icons::CAT, SceneId::PetInfo),
+    page(t!("Forecast"), icons::SUN, SceneId::Forecast),
+    list(t!("Tools"), icons::TOOLS, TOOLS),
     #[cfg(feature = "ble")]
-    MenuItem { label: t!("Social"),     icon: Some(icons::CAT),       submenu: None,             action: Some(Go(SceneId::Social)),         confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Credits"),    icon: Some(icons::CREDITS),   submenu: None,             action: Some(Go(SceneId::Credits)),        confirm: None, confirm_on_vacation: None },
+    page(t!("Social"), icons::CAT, SceneId::Social),
+    page(t!("Credits"), icons::CREDITS, SceneId::Credits),
     #[cfg(deep_wake)]
-    MenuItem { label: t!("Power"),      icon: Some(icons::POWER),     submenu: Some(POWER),      action: None,                          confirm: None, confirm_on_vacation: None },
+    list(t!("Power"), icons::POWER, POWER),
     #[cfg(debug_menu)]
-    MenuItem { label: t!("Debug"),      icon: Some(icons::WRENCH),    submenu: Some(DEBUG),      action: None,                          confirm: None, confirm_on_vacation: None },
+    list(t!("Debug"), icons::WRENCH, DEBUG),
 ];
 
 /// Seconds between battery readings while the Power submenu is open.

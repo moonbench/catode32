@@ -10,7 +10,7 @@ use micromath::F32Ext;
 use crate::t;
 
 use crate::scenes::minigame;
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::{
         minigame_character::{RUNCAT1, SITCAT1, SMALL_BIRD1},
@@ -299,13 +299,12 @@ enum ZoomiesAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<ZoomiesAction>] = &[
-    minigame::item(t!("New Game"), ZoomiesAction::NewGame),
+    MenuItem::new(t!("New Game"), ZoomiesAction::NewGame),
     minigame::exit_item(ZoomiesAction::Exit),
 ];
 
 pub struct ZoomiesScene {
-    options_menu: Menu<ZoomiesAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<ZoomiesAction>,
     sky: ZoomiesSky,
     player_x: f32,
     player_y: f32,
@@ -332,8 +331,7 @@ pub struct ZoomiesScene {
 impl ZoomiesScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             sky: ZoomiesSky::new(),
             player_x: PLAYER_X_MIN,
             player_y: GROUND_Y as f32 - RUNCAT1.height as f32,
@@ -559,31 +557,18 @@ impl ZoomiesScene {
         rewards((self.session_score + self.score) as i32).apply(ctx);
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    ZoomiesAction::NewGame => {
-                        // Bank the run in progress. A crashed run was
-                        // banked when it ended.
-                        if self.game_started && !self.is_hit {
-                            self.session_score += self.score;
-                        }
-                        self.reset_game(&mut rng);
-                    }
-                    ZoomiesAction::Exit => return Some(minigame::exit_scene(ctx)),
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: ZoomiesAction) -> Option<SceneId> {
+        match action {
+            ZoomiesAction::NewGame => {
+                // Bank the run in progress. A crashed run was
+                // banked when it ended.
+                if self.game_started && !self.is_hit {
+                    self.session_score += self.score;
                 }
-                ctx.rng = rng;
+                self.reset_game(&mut ctx.rng);
             }
+            ZoomiesAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -607,11 +592,12 @@ impl Scene for ZoomiesScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -819,8 +805,7 @@ impl Scene for ZoomiesScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         self.sky.draw(renderer);

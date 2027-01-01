@@ -28,7 +28,7 @@ use crate::{
     render::{small_text_width, Renderer},
     scene::{Scene, SceneId},
     ui::confirm::{Confirm, ConfirmResult},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -112,8 +112,8 @@ enum MiniGolfAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<MiniGolfAction>] = &[
-    MenuItem { label: t!("New Round"), icon: None, submenu: None, action: Some(MiniGolfAction::NewRound), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("New Green"), icon: None, submenu: None, action: Some(MiniGolfAction::NewGreen), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Round"), MiniGolfAction::NewRound),
+    MenuItem::new(t!("New Green"), MiniGolfAction::NewGreen),
     minigame::exit_item(MiniGolfAction::Exit),
 ];
 
@@ -1109,8 +1109,7 @@ pub struct MiniGolfScene {
     session_holes: u32,
     session_bonus: i32,
 
-    options_menu: Menu<MiniGolfAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<MiniGolfAction>,
 }
 
 impl MiniGolfScene {
@@ -1139,8 +1138,7 @@ impl MiniGolfScene {
             session_holes: 0,
             session_bonus: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -1240,18 +1238,12 @@ impl MiniGolfScene {
         self.cam_y = clamp_cam(self.cam_y, self.green.world_h(), DISPLAY_H);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    MiniGolfAction::NewRound => self.start_round(ctx),
-                    MiniGolfAction::NewGreen => self.start_hole(ctx),
-                    MiniGolfAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: MiniGolfAction) -> Option<SceneId> {
+        match action {
+            MiniGolfAction::NewRound => self.start_round(ctx),
+            MiniGolfAction::NewGreen => self.start_hole(ctx),
+            MiniGolfAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1544,7 +1536,7 @@ impl Scene for MiniGolfScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.session_holes = 0;
         self.session_bonus = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         self.start_round(ctx);
     }
 
@@ -1558,13 +1550,13 @@ impl Scene for MiniGolfScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
 
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -1617,8 +1609,7 @@ impl Scene for MiniGolfScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         if self.state == State::Scorecard {

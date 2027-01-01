@@ -24,7 +24,7 @@ use crate::{
     rand::xorshift32,
     render::{Renderer, Sprite, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -94,14 +94,14 @@ enum BoxedInAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<BoxedInAction>] = &[
-    MenuItem { label: t!("Retry"),     icon: None, submenu: None, action: Some(BoxedInAction::Retry),    confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(BoxedInAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Retry"), BoxedInAction::Retry),
+    MenuItem::new(t!("New Board"), BoxedInAction::NewBoard),
     minigame::exit_item(BoxedInAction::Exit),
 ];
 
 /// Retrying a solved board would pay for the same solve twice.
 const WON_ITEMS: &[MenuItem<BoxedInAction>] = &[
-    minigame::item(t!("New Board"), BoxedInAction::NewBoard),
+    MenuItem::new(t!("New Board"), BoxedInAction::NewBoard),
     minigame::exit_item(BoxedInAction::Exit),
 ];
 
@@ -860,8 +860,7 @@ pub struct BoxedInScene {
     session_levels: u32,
     session_coins: i32,
 
-    options_menu: Menu<BoxedInAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<BoxedInAction>,
 }
 
 impl BoxedInScene {
@@ -885,8 +884,7 @@ impl BoxedInScene {
             session_levels: 0,
             session_coins: 0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -941,24 +939,12 @@ impl BoxedInScene {
         self.popup.set_text(t!("Boxed in!"), false, true);
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
-        self.options_menu.reset_to(items);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    BoxedInAction::Retry => self.retry(),
-                    BoxedInAction::NewBoard => self.new_board(ctx),
-                    BoxedInAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: BoxedInAction) -> Option<SceneId> {
+        match action {
+            BoxedInAction::Retry => self.retry(),
+            BoxedInAction::NewBoard => self.new_board(ctx),
+            BoxedInAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1003,7 +989,7 @@ impl Scene for BoxedInScene {
     fn enter(&mut self, ctx: &mut GameContext) {
         self.session_levels = 0;
         self.session_coins = 0;
-        self.menu_active = false;
+        self.options_menu.close();
         self.level_num = 1;
         self.new_board(ctx);
     }
@@ -1018,11 +1004,13 @@ impl Scene for BoxedInScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            let items = if self.state == State::Win { WON_ITEMS } else { OPTIONS_ITEMS };
+            self.options_menu.open(items);
             return None;
         }
 
@@ -1082,8 +1070,7 @@ impl Scene for BoxedInScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

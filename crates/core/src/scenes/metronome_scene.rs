@@ -21,19 +21,11 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::OptionsMenu,
         repeat::HoldRepeat,
         tiny_font,
     },
 };
-
-#[derive(Clone, Copy)]
-enum MetronomeAction {
-    Exit,
-}
-
-const OPTIONS_ITEMS: &[MenuItem<MetronomeAction>] = &[tool::exit_item(MetronomeAction::Exit)];
-
 
 pub const BPM_MIN: u16 = 30;
 pub const BPM_MAX: u16 = 240;
@@ -78,8 +70,7 @@ pub struct MetronomeScene {
     recent: Vec<(u64, u8), 4>,
     taps: Vec<u64, 5>,
     now: u64,
-    options_menu: Menu<MetronomeAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<()>,
 }
 
 impl MetronomeScene {
@@ -94,21 +85,8 @@ impl MetronomeScene {
             recent: Vec::new(),
             taps: Vec::new(),
             now: 0,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(MetronomeAction::Exit) => {
-                self.menu_active = false;
-                return Some(tool::exit_scene(ctx));
-            }
-        }
-        None
     }
 
     fn start(&mut self, ctx: &mut GameContext) {
@@ -183,14 +161,13 @@ impl Scene for MetronomeScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now = now_us();
-        if self.menu_active {
-            let to = self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let to = self.options_menu.picked(buttons).map(|()| tool::exit_scene(ctx));
             self.tick_background(ctx, dt);
             return to;
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(tool::EXIT_ONLY);
             self.repeat.reset();
             return None;
         }
@@ -235,8 +212,7 @@ impl Scene for MetronomeScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         // Tempo, large, with "BPM" beside it.

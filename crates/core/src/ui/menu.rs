@@ -37,6 +37,35 @@ pub struct MenuItem<A: Copy + 'static> {
     pub confirm_on_vacation: Option<&'static str>,
 }
 
+impl<A: Copy + 'static> MenuItem<A> {
+    /// A row that fires `action`.
+    pub const fn new(label: &'static str, action: A) -> Self {
+        Self { label, icon: None, submenu: None, action: Some(action), confirm: None, confirm_on_vacation: None }
+    }
+
+    /// A row that leads into `items`.
+    pub const fn submenu(label: &'static str, items: &'static [MenuItem<A>]) -> Self {
+        Self { label, icon: None, submenu: Some(items), action: None, confirm: None, confirm_on_vacation: None }
+    }
+
+    pub const fn icon(mut self, icon: &'static [u8]) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Ask `prompt` before firing the action.
+    pub const fn confirm(mut self, prompt: &'static str) -> Self {
+        self.confirm = Some(prompt);
+        self
+    }
+
+    /// Ask `prompt` instead while the player is on a vacation.
+    pub const fn confirm_on_vacation(mut self, prompt: &'static str) -> Self {
+        self.confirm_on_vacation = Some(prompt);
+        self
+    }
+}
+
 pub enum MenuResult<A> {
     Continue,
     Closed,
@@ -217,6 +246,64 @@ impl<A: Copy + 'static> Menu<A> {
     fn open_confirm(&mut self, action: A, text: &str) {
         self.pending_action = Some(action);
         self.confirm.open(text);
+    }
+}
+
+/// The menu a game, tool or debug page opens over itself on Menu 2. While
+/// it's open it takes the buttons, and it's drawn instead of the scene.
+pub struct OptionsMenu<A: Copy + 'static> {
+    menu: Menu<A>,
+    open: bool,
+}
+
+impl<A: Copy + 'static> OptionsMenu<A> {
+    /// Closed, until `open` gives it its rows.
+    pub fn new() -> Self {
+        Self { menu: Menu::new(&[]), open: false }
+    }
+
+    pub fn open(&mut self, items: &'static [MenuItem<A>]) {
+        self.menu.reset_to(items);
+        self.open = true;
+    }
+
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Highlight item `index`, once open.
+    pub fn select(&mut self, index: usize) {
+        self.menu.select(index);
+    }
+
+    /// Hand the open menu this frame's buttons. Returns the action of a row
+    /// the player picked, which closes the menu, as backing out of it does.
+    pub fn picked(&mut self, buttons: &mut Buttons) -> Option<A> {
+        match self.menu.handle_input(buttons, false) {
+            MenuResult::Continue => None,
+            MenuResult::Closed => {
+                self.open = false;
+                None
+            }
+            MenuResult::Action(action) => {
+                self.open = false;
+                Some(action)
+            }
+        }
+    }
+
+    /// Draw the menu if it's open. Returns whether it was, so the scene
+    /// knows not to draw itself.
+    #[must_use]
+    pub fn draw(&self, renderer: &mut Renderer) -> bool {
+        if self.open {
+            self.menu.draw(renderer);
+        }
+        self.open
     }
 }
 

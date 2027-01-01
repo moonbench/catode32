@@ -24,17 +24,10 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::OptionsMenu,
         repeat::HoldRepeat,
     },
 };
-
-#[derive(Clone, Copy)]
-enum FlashlightAction {
-    Exit,
-}
-
-const OPTIONS_ITEMS: &[MenuItem<FlashlightAction>] = &[tool::exit_item(FlashlightAction::Exit)];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -153,8 +146,7 @@ pub struct FlashlightScene {
     t: f32,
     /// Colour last sent to the LED, so it's only written on change.
     sent: Option<(u8, u8, u8)>,
-    options_menu: Menu<FlashlightAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<()>,
 }
 
 impl FlashlightScene {
@@ -168,21 +160,8 @@ impl FlashlightScene {
             on: true,
             t: 0.0,
             sent: None,
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(FlashlightAction::Exit) => {
-                self.menu_active = false;
-                return Some(tool::exit_scene(ctx));
-            }
-        }
-        None
     }
 
     fn mode(&self) -> Mode {
@@ -322,14 +301,13 @@ impl Scene for FlashlightScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if self.menu_active {
-            let to = self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let to = self.options_menu.picked(buttons).map(|()| tool::exit_scene(ctx));
             self.tick_background(ctx, dt);
             return to;
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(tool::EXIT_ONLY);
             self.repeat.reset();
             self.go_dark(ctx);
             return None;
@@ -377,8 +355,7 @@ impl Scene for FlashlightScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         self.draw_title(r);

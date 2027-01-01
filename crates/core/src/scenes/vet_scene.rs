@@ -66,32 +66,18 @@ const MENU_WIDTH: i32 = 60;
 const ART_X: i32 = 57;
 
 const SERVICES: &[MenuItem<VetAction>] = &[
-    MenuItem {
-        label: t!("Groom"),
-        icon: None,
-        submenu: None,
-        action: Some(VetAction::Service(ServiceKind::Groom, GROOM_COST)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-    MenuItem {
-        label: t!("Train"),
-        icon: None,
-        submenu: None,
-        action: Some(VetAction::Service(ServiceKind::Train, TRAIN_COST)),
-        confirm: None,
-        confirm_on_vacation: None,
-    },
+    MenuItem::new(t!("Groom"), VetAction::Service(ServiceKind::Groom, GROOM_COST)),
+    MenuItem::new(t!("Train"), VetAction::Service(ServiceKind::Train, TRAIN_COST)),
 ];
 
 const ROOT: &[MenuItem<VetAction>] = &[
-    MenuItem { label: t!("Checkup"), icon: None, submenu: None, action: Some(VetAction::Checkup(CHECKUP_COST)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("store_medicine"), icon: None, submenu: None, action: Some(VetAction::BuyMedicine(MEDICINE_COST)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Vaccine"), icon: None, submenu: None, action: Some(VetAction::BuyVaccine(VACCINE_COST)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Service"), icon: None, submenu: Some(SERVICES), action: None, confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Genome"), icon: None, submenu: None, action: Some(VetAction::Genome), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Rename"), icon: None, submenu: None, action: Some(VetAction::Rename(RENAME_COST)), confirm: None, confirm_on_vacation: None },
-    MenuItem { label: t!("Exit"), icon: None, submenu: None, action: Some(VetAction::Leave), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("Checkup"), VetAction::Checkup(CHECKUP_COST)),
+    MenuItem::new(t!("store_medicine"), VetAction::BuyMedicine(MEDICINE_COST)),
+    MenuItem::new(t!("Vaccine"), VetAction::BuyVaccine(VACCINE_COST)),
+    MenuItem::submenu(t!("Service"), SERVICES),
+    MenuItem::new(t!("Genome"), VetAction::Genome),
+    MenuItem::new(t!("Rename"), VetAction::Rename(RENAME_COST)),
+    MenuItem::new(t!("Exit"), VetAction::Leave),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]

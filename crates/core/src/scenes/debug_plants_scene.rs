@@ -12,7 +12,7 @@ use crate::{
     input::{Button, Buttons},
     render::{Renderer, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
 };
 
 #[derive(Clone, Copy)]
@@ -50,68 +50,31 @@ const SEEDS: &[SeedKind] = &[
 ];
 
 const POT_MENU: &[MenuItem<DebugPlantsAction>] = &[
-    pot_menu_item(t!("Small"), 0),
-    pot_menu_item(t!("Medium"), 1),
-    pot_menu_item(t!("Large"), 2),
-    pot_menu_item(t!("Planter"), 3),
+    MenuItem::new(t!("Small"), DebugPlantsAction::PickPot(0)),
+    MenuItem::new(t!("Medium"), DebugPlantsAction::PickPot(1)),
+    MenuItem::new(t!("Large"), DebugPlantsAction::PickPot(2)),
+    MenuItem::new(t!("Planter"), DebugPlantsAction::PickPot(3)),
 ];
 
 const SEED_MENU: &[MenuItem<DebugPlantsAction>] = &[
-    seed_menu_item(t!("Cat Grass"), 0),
-    seed_menu_item(t!("Freesia"), 1),
-    seed_menu_item(t!("Rose"), 2),
-    seed_menu_item(t!("Sunflower"), 3),
-    seed_menu_item(t!("Fern"), 4),
+    MenuItem::new(t!("Cat Grass"), DebugPlantsAction::PickSeed(0)),
+    MenuItem::new(t!("Freesia"), DebugPlantsAction::PickSeed(1)),
+    MenuItem::new(t!("Rose"), DebugPlantsAction::PickSeed(2)),
+    MenuItem::new(t!("Sunflower"), DebugPlantsAction::PickSeed(3)),
+    MenuItem::new(t!("Fern"), DebugPlantsAction::PickSeed(4)),
 ];
 
 const MENU: &[MenuItem<DebugPlantsAction>] = &[
-    MenuItem {
-        label: t!("Pot type"),
-        icon: None,
-        submenu: Some(POT_MENU),
-        action: None,
-        confirm: None,
-        confirm_on_vacation: None,
-    },
-    MenuItem {
-        label: t!("Plant type"),
-        icon: None,
-        submenu: Some(SEED_MENU),
-        action: None,
-        confirm: None,
-        confirm_on_vacation: None,
-    },
+    MenuItem::submenu(t!("Pot type"), POT_MENU),
+    MenuItem::submenu(t!("Plant type"), SEED_MENU),
 ];
-
-const fn pot_menu_item(label: &'static str, idx: u8) -> MenuItem<DebugPlantsAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(DebugPlantsAction::PickPot(idx)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
-}
-
-const fn seed_menu_item(label: &'static str, idx: u8) -> MenuItem<DebugPlantsAction> {
-    MenuItem {
-        label,
-        icon: None,
-        submenu: None,
-        action: Some(DebugPlantsAction::PickSeed(idx)),
-        confirm: None,
-        confirm_on_vacation: None,
-    }
-}
 
 pub struct DebugPlantsScene {
     pot_idx: usize,
     plant_idx: usize,
     stage_idx: usize,
     health_idx: usize,
-    menu: Menu<DebugPlantsAction>,
-    menu_active: bool,
+    menu: OptionsMenu<DebugPlantsAction>,
 }
 
 impl DebugPlantsScene {
@@ -121,8 +84,7 @@ impl DebugPlantsScene {
             plant_idx: 0,
             stage_idx: 0,
             health_idx: 0,
-            menu: Menu::new(MENU),
-            menu_active: false,
+            menu: OptionsMenu::new(),
         }
     }
 
@@ -198,7 +160,8 @@ impl DebugPlantsScene {
         renderer.draw_text(row2.as_str(), Point::new(1, 8));
     }
 
-    fn apply_menu_action(&mut self, action: DebugPlantsAction) {
+    /// A menu row was picked.
+    fn pick_option(&mut self, action: DebugPlantsAction) {
         match action {
             DebugPlantsAction::PickPot(idx) => {
                 self.pot_idx = (idx as usize) % POTS.len();
@@ -212,8 +175,7 @@ impl DebugPlantsScene {
 
 impl Scene for DebugPlantsScene {
     fn enter(&mut self, _ctx: &mut GameContext) {
-        self.menu.reset_to(MENU);
-        self.menu_active = false;
+        self.menu.close();
     }
 
     fn update(
@@ -222,27 +184,18 @@ impl Scene for DebugPlantsScene {
         buttons: &mut Buttons,
         _dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            match self.menu.handle_input(buttons, false) {
-                MenuResult::Continue => return None,
-                MenuResult::Closed => {
-                    self.menu_active = false;
-                    return None;
-                }
-                MenuResult::Action(action) => {
-                    self.menu_active = false;
-                    self.apply_menu_action(action);
-                    return None;
-                }
+        if self.menu.is_open() {
+            if let Some(action) = self.menu.picked(buttons) {
+                self.pick_option(action);
             }
+            return None;
         }
 
         if buttons.was_just_pressed(Button::B) {
             return Some(ctx.last_main_scene);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.menu.reset_to(MENU);
+            self.menu.open(MENU);
             return None;
         }
         if buttons.was_just_pressed(Button::Up) {
@@ -259,8 +212,7 @@ impl Scene for DebugPlantsScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.menu.draw(renderer);
+        if self.menu.draw(renderer) {
             return;
         }
         self.draw_floor(renderer);

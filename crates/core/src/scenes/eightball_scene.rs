@@ -22,17 +22,10 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::OptionsMenu,
         tiny_font, wrap,
     },
 };
-
-#[derive(Clone, Copy)]
-enum EightBallAction {
-    Exit,
-}
-
-const OPTIONS_ITEMS: &[MenuItem<EightBallAction>] = &[tool::exit_item(EightBallAction::Exit)];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mood {
@@ -114,8 +107,7 @@ pub struct EightBallScene {
     jitter: (i32, i32),
     character: Character,
     eyes: super::minigame::WanderingEyes,
-    options_menu: Menu<EightBallAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<()>,
 }
 
 /// Lay an answer out for the window: two wide lines if it fits, else up
@@ -143,21 +135,8 @@ impl EightBallScene {
             jitter: (0, 0),
             character: Character::new(Point::new(CAT_X, 63)),
             eyes: super::minigame::WanderingEyes::new(),
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(EightBallAction::Exit) => {
-                self.menu_active = false;
-                return Some(tool::exit_scene(ctx));
-            }
-        }
-        None
     }
 
     fn draw_ball(&self, r: &mut Renderer) {
@@ -227,12 +206,11 @@ impl Scene for EightBallScene {
     }
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            return self.options_menu.picked(buttons).map(|()| tool::exit_scene(ctx));
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(tool::EXIT_ONLY);
             return None;
         }
         self.character.animate(dt);
@@ -286,8 +264,7 @@ impl Scene for EightBallScene {
     }
 
     fn draw(&self, ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         match self.state {

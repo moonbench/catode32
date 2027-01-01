@@ -18,7 +18,7 @@ use crate::{
     rand::xorshift32,
     render::{Renderer, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -72,7 +72,7 @@ enum MeowltiplyAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<MeowltiplyAction>] = &[
-    MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(MeowltiplyAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Board"), MeowltiplyAction::NewBoard),
     minigame::exit_item(MeowltiplyAction::Exit),
 ];
 
@@ -94,8 +94,7 @@ pub struct MeowltiplyScene {
     slides: Vec<Slide, CELLS>,
     anim_t: f32,
 
-    options_menu: Menu<MeowltiplyAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<MeowltiplyAction>,
 }
 
 impl MeowltiplyScene {
@@ -116,8 +115,7 @@ impl MeowltiplyScene {
             slides: Vec::new(),
             anim_t: 0.0,
 
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
         }
     }
 
@@ -267,28 +265,11 @@ impl MeowltiplyScene {
         self.popup.set_text(text.as_str(), false, true);
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        self.options_menu.reset_to(OPTIONS_ITEMS);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => {
-                self.menu_active = false;
-            }
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    MeowltiplyAction::NewBoard => {
-                        let mut rng = ctx.rng;
-                        self.new_game(&mut rng);
-                        ctx.rng = rng;
-                    }
-                    MeowltiplyAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-            }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: MeowltiplyAction) -> Option<SceneId> {
+        match action {
+            MeowltiplyAction::NewBoard => self.new_game(&mut ctx.rng),
+            MeowltiplyAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -421,11 +402,12 @@ impl Scene for MeowltiplyScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -464,8 +446,7 @@ impl Scene for MeowltiplyScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 

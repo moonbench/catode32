@@ -39,7 +39,7 @@ use crate::{
     render::Renderer,
     scene::{Scene, SceneId},
     scenes::minigame,
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -52,20 +52,20 @@ enum HideSeekAction {
 }
 
 const HIDING_ITEMS: &[MenuItem<HideSeekAction>] = &[
-    minigame::item(t!("Random"), HideSeekAction::Random),
-    minigame::item(t!("New Game"), HideSeekAction::NewGame),
+    MenuItem::new(t!("Random"), HideSeekAction::Random),
+    MenuItem::new(t!("New Game"), HideSeekAction::NewGame),
     minigame::exit_item(HideSeekAction::Exit),
 ];
 
 const OPTIONS_ITEMS: &[MenuItem<HideSeekAction>] = &[
-    minigame::item(t!("New Game"), HideSeekAction::NewGame),
+    MenuItem::new(t!("New Game"), HideSeekAction::NewGame),
     minigame::exit_item(HideSeekAction::Exit),
 ];
 
 /// Against the other player: one can't start a new game alone.
 #[cfg(feature = "ble")]
 const VERSUS_HIDING_ITEMS: &[MenuItem<HideSeekAction>] = &[
-    minigame::item(t!("Random"), HideSeekAction::Random),
+    MenuItem::new(t!("Random"), HideSeekAction::Random),
     minigame::exit_item(HideSeekAction::Exit),
 ];
 #[cfg(feature = "ble")]
@@ -476,8 +476,7 @@ enum State {
 pub struct HideSeekScene {
     character: Character,
     result_popup: Popup,
-    options_menu: Menu<HideSeekAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<HideSeekAction>,
 
     round_number: u32,
     player_wins: u32,
@@ -515,8 +514,7 @@ impl HideSeekScene {
         Self {
             character: Character::new(Point::new(96, 63)),
             result_popup: Popup::new(14, 12, 100, 40),
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
 
             round_number: 0,
             player_wins: 0,
@@ -617,44 +615,35 @@ impl HideSeekScene {
     }
 
     fn open_menu(&mut self) {
-        self.menu_active = true;
         let hiding = self.state == State::Hiding;
         #[cfg(feature = "ble")]
         if self.versus() {
             let items = if hiding && self.home.next_len().is_some() { VERSUS_HIDING_ITEMS } else { VERSUS_ITEMS };
-            self.options_menu.reset_to(items);
+            self.options_menu.open(items);
             return;
         }
         let items = if hiding { HIDING_ITEMS } else { OPTIONS_ITEMS };
-        self.options_menu.reset_to(items);
+        self.options_menu.open(items);
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    HideSeekAction::Random => {
-                        self.home.place_random(&mut rng);
-                        #[cfg(feature = "ble")]
-                        self.send_hidden(ctx);
-                        self.start_battle();
-                    }
-                    HideSeekAction::NewGame => {
-                        // A finished round counts, as it does when A starts
-                        // the next one. An abandoned one doesn't.
-                        if matches!(self.state, State::PlayerWin | State::PetWin) {
-                            self.round_number += 1;
-                        }
-                        self.reset_round(&mut rng);
-                    }
-                    HideSeekAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-                ctx.rng = rng;
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: HideSeekAction) -> Option<SceneId> {
+        match action {
+            HideSeekAction::Random => {
+                self.home.place_random(&mut ctx.rng);
+                #[cfg(feature = "ble")]
+                self.send_hidden(ctx);
+                self.start_battle();
             }
+            HideSeekAction::NewGame => {
+                // A finished round counts, as it does when A starts
+                // the next one. An abandoned one doesn't.
+                if matches!(self.state, State::PlayerWin | State::PetWin) {
+                    self.round_number += 1;
+                }
+                self.reset_round(&mut ctx.rng);
+            }
+            HideSeekAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1078,8 +1067,9 @@ impl Scene for HideSeekScene {
         if let Some(next) = self.update_versus(ctx, buttons, dt) {
             return next;
         }
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
             self.open_menu();
@@ -1155,15 +1145,16 @@ impl Scene for HideSeekScene {
             lobby.draw(renderer);
             return;
         }
-        if self.menu_active {
-            self.options_menu.draw(renderer);
-        } else if self.state == State::Hiding {
+        if self.options_menu.draw(renderer) {
+            return;
+        }
+        if self.state == State::Hiding {
             self.draw_hiding(renderer, ctx);
         } else {
             self.draw_battle(renderer);
         }
         #[cfg(feature = "ble")]
-        if let Some(v) = self.versus.as_ref().filter(|v| v.peer_left() && !self.menu_active) {
+        if let Some(v) = self.versus.as_ref().filter(|v| v.peer_left()) {
             v.draw_left(renderer);
         }
     }

@@ -58,14 +58,9 @@ pub const ALL: &[SceneId] = &[
     SceneId::Life,
 ];
 
-/// A plain options row that fires `action`.
-pub const fn item<A: Copy + 'static>(label: &'static str, action: A) -> MenuItem<A> {
-    MenuItem { label, icon: None, submenu: None, action: Some(action), confirm: None, confirm_on_vacation: None }
-}
-
 /// The Exit row that ends every minigame's options menu.
 pub const fn exit_item<A: Copy + 'static>(action: A) -> MenuItem<A> {
-    item(t!("Exit"), action)
+    MenuItem::new(t!("Exit"), action)
 }
 
 /// Raise a saved best to `score`. True when the score beat it ("NEW BEST!").

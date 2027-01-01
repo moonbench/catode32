@@ -25,7 +25,7 @@ use crate::{
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
-        menu::{Menu, MenuItem, MenuResult},
+        menu::{MenuItem, OptionsMenu},
         repeat::HoldRepeat,
         timefmt, tiny_font, wrap,
     },
@@ -109,13 +109,12 @@ enum TimerAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<TimerAction>] = &[
-    tool::item(t!("Reset"), TimerAction::Reset),
+    MenuItem::new(t!("Reset"), TimerAction::Reset),
     tool::exit_item(TimerAction::Exit),
 ];
 
 pub struct TimerScene {
-    options_menu: Menu<TimerAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<TimerAction>,
     mode: usize,
     focus: usize,
     repeat: HoldRepeat,
@@ -144,8 +143,7 @@ pub struct TimerScene {
 impl TimerScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             mode: 0,
             focus: 0,
             repeat: HoldRepeat::new(),
@@ -203,20 +201,14 @@ impl TimerScene {
         self.flash = None;
     }
 
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                match action {
-                    TimerAction::Reset => {
-                        log!(Tool, "Timer: reset");
-                        self.reset();
-                    }
-                    TimerAction::Exit => return Some(tool::exit_scene(ctx)),
-                }
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: TimerAction) -> Option<SceneId> {
+        match action {
+            TimerAction::Reset => {
+                log!(Tool, "Timer: reset");
+                self.reset();
             }
+            TimerAction::Exit => return Some(tool::exit_scene(ctx)),
         }
         None
     }
@@ -437,14 +429,13 @@ impl Scene for TimerScene {
 
     fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
         self.now = now_ms();
-        if self.menu_active {
-            let to = self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let to = self.options_menu.picked(buttons).and_then(|a| self.pick_option(ctx, a));
             self.tick_background(ctx, dt);
             return to;
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             self.repeat.reset();
             return None;
         }
@@ -500,8 +491,7 @@ impl Scene for TimerScene {
     }
 
     fn draw(&self, _ctx: &GameContext, r: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(r);
+        if self.options_menu.draw(r) {
             return;
         }
         // The whole screen flashes with the LED when time is up.

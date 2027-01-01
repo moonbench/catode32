@@ -10,7 +10,7 @@ use micromath::F32Ext;
 use crate::t;
 
 use crate::scenes::minigame;
-use crate::ui::menu::{Menu, MenuItem, MenuResult};
+use crate::ui::menu::{MenuItem, OptionsMenu};
 use crate::{
     assets::{
         effects::{BURST1, BURST1_FRAME_DUR, POOF},
@@ -254,20 +254,19 @@ enum PlatformerAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<PlatformerAction>] = &[
-    minigame::item(t!("Retry"), PlatformerAction::Retry),
-    minigame::item(t!("New Game"), PlatformerAction::NewGame),
+    MenuItem::new(t!("Retry"), PlatformerAction::Retry),
+    MenuItem::new(t!("New Game"), PlatformerAction::NewGame),
     minigame::exit_item(PlatformerAction::Exit),
 ];
 
 /// Retrying a cleared level would pay for the same clear twice.
 const WON_ITEMS: &[MenuItem<PlatformerAction>] = &[
-    minigame::item(t!("New Game"), PlatformerAction::NewGame),
+    MenuItem::new(t!("New Game"), PlatformerAction::NewGame),
     minigame::exit_item(PlatformerAction::Exit),
 ];
 
 pub struct PlatformerScene {
-    options_menu: Menu<PlatformerAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<PlatformerAction>,
     level: LevelData,
     current_level: String<16>,
 
@@ -364,8 +363,7 @@ pub struct PlatformerScene {
 impl PlatformerScene {
     pub fn new() -> Self {
         Self {
-            options_menu: Menu::new(OPTIONS_ITEMS),
-            menu_active: false,
+            options_menu: OptionsMenu::new(),
             level: LevelData::empty(),
             current_level: String::new(),
             x: 0.0,
@@ -1431,33 +1429,19 @@ impl PlatformerScene {
         renderer.draw_text_centered(&text, 64, by);
     }
 
-    fn open_menu(&mut self) {
-        self.menu_active = true;
-        let items = if self.level_finished() { WON_ITEMS } else { OPTIONS_ITEMS };
-        self.options_menu.reset_to(items);
-    }
-
-    fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
-        match self.options_menu.handle_input(buttons, false) {
-            MenuResult::Continue => {}
-            MenuResult::Closed => self.menu_active = false,
-            MenuResult::Action(action) => {
-                self.menu_active = false;
-                let mut rng = ctx.rng;
-                match action {
-                    PlatformerAction::Retry => {
-                        self.end_attempt();
-                        let name = self.current_level.clone();
-                        self.load_level(name.as_str(), &mut rng);
-                    }
-                    PlatformerAction::NewGame => {
-                        self.end_attempt();
-                        self.load_level("level_01", &mut rng);
-                    }
-                    PlatformerAction::Exit => return Some(minigame::exit_scene(ctx)),
-                }
-                ctx.rng = rng;
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: PlatformerAction) -> Option<SceneId> {
+        match action {
+            PlatformerAction::Retry => {
+                self.end_attempt();
+                let name = self.current_level.clone();
+                self.load_level(name.as_str(), &mut ctx.rng);
             }
+            PlatformerAction::NewGame => {
+                self.end_attempt();
+                self.load_level("level_01", &mut ctx.rng);
+            }
+            PlatformerAction::Exit => return Some(minigame::exit_scene(ctx)),
         }
         None
     }
@@ -1519,11 +1503,13 @@ impl Scene for PlatformerScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            return self.handle_menu(ctx, buttons);
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            let items = if self.level_finished() { WON_ITEMS } else { OPTIONS_ITEMS };
+            self.options_menu.open(items);
             return None;
         }
 
@@ -1720,8 +1706,7 @@ impl Scene for PlatformerScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
         if self.door_fade_phase == DoorPhase::Summary {

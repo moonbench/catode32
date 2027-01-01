@@ -17,7 +17,7 @@ use crate::{
     rand::xorshift32,
     render::{Renderer, Sprite, SpriteOpts},
     scene::{Scene, SceneId},
-    ui::menu::{Menu, MenuItem, MenuResult},
+    ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
 };
 
@@ -28,7 +28,7 @@ enum PipesAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<PipesAction>] = &[
-    MenuItem { label: t!("New Board"), icon: None, submenu: None, action: Some(PipesAction::NewBoard), confirm: None, confirm_on_vacation: None },
+    MenuItem::new(t!("New Board"), PipesAction::NewBoard),
     minigame::exit_item(PipesAction::Exit),
 ];
 
@@ -243,15 +243,14 @@ pub struct PipesScene {
     inlet_rise_px: f32,
     speed_mult: f32,
 
-    options_menu: Menu<PipesAction>,
-    menu_active: bool,
+    options_menu: OptionsMenu<PipesAction>,
 }
 
 impl PipesScene {
     pub fn new() -> Self {
         Self {
             result_popup: Popup::new(10, 4, 108, 46),
-            options_menu: Menu::new(OPTIONS_ITEMS),
+            options_menu: OptionsMenu::new(),
             session_wins: 0,
             ptypes: [0; PLAY_TOTAL],
             rots: [0; PLAY_TOTAL],
@@ -271,7 +270,6 @@ impl PipesScene {
             end_timer: 0.0,
             inlet_rise_px: 0.0,
             speed_mult: 1.0,
-            menu_active: false,
         }
     }
 
@@ -633,6 +631,14 @@ impl PipesScene {
         );
     }
 
+    /// An options row was picked.
+    fn pick_option(&mut self, ctx: &mut GameContext, action: PipesAction) -> Option<SceneId> {
+        match action {
+            PipesAction::NewBoard => self.init_game(&mut ctx.rng),
+            PipesAction::Exit => return Some(minigame::exit_scene(ctx)),
+        }
+        None
+    }
 }
 
 impl Scene for PipesScene {
@@ -653,25 +659,12 @@ impl Scene for PipesScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        if self.menu_active {
-            match self.options_menu.handle_input(buttons, false) {
-                MenuResult::Continue => {}
-                MenuResult::Closed => {
-                    self.menu_active = false;
-                }
-                MenuResult::Action(PipesAction::NewBoard) => {
-                    self.menu_active = false;
-                    let mut rng = ctx.rng;
-                    self.init_game(&mut rng);
-                    ctx.rng = rng;
-                }
-                MenuResult::Action(PipesAction::Exit) => return Some(minigame::exit_scene(ctx)),
-            }
-            return None;
+        if self.options_menu.is_open() {
+            let action = self.options_menu.picked(buttons)?;
+            return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.menu_active = true;
-            self.options_menu.reset_to(OPTIONS_ITEMS);
+            self.options_menu.open(OPTIONS_ITEMS);
             return None;
         }
 
@@ -757,8 +750,7 @@ impl Scene for PipesScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.menu_active {
-            self.options_menu.draw(renderer);
+        if self.options_menu.draw(renderer) {
             return;
         }
 
