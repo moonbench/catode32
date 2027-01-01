@@ -260,7 +260,7 @@ fn host_env(holidays: Option<Holidays>, year: u16) -> HostEnv {
         station_damaged: false,
         telescope_owned: false,
         crystal_ball_owned: false,
-        litterbox_smelly: false,
+        litterbox_stage: 0,
         room: Some(SceneId::Inside),
         plants_hash: 7,
         holidays,

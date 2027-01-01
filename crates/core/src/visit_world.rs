@@ -22,6 +22,7 @@ use heapless::Vec;
 use crate::{
     assets::plants::{PlantStage, PotKind},
     context::{GameContext, SeedKind},
+    litterbox::SMELLY_STAGE,
     plant_system::{display_stage, Plant, PlantLayer},
     scene::SceneId,
     time_system::{Season, Weather},
@@ -90,9 +91,9 @@ pub struct HostEnv {
     /// ball on its dresser (both clear from firmware older than them).
     pub telescope_owned: bool,
     pub crystal_ball_owned: bool,
-    /// Whether the host's litterbox needs emptying (clear from older
-    /// firmware).
-    pub litterbox_smelly: bool,
+    /// How used the host's litterbox looks (`Litterbox::stage`). Older
+    /// firmware says only whether it smells, or nothing (0).
+    pub litterbox_stage: u8,
     /// The room the host is in, if it's one a guest can be in.
     pub room: Option<SceneId>,
     /// [`plants_hash`] of that room.
@@ -122,7 +123,7 @@ impl HostEnv {
             station_damaged: ctx.weather_station.damaged,
             telescope_owned: ctx.telescope,
             crystal_ball_owned: ctx.crystal_ball,
-            litterbox_smelly: ctx.litterbox.smelly(),
+            litterbox_stage: ctx.litterbox.stage(),
             room: Some(room),
             plants_hash: plants_hash(ctx, room),
             holidays: Some(ctx.holidays()),
@@ -152,7 +153,7 @@ impl HostEnv {
             };
             guest.host_telescope = self.telescope_owned;
             guest.host_crystal_ball = self.crystal_ball_owned;
-            guest.host_litterbox_smelly = self.litterbox_smelly;
+            guest.host_litterbox_stage = self.litterbox_stage;
             guest.host_holidays = self.holidays;
             guest.host_year = self.year as u32;
             guest.host_moon_day = self.moon_day;
@@ -325,8 +326,8 @@ pub struct GuestWorld {
     /// and bedroom (only to look at: the guest can't use them).
     pub host_telescope: bool,
     pub host_crystal_ball: bool,
-    /// The host's litterbox smells.
-    pub host_litterbox_smelly: bool,
+    /// How used the host's litterbox looks (`Litterbox::stage`).
+    pub host_litterbox_stage: u8,
     pub plants: HostPlants,
     /// The holidays on at the host's place (`None` until it says, or if
     /// its firmware doesn't).
@@ -368,7 +369,7 @@ pub fn begin_guest(ctx: &mut GameContext) {
             station,
             host_telescope: false,
             host_crystal_ball: false,
-            host_litterbox_smelly: false,
+            host_litterbox_stage: 0,
             plants: HostPlants::default(),
             host_holidays: None,
             host_year: 0,
@@ -438,7 +439,12 @@ pub fn shown_crystal_ball(ctx: &GameContext) -> bool {
     guest(ctx).map_or(ctx.crystal_ball, |g| g.host_crystal_ball)
 }
 
+/// How used the litterbox where we are looks (see `Litterbox::stage`).
+pub fn shown_litterbox_stage(ctx: &GameContext) -> u8 {
+    guest(ctx).map_or(ctx.litterbox.stage(), |g| g.host_litterbox_stage)
+}
+
 /// Whether the litterbox where we are smells.
 pub fn shown_litterbox_smelly(ctx: &GameContext) -> bool {
-    guest(ctx).map_or(ctx.litterbox.smelly(), |g| g.host_litterbox_smelly)
+    shown_litterbox_stage(ctx) >= SMELLY_STAGE
 }

@@ -101,7 +101,7 @@ impl Behavior for ObservingBehavior {
     fn update(&mut self, ctx: &mut GameContext, character: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
         if self.spinning && self.phase == Phase::Watching && self.verdict.is_none() {
-            mind::think(ctx);
+            mind::think(ctx, dt);
             if self.phase_timer >= self.patience {
                 self.verdict = Some(mind::settle(ctx));
             }

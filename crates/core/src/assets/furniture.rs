@@ -596,6 +596,60 @@ pub static TRASHCAN_LID: Sprite = Sprite {
 
 pub const TRASHCAN_LIDDED_H: i32 = TRASHCAN_BODY.height as i32 + TRASHCAN_LID.height as i32 - 1;
 
+/// Kitchen counter, countertop to floor.
+pub const COUNTER_H: i32 = 34;
+/// How far the countertop sticks out past the cupboards at each end.
+pub const COUNTER_OVERHANG: i32 = 2;
+pub const COUNTERTOP_H: i32 = 2;
+const COUNTER_DOOR_W: i32 = 16;
+const COUNTER_DOOR_H: i32 = 23;
+/// From one pair of doors to the next.
+const COUNTER_PAIR_W: i32 = 36;
+/// The sink's lip, from the faucet's left edge, and its width.
+const SINK_DX: i32 = -8;
+const SINK_W: i32 = 33;
+
+/// Width of a counter with this many pairs of doors, countertop included.
+pub const fn counter_w(pairs: i32) -> i32 {
+    pairs * COUNTER_PAIR_W + 5 + 2 * COUNTER_OVERHANG
+}
+
+/// Kitchen counter with `pairs` pairs of cupboard doors, its countertop's
+/// top-left corner at (x, y), and a sink with its faucet `faucet_dx` along.
+pub fn draw_counter(renderer: &mut Renderer, x: i32, y: i32, pairs: i32, faucet_dx: i32) {
+    let w = counter_w(pairs);
+    let mut fill = |dx: i32, dy: i32, w: i32, h: i32| {
+        renderer.draw_rect(Point::new(x + dx, y + dy), Size::new(w as u32, h as u32), true);
+    };
+    fill(0, 0, w, COUNTERTOP_H);
+    // The sides stop at a dotted edge, and the foot is set back under it.
+    let (left, right) = (COUNTER_OVERHANG, w - 1 - COUNTER_OVERHANG);
+    let edge = COUNTER_H - 5;
+    for (side, foot, corner) in [(left, left + 2, left), (right, right - 2, right - 2)] {
+        fill(side, COUNTERTOP_H, 1, edge - COUNTERTOP_H);
+        fill(corner, edge, 3, 1);
+        fill(foot, edge, 1, COUNTER_H - edge);
+    }
+    for dx in (left + 4..right - 3).step_by(2) {
+        fill(dx, edge, 1, 1);
+    }
+    fill(left + 2, COUNTER_H - 1, right - left - 3, 1);
+
+    // Each pair's handles are where its doors meet.
+    for pair in 0..pairs {
+        let door_x = x + left + 4 + pair * COUNTER_PAIR_W;
+        for (dx, handle_dx) in [(0, COUNTER_DOOR_W - 4), (COUNTER_DOOR_W + 1, 2)] {
+            let at = Point::new(door_x + dx, y + 4);
+            renderer.draw_rect(at, Size::new(COUNTER_DOOR_W as u32, COUNTER_DOOR_H as u32), false);
+            renderer.draw_rect(at + Point::new(handle_dx, 2), Size::new(2, 2), true);
+        }
+    }
+    let faucet = Point::new(x + faucet_dx, y - FAUCET.height as i32);
+    renderer.draw_sprite(&FAUCET, faucet, SpriteOpts::default());
+    // The lip goes over the faucet's foot.
+    renderer.draw_rect(Point::new(x + faucet_dx + SINK_DX, y - 1), Size::new(SINK_W as u32, 1), true);
+}
+
 /// A lidded bin standing on `floor_y` (the row below its bottom pixel).
 pub fn draw_trashcan(renderer: &mut Renderer, x: i32, floor_y: i32) {
     let body_y = floor_y - TRASHCAN_BODY.height as i32;

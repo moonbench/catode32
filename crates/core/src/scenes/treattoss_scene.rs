@@ -37,11 +37,12 @@ use crate::{
     assets::{
         character::PoseId,
         furniture::{
-            draw_bed, draw_bed_legs, draw_bookshelf, draw_cat_bed_rim_at, draw_couch, draw_dresser, draw_fridge,
+            counter_w, draw_bed, draw_bed_legs, draw_bookshelf, draw_cat_bed_rim_at, draw_couch, draw_counter,
+            draw_dresser, draw_fridge, COUNTERTOP_H, COUNTER_OVERHANG,
             draw_fridge_feet, draw_rug, FridgeLayout, RUG_W, BED_H, BED_MATTRESS_Y, BED_PILLOW_X, BED_PILLOW_Y, BED_RAIL_BOTTOM_Y,
             BED_W, CABINET_H, CABINET_W, CAT_BED_RIM_WIDTH, COUCH_BASE_Y,
             COUCH_H, COUCH_SEAT_Y, COUCH_W, FRIDGE_FEET_H, FRIDGE_H, FRIDGE_W, PILLOW, PARK_BENCH,
-            TRASHCAN_BODY, BASKET, CARDBOARD_BOX, PAPER_BAG, FAUCET,
+            TRASHCAN_BODY, BASKET, CARDBOARD_BOX, PAPER_BAG,
         },
         items::{FOOD_BOWL, FOOD_BOWL_KIBBLE, HAND, YARN_BALL},
         minigame_assets::TREAT,
@@ -466,9 +467,10 @@ const SILL_W: f32 = 68.0;
 const SILL_Y: f32 = 30.0;
 /// The counter, as tall as the real kitchen's, and where the faucet stands
 /// on it.
-const COUNTER_W: f32 = 66.0;
+const COUNTER_PAIRS: i32 = 2;
+const COUNTER_W: f32 = counter_w(COUNTER_PAIRS) as f32;
 const COUNTER_H: f32 = 36.0;
-const FAUCET_X: f32 = 30.0;
+const FAUCET_X: f32 = 32.0;
 
 /// Each room's fixed piece and the range of x it can stand at.
 const ANCHORS: [(Kind, f32, f32); 4] = [
@@ -797,8 +799,9 @@ impl House {
                 // Worktop with a lip over the cupboards. The faucet is only
                 // drawn: treats pass in front of it.
                 let top = f - COUNTER_H;
-                self.solid(x, top, x + w, top + 4.0, Surface::Tile, Find::Hidden, L_COUNTER, 0);
-                self.solid(x + 3.0, top + 4.0, x + w - 3.0, f, Surface::Wood, Find::Hidden, L_COUNTER, 0);
+                let (under, inset) = (top + COUNTERTOP_H as f32, COUNTER_OVERHANG as f32);
+                self.solid(x, top, x + w, under, Surface::Tile, Find::Hidden, L_COUNTER, 0);
+                self.solid(x + inset, under, x + w - inset, f, Surface::Wood, Find::Hidden, L_COUNTER, 0);
             }
             Kind::Rocks => {
                 self.solid(x + 3.0, f - 10.0, x + 44.0, f, Surface::Rock, Find::Tucked, L_ROCKS, T_ROCK);
@@ -1871,14 +1874,7 @@ impl TreatTossScene {
                 r.draw_rect(Point::new(s, SILL_Y as i32), Size::new(w as u32, 3), true);
             }
             Kind::Counter => {
-                // Like the kitchen's: worktop, cupboard fronts, faucet.
-                let top = f - COUNTER_H as i32;
-                r.draw_rect(Point::new(s, top), Size::new(w as u32, 4), true);
-                r.draw_rect(Point::new(s + 3, top + 4), Size::new(w as u32 - 6, 30), false);
-                for dx in [18, 48] {
-                    line(r, s + dx, top + 4, s + dx, top + 33);
-                }
-                r.draw_sprite(&FAUCET, Point::new(s + FAUCET_X as i32, top - FAUCET.height as i32), SpriteOpts::default());
+                draw_counter(r, s, f - COUNTER_H as i32, COUNTER_PAIRS, FAUCET_X as i32);
             }
             Kind::Rocks => {
                 r.draw_sprite(&ROCK_PILE, Point::new(s, f - 23), SpriteOpts::default());

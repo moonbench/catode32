@@ -28,6 +28,9 @@ const THOUGHT_BUBBLE: Sprite = Sprite {
     frames: THOUGHT_BUBBLE_FRAMES,
     fill_frames: None,
 };
+/// Blacked out behind the thought bubble, to stand out from what's behind it:
+/// a pixel bigger than it on every side.
+const THOUGHT_BUBBLE_MASK: &[u8] = b"\x00\x00\x3f\xc0\x00\xfd\xff\xe0\x01\xff\xff\xf0\x03\xff\xff\xf0\x03\xff\xff\xf0\x07\xff\xff\xf0\x07\xff\xff\xf0\x07\xff\xff\xe0\x07\xff\xff\xf0\x03\xff\xff\xf0\x03\xff\xff\xf8\x03\xff\xff\xf8\x03\xff\xff\xf8\x03\xff\xff\xf8\x0f\xff\xff\xf8\x1f\xff\xff\xf0\x1f\xff\xff\xe0\x1f\x9f\xff\xc0\x7f\x80\x3f\x00\xff\x00\x00\x00\xfc\x00\x00\x00\xfc\x00\x00\x00\x78\x00\x00\x00";
 
 /// 9x9 content sprites drawn inside the bubble, inverted.
 pub const BUBBLE_W: u16 = 9;
@@ -286,6 +289,18 @@ pub fn draw_thought(
         (char_x - THOUGHT_BUBBLE.width as i32 - 15, 6)
     };
 
+    renderer.draw_sprite_raw(
+        THOUGHT_BUBBLE_MASK,
+        THOUGHT_BUBBLE.width + 2,
+        THOUGHT_BUBBLE.height + 2,
+        Point::new(bubble_x - 1, bubble_y - 1),
+        SpriteOpts {
+            invert: true,
+            transparent_color: true,
+            mirror_h: !mirror,
+            ..Default::default()
+        },
+    );
     renderer.draw_sprite(
         &THOUGHT_BUBBLE,
         Point::new(bubble_x, bubble_y),

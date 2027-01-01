@@ -943,12 +943,3 @@ pub fn puzzle_patience(ctx: &mut GameContext) -> f32 {
     let base = 4.0 + 10.0 * (ctx.focus / 100.0).clamp(0.0, 1.0);
     rand::rand_range_f32(&mut ctx.rng, base - 1.0, base + 1.0)
 }
-
-/// Whether a cat thinking hard out of sight (screen off, or the balance
-/// simulator) works it out (a `!` and sparkles) rather than giving up
-/// stumped (a `?`). With the screen on it really tries (`spirit::mind`).
-/// Cleverer cats work it out more often.
-pub fn works_it_out(ctx: &mut GameContext) -> bool {
-    let p = 0.35 + 0.50 * (ctx.intelligence / 100.0).clamp(0.0, 1.0);
-    rand::rand_bool(&mut ctx.rng, p)
-}

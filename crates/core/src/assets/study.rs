@@ -4,7 +4,10 @@
 
 use embedded_graphics::prelude::{Point, Size};
 
-use crate::render::{Renderer, Sprite, SpriteOpts};
+use crate::{
+    entities::monitor::LIGHTS,
+    render::{Renderer, Sprite, SpriteOpts},
+};
 
 /// Midcentury chair, its back on the right, without its wheels.
 const CHAIR_FRAMES: &[&[u8]] = &[b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x78\x00\x00\x00\x00\x9c\x00\x00\x00\x00\x9c\x00\x00\x00\x00\xb8\x00\x00\x00\x01\x38\x00\x00\x00\x01\x38\x00\x00\x00\x01\x38\x00\x00\x00\x02\x38\x00\x00\x00\x02\x30\x00\x00\x00\x02\x70\x00\x00\x00\x01\x70\x00\x00\x00\x00\xf0\x00\x00\x00\x00\x30\x00\x00\x00\x03\xf0\x00\x00\x00\x04\xe0\x00\x00\x00\x04\xe0\x00\x00\x00\x09\xe0\x00\x00\x00\x09\xe0\x00\x03\xff\xfd\xe0\x00\x04\x00\x02\xc0\x00\x03\xff\xfd\xc0\x00\x01\xff\xfb\xc0\x1f\xff\xff\xfb\xc0\x20\x00\x7f\xfd\xc0\x21\xff\xff\xfd\x80\x43\xff\xff\xfe\x80\x47\xff\xff\xfe\x80\x4f\xff\xff\xff\x00\x3f\xff\xff\xff\x00\x03\xff\xff\x80\x00\x00\x00\x00\x00\x00"];
@@ -104,28 +107,37 @@ pub fn draw_desk_lamp(renderer: &mut Renderer, x: i32, y: i32) {
 }
 
 /// The desk: a top, a set of drawers under its left end and a leg at its
-/// right, with the computer standing against the leg.
+/// right, with the computer standing against the leg, `lights` lit.
 pub const DESK_W: i32 = 124;
 pub const DESK_H: i32 = 32;
 
-pub fn draw_desk(renderer: &mut Renderer, x: i32, y: i32) {
+pub fn draw_desk(renderer: &mut Renderer, x: i32, y: i32, lights: [bool; LIGHTS]) {
     // Drawers of one size, with a two-row handle on each.
     draw_drawers(renderer, x + 2, y + 2, 34, DESK_H - 2, &[(0, 8), (9, 8), (18, 8)]);
     let leg = DESK_W - 6;
     renderer.draw_rect(Point::new(x + leg, y + 2), Size::new(4, DESK_H as u32 - 2), false);
-    draw_tower(renderer, x + leg - 13, y + 11);
+    draw_tower(renderer, x + leg - 13, y + 11, lights);
     renderer.draw_rect(Point::new(x, y), Size::new(DESK_W as u32, 3), false);
+    open_post_tops(renderer, x, y + 2, &[3, 33, leg + 1]);
 }
 
-/// The computer: a drive, some vents and two feet.
-fn draw_tower(renderer: &mut Renderer, x: i32, y: i32) {
+/// Black out the line across the top of each two-pixel-wide post, `xs` from
+/// x, so that it runs up into the desk or drawers' top.
+fn open_post_tops(renderer: &mut Renderer, x: i32, y: i32, xs: &[i32]) {
+    for dx in xs {
+        renderer.fill_rect_off(Point::new(x + dx, y), Size::new(2, 1));
+    }
+}
+
+/// The computer: a drive, a row of lights, some vents and two feet.
+fn draw_tower(renderer: &mut Renderer, x: i32, y: i32, lights: [bool; LIGHTS]) {
     let line = |r: &mut Renderer, x0: i32, y0: i32, x1: i32, y1: i32| {
         r.draw_line(Point::new(x + x0, y + y0), Point::new(x + x1, y + y1));
     };
     renderer.draw_rect(Point::new(x, y), Size::new(12, 20), false);
     line(renderer, 2, 2, 6, 2);
-    for dx in [2, 4, 6, 8] {
-        renderer.draw_pixel(Point::new(x + dx, y + 4), true);
+    for (dx, on) in [2, 4, 6, 8].into_iter().zip(lights) {
+        renderer.draw_pixel(Point::new(x + dx, y + 4), on);
     }
     for dx in 1..11 {
         renderer.draw_pixel(Point::new(x + dx, y + 18 - dx % 2), true);
@@ -141,6 +153,7 @@ pub const SMALL_DRAWERS_H: i32 = 30;
 pub fn draw_small_drawers(renderer: &mut Renderer, x: i32, y: i32) {
     draw_drawers(renderer, x + 1, y + 3, SMALL_DRAWERS_W - 2, SMALL_DRAWERS_H - 3, &[(0, 5), (6, 5), (12, 11)]);
     renderer.draw_rect(Point::new(x, y), Size::new(SMALL_DRAWERS_W as u32, 4), false);
+    open_post_tops(renderer, x, y + 3, &[2, SMALL_DRAWERS_W - 4]);
 }
 
 /// A set of drawers standing on two feet, `w` by `h`, open at the top for

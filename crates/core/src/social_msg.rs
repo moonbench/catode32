@@ -21,6 +21,7 @@ use crate::{
     assets::character::{PoseId, ALL_POSES},
     behavior::BehaviorId,
     context::PET_NAME_MAX,
+    litterbox::{FULL_STAGE, SMELLY_STAGE},
     scene::SceneId,
     save_v1,
     sky::BirdSpawn,
@@ -532,7 +533,7 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
         | (env.station_damaged as u8) << 2
         | (env.telescope_owned as u8) << 3
         | (env.crystal_ball_owned as u8) << 4
-        | (env.litterbox_smelly as u8) << 5;
+        | litterbox_to_wire(env.litterbox_stage) << 5;
     buf[11] = env.room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
     buf[12..14].copy_from_slice(&env.plants_hash.to_le_bytes());
     // Holidays: a flag that they're there (so an all-clear set still
@@ -544,6 +545,26 @@ pub fn encode_venv(env: &HostEnv) -> [u8; 4 + VENV_BODY_LEN] {
 
 /// Most days into a moon phase a `venv` moon byte carries.
 const MOON_DAY_MAX: u8 = crate::time_system::MOON_PHASE_DAYS as u8 - 1;
+
+/// A litterbox's stage as the top three bits of a `venv` flags byte: the
+/// lowest is whether it smells (all that older hosts send), the other two
+/// how many stages it is past clean, or past smelly.
+fn litterbox_to_wire(stage: u8) -> u8 {
+    let stage = stage.min(FULL_STAGE);
+    match stage.checked_sub(SMELLY_STAGE) {
+        Some(past) => 1 | past << 1,
+        None => stage << 1,
+    }
+}
+
+fn litterbox_from_wire(b: u8) -> u8 {
+    let past = (b >> 1) & 3;
+    if b & 1 != 0 {
+        (SMELLY_STAGE + past).min(FULL_STAGE)
+    } else {
+        past.min(SMELLY_STAGE - 1)
+    }
+}
 
 /// An eclipse as the top two bits of a `venv` moon byte: 0 none (as older
 /// hosts send), 1 a small bite, 2 a big one, 3 total.
@@ -590,7 +611,7 @@ pub fn decode_venv(data: &[u8]) -> Option<HostEnv> {
         station_damaged: data[10] & 4 != 0,
         telescope_owned: data[10] & 8 != 0,
         crystal_ball_owned: data[10] & 16 != 0,
-        litterbox_smelly: data[10] & 32 != 0,
+        litterbox_stage: litterbox_from_wire(data[10] >> 5),
         room: scene_id_from_wire(data[11]),
         plants_hash: u16::from_le_bytes([data[12], data[13]]),
         holidays,
@@ -853,7 +874,8 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// holidays for a host that doesn't send them. Its flags byte later gained
 /// the host's telescope and crystal ball the same way: older hosts leave
 /// those bits clear (the guest shows neither), older guests never look.
-/// So too whether the host's litterbox smells. Birds in the host's sky
+/// So too whether the host's litterbox smells, and later how used it looks
+/// (older guests still see whether it smells). Birds in the host's sky
 /// (`vbd `) needed no bump either: older guests ignore them.
 pub const PLAYDATE_PROTOCOL: u8 = 7;
 /// The first protocol that plays games between players.

@@ -46,7 +46,7 @@ fn host_env(room: SceneId) -> HostEnv {
         station_damaged: true,
         telescope_owned: true,
         crystal_ball_owned: true,
-        litterbox_smelly: true,
+        litterbox_stage: 4,
         room: Some(room),
         plants_hash: 0x1234,
         holidays: None,
@@ -97,7 +97,7 @@ fn the_guest_shows_the_hosts_place() {
     // Its own station, telescope and ball are untouched.
     assert!(!ctx.weather_station.owned);
     assert!(!ctx.telescope && !ctx.crystal_ball);
-    assert!(visit_world::shown_litterbox_smelly(&ctx) && !ctx.litterbox.smelly());
+    assert_eq!((visit_world::shown_litterbox_stage(&ctx), ctx.litterbox.stage()), (4, 0));
 }
 
 #[test]
@@ -224,6 +224,13 @@ fn the_host_env_frame_round_trips() {
     let frame = encode_venv(&env);
     assert!(frame.len() <= FRAME_MAX);
     assert_eq!(decode_venv(&frame), Some(env));
+    for stage in 0..=4 {
+        let env = HostEnv { litterbox_stage: stage, ..host_env(SceneId::Bathroom) };
+        let frame = encode_venv(&env);
+        assert_eq!(decode_venv(&frame).unwrap().litterbox_stage, stage);
+        // The bit older guests read: whether it smells.
+        assert_eq!(frame[10] & 32 != 0, stage >= 3);
+    }
 }
 
 #[test]

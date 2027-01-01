@@ -182,7 +182,7 @@ impl StudyScene {
         draw_small_drawers(renderer, DRAWERS_X - bg, DRAWERS_Y);
         // The sill is behind everything on the desk.
         self.base.draw_plants_where(ctx, renderer, PlantLayer::Background, |y| y == SILL_PLANT_Y);
-        draw_desk(renderer, DESK_X - bg, DESK_Y);
+        draw_desk(renderer, DESK_X - bg, DESK_Y, self.screen.lights());
         draw_monitor(renderer, MONITOR_X - bg, MONITOR_Y);
         let (sx, sy) = MONITOR_SCREEN_AT;
         self.screen.draw(renderer, MONITOR_X + sx - bg, MONITOR_Y + sy);

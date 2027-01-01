@@ -240,7 +240,7 @@ fn the_host_env_frame_still_reads_as_v0_23s() {
         station_damaged: false,
         telescope_owned: false,
         crystal_ball_owned: false,
-        litterbox_smelly: false,
+        litterbox_stage: 0,
         room: Some(SceneId::Kitchen),
         plants_hash: 9,
         holidays: None,

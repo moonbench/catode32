@@ -104,7 +104,7 @@ impl Behavior for PuzzledBehavior {
                 self.phase_timer = 0.0;
             }
             Phase::Thinking => {
-                let answered = mind::think(ctx) != Outcome::Thinking;
+                let answered = mind::think(ctx, dt) != Outcome::Thinking;
                 if self.phase_timer >= self.think_duration
                     || (answered && self.phase_timer >= MIN_THINK_SECS)
                 {

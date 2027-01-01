@@ -109,7 +109,7 @@ impl Behavior for InvestigatingBehavior {
     fn update(&mut self, ctx: &mut GameContext, character: &mut Character, dt: f32) -> BehaviorState {
         self.phase_timer += dt;
         if self.spinning && self.phase != Phase::Reacting && self.verdict.is_none() {
-            mind::think(ctx);
+            mind::think(ctx, dt);
             self.thought += dt;
             if self.thought >= self.patience {
                 self.verdict = Some(mind::settle(ctx));

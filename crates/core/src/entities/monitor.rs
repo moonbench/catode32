@@ -1,5 +1,6 @@
 //! The study's computer screen: off, lit and idle, or with lines of "text"
-//! (broken black lines) coming in in fits and starts and scrolling up.
+//! (broken black lines) coming in in fits and starts and scrolling up. Also
+//! the lights on the computer itself, which go by what the screen is doing.
 
 use embedded_graphics::prelude::{Point, Size};
 
@@ -36,6 +37,37 @@ pub enum Mode {
     Busy,
 }
 
+/// The computer's lights, left to right: power, disk and two for the network.
+pub const LIGHTS: usize = 4;
+
+/// What a light does: `Blink` has the seconds it stays on, then off.
+#[derive(Clone, Copy)]
+enum Light {
+    Dark,
+    Steady,
+    Blink((f32, f32), (f32, f32)),
+}
+
+const BLIP_SECS: (f32, f32) = (0.06, 0.15);
+/// Asleep, with just the power light slowly blinking.
+const OFF_LIGHTS: [Light; LIGHTS] =
+    [Light::Blink((1.0, 1.0), (2.0, 2.0)), Light::Dark, Light::Dark, Light::Dark];
+const IDLE_NET: Light = Light::Blink(BLIP_SECS, (0.7, 3.0));
+const IDLE_LIGHTS: [Light; LIGHTS] = [Light::Steady, Light::Blink(BLIP_SECS, (2.0, 7.0)), IDLE_NET, IDLE_NET];
+const BUSY_NET: Light = Light::Blink((0.08, 0.6), (0.08, 0.6));
+const BUSY_LIGHTS: [Light; LIGHTS] =
+    [Light::Steady, Light::Blink((0.05, 0.35), (0.05, 0.35)), BUSY_NET, BUSY_NET];
+
+impl Mode {
+    fn lights(self) -> &'static [Light; LIGHTS] {
+        match self {
+            Mode::Off => &OFF_LIGHTS,
+            Mode::Idle => &IDLE_LIGHTS,
+            Mode::Busy => &BUSY_LIGHTS,
+        }
+    }
+}
+
 /// What the screen is doing, settled for each half hour of the day where
 /// we are. Goes only by what a playdate's host shares (its pet seed, moon
 /// and clock), so its guest sees the same.
@@ -62,11 +94,22 @@ pub struct MonitorScreen {
     /// Columns of the last line that have come in.
     shown: u8,
     wait: f32,
+    /// Which of the computer's lights are on, and seconds until each changes.
+    lights: [bool; LIGHTS],
+    light_waits: [f32; LIGHTS],
 }
 
 impl MonitorScreen {
     pub const fn new() -> Self {
-        Self { mode: Mode::Off, rng: 1, lines: [0; LINES], shown: 0, wait: 0.0 }
+        Self {
+            mode: Mode::Off,
+            rng: 1,
+            lines: [0; LINES],
+            shown: 0,
+            wait: 0.0,
+            lights: [false; LIGHTS],
+            light_waits: [0.0; LIGHTS],
+        }
     }
 
     /// Start with whatever it's doing now, with a screenful of text already
@@ -82,6 +125,7 @@ impl MonitorScreen {
                 self.new_line();
             }
         }
+        self.reset_lights();
     }
 
     pub fn update(&mut self, ctx: &GameContext, dt: f32) {
@@ -90,7 +134,9 @@ impl MonitorScreen {
             self.mode = mode;
             self.lines = [0; LINES];
             self.shown = COLS;
+            self.reset_lights();
         }
+        self.update_lights(dt);
         if mode != Mode::Busy {
             return;
         }
@@ -113,6 +159,34 @@ impl MonitorScreen {
             BIT_SECS
         };
         self.wait = rand_range_f32(&mut self.rng, secs.0, secs.1);
+    }
+
+    /// Start the lights on what they do in this mode, the blinking ones off
+    /// and each partway to its next blink.
+    fn reset_lights(&mut self) {
+        for (i, light) in self.mode.lights().iter().enumerate() {
+            self.lights[i] = matches!(light, Light::Steady);
+            if let Light::Blink(_, off) = light {
+                self.light_waits[i] = rand_range_f32(&mut self.rng, 0.0, off.1);
+            }
+        }
+    }
+
+    fn update_lights(&mut self, dt: f32) {
+        for (i, light) in self.mode.lights().iter().enumerate() {
+            let Light::Blink(on, off) = light else { continue };
+            self.light_waits[i] -= dt;
+            if self.light_waits[i] <= 0.0 {
+                self.lights[i] = !self.lights[i];
+                let secs = if self.lights[i] { on } else { off };
+                self.light_waits[i] = rand_range_f32(&mut self.rng, secs.0, secs.1);
+            }
+        }
+    }
+
+    /// Which of the computer's lights are on, left to right.
+    pub fn lights(&self) -> [bool; LIGHTS] {
+        self.lights
     }
 
     /// Scroll up and make up the next line: words of one to six columns,

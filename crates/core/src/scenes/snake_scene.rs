@@ -27,6 +27,13 @@ const TOTAL_CELLS: usize = (GRID_W * GRID_H) as usize; // 512
 
 const SPEED: f32 = 6.0; // cells per second
 
+/// The body slides along the path of cells behind the head. Places on it
+/// are pixels back from the head; this is its front, just behind the head.
+const BODY_FRONT: i32 = CELL;
+/// This much of it is cut off a pixel clear of the head (round corners too).
+/// Further back, the head passes over it.
+const NECK: i32 = 3 * CELL;
+
 const MAX_DIRT: usize = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,6 +63,8 @@ pub struct SnakeScene {
     direction: (i8, i8),
     next_dir: (i8, i8),
     move_progress: f32,
+    /// Ate on the last step: the tail stays put for this one.
+    grew: bool,
     food: Option<(u8, u8)>,
     dirt: Vec<(u8, u8), MAX_DIRT>,
     score: i32,
@@ -73,6 +82,7 @@ impl SnakeScene {
             direction: (1, 0),
             next_dir: (1, 0),
             move_progress: 0.0,
+            grew: false,
             food: None,
             dirt: Vec::new(),
             score: 0,
@@ -152,6 +162,7 @@ impl SnakeScene {
         self.direction = (1, 0);
         self.next_dir = (1, 0);
         self.move_progress = 0.0;
+        self.grew = false;
         self.food = None;
         self.place_food(rng);
         self.score = 0;
@@ -178,25 +189,33 @@ impl SnakeScene {
         }
     }
 
+    /// The head arrives in the cell it was moving into, and only then turns.
     fn step(&mut self, rng: &mut u32) {
-        self.direction = self.next_dir;
         let (dx, dy) = self.direction;
+        self.direction = self.next_dir;
         let (hx, hy) = self.snake[0];
         let nx = (hx as i32 + dx as i32).rem_euclid(GRID_W) as u8;
         let ny = (hy as i32 + dy as i32).rem_euclid(GRID_H) as u8;
         let idx = ny as usize * GRID_W as usize + nx as usize;
 
-        if self.occupied[idx] != 0 {
+        // The tail has just left the last cell, so that one's free.
+        if self.occupied[idx] != 0 && self.snake.last() != Some(&(nx, ny)) {
             self.state = State::Lose;
             return;
         }
 
+        self.grew = self.food == Some((nx, ny));
+        if !self.grew {
+            if let Some((tx, ty)) = self.snake.pop() {
+                self.occupied[ty as usize * GRID_W as usize + tx as usize] = 0;
+            }
+        }
         if self.snake.insert(0, (nx, ny)).is_err() {
             return;
         }
         self.occupied[idx] = 1;
 
-        if matches!(self.food, Some((fx, fy)) if fx == nx && fy == ny) {
+        if self.grew {
             self.score += 1;
             if self.snake.len() == TOTAL_CELLS {
                 self.state = State::Win;
@@ -204,9 +223,6 @@ impl SnakeScene {
                 return;
             }
             self.place_food(rng);
-        } else if let Some(&(tx, ty)) = self.snake.last() {
-            self.occupied[ty as usize * GRID_W as usize + tx as usize] = 0;
-            self.snake.pop();
         }
     }
 
@@ -214,10 +230,64 @@ impl SnakeScene {
         rewards((self.session_score + self.score) as i32).apply(ctx);
     }
 
-    fn draw_head(&self, renderer: &mut Renderer) {
+    /// Pixels the head has moved on from its cell.
+    fn head_px(&self) -> i32 {
+        (self.move_progress * CELL as f32) as i32
+    }
+
+    /// Top left of the cell-sized piece of body `back` pixels behind the
+    /// head, and whether it's going sideways there. At least `head_px` back.
+    fn body_at(&self, back: i32) -> (Point, bool) {
+        let along = back - self.head_px();
+        let last = self.snake.len() - 1;
+        let i = ((along / CELL) as usize).min(last);
+        let px = along % CELL;
+        // Between two cells, or in one and about to go on to the next.
+        let (from, to) = if px > 0 { (i, (i + 1).min(last)) } else { (i.max(1) - 1, i.max(1)) };
+        let ((ax, ay), (bx, by)) = (self.snake[from], self.snake[to]);
+        // One cell from `from` to `to`, maybe across the edge.
+        let unit = |a: u8, b: u8, size: i32| match (b as i32 - a as i32).rem_euclid(size) {
+            0 => 0,
+            1 => 1,
+            _ => -1,
+        };
+        let (dx, dy) = (unit(ax, bx, GRID_W), unit(ay, by, GRID_H));
+        let (cx, cy) = self.snake[i];
+        (Point::new(cx as i32 * CELL + dx * px, cy as i32 * CELL + dy * px), dx != 0)
+    }
+
+    /// The pieces of body from `from` up to `to` pixels behind the head,
+    /// narrowing to the tail at its end.
+    fn draw_body(&self, renderer: &mut Renderer, from: i32, to: i32) {
+        if self.snake.len() < 2 {
+            return;
+        }
+        // The end of the tail keeps its distance, except when growing.
+        let cells = self.snake.len() as i32 - 1;
+        let end = if self.grew { (cells - 1) * CELL + self.head_px() } else { cells * CELL };
+        let mut piece = |back: i32| {
+            if (from..to).contains(&back) && back <= end - CELL {
+                let (at, _) = self.body_at(back);
+                each_wrapped(at, CELL, CELL, |p| renderer.draw_rect(p, Size::new(CELL as u32, CELL as u32), true));
+            }
+        };
+        piece(BODY_FRONT);
+        for i in 1..=cells {
+            piece(i * CELL + self.head_px());
+        }
+        piece(end - CELL);
+        if (from..to).contains(&end) {
+            let (at, sideways) = self.body_at(end);
+            let (at, w, h) = if sideways { (at + Point::new(0, 1), CELL, 2) } else { (at + Point::new(1, 0), 2, CELL) };
+            each_wrapped(at, w, h, |p| renderer.draw_rect(p, Size::new(w as u32, h as u32), true));
+        }
+    }
+
+    /// The head and the body behind it.
+    fn draw_cat(&self, renderer: &mut Renderer) {
         let (hx, hy) = self.snake[0];
         let (dx, dy) = self.direction;
-        let prog = (self.move_progress * CELL as f32) as i32;
+        let prog = self.head_px();
 
         // Per-direction head draw params.
         // (data, w, h, mirror_h, mirror_v, ox, oy)
@@ -227,22 +297,30 @@ impl SnakeScene {
             (1, 0)  => (CAT_THIN_RIGHT, 8, 6, false, false, -2, -1), // right
             _       => (CAT_THIN_RIGHT, 8, 6, true,  false, -2, -1), // left
         };
-
-        let px = hx as i32 * CELL + dx as i32 * prog + ox;
-        let py = hy as i32 * CELL + dy as i32 * prog + oy;
-
-        renderer.draw_sprite_raw(
-            data,
-            w,
-            h,
-            Point::new(px, py),
-            SpriteOpts {
-                transparent: true,
-                mirror_h: mh,
-                mirror_v: mv,
-                ..Default::default()
-            },
+        let at = Point::new(
+            hx as i32 * CELL + dx as i32 * prog + ox,
+            hy as i32 * CELL + dy as i32 * prog + oy,
         );
+
+        self.draw_body(renderer, 0, NECK);
+        let (gap_w, gap_h) = (w as i32 + 2, h as i32 + 2);
+        each_wrapped(at - Point::new(1, 1), gap_w, gap_h, |p| {
+            renderer.fill_rect_off(p, Size::new(gap_w as u32, gap_h as u32));
+        });
+        self.draw_body(renderer, NECK, i32::MAX);
+        self.draw_food(renderer);
+        let opts = SpriteOpts { transparent: true, mirror_h: mh, mirror_v: mv, ..Default::default() };
+        each_wrapped(at, w as i32, h as i32, |p| renderer.draw_sprite_raw(data, w, h, p, opts));
+    }
+
+    fn draw_food(&self, renderer: &mut Renderer) {
+        if let Some((fx, fy)) = self.food {
+            renderer.draw_sprite(
+                &SPOT,
+                Point::new(fx as i32 * CELL, fy as i32 * CELL),
+                SpriteOpts { transparent: true, ..Default::default() },
+            );
+        }
     }
 
     fn open_menu(&mut self) {
@@ -370,63 +448,22 @@ impl Scene for SnakeScene {
             );
         }
 
-        // Food.
-        if let Some((fx, fy)) = self.food {
-            renderer.draw_sprite(
-                &SPOT,
-                Point::new(fx as i32 * CELL, fy as i32 * CELL),
-                SpriteOpts { transparent: true, ..Default::default() },
-            );
-        }
-
-        // Body segments (between head and tail).
-        let slen = self.snake.len();
-        if slen >= 2 {
-            for i in 1..slen - 1 {
-                let (gx, gy) = self.snake[i];
-                renderer.draw_rect(
-                    Point::new(gx as i32 * CELL, gy as i32 * CELL),
-                    Size::new(CELL as u32, CELL as u32),
-                    true,
-                );
-            }
-        }
-
-        // Tail: 4x2 (horizontal) or 2x4 (vertical), oriented toward prev segment.
-        if slen > 1 {
-            let (tx, ty) = self.snake[slen - 1];
-            let (px, py) = self.snake[slen - 2];
-            let mut tdx = px as i32 - tx as i32;
-            let mut tdy = py as i32 - ty as i32;
-            if tdx > 1 {
-                tdx = -1;
-            } else if tdx < -1 {
-                tdx = 1;
-            }
-            if tdy > 1 {
-                tdy = -1;
-            } else if tdy < -1 {
-                tdy = 1;
-            }
-            if tdx != 0 {
-                renderer.draw_rect(
-                    Point::new(tx as i32 * CELL, ty as i32 * CELL + 1),
-                    Size::new(CELL as u32, 2),
-                    true,
-                );
-            } else {
-                let _ = tdy;
-                renderer.draw_rect(
-                    Point::new(tx as i32 * CELL + 1, ty as i32 * CELL),
-                    Size::new(2, CELL as u32),
-                    true,
-                );
-            }
-        }
-
-        // Head with sub-cell interpolation.
         if !self.snake.is_empty() {
-            self.draw_head(renderer);
+            self.draw_cat(renderer);
+        }
+    }
+}
+
+/// Draw something `w` by `h` with its top left at `at`, and again wherever it
+/// sticks out past an edge of the screen and comes in at the opposite one.
+fn each_wrapped(at: Point, w: i32, h: i32, mut draw: impl FnMut(Point)) {
+    const SCREEN: (i32, i32) = (GRID_W * CELL, GRID_H * CELL);
+    for dx in [-SCREEN.0, 0, SCREEN.0] {
+        for dy in [-SCREEN.1, 0, SCREEN.1] {
+            let p = at + Point::new(dx, dy);
+            if p.x < SCREEN.0 && p.y < SCREEN.1 && p.x + w > 0 && p.y + h > 0 {
+                draw(p);
+            }
         }
     }
 }

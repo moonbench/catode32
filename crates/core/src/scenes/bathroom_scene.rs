@@ -2,6 +2,8 @@
 //! the cat's litterbox at the far right (see [`crate::litterbox`]).
 
 use embedded_graphics::prelude::{Point, Size};
+#[cfg(not(feature = "desktop"))]
+use micromath::F32Ext;
 
 use crate::{
     assets::{
@@ -11,6 +13,7 @@ use crate::{
         },
         effects::SWEAT,
         furniture::{draw_cat_portrait, BASKET, FAUCET, FRIDGE_PHOTO},
+        icons::{EXCLAIM, EXCLAIM_H, EXCLAIM_W},
         items::BOX_SMALL_1,
     },
     behavior::BehaviorId,
@@ -20,12 +23,13 @@ use crate::{
     environment::Layer,
     gardening_ui::PlantSurface,
     input::Buttons,
+    litterbox::FULL_STAGE,
     location_scene::{draw_window_cutout_no_sill, LocationScene},
     plant_system::PlantLayer,
     render::{Renderer, Sprite, SpriteOpts},
     scene::{Scene, SceneId},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
-    visit_world::shown_litterbox_smelly,
+    visit_world::shown_litterbox_stage,
 };
 
 const PLANT_SURFACES: &[PlantSurface] = &[
@@ -100,11 +104,16 @@ const GLINTS: [(i32, i32, i32); 5] = [(6, 1, 3), (8, 4, 4), (38, 1, 8), (42, 3, 
 /// Glints drift around a loop a bit wider than the glass.
 const GLINT_LOOP: i32 = 56;
 
-/// Wavy lines over a smelly litterbox: x from its left edge, height above
-/// it, and how many frames ahead each is.
-const STINK: [(i32, i32, usize); 3] = [(5, 9, 0), (20, 13, 2), (35, 9, 4)];
+/// Wavy lines over a used litterbox, for none up to three of them: x from
+/// its left edge, height above it, and how many frames ahead each is.
+const STINK: [&[(i32, i32, usize)]; 4] =
+    [&[], &[(20, 9, 2)], &[(10, 9, 0), (30, 9, 4)], &[(5, 9, 0), (20, 13, 2), (35, 9, 4)]];
 /// The same speed as over a sick cat.
 const STINK_FPS: f32 = 2.0;
+/// The `!` over a full one: its foot's height above the litterbox, clear of
+/// the lines, and how far it bounces up from there.
+const FULL_EXCLAIM_UP: i32 = 15;
+const FULL_EXCLAIM_BOUNCE: f32 = 4.0;
 
 pub struct BathroomScene {
     base: LocationScene,
@@ -201,12 +210,25 @@ impl BathroomScene {
 
     fn draw_stink(&self, ctx: &GameContext, renderer: &mut Renderer) {
         let x = LITTERBOX_X - self.base.environment.camera_offset(Layer::Foreground);
-        if shown_litterbox_smelly(ctx) {
-            for (dx, up, ahead) in STINK {
-                let frame = (self.stink_t as usize + ahead) % SWEAT.frames.len();
-                let opts = SpriteOpts { frame, ..SpriteOpts::default() };
-                renderer.draw_sprite(&SWEAT, Point::new(x + dx, LITTERBOX_Y - up), opts);
+        let stage = shown_litterbox_stage(ctx);
+        for &(dx, up, ahead) in STINK[(stage as usize).min(STINK.len() - 1)] {
+            let frame = (self.stink_t as usize + ahead) % SWEAT.frames.len();
+            let opts = SpriteOpts { frame, ..SpriteOpts::default() };
+            renderer.draw_sprite(&SWEAT, Point::new(x + dx, LITTERBOX_Y - up), opts);
+        }
+        if stage >= FULL_STAGE {
+            // A bounce every two frames of the lines, which loop after six.
+            let hop = (self.stink_t * core::f32::consts::FRAC_PI_2).sin().abs() * FULL_EXCLAIM_BOUNCE;
+            let at = Point::new(
+                x + (LITTERBOX.width as i32 - EXCLAIM_W as i32) / 2,
+                LITTERBOX_Y - FULL_EXCLAIM_UP - EXCLAIM_H as i32 - hop as i32,
+            );
+            // Blacked out all round, to stand out from the cupboard.
+            let mask = SpriteOpts { transparent_color: true, invert: true, ..SpriteOpts::default() };
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                renderer.draw_sprite_raw(EXCLAIM, EXCLAIM_W, EXCLAIM_H, at + Point::new(dx, dy), mask);
             }
+            renderer.draw_sprite_raw(EXCLAIM, EXCLAIM_W, EXCLAIM_H, at, SpriteOpts::default());
         }
     }
 }

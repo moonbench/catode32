@@ -34,12 +34,15 @@
 //!
 //! The work is spread over frames: a few hundred search nodes or a few
 //! dozen hashes per update. It only happens with the screen on (and never
-//! in the balance simulator, `sim_hooks::set_mind_stub`); otherwise the
-//! problem is settled with a roll on intelligence, as if it were thought
-//! through out of sight.
+//! in the balance simulator, `sim_hooks::set_mind_stub`). Time spent
+//! thinking out of sight is only counted, then settled with a roll at the
+//! odds the real work would have had ([`odds`]), so a cat does as well
+//! with the screen off as on.
 
 use core::fmt;
 
+#[cfg(not(feature = "desktop"))]
+use micromath::F32Ext;
 use sha2::{Digest, Sha256};
 
 use super::moments::{self, Kind as MomentKind};
@@ -48,17 +51,23 @@ use crate::scenes::sudokat_scene::{self as sudoku, Grid, Masks, CELLS, N};
 
 /// Difficulty levels, 0 (easiest) to 5. Skill tops out at 4, so level 5
 /// only ever comes as a stretch.
+///
+/// The ladder climbs more slowly than the cat's pace and methods improve, so
+/// a cleverer cat gets harder problems and still works more of them out.
+/// After changing the slide or sudoku levels, the pace or the methods,
+/// measure [`SLIDE_ODDS`] and [`SUDOKU_ODDS`] again.
 pub const LEVELS: usize = 6;
 /// Random moves that scramble the sliding puzzle, by level. Past about 50
 /// the board is as good as shuffled.
-const SLIDE_SCRAMBLE: [u8; LEVELS] = [15, 16, 30, 36, 50, 200];
+const SLIDE_SCRAMBLE: [u8; LEVELS] = [16, 17, 26, 28, 30, 40];
 /// Blank cells on the sudoku board, by level. Around 55 blanks a naked
 /// single is there only about half the time; hidden singles last longer.
-const SUDOKU_BLANKS: [u8; LEVELS] = [54, 55, 60, 61, 62, 64];
+const SUDOKU_BLANKS: [u8; LEVELS] = [55, 55, 60, 60, 60, 62];
 /// How hard the hash is, by level: a hash counts when its leading bits
 /// (against the goal's pattern) fall in the lowest 1/D of the range, so
-/// about D tries on average, like a proof-of-work target.
-const HASH_DIFFICULTY: [u32; LEVELS] = [2400, 3000, 3600, 4200, 4800, 10_000];
+/// about D tries on average, like a proof-of-work target. Only a top cat's
+/// stretch is harder: otherwise cats differ here by pace alone.
+const HASH_DIFFICULTY: [u32; LEVELS] = [3600, 3600, 3600, 3600, 3600, 5000];
 
 /// Work per update at average skill, at 12 frames a second. Each is well
 /// under a millisecond on device. A cat thinks at `(2 + skill) / 4` of
@@ -66,6 +75,33 @@ const HASH_DIFFICULTY: [u32; LEVELS] = [2400, 3000, 3600, 4200, 4800, 10_000];
 const SLIDE_NODES_PER_STEP: u32 = 60;
 const SUDOKU_LOOKS_PER_STEP: u32 = 2;
 const HASHES_PER_STEP: u32 = 32;
+
+/// Seconds of thinking in one update with the screen on.
+const STEP_SECS: f32 = 1.0 / 12.0;
+
+/// Seconds of thinking that the measured odds below are for.
+const ODDS_SECS: [f32; 4] = [3.0, 6.0, 12.0, 24.0];
+/// Percent of problems worked out within each of [`ODDS_SECS`], by skill,
+/// then by level (one below the skill, at it, one above).
+type Odds = [[[u8; ODDS_SECS.len()]; 3]; 5];
+/// Measured from the real solvers. To measure again:
+/// `cargo test -p catode32-core --features desktop,lang-en --target
+/// x86_64-unknown-linux-gnu --release --lib measure_odds -- --ignored
+/// --nocapture`
+const SLIDE_ODDS: Odds = [
+    [[13, 23, 40, 90], [13, 23, 41, 91], [12, 19, 32, 51]],
+    [[18, 32, 69, 100], [17, 26, 41, 84], [6, 10, 16, 25]],
+    [[94, 100, 100, 100], [49, 68, 84, 96], [45, 64, 81, 93]],
+    [[56, 73, 89, 97], [52, 70, 86, 96], [49, 67, 85, 95]],
+    [[57, 74, 89, 97], [54, 72, 88, 97], [45, 64, 81, 93]],
+];
+const SUDOKU_ODDS: Odds = [
+    [[27, 47, 50, 50], [26, 46, 50, 50], [27, 47, 51, 51]],
+    [[27, 49, 52, 52], [27, 47, 51, 51], [6, 13, 14, 14]],
+    [[47, 91, 99, 99], [14, 59, 82, 83], [13, 58, 82, 83]],
+    [[14, 58, 81, 81], [13, 58, 82, 82], [14, 58, 82, 84]],
+    [[38, 76, 83, 83], [37, 76, 81, 81], [24, 60, 68, 68]],
+];
 
 /// Work per update for a cat of `skill`, from a `base` at average skill.
 fn pace(base: u32, skill: u8) -> u32 {
@@ -127,7 +163,7 @@ pub struct Mind {
     pub best: Record,
     /// Best hash ever for each pattern. Saved.
     pub trophies: [Record; PATTERNS],
-    /// Problems really worked out, and how many were stretches. Saved.
+    /// Problems worked out, and how many were stretches. Saved.
     pub solved: u16,
     pub stretches: u16,
     /// What it's thinking about right now (RAM only).
@@ -173,6 +209,10 @@ struct Problem {
     work: Option<Work>,
     /// Whether any real work went in.
     ran: bool,
+    /// Seconds really worked on it, and seconds thought about it out of
+    /// sight.
+    worked: f32,
+    unseen: f32,
     /// Worked out (`Some(true)`) or given up on (`Some(false)`).
     done: Option<bool>,
 }
@@ -211,7 +251,7 @@ pub fn begin(ctx: &mut GameContext) {
         1 => ProblemKind::Sudoku,
         _ => ProblemKind::Hash,
     };
-    let p = Problem { kind, level, stretch, work: None, ran: false, done: None };
+    let p = Problem { kind, level, stretch, work: None, ran: false, worked: 0.0, unseen: 0.0, done: None };
     log!(Mind, "thinking about a problem: {}", p);
     ctx.spirit.mind.problem = Some(p);
 }
@@ -226,13 +266,17 @@ fn real(ctx: &GameContext) -> bool {
     !ctx.screen_dark
 }
 
-/// Think for one update. Returns whether it has been worked out yet.
-pub fn think(ctx: &mut GameContext) -> Outcome {
+/// Think for one update of `dt` seconds. Returns whether it has been worked
+/// out yet; out of sight that waits for [`settle`].
+pub fn think(ctx: &mut GameContext, dt: f32) -> Outcome {
     let Some(mut p) = ctx.spirit.mind.problem.take() else {
         return Outcome::Thinking;
     };
-    if p.done.is_none() && real(ctx) {
+    if p.done.is_none() && !real(ctx) {
+        p.unseen += dt;
+    } else if p.done.is_none() {
         p.ran = true;
+        p.worked += STEP_SECS;
         let skill = skill(ctx);
         let work = p.work.get_or_insert_with(|| build(ctx, p.kind, p.level, skill));
         p.done = match work {
@@ -253,34 +297,59 @@ pub fn think(ctx: &mut GameContext) -> Outcome {
     out
 }
 
-/// Time's up: did it work it out? A problem no real work went into (the
-/// screen was off) is settled with a roll on intelligence.
+/// The chance that a cat of `skill` works out a problem within `secs`.
+fn odds(kind: ProblemKind, level: u8, skill: u8, secs: f32) -> f32 {
+    let table = match kind {
+        ProblemKind::Hash => {
+            let tries = secs / STEP_SECS * pace(HASHES_PER_STEP, skill) as f32;
+            let difficulty = HASH_DIFFICULTY[(level as usize).min(LEVELS - 1)];
+            return 1.0 - (-tries / difficulty as f32).exp();
+        }
+        ProblemKind::Slide => &SLIDE_ODDS,
+        ProblemKind::Sudoku => &SUDOKU_ODDS,
+    };
+    let row = &table[skill.min(4) as usize][(level + 1).saturating_sub(skill).min(2) as usize];
+    let (mut t0, mut p0) = (0.0, 0.0);
+    for (&t1, &p1) in ODDS_SECS.iter().zip(row) {
+        let p1 = p1 as f32 / 100.0;
+        if secs < t1 {
+            return p0 + (p1 - p0) * (secs - t0) / (t1 - t0);
+        }
+        (t0, p0) = (t1, p1);
+    }
+    p0
+}
+
+/// Time's up: did it work it out? Any time it spent thinking out of sight
+/// is settled with a roll, at the odds of working it out in that time given
+/// that it hadn't by then.
 pub fn settle(ctx: &mut GameContext) -> bool {
     let Some(p) = ctx.spirit.mind.problem.take() else {
-        return crate::behaviors::common::works_it_out(ctx);
+        return false;
     };
-    let solved = match p.done {
-        Some(done) => done,
-        None if p.ran => false,
-        None => crate::behaviors::common::works_it_out(ctx),
+    let rolled = p.done.is_none() && p.unseen > 0.0;
+    let solved = if rolled {
+        let skill = skill(ctx);
+        let before = odds(p.kind, p.level, skill, p.worked);
+        let by_now = odds(p.kind, p.level, skill, p.worked + p.unseen);
+        let chance = (by_now - before) / (1.0 - before).max(0.01);
+        crate::rand::rand_bool(&mut ctx.rng, chance)
+    } else {
+        p.done == Some(true)
     };
     log!(
         Mind, "{}: {}{}",
         p,
         if solved { "worked it out" } else { "stumped" },
         // Settled with a roll, not by really working on it.
-        if p.ran { "" } else { " (out of sight)" }
+        if rolled { " (out of sight)" } else { "" }
     );
-    if p.ran {
-        let mind = &mut ctx.spirit.mind;
-        mind.last = Some((p.kind, p.level, solved));
-        if solved {
-            mind.solved = mind.solved.saturating_add(1);
-            if p.stretch {
-                mind.stretches = mind.stretches.saturating_add(1);
-            }
-        }
-        if solved && p.stretch {
+    let mind = &mut ctx.spirit.mind;
+    mind.last = Some((p.kind, p.level, solved));
+    if solved {
+        mind.solved = mind.solved.saturating_add(1);
+        if p.stretch {
+            mind.stretches = mind.stretches.saturating_add(1);
             moments::happened(ctx, MomentKind::Eureka, 0.45 + 0.05 * p.level as f32);
         }
     }
@@ -601,5 +670,113 @@ mod tests {
         h[0] = 0b0001_0000;
         assert_eq!(matching_bits(&h, 4), 3);
     }
-}
 
+    fn thinker(intelligence: f32, seed: u32) -> GameContext {
+        let mut ctx = GameContext::new(crate::led::Led::new());
+        ctx.intelligence = intelligence;
+        ctx.rng = seed;
+        ctx
+    }
+
+    #[test]
+    fn a_problem_begun_on_screen_can_be_solved_in_the_dark() {
+        let mut ctx = thinker(90.0, 7);
+        let mut solved = 0;
+        for _ in 0..100 {
+            // Unsolved when the screen goes off.
+            begin(&mut ctx);
+            if think(&mut ctx, STEP_SECS) != Outcome::Thinking {
+                continue;
+            }
+            ctx.screen_dark = true;
+            for _ in 0..24 {
+                think(&mut ctx, 0.5);
+            }
+            ctx.screen_dark = false;
+            solved += settle(&mut ctx) as u16;
+        }
+        assert!(solved > 0);
+        assert!(ctx.spirit.mind.solved >= solved);
+    }
+
+    /// Prints [`SLIDE_ODDS`] and [`SUDOKU_ODDS`], ready to paste, then how
+    /// often a puzzled cat works it out with the screen on and off.
+    #[test]
+    #[ignore = "opt-in measurement; see `SLIDE_ODDS` for the command"]
+    fn measure_odds() {
+        use std::{string::String, thread, vec::Vec};
+        crate::sim_hooks::set_log_quiet(true);
+        const SAMPLES: u32 = 2000;
+
+        let row = |kind: ProblemKind, skill: u8, rel: u8| {
+            let level = (skill + rel).saturating_sub(1);
+            let mut by = [0u32; ODDS_SECS.len()];
+            let mut ctx = thinker(0.0, 1 + skill as u32 * 3 + rel as u32);
+            for _ in 0..SAMPLES {
+                let mut work = build(&mut ctx, kind, level, skill);
+                let limit = (ODDS_SECS[ODDS_SECS.len() - 1] / STEP_SECS).round() as u32;
+                let found = (1..=limit).find_map(|step| {
+                    let done = match &mut work {
+                        Work::Slide(s) => (0..pace(SLIDE_NODES_PER_STEP, skill)).find_map(|_| s.step()),
+                        Work::Sudoku(s) => (0..pace(SUDOKU_LOOKS_PER_STEP, skill)).find_map(|_| s.step()),
+                        Work::Hash { .. } => unreachable!(),
+                    };
+                    done.map(|ok| (ok, step))
+                });
+                if let Some((true, step)) = found {
+                    for (n, &secs) in by.iter_mut().zip(&ODDS_SECS) {
+                        *n += (step as f32 * STEP_SECS <= secs + 0.01) as u32;
+                    }
+                }
+            }
+            by.map(|n| (n * 100 + SAMPLES / 2) / SAMPLES)
+        };
+        let rate = |skill: u8, focus: f32, dark: bool| {
+            let mut ctx = thinker(skill as f32 * 20.0 + 10.0, 99 + skill as u32);
+            ctx.focus = focus;
+            let mut solved = 0;
+            for _ in 0..SAMPLES {
+                let secs = crate::behaviors::common::puzzle_patience(&mut ctx);
+                let dt = if dark { 0.5 } else { STEP_SECS };
+                begin(&mut ctx);
+                ctx.screen_dark = dark;
+                let mut t = 0.0;
+                while t < secs && think(&mut ctx, dt) == Outcome::Thinking {
+                    t += dt;
+                }
+                ctx.screen_dark = false;
+                solved += settle(&mut ctx) as u32;
+            }
+            solved as f32 * 100.0 / SAMPLES as f32
+        };
+
+        thread::scope(|s| {
+            let (row, rate) = (&row, &rate);
+            let tables = [("SLIDE", ProblemKind::Slide), ("SUDOKU", ProblemKind::Sudoku)].map(|(name, kind)| {
+                let rows: Vec<_> = (0..5u8)
+                    .map(|skill| s.spawn(move || [0, 1, 2].map(|rel| row(kind, skill, rel))))
+                    .collect();
+                (name, rows)
+            });
+            for (name, rows) in tables {
+                std::println!("const {name}_ODDS: Odds = [");
+                for r in rows {
+                    std::println!("    {:?},", r.join().unwrap());
+                }
+                std::println!("];");
+            }
+            std::println!("Worked out, screen on/off, by intelligence 10, 30, 50, 70, 90:");
+            for focus in [30.0, 50.0, 80.0] {
+                let cells: Vec<_> = (0..5u8)
+                    .map(|skill| s.spawn(move || (rate(skill, focus, false), rate(skill, focus, true))))
+                    .collect();
+                let line: String = cells
+                    .into_iter()
+                    .map(|c| c.join().unwrap())
+                    .map(|(on, off)| std::format!("  {on:.0}/{off:.0}"))
+                    .collect();
+                std::println!("focus {focus}:{line}");
+            }
+        });
+    }
+}
