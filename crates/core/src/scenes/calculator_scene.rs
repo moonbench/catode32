@@ -17,7 +17,7 @@ use crate::{
     calc::{Calculator, Key, MAX_EXPR},
     context::GameContext,
     input::{Button, Buttons},
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
     scenes::tool,
     t,
@@ -34,7 +34,6 @@ const KEY_H: i32 = 10;
 const PAD_X: i32 = 1;
 const PAD_Y: i32 = 22;
 
-const CHAR_W: i32 = 6;
 const RIGHT_X: i32 = 126;
 /// Characters of expression that fit in the 6x10 font.
 const EXPR_VISIBLE: usize = 21;

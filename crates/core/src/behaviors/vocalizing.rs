@@ -148,8 +148,6 @@ impl Behavior for VocalizingBehavior {
         self.phase = Phase::WindingUp;
         self.phase_timer = 0.0;
         self.windup_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 2.0);
-        // Python __init__ sets vocalize_duration = uniform(6, 24) but start()
-        // overrides with randint(6, 15). Runtime value is the override.
         self.vocalize_duration = rand::rand_range_u32(&mut ctx.rng, 6, 15) as f32;
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 3.0);
         self.pose_id = PoseId::SittingForwardNeutral;
@@ -263,7 +261,6 @@ fn pick_icon(ctx: &GameContext) -> &'static str {
         "exclaim"
     }
 }
-
 
 fn log_reason(ctx: &GameContext, icon: &'static str) {
     match icon {

@@ -36,7 +36,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::rand_range_u32,
-    render::Renderer,
+    render::{Renderer, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     scenes::minigame,
     ui::menu::{Menu, MenuItem, MenuResult},
@@ -96,7 +96,6 @@ const GRID_Y: i32 = 7;
 /// Left edge of the hint panel beside your yard while hiding.
 const PANEL_X: i32 = 64;
 /// FONT_4X6 advance.
-const SMALL_CHAR_W: i32 = 4;
 
 // What the seeker knows about a cell.
 const UNKNOWN: u8 = 0;

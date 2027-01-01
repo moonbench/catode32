@@ -19,6 +19,7 @@ use crate::t;
 use crate::{
     context::{FlashlightPrefs, GameContext},
     input::{Button, Buttons},
+    led::scale_rgb,
     render::Renderer,
     scene::{Scene, SceneId},
     scenes::tool,
@@ -123,11 +124,6 @@ fn sos_lit(t: f32) -> bool {
     false
 }
 
-fn scale((r, g, b): (u8, u8, u8), level: u8) -> (u8, u8, u8) {
-    let s = |c: u8| ((c as u16 * level as u16 + 127) / 255) as u8;
-    (s(r), s(g), s(b))
-}
-
 /// Fully saturated colour at `hue` in 0..1.
 fn wheel(hue: f32) -> (u8, u8, u8) {
     let h = (hue - (hue as i32) as f32) * 6.0;
@@ -209,7 +205,7 @@ impl FlashlightScene {
             // Exactly what the sliders say.
             Mode::Rgb => return Some((self.rgb[0], self.rgb[1], self.rgb[2])),
         };
-        preset.map(|c| scale(c, level))
+        preset.map(|c| scale_rgb(c, level))
     }
 
     fn apply(&mut self, ctx: &mut GameContext) {
@@ -276,8 +272,8 @@ impl FlashlightScene {
         } else {
             r.draw_text(label, Point::new(x, 1));
         }
-        draw_arrow(r, 4, 5, -1);
-        draw_arrow(r, 123, 5, 1);
+        tool::draw_arrow(r, 4, 5, -1);
+        tool::draw_arrow(r, 123, 5, 1);
     }
 
     fn draw_sliders(&self, r: &mut Renderer) {
@@ -408,13 +404,5 @@ impl Scene for FlashlightScene {
             let y = 62 - h;
             r.draw_rect(Point::new(x, y), Size::new(seg_w as u32 - 2, h as u32), i <= self.level as i32);
         }
-    }
-}
-
-/// 4px-tall triangle pointing left (`dir` = -1) or right (`dir` = 1), tip at x.
-fn draw_arrow(r: &mut Renderer, tip_x: i32, cy: i32, dir: i32) {
-    for k in 0..4 {
-        let x = tip_x - dir * k;
-        r.draw_line(Point::new(x, cy - k), Point::new(x, cy + k));
     }
 }

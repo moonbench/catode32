@@ -18,7 +18,7 @@ use crate::{
     entities::character::Character,
     input::{Button, Buttons},
     rand::rand_range_u32,
-    render::Renderer,
+    render::{Renderer, CHAR_W},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -33,7 +33,6 @@ enum EightBallAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<EightBallAction>] = &[tool::exit_item(EightBallAction::Exit)];
-
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Mood {
@@ -88,7 +87,6 @@ const PROMPT_CHARS: usize = 9;
 const WIN_A: i32 = 61;
 const WIN_B: i32 = 31;
 const LINE_H: i32 = 10;
-const CHAR_W: i32 = 6;
 /// Line widths that stay inside the ellipse: two wide lines near the
 /// middle, or up to four narrower ones.
 const WIDE_CHARS: usize = 18;

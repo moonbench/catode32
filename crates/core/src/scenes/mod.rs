@@ -7,7 +7,9 @@ pub mod breathe_scene;
 pub mod calculator_scene;
 pub mod converter_scene;
 pub mod cattree_scene;
+pub mod climb_sky;
 pub mod credits_scene;
+pub mod gauge;
 #[cfg(debug_menu)]
 pub mod debug_behaviors_scene;
 #[cfg(debug_menu)]

@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use crate::{
     character::{AccessoryView, CharBody, CharHead, CharPart, Mount, NeckFit, Play, Pose},
     render::Sprite,

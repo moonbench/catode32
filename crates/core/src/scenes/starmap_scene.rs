@@ -40,7 +40,7 @@ use crate::{
     i18n::substitute,
     input::{Button, Buttons},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     scenes::treehouse_scene::telescope_camera_x,
     sky::{
@@ -55,7 +55,6 @@ use crate::{
     weather_system::WeatherSystem,
     ui::{
         dither,
-        wrap::SMALL_CHAR_W,
     },
 };
 
@@ -109,7 +108,6 @@ const PICK_Y: i32 = 11;
 const PICK_H: u32 = 41;
 const FOOTER_Y: i32 = 54;
 /// Width of the big font's letters.
-const CHAR_W: i32 = 6;
 
 /// The moon's phases by name, in `moon_phase_for_day`'s order.
 const PHASE_NAMES: [&str; 8] = [

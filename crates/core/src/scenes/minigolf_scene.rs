@@ -19,8 +19,9 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
-use crate::scenes::minigame;
+use crate::scenes::{gauge, minigame};
 use crate::{
+    board::{DISPLAY_H, DISPLAY_W},
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_u32},
@@ -30,9 +31,6 @@ use crate::{
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
 };
-
-const SCREEN_W: i32 = 128;
-const SCREEN_H: i32 = 64;
 
 const CELL: i32 = 16;
 /// Generation grid. Greens are cropped to what the turtle used.
@@ -85,7 +83,6 @@ const STOP_TIME: f32 = 0.3;
 /// Distance a comfortable putt covers, for estimating par.
 const SHOT_REACH: i32 = 160;
 
-const POWER_PERIOD: f32 = 1.4;
 const AIM_TAP: f32 = 3.0 * PI / 180.0;
 const AIM_RATE: f32 = 90.0 * PI / 180.0;
 const AIM_HOLD_DELAY: f32 = 0.25;
@@ -330,7 +327,7 @@ fn gen_layout(rng: &mut u32) -> Option<Layout> {
     }
     let (x0, y0, x1, y1) = bbox(&lay);
     // A green should need scrolling to see all of it.
-    if (x1 - x0 + 1) * CELL <= SCREEN_W && (y1 - y0 + 1) * CELL <= SCREEN_H {
+    if (x1 - x0 + 1) * CELL <= DISPLAY_W && (y1 - y0 + 1) * CELL <= DISPLAY_H {
         return None;
     }
     Some(lay)
@@ -1085,11 +1082,6 @@ fn roll(g: &Green, b: &mut Ball, still: &mut f32, dt: f32) -> Roll {
     Roll::Moving
 }
 
-/// Gauge reading, 0..1, swinging smoothly up and down.
-fn gauge(phase: f32) -> f32 {
-    (1.0 - phase.cos()) / 2.0
-}
-
 // ---------------------------------------------------------------------------
 
 pub struct MiniGolfScene {
@@ -1219,8 +1211,8 @@ impl MiniGolfScene {
             clamp_cam(want.clamp(b - screen as f32 + margin, b - margin), world, screen)
         };
         let g = &self.green;
-        let tx = fit(self.ball.x, g.hole.0, SCREEN_W, CAM_LEFT, g.world_w());
-        let ty = fit(self.ball.y, g.hole.1, SCREEN_H, CAM_TOP, g.world_h());
+        let tx = fit(self.ball.x, g.hole.0, DISPLAY_W, CAM_LEFT, g.world_w());
+        let ty = fit(self.ball.y, g.hole.1, DISPLAY_H, CAM_TOP, g.world_h());
         let k = (CAM_PAN * dt).min(1.0);
         self.cam_x += (tx - self.cam_x) * k;
         self.cam_y += (ty - self.cam_y) * k;
@@ -1229,8 +1221,8 @@ impl MiniGolfScene {
     fn update_camera(&mut self, snap: bool) {
         let (bx, by) = (self.ball.x, self.ball.y);
         if snap {
-            self.cam_x = bx - SCREEN_W as f32 / 2.0;
-            self.cam_y = by - SCREEN_H as f32 / 2.0;
+            self.cam_x = bx - DISPLAY_W as f32 / 2.0;
+            self.cam_y = by - DISPLAY_H as f32 / 2.0;
         } else {
             let (sx, sy) = (bx - self.cam_x, by - self.cam_y);
             if sx < CAM_LEFT {
@@ -1244,8 +1236,8 @@ impl MiniGolfScene {
                 self.cam_y = by - CAM_BOTTOM;
             }
         }
-        self.cam_x = clamp_cam(self.cam_x, self.green.world_w(), SCREEN_W);
-        self.cam_y = clamp_cam(self.cam_y, self.green.world_h(), SCREEN_H);
+        self.cam_x = clamp_cam(self.cam_x, self.green.world_w(), DISPLAY_W);
+        self.cam_y = clamp_cam(self.cam_y, self.green.world_h(), DISPLAY_H);
     }
 
     fn handle_menu(&mut self, ctx: &mut GameContext, buttons: &mut Buttons) -> Option<SceneId> {
@@ -1283,7 +1275,7 @@ impl MiniGolfScene {
     }
 
     fn putt(&mut self) {
-        let v = V_MIN + gauge(self.phase) * (V_MAX - V_MIN);
+        let v = V_MIN + gauge::level(self.phase) * (V_MAX - V_MIN);
         self.ball.vx = self.aim.cos() * v;
         self.ball.vy = self.aim.sin() * v;
         self.shot_from = (self.ball.x, self.ball.y);
@@ -1338,8 +1330,8 @@ impl MiniGolfScene {
         let (camx, camy) = self.cam();
         let cx0 = (camx - MARGIN).div_euclid(CELL);
         let cy0 = (camy - MARGIN).div_euclid(CELL);
-        let cx1 = (camx + SCREEN_W - MARGIN).div_euclid(CELL);
-        let cy1 = (camy + SCREEN_H - MARGIN).div_euclid(CELL);
+        let cx1 = (camx + DISPLAY_W - MARGIN).div_euclid(CELL);
+        let cy1 = (camy + DISPLAY_H - MARGIN).div_euclid(CELL);
         for cy in cy0..=cy1 {
             for cx in cx0..=cx1 {
                 let s = g.cell(cx, cy);
@@ -1404,7 +1396,7 @@ impl MiniGolfScene {
         let (camx, camy) = self.cam();
         for &(x, y) in &g.grass {
             let p = Point::new(x as i32 - camx, y as i32 - camy);
-            if p.x >= 0 && p.y >= 0 && p.x < SCREEN_W && p.y < SCREEN_H {
+            if p.x >= 0 && p.y >= 0 && p.x < DISPLAY_W && p.y < DISPLAY_H {
                 r.draw_pixel(p, true);
             }
         }
@@ -1473,26 +1465,12 @@ impl MiniGolfScene {
         );
     }
 
-    fn draw_power(&self, r: &mut Renderer) {
-        const W: i32 = 5;
-        const H: i32 = 23;
-        let (bx, by) = self.ball_screen();
-        let x = if bx - AIM_RING - 3 - W >= 0 { bx - AIM_RING - 3 - W } else { bx + AIM_RING + 3 };
-        let y = (by - H / 2).clamp(0, SCREEN_H - H);
-        r.fill_rect_off(Point::new(x - 1, y - 1), Size::new(W as u32 + 2, H as u32 + 2));
-        r.draw_rect(Point::new(x, y), Size::new(W as u32, H as u32), false);
-        let fill = (gauge(self.phase) * (H - 2) as f32 + 0.5) as i32;
-        if fill > 0 {
-            r.draw_rect(Point::new(x + 1, y + H - 1 - fill), Size::new(W as u32 - 2, fill as u32), true);
-        }
-    }
-
     fn draw_hud(&self, r: &mut Renderer) {
         let mut text: String<12> = String::new();
         let _ = write!(text, "S{}/P{}", self.strokes, self.green.par);
         let w = text.len() as i32 * 4 + 1;
         let (bx, by) = self.ball_screen();
-        let mut x = SCREEN_W - w;
+        let mut x = DISPLAY_W - w;
         if by < 12 && bx > x - 6 {
             x = 0;
         }
@@ -1509,7 +1487,7 @@ impl MiniGolfScene {
         } else {
             let _ = write!(buf, "{:+}", rel);
         }
-        r.draw_text(&buf, Point::new(SCREEN_W - 2 - buf.len() as i32 * 6, 1));
+        r.draw_text(&buf, Point::new(DISPLAY_W - 2 - buf.len() as i32 * 6, 1));
 
         const X0: i32 = 22;
         const COL: i32 = 10;
@@ -1518,8 +1496,8 @@ impl MiniGolfScene {
         for (y, label) in rows {
             r.draw_text_small(label, Point::new(1, y));
         }
-        r.draw_line(Point::new(0, 24), Point::new(SCREEN_W - 1, 24));
-        r.draw_line(Point::new(0, 36), Point::new(SCREEN_W - 1, 36));
+        r.draw_line(Point::new(0, 24), Point::new(DISPLAY_W - 1, 24));
+        r.draw_line(Point::new(0, 36), Point::new(DISPLAY_W - 1, 36));
         r.draw_line(Point::new(X0 - 2, 14), Point::new(X0 - 2, 48));
         r.draw_line(Point::new(TOT_X - 2, 14), Point::new(TOT_X - 2, 48));
         // The player's row is marked with a ball.
@@ -1606,7 +1584,7 @@ impl Scene for MiniGolfScene {
                 }
             }
             State::Power => {
-                self.phase = (self.phase + dt * 2.0 * PI / POWER_PERIOD) % (2.0 * PI);
+                self.phase = gauge::swing(self.phase, dt);
                 self.pan_to_hole(dt);
                 if buttons.was_just_pressed(Button::A) {
                     self.putt();
@@ -1658,7 +1636,7 @@ impl Scene for MiniGolfScene {
             }
             State::Power => {
                 self.draw_aim(renderer);
-                self.draw_power(renderer);
+                gauge::draw_beside(renderer, self.ball_screen(), AIM_RING, gauge::level(self.phase));
                 self.draw_hud(renderer);
             }
             State::Splash | State::Sunk => self.popup.draw(renderer, false),
@@ -1681,7 +1659,7 @@ mod tests {
             assert!((2..=6).contains(&g.par), "seed {} par {}", seed, g.par);
             assert!(g.inside(g.tee.0, g.tee.1), "seed {}", seed);
             assert!(g.inside(g.hole.0, g.hole.1), "seed {}", seed);
-            assert!(g.world_w() > SCREEN_W || g.world_h() > SCREEN_H, "seed {}", seed);
+            assert!(g.world_w() > DISPLAY_W || g.world_h() > DISPLAY_H, "seed {}", seed);
         }
     }
 

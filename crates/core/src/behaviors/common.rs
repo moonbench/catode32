@@ -51,36 +51,6 @@ pub fn fed_factor(ctx: &GameContext) -> f32 {
     ((ctx.fullness - 90.0) / 10.0).max(0.0)
 }
 
-/// Shared neutral idle pose pool (also reused by lounging / startled-recovery
-/// fall-through).
-#[allow(dead_code)]
-pub const NEUTRAL_POSES: &[PoseId] = &[
-    PoseId::SittingSideNeutral,
-    PoseId::SittingSideLookingDown,
-    PoseId::SittingForwardNeutral,
-    PoseId::SittingForwardContent,
-    PoseId::SittingSillySideNeutral,
-    PoseId::StandingSideNeutral,
-];
-
-#[allow(dead_code)]
-pub const HAPPY_POSES: &[PoseId] = &[
-    PoseId::SittingSideHappy,
-    PoseId::SittingSideAloof,
-    PoseId::SittingForwardHappy,
-    PoseId::SittingForwardAloof,
-    PoseId::SittingSillySideHappy,
-    PoseId::SittingSillySideAloof,
-];
-
-#[allow(dead_code)]
-pub const UPSET_POSES: &[PoseId] = &[
-    PoseId::SittingSideAngry,
-    PoseId::SittingSideAnnoyed,
-    PoseId::SittingSillySideAngry,
-    PoseId::SittingSillySideAnnoyed,
-];
-
 /// Pick a uniformly random element from a slice, advancing the RNG.
 pub fn pick_pose(rng: &mut u32, poses: &[PoseId]) -> PoseId {
     if poses.is_empty() {

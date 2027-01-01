@@ -9,6 +9,7 @@ use crate::{
         minigame_character::SMALL_BIRD1,
         nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, CLOUD7, CLOUD8, CLOUD9, CLOUD10, FLYING_BIRD_SMALL, HOT_AIR_BALLOON, MOON, PLANE_TINY, SUN, SUN_HOT},
     },
+    board::{DISPLAY_H, DISPLAY_W},
     context::GameContext,
     rand::{child_seed, rand_bool, rand_range_f32, rand_range_u32, xorshift32},
     render::{Renderer, Sprite, SpriteOpts},
@@ -66,8 +67,6 @@ const TWINKLE_SMALL_PHASES: [u8; 3] = [8, 9, 11];
 
 const SUN_FRAME_PERIOD: f32 = 0.5;
 const TWINKLE_PERIOD: f32 = 0.3;
-
-const DISPLAY_WIDTH: i32 = 128;
 
 const MAX_CLOUDS: usize = 18;
 // Per-cloud parallax is derived from drift speed: the slowest clouds sit
@@ -127,7 +126,6 @@ const RAIN_STREAK_LENGTH: i32 = 3;
 const SNOW_SPEED_Y: f32 = 15.0;
 const SNOW_DRIFT_SPEED: f32 = 8.0;
 const PRECIP_PARALLAX: f32 = 0.3;
-const DISPLAY_HEIGHT: i32 = 64;
 const SKY_PARALLAX_BG: f32 = 0.3;
 
 const LIGHTNING_FLASH_INTERVAL: f32 = 0.05;
@@ -236,7 +234,6 @@ impl TimeCategory {
         )
     }
 }
-
 
 // (min_count, max_count, speed_multiplier) by weather
 fn weather_cloud_config(weather: Weather) -> (u8, u8, f32) {
@@ -561,7 +558,7 @@ impl ShootingStarEvent {
         for p in &self.particles {
             let px = p.x.floor() as i32;
             let py = p.y.floor() as i32;
-            if px >= 0 && px < DISPLAY_WIDTH && py >= 0 && py < STAR_FIELD_HEIGHT {
+            if px >= 0 && px < DISPLAY_W && py >= 0 && py < STAR_FIELD_HEIGHT {
                 renderer.draw_pixel(Point::new(px, py), true);
             }
         }
@@ -571,7 +568,7 @@ impl ShootingStarEvent {
             return;
         }
         for (px, py) in self.rail_pixels() {
-            if px >= 0 && px < DISPLAY_WIDTH && py >= 0 && py < DISPLAY_HEIGHT {
+            if px >= 0 && px < DISPLAY_W && py >= 0 && py < DISPLAY_H {
                 renderer.draw_pixel(Point::new(px, py), true);
             }
         }
@@ -605,7 +602,7 @@ fn spawn_rain_particle(rng: &mut u32, world_width: i32, random_y: bool) -> RainP
     RainParticle {
         x: (xorshift32(rng) % world_width as u32) as f32,
         y: if random_y {
-            (xorshift32(rng) % DISPLAY_HEIGHT as u32) as f32
+            (xorshift32(rng) % DISPLAY_H as u32) as f32
         } else {
             -((xorshift32(rng) % 16) as f32)
         },
@@ -618,7 +615,7 @@ fn spawn_snow_particle(rng: &mut u32, world_width: i32, random_y: bool) -> SnowP
     SnowParticle {
         x: (xorshift32(rng) % world_width as u32) as f32,
         y: if random_y {
-            (xorshift32(rng) % DISPLAY_HEIGHT as u32) as f32
+            (xorshift32(rng) % DISPLAY_H as u32) as f32
         } else {
             -((xorshift32(rng) % 16) as f32)
         },
@@ -710,7 +707,7 @@ impl SkyEventEntity {
 
     fn draw_one(&self, renderer: &mut Renderer, screen_x: i32, y: i32, frame: usize) {
         let w = self.sprite.width as i32;
-        if screen_x > -w && screen_x < DISPLAY_WIDTH + w {
+        if screen_x > -w && screen_x < DISPLAY_W + w {
             renderer.draw_sprite(
                 self.sprite,
                 Point::new(screen_x, y),
@@ -733,6 +730,15 @@ pub(crate) struct Star {
 }
 
 impl Star {
+    pub(crate) const NONE: Star = Star { x: 0, y: 0, twinkles: false, phase_offset: 0 };
+
+    /// A star at (x, y). One in five twinkles, each at its own turn.
+    pub(crate) fn at(x: i16, y: i16, rng: &mut u32) -> Star {
+        let twinkles = (xorshift32(rng) % 100) < TWINKLE_RATIO_PERCENT;
+        let phase_offset = (xorshift32(rng) % TWINKLE_CYCLE_LENGTH as u32) as u8;
+        Star { x, y, twinkles, phase_offset }
+    }
+
     /// The night sky's star at (x, y): a dot, which a twinkler swells into a
     /// dash and then a plus at its own turn in the twinkle cycle.
     pub(crate) fn draw(&self, renderer: &mut Renderer, x: i32, y: i32, twinkle_phase: u8) {
@@ -749,6 +755,31 @@ impl Star {
             renderer.draw_pixel(Point::new(x, y - 1), true);
             renderer.draw_pixel(Point::new(x, y + 1), true);
         }
+    }
+}
+
+/// The twinkle cycle's clock, for a sky that's watched a frame at a time.
+pub(crate) struct Twinkle {
+    timer: f32,
+    phase: u8,
+}
+
+impl Twinkle {
+    pub(crate) const fn new() -> Self {
+        Self { timer: 0.0, phase: 0 }
+    }
+
+    pub(crate) fn update(&mut self, dt: f32) {
+        self.timer += dt;
+        if self.timer > TWINKLE_PERIOD {
+            self.timer = 0.0;
+            self.phase = (self.phase + 1) % TWINKLE_CYCLE_LENGTH;
+        }
+    }
+
+    /// The step to draw stars at.
+    pub(crate) fn phase(&self) -> u8 {
+        self.phase
     }
 }
 
@@ -775,7 +806,7 @@ pub(crate) fn draw_screen_stars(
 ) {
     for star in stars {
         let (x, y) = star_on_screen(star, left);
-        if x < DISPLAY_WIDTH && show(x, y) {
+        if x < DISPLAY_W && show(x, y) {
             star.draw(renderer, x, y, twinkle_phase);
         }
     }
@@ -804,13 +835,11 @@ pub(crate) fn star_seed(pet_seed: u64) -> u32 {
 
 pub(crate) fn generate_stars(seed: u32) -> [Star; STAR_COUNT] {
     let mut state = seed.max(1);
-    let mut stars = [Star { x: 0, y: 0, twinkles: false, phase_offset: 0 }; STAR_COUNT];
+    let mut stars = [Star::NONE; STAR_COUNT];
     for slot in &mut stars {
         let x = (xorshift32(&mut state) % STAR_FIELD_WIDTH as u32) as i16;
         let y = (xorshift32(&mut state) % STAR_FIELD_HEIGHT as u32) as i16;
-        let twinkles = (xorshift32(&mut state) % 100) < TWINKLE_RATIO_PERCENT;
-        let phase_offset = (xorshift32(&mut state) % TWINKLE_CYCLE_LENGTH as u32) as u8;
-        *slot = Star { x, y, twinkles, phase_offset };
+        *slot = Star::at(x, y, &mut state);
     }
     stars
 }
@@ -872,8 +901,8 @@ impl Cloud {
     /// here rather than at the end of the room keeps every cloud in the part
     /// of the sky that can be seen.
     fn end_x(&self, world_width: i32) -> f32 {
-        let max_camera = (world_width - DISPLAY_WIDTH).max(0) as f32;
-        DISPLAY_WIDTH as f32 + max_camera * self.parallax
+        let max_camera = (world_width - DISPLAY_W).max(0) as f32;
+        DISPLAY_W as f32 + max_camera * self.parallax
     }
 }
 
@@ -910,7 +939,7 @@ impl LightningStrike {
             + rand_range_u32(
                 rng,
                 STRIKE_START_MARGIN as u32,
-                (DISPLAY_WIDTH - 1 - STRIKE_START_MARGIN) as u32,
+                (DISPLAY_W - 1 - STRIKE_START_MARGIN) as u32,
             ) as i32;
         let bottom =
             rand_range_u32(rng, LIGHTNING_BOTTOM_MIN_Y as u32, LIGHTNING_GROUND_Y as u32) as i32;
@@ -990,8 +1019,7 @@ pub struct SkyRenderer {
     camera_x: i32,
     elapsed_time: f32,
     stars: [Star; STAR_COUNT],
-    twinkle_timer: f32,
-    twinkle_phase: u8,
+    twinkle: Twinkle,
     sun_anim_timer: f32,
     sun_anim_frame: usize,
     clouds: Vec<Cloud, MAX_CLOUDS>,
@@ -1040,8 +1068,7 @@ impl SkyRenderer {
             camera_x: 0,
             elapsed_time: 0.0,
             stars: generate_stars(STAR_SEED),
-            twinkle_timer: 0.0,
-            twinkle_phase: 0,
+            twinkle: Twinkle::new(),
             sun_anim_timer: 0.0,
             sun_anim_frame: 0,
             clouds: Vec::new(),
@@ -1086,14 +1113,6 @@ impl SkyRenderer {
     /// (a lightning bolt) can be placed on screen.
     pub fn set_camera_x(&mut self, camera_x: i32) {
         self.camera_x = camera_x;
-    }
-
-    pub fn force_spawn_random(&mut self) {
-        if xorshift32(&mut self.rng) % 2 == 0 {
-            self.spawn_shooting_star();
-        } else {
-            self.spawn_sky_event();
-        }
     }
 
     fn spawn_shooting_star(&mut self) {
@@ -1298,11 +1317,7 @@ impl SkyRenderer {
         self.just_spawned_se = None;
         self.just_spawned_birds = None;
         self.elapsed_time += dt;
-        self.twinkle_timer += dt;
-        if self.twinkle_timer > TWINKLE_PERIOD {
-            self.twinkle_timer = 0.0;
-            self.twinkle_phase = (self.twinkle_phase + 1) % TWINKLE_CYCLE_LENGTH;
-        }
+        self.twinkle.update(dt);
 
         self.sun_anim_timer += dt;
         if self.sun_anim_timer > SUN_FRAME_PERIOD {
@@ -1385,7 +1400,7 @@ impl SkyRenderer {
     }
 
     fn update_precipitation(&mut self, dt: f32) {
-        let screen_bottom = (DISPLAY_HEIGHT + 5) as f32;
+        let screen_bottom = (DISPLAY_H + 5) as f32;
         let world_width_f = self.world_width as f32;
         match self.precip_type {
             Some(PrecipType::Rain) => {
@@ -1565,10 +1580,10 @@ impl SkyRenderer {
             Some(PrecipType::Rain) => {
                 for p in &self.rain_particles {
                     let mut sx = p.x as i32 - camera_offset;
-                    while sx < 0 { sx += DISPLAY_WIDTH; }
-                    while sx >= DISPLAY_WIDTH { sx -= DISPLAY_WIDTH; }
+                    while sx < 0 { sx += DISPLAY_W; }
+                    while sx >= DISPLAY_W { sx -= DISPLAY_W; }
                     let sy = p.y as i32;
-                    if sy < -RAIN_STREAK_LENGTH || sy > DISPLAY_HEIGHT {
+                    if sy < -RAIN_STREAK_LENGTH || sy > DISPLAY_H {
                         continue;
                     }
                     renderer.draw_line(
@@ -1580,10 +1595,10 @@ impl SkyRenderer {
             Some(PrecipType::Snow) => {
                 for p in &self.snow_particles {
                     let mut sx = p.x as i32 - camera_offset;
-                    while sx < 0 { sx += DISPLAY_WIDTH; }
-                    while sx >= DISPLAY_WIDTH { sx -= DISPLAY_WIDTH; }
+                    while sx < 0 { sx += DISPLAY_W; }
+                    while sx >= DISPLAY_W { sx -= DISPLAY_W; }
                     let sy = p.y as i32;
-                    if sy >= 0 && sy < DISPLAY_HEIGHT {
+                    if sy >= 0 && sy < DISPLAY_H {
                         renderer.draw_pixel(Point::new(sx, sy), true);
                     }
                 }
@@ -1603,7 +1618,7 @@ impl SkyRenderer {
         for star in &self.stars {
             let world_x = (star.x as i32 + offset_x).rem_euclid(STAR_FIELD_WIDTH);
             let screen_x = world_x - camera_offset;
-            if screen_x < 0 || screen_x >= DISPLAY_WIDTH {
+            if screen_x < 0 || screen_x >= DISPLAY_W {
                 continue;
             }
             let screen_y = star.y as i32;
@@ -1611,7 +1626,7 @@ impl SkyRenderer {
                 continue;
             }
 
-            star.draw(renderer, screen_x, screen_y, self.twinkle_phase);
+            star.draw(renderer, screen_x, screen_y, self.twinkle.phase());
         }
     }
 
@@ -1633,7 +1648,7 @@ impl SkyRenderer {
         let (x, y) = (x as i32, y as i32);
 
         let screen_x = x - camera_offset;
-        if screen_x + MOON.width as i32 <= 0 || screen_x >= DISPLAY_WIDTH {
+        if screen_x + MOON.width as i32 <= 0 || screen_x >= DISPLAY_W {
             return;
         }
 
@@ -1701,7 +1716,7 @@ impl SkyRenderer {
 
         let sprite: &Sprite = if temperature > 30.0 { &SUN_HOT } else { &SUN };
         let screen_x = x - camera_offset;
-        if screen_x + sprite.width as i32 <= 0 || screen_x >= DISPLAY_WIDTH {
+        if screen_x + sprite.width as i32 <= 0 || screen_x >= DISPLAY_W {
             return;
         }
 
@@ -1718,7 +1733,7 @@ impl SkyRenderer {
     fn draw_clouds(&self, renderer: &mut Renderer, camera_x: i32) {
         for cloud in &self.clouds {
             let screen_x = cloud.x as i32 - (camera_x as f32 * cloud.parallax) as i32;
-            if screen_x + cloud.sprite.width as i32 <= 0 || screen_x >= DISPLAY_WIDTH {
+            if screen_x + cloud.sprite.width as i32 <= 0 || screen_x >= DISPLAY_W {
                 continue;
             }
             renderer.draw_sprite(
@@ -2043,7 +2058,7 @@ mod tests {
             assert!(nodes.len() >= 2 && nodes.len() <= STRIKE_MAX_NODES);
             assert_eq!(nodes[0].1, 0);
             let sx = nodes[0].0 as i32 - bg_offset;
-            assert!((0..DISPLAY_WIDTH).contains(&sx), "start off screen: {sx}");
+            assert!((0..DISPLAY_W).contains(&sx), "start off screen: {sx}");
             for w in nodes.windows(2) {
                 assert!(w[1].1 > w[0].1, "bolt went back up");
             }

@@ -18,7 +18,7 @@ use micromath::F32Ext;
 use crate::{
     context::GameContext,
     input::{Button, Buttons},
-    render::Renderer,
+    render::{Renderer, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     spirit::brain::{CELLS, KEPT, SETTLED},
     spirit::senses::SENSES,
@@ -460,7 +460,7 @@ fn draw_rhythm(ctx: &GameContext, r: &mut Renderer) {
     }
     for (h, label) in [(0.0, "0"), (6.0, "6"), (12.0, "12"), (18.0, "18")] {
         let (x, y) = dial(h, 30.0);
-        let w = label.len() as i32 * crate::ui::wrap::SMALL_CHAR_W;
+        let w = label.len() as i32 * SMALL_CHAR_W;
         r.draw_text_small(label, Point::new(x as i32 - w / 2 + 1, y as i32 - 3));
     }
     let secs = ctx.spirit.clock.secs() % DAY_SECS;

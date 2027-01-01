@@ -27,14 +27,13 @@ pub struct VacationConfig {
     pub penalties: &'static [(StatId, f32)],
 }
 
-/// Default enjoyment cap shared by every Python `VacationScene` subclass; the
+/// Default enjoyment cap shared by every destination; the
 /// `VacationConfig::standard` helper bakes this in so destinations only have
 /// to declare their accrual stats.
 pub const STANDARD_ENJOY_DURATION: f32 = 750.0;
-/// Default post-cap grace before overstay penalties begin (matches Python).
+/// Default post-cap grace before overstay penalties begin.
 pub const STANDARD_GRACE_DURATION: f32 = 120.0;
-/// Default overstay penalty stat-pair (matches Python's `STAT_PENALTIES`
-/// default on the `VacationScene` base class; no subclass overrides it).
+/// Default overstay penalty stat-pair.
 pub const STANDARD_PENALTIES: &[(StatId, f32)] = &[
     (StatId::Comfort, -0.005),
     (StatId::Serenity, -0.003),

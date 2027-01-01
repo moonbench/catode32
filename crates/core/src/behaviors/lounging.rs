@@ -16,8 +16,8 @@ const NEUTRAL_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideOut2,
 ];
 
-// A happy cat (`idle::mood`: all four happy gates met, or a bright inner mood).
-// Python: HAPPY_LOUNGE_POSES = NEUTRAL_LOUNGE_POSES + (aloof, happy).
+/// A happy cat (`idle::mood`: all four happy gates met, or a bright inner
+/// mood): the neutral lies, plus aloof and happy ones.
 const HAPPY_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideNeutral,
     PoseId::LayingSideNeutral2,

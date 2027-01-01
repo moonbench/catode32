@@ -20,16 +20,13 @@ use crate::{
             ROSE_GROWING, ROSE_MATURE, SUNFLOWER_YOUNG,
         },
     },
-    board::DISPLAY_WIDTH,
+    board::DISPLAY_W,
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_f32, rand_range_f32, rand_range_u32, xorshift32},
-    render::{Renderer, Sprite, SpriteOpts},
+    render::{Renderer, Sprite, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
 };
-
-const DISPLAY_W: i32 = DISPLAY_WIDTH as i32;
-const CHAR_W: i32 = 6; // FONT_6X10
 
 const GROUND_Y: i32 = 54;
 const PLAYER_X_MIN: f32 = 2.0;

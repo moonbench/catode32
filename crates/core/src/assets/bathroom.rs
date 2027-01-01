@@ -64,7 +64,6 @@ const SHELF_BOTTLE_FRAMES: &[&[u8]] = &[b"\x60\x90\x90\x90"];
 pub static SHELF_BOTTLE: Sprite = Sprite { width: 4, height: 4, frames: SHELF_BOTTLE_FRAMES, fill_frames: None };
 
 pub const BATHTUB_W: i32 = 86;
-pub const BATHTUB_H: i32 = 30;
 /// Rows of the tub's solid rim, and its belly's underside.
 const BATHTUB_RIM_H: i32 = 6;
 const BATHTUB_BELLY_Y: i32 = 24;

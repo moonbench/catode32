@@ -440,8 +440,8 @@ impl Game {
     fn update(&mut self, dt: f32) {
         // Single point of `time_speed` scaling for the whole frame — every
         // subsystem downstream (time-of-day, sky, behaviors, animations,
-        // transitions, minigames) sees the scaled dt. Mirrors the
-        // MicroPython main loop; do not re-scale inside subsystems.
+        // transitions, minigames) sees the scaled dt.
+        // Do not re-scale inside subsystems.
         let dt = dt * self.context.time_speed;
         // On a visit as the guest, this advances our own world, not the
         // host's one on screen.

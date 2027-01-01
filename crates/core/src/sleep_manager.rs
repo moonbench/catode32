@@ -148,11 +148,6 @@ impl SleepManager {
         }
     }
 
-    #[allow(dead_code)]
-    pub fn is_sleeping(&self) -> bool {
-        self.sleeping
-    }
-
     /// Reset the inactivity timer. Call from the main loop on any button press.
     pub fn notify_activity(&mut self) {
         self.last_activity = Instant::now();
@@ -276,7 +271,7 @@ impl SleepManager {
         );
         // Tell the active behavior to wind down fast. Sleeping / napping
         // either honor this (rouse in ~3s) or veto the greeting and stay
-        // asleep based on serenity (matches the MicroPython port).
+        // asleep based on serenity.
         scene_manager.mark_behavior_almost_done(ctx);
     }
 }

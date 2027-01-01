@@ -19,11 +19,9 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
 };
-
-const CHAR_W: i32 = 6; // FONT_6X10
 
 // Arena layout. The 4px margin lets the cat head overhang the outer wall.
 const ORIGIN_X: i32 = 4;

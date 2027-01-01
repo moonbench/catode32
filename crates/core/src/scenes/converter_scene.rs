@@ -19,7 +19,7 @@ use heapless::{String, Vec};
 use crate::{
     context::GameContext,
     input::{Button, Buttons},
-    render::Renderer,
+    render::{Renderer, CHAR_W},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -34,7 +34,6 @@ const VALUE_ROW: usize = 2;
 const ROW_H: i32 = 13;
 const BAR_H: u32 = 12;
 const RESULT_Y: i32 = 52;
-const CHAR_W: i32 = 6;
 const SMALL_W: i32 = 4;
 const LINE_CHARS: usize = 21;
 /// Widest text that leaves room for the `<` `>` hints.

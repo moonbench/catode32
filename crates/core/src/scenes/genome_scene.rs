@@ -28,11 +28,11 @@ use crate::{
     i18n::substitute,
     input::{Button, Buttons},
     pet_seed::{derive_favorites, derive_trait_offsets, Gene, PetGender, BASES},
-    render::Renderer,
+    render::{Renderer, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     scenes::pet_info_scene::{location_label, weather_label},
     t,
-    ui::{dither, wrap::SMALL_CHAR_W},
+    ui::dither,
 };
 
 /// Screen x step between bases: the whole genome fits across.
@@ -46,7 +46,6 @@ const TWIST: f32 = 2.0 * PI / (10.0 * BASE_W as f32);
 const SPIN: f32 = 1.2;
 const GENE_Y: i32 = 45;
 const COUNT_Y: i32 = 57;
-const CHAR_W: i32 = 6;
 
 // Radar.
 const RADAR_X: f32 = 72.0;

@@ -8,13 +8,16 @@
 //! [`best_line`], and raise it with [`record_best`].
 
 use core::fmt::Write as _;
+use embedded_graphics::prelude::Point;
 use heapless::String;
 
 use crate::{
     assets::character::{Look, LookKind, PoseId},
     behaviors::common::is_home_room,
+    board::DISPLAY_W,
     context::GameContext,
     rand,
+    render::{Renderer, SMALL_CHAR_W},
     scene::SceneId,
     t,
     ui::menu::MenuItem,
@@ -84,6 +87,36 @@ pub fn best_line(best: u32, new_best: bool) -> String<24> {
         let _ = write!(n, "{}", best);
         crate::i18n::substitute(&mut text, t!("Best: {n}"), &[("n", n.as_str())]);
     }
+    text
+}
+
+/// The running score top left and the best so far top right, in small type.
+pub fn draw_score(r: &mut Renderer, score: u32, best: u32) {
+    let mut n: String<12> = String::new();
+    let _ = write!(n, "{}", score);
+    r.draw_text_small(n.as_str(), Point::new(2, 1));
+
+    let best = best.max(score);
+    if best > 0 {
+        let best = best_line(best, false);
+        let x = DISPLAY_W - 1 - SMALL_CHAR_W * best.chars().count() as i32;
+        r.draw_text_small(best.as_str(), Point::new(x, 1));
+    }
+}
+
+/// A finished run's score, how it stands against the best, and how to go
+/// again, for the result popup.
+pub fn result_text(score: u32, best: u32, new_best: bool) -> String<64> {
+    let mut n: String<12> = String::new();
+    let _ = write!(n, "{}", score);
+    let mut line: String<32> = String::new();
+    crate::i18n::substitute(&mut line, t!("\n\nScore: {n}"), &[("n", n.as_str())]);
+    let mut text = String::new();
+    let _ = text.push_str(line.trim_start_matches('\n'));
+    let _ = text.push('\n');
+    let _ = text.push_str(&best_line(best, new_best));
+    let _ = text.push('\n');
+    let _ = text.push_str(t!("A: RETRY"));
     text
 }
 

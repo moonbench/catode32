@@ -283,32 +283,6 @@ fn row_opening(list: &[MenuItem<StoreAction>], items: &'static [MenuItem<StoreAc
         .position(|row| row.submenu.is_some_and(|s| core::ptr::eq(s, items)))
 }
 
-fn pot_full_label(p: PotSize) -> &'static str {
-    match p {
-        PotSize::Small => t!("Small pot"),
-        PotSize::Medium => t!("Medium pot"),
-        PotSize::Large => t!("Large pot"),
-        PotSize::Planter => t!("Planter box"),
-    }
-}
-
-fn seed_full_label(s: SeedKind) -> &'static str {
-    match s {
-        SeedKind::CatGrass => t!("Cat Grass"),
-        SeedKind::Freesia => t!("Freesia"),
-        SeedKind::Sunflower => t!("Sunflower"),
-        SeedKind::Rose => t!("Rose"),
-        SeedKind::Fern => t!("Fern"),
-    }
-}
-
-fn tool_label(t: ToolKind) -> &'static str {
-    match t {
-        ToolKind::Spade => t!("Spade"),
-        ToolKind::WateringCan => t!("Watering Can"),
-    }
-}
-
 // Per-item confirm strings are built at action time by `confirm_text` so they
 // can pull from translation keys like "{item}({uses}): {cost}c".
 const fn food_item(label: &'static str, item: FoodItem, cost: u8) -> MenuItem<StoreAction> {
@@ -486,7 +460,7 @@ impl StoreScene {
                 substitute(
                     &mut buf,
                     t!("{item}: {cost}c"),
-                    &[("item", pot_full_label(pot)), ("cost", cost_b.as_str())],
+                    &[("item", pot.label()), ("cost", cost_b.as_str())],
                 );
             }
             StoreAction::BuySeeds(seed, cost) => {
@@ -497,7 +471,7 @@ impl StoreScene {
                 substitute(
                     &mut buf,
                     t!("{item}x{n}: {cost}c"),
-                    &[("item", seed_full_label(seed)), ("n", n_b.as_str()), ("cost", cost_b.as_str())],
+                    &[("item", seed.label()), ("n", n_b.as_str()), ("cost", cost_b.as_str())],
                 );
             }
             StoreAction::BuyTool(tool, cost) => {
@@ -506,7 +480,7 @@ impl StoreScene {
                 substitute(
                     &mut buf,
                     t!("{item}: {cost}c"),
-                    &[("item", tool_label(tool)), ("cost", cost_b.as_str())],
+                    &[("item", tool.label()), ("cost", cost_b.as_str())],
                 );
             }
             StoreAction::BuyFertilizer(cost) => {
@@ -574,8 +548,7 @@ impl StoreScene {
     }
 
     fn set_popup(&mut self, text: &str) {
-        self.popup.set_text(text, true, true);
-        self.popup.fit_height(24, 32);
+        self.popup.set_notice(text);
         self.popup_active = true;
     }
 
@@ -585,15 +558,6 @@ impl StoreScene {
         let mut buf: heapless::String<48> = heapless::String::new();
         crate::i18n::substitute(&mut buf, template, &[("item", item)]);
         self.set_popup(buf.as_str());
-    }
-
-    fn try_spend(ctx: &mut GameContext, cost: u8) -> bool {
-        if ctx.coins >= cost as i32 {
-            ctx.coins -= cost as i32;
-            true
-        } else {
-            false
-        }
     }
 
     fn handle_store_action(&mut self, ctx: &mut GameContext, action: StoreAction) -> Option<SceneId> {
@@ -614,7 +578,7 @@ impl StoreScene {
             StoreAction::BuyTelescope => match Self::resolve_action(ctx, action) {
                 Err(msg) => self.set_popup(msg),
                 Ok(_) => {
-                    if Self::try_spend(ctx, TELESCOPE_COST) {
+                    if ctx.try_spend(TELESCOPE_COST) {
                         ctx.telescope = true;
                         self.set_popup(t!("Telescope placed in the treehouse!"));
                     } else {
@@ -626,7 +590,7 @@ impl StoreScene {
             StoreAction::BuyCrystalBall => match Self::resolve_action(ctx, action) {
                 Err(msg) => self.set_popup(msg),
                 Ok(_) => {
-                    if Self::try_spend(ctx, CRYSTAL_BALL_COST) {
+                    if ctx.try_spend(CRYSTAL_BALL_COST) {
                         ctx.crystal_ball = true;
                         self.set_popup(t!("Crystal ball in the bedroom!"));
                     } else {
@@ -636,7 +600,7 @@ impl StoreScene {
             },
 
             StoreAction::BuyFood(item, cost) => {
-                if Self::try_spend(ctx, cost) {
+                if ctx.try_spend(cost) {
                     ctx.add_food_stock(item, FOOD_USES);
                     self.set_popup_with_item(t!("{item} purchased!"), item.label());
                 } else {
@@ -649,13 +613,13 @@ impl StoreScene {
                 if let Some(idx) = existing {
                     if ctx.toys[idx].durability > 0 {
                         self.set_popup(t!("Already owned!"));
-                    } else if Self::try_spend(ctx, cost) {
+                    } else if ctx.try_spend(cost) {
                         ctx.refresh_toy(variant);
                         self.set_popup_with_item(t!("{item} replaced!"), variant.label());
                     } else {
                         self.set_popup(t!("Can't afford!"));
                     }
-                } else if Self::try_spend(ctx, cost) {
+                } else if ctx.try_spend(cost) {
                     ctx.add_toy(variant);
                     self.set_popup_with_item(t!("{item} purchased!"), variant.label());
                 } else {
@@ -664,18 +628,18 @@ impl StoreScene {
             }
 
             StoreAction::BuyPot(pot, cost) => {
-                if Self::try_spend(ctx, cost) {
+                if ctx.try_spend(cost) {
                     ctx.add_pot(pot);
-                    self.set_popup_with_item(t!("{item} bought!"), pot_full_label(pot));
+                    self.set_popup_with_item(t!("{item} bought!"), pot.label());
                 } else {
                     self.set_popup(t!("Can't afford!"));
                 }
             }
 
             StoreAction::BuySeeds(seed, cost) => {
-                if Self::try_spend(ctx, cost) {
+                if ctx.try_spend(cost) {
                     ctx.add_seeds(seed, SEEDS_PER_PACK);
-                    self.set_popup_with_item(t!("{item} bought!"), seed_full_label(seed));
+                    self.set_popup_with_item(t!("{item} bought!"), seed.label());
                 } else {
                     self.set_popup(t!("Can't afford!"));
                 }
@@ -684,16 +648,16 @@ impl StoreScene {
             StoreAction::BuyTool(tool, cost) => {
                 if ctx.owns_tool(tool) {
                     self.set_popup(t!("Already owned!"));
-                } else if Self::try_spend(ctx, cost) {
+                } else if ctx.try_spend(cost) {
                     ctx.set_tool(tool, true);
-                    self.set_popup_with_item(t!("{item} bought!"), tool_label(tool));
+                    self.set_popup_with_item(t!("{item} bought!"), tool.label());
                 } else {
                     self.set_popup(t!("Can't afford!"));
                 }
             }
 
             StoreAction::BuyFertilizer(cost) => {
-                if Self::try_spend(ctx, cost) {
+                if ctx.try_spend(cost) {
                     ctx.fertilizer = ctx.fertilizer.saturating_add(1);
                     self.set_popup(t!("Fertilizer bought!"));
                 } else {
@@ -702,7 +666,7 @@ impl StoreScene {
             }
 
             StoreAction::BuyTrip(dest, cost) => {
-                if Self::try_spend(ctx, cost) {
+                if ctx.try_spend(cost) {
                     self.pending_scene = Some(dest);
                     self.set_popup(t!("Enjoy the trip!"));
                 } else {
@@ -711,7 +675,7 @@ impl StoreScene {
             }
 
             StoreAction::BuyAccessory(id) => {
-                if Self::try_spend(ctx, id.price()) {
+                if ctx.try_spend(id.price()) {
                     ctx.add_accessory(id);
                     self.set_popup_with_item(t!("{item} bought!"), id.name());
                 } else {
@@ -720,7 +684,7 @@ impl StoreScene {
             }
 
             StoreAction::RepairAccessory(id) => {
-                if Self::try_spend(ctx, id.repair_price()) {
+                if ctx.try_spend(id.repair_price()) {
                     ctx.repair_accessory(id);
                     self.set_popup_with_item(t!("{item} repaired!"), id.name());
                 } else {
@@ -733,7 +697,7 @@ impl StoreScene {
                 match Self::resolve_action(ctx, action) {
                     Err(msg) => self.set_popup(msg),
                     Ok(StoreAction::BuyStation(StationDeal::Buy)) => {
-                        if Self::try_spend(ctx, STATION_COST) {
+                        if ctx.try_spend(STATION_COST) {
                             ctx.weather_station.install(day);
                             self.set_popup(t!("Weather station now outside!"));
                         } else {
@@ -741,7 +705,7 @@ impl StoreScene {
                         }
                     }
                     Ok(_) => {
-                        if Self::try_spend(ctx, STATION_REPAIR_COST) {
+                        if ctx.try_spend(STATION_REPAIR_COST) {
                             ctx.weather_station.repair(day);
                             self.set_popup_with_item(t!("{item} repaired!"), t!("Weather Station"));
                         } else {

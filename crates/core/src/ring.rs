@@ -158,11 +158,6 @@ pub fn legacy_mask(l: &Legacy, sectors: usize) -> u32 {
     mask
 }
 
-/// Sectors occupied by a v1 snapshot.
-pub fn snapshot_mask(s: &Snap, sectors: usize) -> u32 {
-    snap_mask(s, sectors)
-}
-
 fn padded(len: usize) -> usize {
     len.div_ceil(WORD) * WORD
 }

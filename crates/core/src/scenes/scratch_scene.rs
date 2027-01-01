@@ -25,7 +25,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
-use crate::scenes::minigame;
+use crate::scenes::{gauge, minigame};
 #[cfg(feature = "ble")]
 use crate::{
     scenes::versus::{Lobby, LobbyOut, Versus},
@@ -33,6 +33,7 @@ use crate::{
 };
 use crate::{
     assets::minigame_assets::CAT_THIN_DOWN,
+    board::{DISPLAY_H, DISPLAY_W},
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_f32, rand_range_u32},
@@ -41,9 +42,6 @@ use crate::{
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
 };
-
-const SCREEN_W: i32 = 128;
-const SCREEN_H: i32 = 64;
 
 // Table, in px with pixel i's centre at i. The cushion lines are drawn at
 // x = 1 and 126, y = 1 and 62; a ball's centre stays 3px inside them so its
@@ -93,7 +91,6 @@ const BREAK_BOOST: f32 = 1.4;
 /// each other.
 const MAX_STEP: f32 = 1.5;
 
-const POWER_PERIOD: f32 = 1.4;
 const AIM_TAP: f32 = 1.5 * PI / 180.0;
 const AIM_FINE: f32 = 0.3 * PI / 180.0;
 const AIM_RATE: f32 = 60.0 * PI / 180.0;
@@ -453,11 +450,6 @@ fn path_clear(balls: &[Ball; N], a: (f32, f32), b: (f32, f32), skip: [usize; 2])
     })
 }
 
-/// Gauge reading, 0..1, swinging smoothly up and down.
-fn gauge(phase: f32) -> f32 {
-    (1.0 - phase.cos()) / 2.0
-}
-
 fn speed_for(g: f32) -> f32 {
     V_MIN + g * (V_MAX - V_MIN)
 }
@@ -671,7 +663,7 @@ impl ScratchScene {
     fn size_popup(&mut self, lines: usize) {
         let h = lines as i32 * 10 + 2 * self.popup.padding;
         self.popup.height = h as u32;
-        self.popup.y = (SCREEN_H - h) / 2;
+        self.popup.y = (DISPLAY_H - h) / 2;
     }
 
     /// Against the other player, `PetThink` waits for their shot.
@@ -934,20 +926,20 @@ impl ScratchScene {
     // --- drawing -----------------------------------------------------------
 
     fn draw_table(&self, r: &mut Renderer) {
-        let (l, rt, t, b) = (1, SCREEN_W - 2, 1, SCREEN_H - 2);
-        let mid = SCREEN_W / 2;
+        let (l, rt, t, b) = (1, DISPLAY_W - 2, 1, DISPLAY_H - 2);
+        let mid = DISPLAY_W / 2;
         // Cushions, broken at the pockets.
         for y in [t, b] {
             r.draw_line(Point::new(4, y), Point::new(mid - 4, y));
-            r.draw_line(Point::new(mid + 3, y), Point::new(SCREEN_W - 5, y));
+            r.draw_line(Point::new(mid + 3, y), Point::new(DISPLAY_W - 5, y));
         }
         for x in [l, rt] {
-            r.draw_line(Point::new(x, 4), Point::new(x, SCREEN_H - 5));
+            r.draw_line(Point::new(x, 4), Point::new(x, DISPLAY_H - 5));
         }
         // Pockets, set out to the screen edge.
-        for (y, edge) in [(t, 0), (b, SCREEN_H - 1)] {
+        for (y, edge) in [(t, 0), (b, DISPLAY_H - 1)] {
             r.draw_line(Point::new(mid - 3, edge), Point::new(mid + 2, edge));
-            for (x, side) in [(l, 0), (rt, SCREEN_W - 1)] {
+            for (x, side) in [(l, 0), (rt, DISPLAY_W - 1)] {
                 let dx = if x == l { 1 } else { -1 };
                 let dy = if y == t { 1 } else { -1 };
                 r.draw_line(Point::new(x, edge), Point::new(x + dx * 2, edge));
@@ -1044,27 +1036,13 @@ impl ScratchScene {
         }
     }
 
-    fn draw_power(&self, r: &mut Renderer, g: f32) {
-        const W: i32 = 5;
-        const H: i32 = 23;
-        let (bx, by) = (px(self.balls[CUE].x), px(self.balls[CUE].y));
-        let x = if bx - AIM_RING - 3 - W >= 0 { bx - AIM_RING - 3 - W } else { bx + AIM_RING + 3 };
-        let y = (by - H / 2).clamp(0, SCREEN_H - H);
-        r.fill_rect_off(Point::new(x - 1, y - 1), Size::new(W as u32 + 2, H as u32 + 2));
-        r.draw_rect(Point::new(x, y), Size::new(W as u32, H as u32), false);
-        let fill = (g * (H - 2) as f32 + 0.5) as i32;
-        if fill > 0 {
-            r.draw_rect(Point::new(x + 1, y + H - 1 - fill), Size::new(W as u32 - 2, fill as u32), true);
-        }
-    }
-
     /// A cat head above the cue ball (below, near the top cushion) so it's
     /// clear the pet is the one shooting.
     fn draw_pet_mark(&self, r: &mut Renderer) {
         let (bx, by) = (px(self.balls[CUE].x), px(self.balls[CUE].y));
         let above = by - AIM_RING - 10;
         let y = if above >= 0 { above } else { by + AIM_RING + 2 };
-        let x = (bx - 3).clamp(0, SCREEN_W - 6);
+        let x = (bx - 3).clamp(0, DISPLAY_W - 6);
         r.fill_rect_off(Point::new(x - 1, y - 1), Size::new(8, 10));
         r.draw_sprite_raw(CAT_THIN_DOWN, 6, 8, Point::new(x, y), SpriteOpts::default());
     }
@@ -1310,9 +1288,9 @@ impl Scene for ScratchScene {
                 }
             }
             State::Power => {
-                self.phase = (self.phase + dt * 2.0 * PI / POWER_PERIOD) % (2.0 * PI);
+                self.phase = gauge::swing(self.phase, dt);
                 if buttons.was_just_pressed(Button::A) {
-                    let g = gauge(self.phase);
+                    let g = gauge::level(self.phase);
                     self.shoot(g);
                     #[cfg(feature = "ble")]
                     self.send_shot(ctx, g);
@@ -1349,7 +1327,7 @@ impl Scene for ScratchScene {
             State::PetPower => {
                 // Let go on the first upswing past the planned reading.
                 let release = (1.0 - 2.0 * self.pet_gauge).clamp(-1.0, 1.0).acos();
-                self.phase += dt * 2.0 * PI / POWER_PERIOD;
+                self.phase += gauge::swing_step(dt);
                 if self.phase >= release {
                     self.phase = release;
                     self.shoot(self.pet_gauge);
@@ -1412,7 +1390,10 @@ impl Scene for ScratchScene {
             self.draw_pet_mark(renderer);
         }
         match self.state {
-            State::Power | State::PetPower => self.draw_power(renderer, gauge(self.phase)),
+            State::Power | State::PetPower => {
+                let ball = (px(self.balls[CUE].x), px(self.balls[CUE].y));
+                gauge::draw_beside(renderer, ball, AIM_RING, gauge::level(self.phase));
+            }
             State::Notice | State::GameOver => {
                 self.popup.draw(renderer, false);
                 self.draw_group_balls(renderer);

@@ -32,7 +32,6 @@ enum BreatheAction {
 
 const OPTIONS_ITEMS: &[MenuItem<BreatheAction>] = &[tool::exit_item(BreatheAction::Exit)];
 
-
 /// A breathing pattern: seconds of in, hold, out, hold.
 pub struct Pattern {
     pub name: &'static str,
@@ -246,8 +245,8 @@ impl Scene for BreatheScene {
         let title = self.title();
         let w = title.chars().count() as i32 * 6;
         r.draw_text(&title, Point::new(64 - w / 2, 1));
-        draw_arrow(r, 4, 5, -1);
-        draw_arrow(r, 123, 5, 1);
+        tool::draw_arrow(r, 4, 5, -1);
+        tool::draw_arrow(r, 123, 5, 1);
 
         let started = self.elapsed_ms() > 0;
         let (step, p, left) = self.current();
@@ -319,12 +318,4 @@ fn sin_cos(a: f32) -> (f32, f32) {
     #[cfg(not(feature = "desktop"))]
     use micromath::F32Ext;
     (a.sin(), a.cos())
-}
-
-/// 4px-tall triangle pointing left (`dir` = -1) or right (`dir` = 1), tip at x.
-fn draw_arrow(r: &mut Renderer, tip_x: i32, cy: i32, dir: i32) {
-    for k in 0..4 {
-        let x = tip_x - dir * k;
-        r.draw_line(Point::new(x, cy - k), Point::new(x, cy + k));
-    }
 }

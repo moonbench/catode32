@@ -180,12 +180,12 @@ impl Behavior for SleepingBehavior {
                 }
                 self.phase = Phase::Waking;
                 self.phase_timer = 0.0;
-                // Python does NOT change pose on wake; the sleep pose is kept.
+                // The sleep pose is kept on waking.
             }
             Phase::Waking if self.phase_timer >= self.wake_duration => {
                 // Opportunistic save at the wake transition.
                 crate::save::save_if_needed(ctx);
-                // Bedroom-location burst (Python apply_location_bonus).
+                // Bedroom-location burst.
                 if ctx.last_main_scene == SceneId::Bedroom {
                     character.play_bursts(&mut ctx.rng, 5);
                 }

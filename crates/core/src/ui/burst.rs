@@ -106,7 +106,7 @@ impl BurstEffect {
         !self.groups.is_empty()
     }
 
-    /// Character-style spread (Python default): dx in [-35, 35], dy in [-50,
+    /// Character-style spread: dx in [-35, 35], dy in [-50,
     /// -20], stagger 0.5s + up to 0.25s jitter.
     pub fn trigger_character(&mut self, rng: &mut u32, count: usize, style: BurstStyle) {
         self.trigger_with(rng, count, style, -35.0, 35.0, -50.0, -20.0, 0.5);

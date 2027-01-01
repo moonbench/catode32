@@ -8,12 +8,12 @@ use crate::{
     assets::icons,
     context::GameContext,
     input::{Button, Buttons},
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     scenes::store_scene::StoreSection,
     temperature_system::get_temperature,
     scenes::thermograph::Thermograph,
-    ui::wrap::{wrap, SMALL_CHAR_W},
+    ui::wrap::wrap,
     time_system::Weather,
     weather_system::{ForecastEntry, WeatherSystem, FORECAST_MAX_ENTRIES},
 };
@@ -27,7 +27,6 @@ const INTERVAL_H: u32 = 3;
 const VIS_COLS: usize = (128 / COL_W) as usize;
 const HL_Y: i32 = 12;
 const HL_H: u32 = (ICON_Y + 17 - HL_Y) as u32;
-const CHAR_W: i32 = 6; // FONT_6X10 width
 
 // Locked page (no working weather station).
 const NOW_ICON_Y: i32 = 13;

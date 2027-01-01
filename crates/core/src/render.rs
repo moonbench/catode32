@@ -22,6 +22,11 @@ const FONT_6X10_DOTS: MonoFont = MonoFont {
     ..FONT_6X10
 };
 
+/// Advance of the 6x10 font, as drawn by `Renderer::draw_text`.
+pub const CHAR_W: i32 = 6;
+/// Advance of FONT_4X6, as drawn by `Renderer::draw_text_small`.
+pub const SMALL_CHAR_W: i32 = 4;
+
 pub struct Sprite {
     pub width: u16,
     pub height: u16,

@@ -14,7 +14,7 @@ use crate::{
     assets::icons,
     context::GameContext,
     input::{Button, Buttons},
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
     ui::repeat::HoldRepeat,
 };
@@ -27,7 +27,6 @@ const PAD_X: i32 = 4;
 /// 18 chars x 6 px = 108 px, so the column spans x=4..111, clear of the
 /// scroll arrows at x=119.
 const CPL: usize = 18;
-const CHAR_W: i32 = 6;
 const COL_W: i32 = CPL as i32 * CHAR_W;
 const LINE_CAP: usize = 24;
 const LINES_CAP: usize = 128;

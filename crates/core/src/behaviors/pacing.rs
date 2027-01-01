@@ -86,8 +86,8 @@ impl Behavior for PacingBehavior {
         self.pace_speed = rand::rand_range_u32(&mut ctx.rng, 15, 25) as f32;
         self.dir = if rand::rand_bool(&mut ctx.rng, 0.5) { 1 } else { -1 };
         self.dir_change_timer = 0.0;
-        // Python __init__ seeds dir_change_interval at uniform(2.0, 7.0); only
-        // subsequent re-rolls (bounce / mid-pace flip) tighten to uniform(3.0, 6.0).
+        // Re-rolls after this first one (bounce / mid-pace flip) tighten to
+        // 3-6 s.
         self.dir_change_interval = rand::rand_range_f32(&mut ctx.rng, 2.0, 7.0);
         self.walker_accum = 0.0;
         self.pose_id = PoseId::SittingSideNeutral;

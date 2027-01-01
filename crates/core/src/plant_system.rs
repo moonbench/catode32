@@ -485,13 +485,7 @@ pub fn place_empty_pot(
     y_snap: i32,
     pot: PotKind,
 ) -> Option<u32> {
-    let pot_slot = match pot {
-        PotKind::Small => 0,
-        PotKind::Medium => 1,
-        PotKind::Large => 2,
-        PotKind::Planter => 3,
-        PotKind::Ground => return None,
-    };
+    let pot_slot = pot_slot(pot)?;
     if ctx.pots[pot_slot] == 0 {
         return None;
     }
@@ -633,16 +627,6 @@ pub fn move_plant(
     false
 }
 
-fn pot_rank(p: PotKind) -> i32 {
-    match p {
-        PotKind::Small => 0,
-        PotKind::Medium => 1,
-        PotKind::Large => 2,
-        PotKind::Planter => 3,
-        PotKind::Ground => 4,
-    }
-}
-
 /// Repot into a larger pot from inventory. Returns false if not an upgrade,
 /// not in inventory, or the target/current pot is `ground`.
 pub fn repot_plant(ctx: &mut GameContext, id: u32, target: PotKind) -> bool {
@@ -654,7 +638,7 @@ pub fn repot_plant(ctx: &mut GameContext, id: u32, target: PotKind) -> bool {
     if current == PotKind::Ground || target == PotKind::Ground {
         return false;
     }
-    if pot_rank(target) <= pot_rank(current) {
+    if target <= current {
         return false;
     }
     let target_slot = match pot_slot(target) {
@@ -689,13 +673,6 @@ pub fn count_healthy_plants(ctx: &GameContext, scene: SceneId) -> usize {
         .count()
 }
 
-pub fn count_dead_plants(ctx: &GameContext, scene: SceneId) -> usize {
-    ctx.plants
-        .iter()
-        .filter(|p| p.scene == scene && p.stage.is_dead())
-        .count()
-}
-
 /// Aggregate score used by behavior bonuses: thriving +2, healthy +1,
 /// wilted/dormant -1, dead -2 (per plant in the scene).
 pub fn scene_plant_health_score(ctx: &GameContext, scene: SceneId) -> i32 {
@@ -726,20 +703,6 @@ pub const INSPECT_LINE_LEN: usize = 16;
 pub const INSPECT_MAX_LINES: usize = 5;
 pub type InspectLines = heapless::Vec<String<INSPECT_LINE_LEN>, INSPECT_MAX_LINES>;
 
-fn seed_label(seed: SeedKind) -> &'static str {
-    match seed {
-        SeedKind::CatGrass => t!("Cat Grass"),
-        SeedKind::Freesia => t!("Freesia"),
-        SeedKind::Rose => t!("Rose"),
-        SeedKind::Sunflower => t!("Sunflower"),
-        SeedKind::Fern => t!("Fern"),
-    }
-}
-
-fn pot_inspect_label(pot: PotKind) -> &'static str {
-    pot.label()
-}
-
 fn push_line(lines: &mut InspectLines, s: &str) {
     let mut line: String<INSPECT_LINE_LEN> = String::new();
     let _ = line.push_str(&s[..s.len().min(INSPECT_LINE_LEN)]);
@@ -760,13 +723,13 @@ pub fn inspect_lines(plant: &Plant) -> InspectLines {
 
     if plant.stage == PlantStage::EmptyPot || plant.seed.is_none() {
         push_line(&mut out, t!("Empty pot"));
-        push_prefixed(&mut out, t!("Pot: "), pot_inspect_label(plant.pot));
+        push_prefixed(&mut out, t!("Pot: "), plant.pot.label());
         return out;
     }
 
     let seed = plant.seed.unwrap();
-    push_line(&mut out, seed_label(seed));
-    push_prefixed(&mut out, t!("Pot: "), pot_inspect_label(plant.pot));
+    push_line(&mut out, seed.label());
+    push_prefixed(&mut out, t!("Pot: "), plant.pot.label());
 
     if plant.stage.is_dead() {
         push_line(&mut out, t!("Stage: Dead"));

@@ -13,9 +13,9 @@ use crate::{
     context::{FavWeather, FoodItem, GameContext, ToyVariant},
     input::{Button, Buttons},
     pet_seed::{PetGender, Temperament},
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
-    ui::text_page::{wrap_intro, TextPage, CHAR_W, FULL_CPL},
+    ui::text_page::{wrap_intro, TextPage, FULL_CPL},
 };
 
 pub struct PetInfoScene {

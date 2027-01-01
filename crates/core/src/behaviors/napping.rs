@@ -115,8 +115,6 @@ impl Behavior for NappingBehavior {
         self.phase = Phase::Settling;
         self.phase_timer = 0.0;
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
-        // Python init: uniform(30, 120), but start() overrides with randint(12, 45).
-        // The runtime value is the start() override, so we match that.
         let (lo, hi) = crate::needs::NAP.secs;
         self.nap_duration = rand::rand_range_u32(&mut ctx.rng, lo, hi) as f32;
         self.rest_pending = 0.0;
@@ -153,10 +151,10 @@ impl Behavior for NappingBehavior {
                 }
                 self.phase = Phase::Waking;
                 self.phase_timer = 0.0;
-                // Python does NOT change pose on wake; the nap pose is kept.
+                // The nap pose is kept on waking.
             }
             Phase::Waking if self.phase_timer >= self.wake_duration => {
-                // Bedroom-location burst (Python apply_location_bonus).
+                // Bedroom-location burst.
                 if ctx.last_main_scene == SceneId::Bedroom {
                     character.play_bursts(&mut ctx.rng, 5);
                 }

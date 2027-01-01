@@ -1,4 +1,4 @@
-//! Debug viewer for plant and pot sprites. Mirrors `debug_plants.py`.
+//! Debug viewer for plant and pot sprites.
 //!
 //! Up/down cycles growth stage; left/right cycles health (healthy/wilted/dead).
 //! Menu2 swaps between pot/plant submenus. B returns to the last main scene.

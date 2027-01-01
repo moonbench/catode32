@@ -365,8 +365,8 @@ impl TimerScene {
             r.draw_text(text, Point::new(x, 1));
         }
         if self.idle() {
-            draw_arrow(r, 4, 5, -1);
-            draw_arrow(r, 123, 5, 1);
+            tool::draw_arrow(r, 4, 5, -1);
+            tool::draw_arrow(r, 123, 5, 1);
         }
     }
 
@@ -375,8 +375,8 @@ impl TimerScene {
         let x = 64 - w / 2;
         tiny_font::draw_str_scaled(r, text, x, 15, 3, true);
         if selected {
-            draw_arrow(r, x - 8, 22, -1);
-            draw_arrow(r, x + w + 7, 22, 1);
+            tool::draw_arrow(r, x - 8, 22, -1);
+            tool::draw_arrow(r, x + w + 7, 22, 1);
         }
     }
 
@@ -572,13 +572,5 @@ impl Scene for TimerScene {
                 }
             }
         }
-    }
-}
-
-/// 4px-tall triangle pointing left (`dir` = -1) or right (`dir` = 1), tip at x.
-fn draw_arrow(r: &mut Renderer, tip_x: i32, cy: i32, dir: i32) {
-    for k in 0..4 {
-        let x = tip_x - dir * k;
-        r.draw_line(Point::new(x, cy - k), Point::new(x, cy + k));
     }
 }

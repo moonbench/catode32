@@ -127,8 +127,8 @@ impl Character {
         }
     }
 
-    /// Spawn a sparkle burst group around the character (matches Python
-    /// `Character.play_bursts`). Uses the default BURST1 sparkle.
+    /// Spawn a sparkle burst group around the character, in the default
+    /// BURST1 sparkle.
     pub fn play_bursts(&mut self, rng: &mut u32, count: usize) {
         self.bursts.trigger_character(rng, count, DEFAULT_STYLE);
     }

@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 //! Sprites for the plant system (pots and plants).
 //!
 //! Lookups `pot_sprite()` and `plant_sprite()` return `Option<&'static Sprite>`
@@ -127,8 +126,9 @@ impl PlantStage {
 }
 
 /// Pot size used by the renderer. Extends `PotSize` with the synthetic
-/// `Ground` value (which has no sprite).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// `Ground` value (which has no sprite). Smallest first, so a later kind is
+/// a larger pot.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum PotKind {
     Small,
     Medium,
@@ -326,9 +326,6 @@ pub static PLANTER_SMALL_1: Sprite = Sprite {
     frames: PLANTER_SMALL_1_FRAMES,
     fill_frames: Some(PLANTER_SMALL_1_FILL_FRAMES),
 };
-
-/// Height to add below a ground plant so it sits on the surface visually.
-pub const GROUND_PLANT_OFFSET: i32 = 0;
 
 // ---------------------------------------------------------------------------
 // Generic plant sprites

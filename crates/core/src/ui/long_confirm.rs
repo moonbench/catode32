@@ -9,13 +9,13 @@ use heapless::Vec;
 
 use crate::{
     input::{Button, Buttons},
-    render::Renderer,
+    render::{Renderer, CHAR_W},
     t,
     ui::{
         confirm::ConfirmResult,
         repeat::HoldRepeat,
         scrollbar::Scrollbar,
-        wrap::{wrap, CHAR_W},
+        wrap::wrap,
     },
 };
 

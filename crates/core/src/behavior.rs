@@ -16,7 +16,6 @@ use crate::{
 /// (decremented from inventory at trigger time) and looks up the full
 /// per-item FOOD_CONFIG. `CaughtSnack` is the post-hunt nibble that uses a
 /// MOUSE_TOY sprite and a cut-down bonus table.
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EatingSource {
     Item(FoodItem),
@@ -146,7 +145,6 @@ pub enum BehaviorState {
     Completed,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PlayVariant {
     Ball,
@@ -176,7 +174,6 @@ impl PlayVariant {
     }
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AffectionVariant {
     Kiss,
@@ -185,7 +182,6 @@ pub enum AffectionVariant {
     ChinScratch,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AttentionVariant {
     Psst,
@@ -207,7 +203,6 @@ pub enum PlayerView {
     Blink(f32),
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TrainingKind {
     Intelligence,
@@ -227,7 +222,6 @@ pub enum YawnThen {
     Nothing,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GiftKind {
     Fish,
@@ -236,7 +230,6 @@ pub enum GiftKind {
 
 /// What a behavior wants to chain to on natural completion. The manager turns
 /// `None` into auto-select, and unknown variants into Idle.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub enum NextBehavior {
     Idle,
@@ -393,7 +386,6 @@ pub struct GoToParams {
 
 /// A limited set of behaviors go_to can chain into on arrival. Kept flat so
 /// `NextBehavior` doesn't need to be recursive.
-#[allow(dead_code)]
 #[derive(Clone, Copy, Debug)]
 pub enum GoToThen {
     Sleeping,
@@ -413,7 +405,6 @@ impl GoToThen {
     }
 }
 
-#[allow(dead_code)]
 pub trait Behavior {
     fn id(&self) -> BehaviorId;
 
@@ -566,7 +557,6 @@ impl Rest {
     }
 }
 
-#[allow(dead_code)]
 impl BehaviorManager {
     pub fn new() -> Self {
         Self {
@@ -795,10 +785,6 @@ impl BehaviorManager {
 
     pub fn current_id(&self) -> BehaviorId {
         self.current.as_dyn().id()
-    }
-
-    pub fn current_name(&self) -> &'static str {
-        self.current.as_dyn().name()
     }
 
     pub fn current_progress(&self) -> f32 {

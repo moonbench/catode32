@@ -43,7 +43,7 @@ use heapless::{String, Vec};
 use crate::t;
 
 use crate::{
-    context::{GameContext, VisitRole, VisitState, PET_NAME_MAX},
+    context::{GameContext, VisitRole, VisitState},
     social_link::{self, Listen, PeerAddr},
     social_msg::{
         self, compat, Compat, PeerVersion, PetId, PetName, NAMED_FRAME_MAX, TAG_HELLO, TAG_VNO, TAG_VOK, TAG_VREQ,
@@ -234,8 +234,7 @@ impl SocialScene {
     }
 
     fn show_notice(&mut self, text: &str) {
-        self.popup.set_text(text, true, true);
-        self.popup.fit_height(24, 32);
+        self.popup.set_notice(text);
         self.notice = Some(NOTICE_SECS);
     }
 
@@ -664,7 +663,3 @@ impl Scene for SocialScene {
         }
     }
 }
-
-// Silence unused-import warnings until phase 5 reaches in here.
-#[allow(dead_code)]
-const _: usize = PET_NAME_MAX;

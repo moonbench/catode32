@@ -1,9 +1,9 @@
 use embedded_graphics::prelude::Point;
 use heapless::Vec;
 
+use crate::board::DISPLAY_W;
 use crate::render::{Renderer, Sprite, SpriteOpts};
 
-const DISPLAY_WIDTH: i32 = 128;
 const MAX_OBJECTS_PER_LAYER: usize = 16;
 
 #[derive(Clone, Copy)]
@@ -67,12 +67,12 @@ impl Environment {
     }
 
     pub fn pan(&mut self, dx: i32) {
-        let max_camera = (self.world_width - DISPLAY_WIDTH).max(0);
+        let max_camera = (self.world_width - DISPLAY_W).max(0);
         self.camera_x = (self.camera_x + dx).clamp(0, max_camera);
     }
 
     pub fn set_camera(&mut self, x: i32) {
-        let max_camera = (self.world_width - DISPLAY_WIDTH).max(0);
+        let max_camera = (self.world_width - DISPLAY_W).max(0);
         self.camera_x = x.clamp(0, max_camera);
     }
 
@@ -98,7 +98,7 @@ impl Environment {
     /// The furthest world x of `layer` that comes on screen.
     pub fn layer_right(&self, layer: Layer) -> i32 {
         let p = self.parallax(layer);
-        (DISPLAY_WIDTH as f32 * (1.0 - p) + self.world_width as f32 * p) as i32
+        (DISPLAY_W as f32 * (1.0 - p) + self.world_width as f32 * p) as i32
     }
 
     pub fn draw_layer(&self, renderer: &mut Renderer, layer: Layer) {
@@ -106,7 +106,7 @@ impl Environment {
         for obj in &self.layers[layer as usize] {
             let screen_x = obj.x - camera_offset;
             let w = obj.sprite.width as i32;
-            if screen_x + w <= 0 || screen_x >= DISPLAY_WIDTH {
+            if screen_x + w <= 0 || screen_x >= DISPLAY_W {
                 continue;
             }
             renderer.draw_sprite(
@@ -118,11 +118,5 @@ impl Environment {
                 },
             );
         }
-    }
-
-    pub fn draw_all_layers(&self, renderer: &mut Renderer) {
-        self.draw_layer(renderer, Layer::Background);
-        self.draw_layer(renderer, Layer::Midground);
-        self.draw_layer(renderer, Layer::Foreground);
     }
 }

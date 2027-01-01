@@ -17,7 +17,7 @@ use crate::{
     context::GameContext,
     input::{Button, Buttons},
     platform::time::now_ms,
-    render::Renderer,
+    render::{Renderer, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     scenes::tool,
     ui::{
@@ -234,7 +234,7 @@ impl WifiScanScene {
         r.draw_text(t!("Scanning..."), Point::new(0, 0));
         let mut found: String<24> = String::new();
         let _ = write!(found, "{}", self.sweep.results().len());
-        r.draw_text(&found, Point::new(128 - found.len() as i32 * wrap::CHAR_W, 0));
+        r.draw_text(&found, Point::new(128 - found.len() as i32 * CHAR_W, 0));
 
         let done = self.sweep.channels_done() as usize;
         for (i, &count) in self.sweep.per_channel().iter().enumerate() {
@@ -248,7 +248,7 @@ impl WifiScanScene {
             }
             let mut label: String<2> = String::new();
             let _ = write!(label, "{}", i + 1);
-            let lw = label.len() as i32 * wrap::SMALL_CHAR_W;
+            let lw = label.len() as i32 * SMALL_CHAR_W;
             r.draw_text_small(&label, Point::new(x + (COL_W - lw) / 2 + 1, COL_BASE + 3));
         }
         r.draw_line(Point::new(COL_X0, COL_BASE + 1), Point::new(COL_X0 + SWEEP_CHANNELS as i32 * COL_W - 1, COL_BASE + 1));
@@ -259,7 +259,7 @@ impl WifiScanScene {
         let _ = write!(header, "{} {}", self.aps.len(), t!("networks"));
         r.draw_text_small(&header, Point::new(1, 1));
         let hint = t!("B: rescan");
-        let w = hint.chars().count() as i32 * wrap::SMALL_CHAR_W;
+        let w = hint.chars().count() as i32 * SMALL_CHAR_W;
         r.draw_text_small(hint, Point::new(127 - w, 1));
         r.draw_line(Point::new(0, LIST_Y - 2), Point::new(127, LIST_Y - 2));
 
@@ -280,9 +280,9 @@ impl WifiScanScene {
 
             let mut rssi: String<6> = String::new();
             let _ = write!(rssi, "{}", ap.rssi);
-            let rw = rssi.len() as i32 * wrap::SMALL_CHAR_W;
+            let rw = rssi.len() as i32 * SMALL_CHAR_W;
             // SSID truncated to leave room for the dBm figure.
-            let max_chars = ((122 - rw - 12) / wrap::SMALL_CHAR_W) as usize;
+            let max_chars = ((122 - rw - 12) / SMALL_CHAR_W) as usize;
             let name = ssid_or_hidden(ap);
             let end = name.char_indices().nth(max_chars).map_or(name.len(), |(i, _)| i);
             if selected {
@@ -311,7 +311,7 @@ impl WifiScanScene {
         r.draw_text_small(&format_bssid(&ap.bssid), Point::new(0, 11));
         let mut ch: String<24> = String::new();
         let _ = write!(ch, "{} {}", t!("Channel"), ap.channel);
-        r.draw_text_small(&ch, Point::new(128 - ch.chars().count() as i32 * wrap::SMALL_CHAR_W, 11));
+        r.draw_text_small(&ch, Point::new(128 - ch.chars().count() as i32 * SMALL_CHAR_W, 11));
 
         // The latest reading, big, or dashes if the last scan missed it.
         let mut big: String<8> = String::new();

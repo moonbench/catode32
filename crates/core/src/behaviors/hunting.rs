@@ -81,7 +81,7 @@ impl HuntingBehavior {
         base.max(0.0) as u32
     }
 
-    /// Scene bounds with the Python 15px margin (slightly tighter than the
+    /// Scene bounds with a 15px margin (slightly tighter than the
     /// 20px margin used by pacing / meandering / zoomies).
     fn scene_bounds(ctx: &GameContext) -> (f32, f32) {
         ((ctx.scene_x_min + 15) as f32, (ctx.scene_x_max - 15) as f32)
@@ -158,13 +158,6 @@ impl Behavior for HuntingBehavior {
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {
-        // Per-phase Python ranges:
-        //   stalk_duration       = uniform(3.0, 8.0)
-        //   pounce_slide_duration = uniform(0.5, 1.1)
-        //   miss_pause_duration   = uniform(1.0, 2.0)
-        //   catch_duration        = uniform(2.0, 4.0)
-        //   dart_speed            = randint(50, 60)
-        //   pounce_slide_speed    = randint(20, 32)
         self.stalk_duration = rand::rand_range_f32(&mut ctx.rng, 3.0, 8.0);
         self.pounce_slide_duration = rand::rand_range_f32(&mut ctx.rng, 0.5, 1.1);
         self.miss_pause_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 2.0);
@@ -255,7 +248,7 @@ impl Behavior for HuntingBehavior {
             }
             Phase::Catching => {
                 if self.phase_timer >= self.catch_duration {
-                    // Outdoor-scene burst (Python apply_location_bonus).
+                    // Outdoor-scene burst.
                     if common::is_outdoor(ctx.last_main_scene) {
                         character.play_bursts(&mut ctx.rng, 5);
                     }
@@ -278,7 +271,7 @@ impl Behavior for HuntingBehavior {
             return Some(NextBehavior::Eating(EatingSource::CaughtSnack));
         }
         if roll < eating_chance + 0.25 {
-            // Python gifts a fish (FISH1), not the mouse it presumably hunted.
+            // A fish, not the mouse it presumably hunted.
             return Some(NextBehavior::GiftBringing(GiftKind::Fish));
         }
         None

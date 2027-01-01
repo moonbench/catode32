@@ -12,11 +12,11 @@ use heapless::String;
 use crate::{
     context::GameContext,
     i18n::substitute,
-    render::Renderer,
+    render::{Renderer, CHAR_W, SMALL_CHAR_W},
     t,
     temp_history::{HighLow, HISTORY_DAYS},
     temperature_system::get_temperature,
-    ui::{dither, wrap::SMALL_CHAR_W},
+    ui::dither,
     weather_system::WeatherSystem,
 };
 
@@ -43,7 +43,6 @@ const BAR_W: i32 = 3;
 const BAND_PER_DAY: f32 = 0.8;
 /// Shade of the forecast band (of 16): a checkerboard.
 const BAND_SHADE: u8 = 8;
-const CHAR_W: i32 = 6;
 
 pub struct Thermograph {
     /// (high, low) per day, `None` when there's no record.

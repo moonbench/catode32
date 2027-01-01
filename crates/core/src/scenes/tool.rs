@@ -6,7 +6,9 @@
 //! they opened the tool. While the menu is open the tool carries on as it
 //! does under the big menu (its `tick_background`).
 
-use crate::scene::SceneId;
+use embedded_graphics::prelude::Point;
+
+use crate::{render::Renderer, scene::SceneId};
 
 pub use super::minigame::{exit_item, exit_scene, item};
 
@@ -29,3 +31,11 @@ pub const ALL: &[SceneId] = &[
     #[cfg(feature = "wifi")]
     SceneId::WifiScanner,
 ];
+
+/// 4px-tall triangle pointing left (`dir` = -1) or right (`dir` = 1), tip at x.
+pub fn draw_arrow(r: &mut Renderer, tip_x: i32, cy: i32, dir: i32) {
+    for k in 0..4 {
+        let x = tip_x - dir * k;
+        r.draw_line(Point::new(x, cy - k), Point::new(x, cy + k));
+    }
+}

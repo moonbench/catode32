@@ -191,7 +191,7 @@ impl Behavior for EatingBehavior {
             }
             Phase::PostEating => {
                 if self.phase_timer >= PAUSE_DURATION {
-                    // Kitchen-location burst (Python apply_location_bonus).
+                    // Kitchen-location burst.
                     if !self.rejecting
                         && matches!(ctx.last_main_scene, crate::scene::SceneId::Kitchen)
                     {

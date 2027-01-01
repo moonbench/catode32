@@ -26,17 +26,15 @@ use crate::{
         nature::{CLOUD1, CLOUD2, CLOUD3, MOON},
         plants::{GRASS_GROWING, GRASS_MATURE, GRASS_SEEDLING, GRASS_YOUNG},
     },
-    board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
+    board::{DISPLAY_H, DISPLAY_W},
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_range_f32, rand_range_u32},
     render::{Renderer, Sprite, SpriteOpts},
     scene::{Scene, SceneId},
+    sky::{Star, Twinkle},
     ui::popup::Popup,
 };
-
-const DISPLAY_W: i32 = DISPLAY_WIDTH as i32;
-const DISPLAY_H: i32 = DISPLAY_HEIGHT as i32;
 
 // World
 const WORLD_W: i32 = 512;
@@ -109,15 +107,10 @@ const FUEL_BAR_X: i32 = DISPLAY_W - FUEL_BAR_W - 2;
 
 // Starfield, fixed in the world so it scrolls with the camera and shows how
 // fast the cat is moving when no terrain is in view. Twinkles on the same
-// cycle as the outdoor night sky (`sky.rs`).
+// cycle as the outdoor night sky.
 const STAR_COUNT: usize = 160;
 /// Stars stay this far above the ground so a twinkle never touches it.
 const STAR_GROUND_MARGIN: f32 = 3.0;
-const TWINKLE_RATIO_PERCENT: u32 = 20;
-const TWINKLE_CYCLE_LENGTH: u8 = 12;
-const TWINKLE_LARGE_PHASE: u8 = 10;
-const TWINKLE_SMALL_PHASES: [u8; 3] = [8, 9, 11];
-const TWINKLE_PERIOD: f32 = 0.3;
 
 // Grass tufts on gentle ground, kept clear of the ledges and their labels.
 const MAX_GRASS: usize = 24;
@@ -288,16 +281,6 @@ impl Terrain {
 }
 
 #[derive(Clone, Copy)]
-struct Star {
-    x: i16,
-    y: i16,
-    twinkles: bool,
-    phase_offset: u8,
-}
-
-const NO_STAR: Star = Star { x: 0, y: 0, twinkles: false, phase_offset: 0 };
-
-#[derive(Clone, Copy)]
 struct Cloud {
     sprite: &'static Sprite,
     x: i16,
@@ -330,8 +313,7 @@ pub struct LuckyLandingScene {
     state: State,
     terrain: Terrain,
     stars: [Star; STAR_COUNT],
-    twinkle_timer: f32,
-    twinkle_phase: u8,
+    twinkle: Twinkle,
     /// Moon position in the world and the frame for today's phase.
     moon_x: i16,
     moon_frame: usize,
@@ -360,9 +342,8 @@ impl LuckyLandingScene {
             menu_active: false,
             state: State::Ready,
             terrain: Terrain { heights: [0; TERRAIN_POINTS], pads: Vec::new(), grass: Vec::new() },
-            stars: [NO_STAR; STAR_COUNT],
-            twinkle_timer: 0.0,
-            twinkle_phase: 0,
+            stars: [Star::NONE; STAR_COUNT],
+            twinkle: Twinkle::new(),
             moon_x: 0,
             moon_frame: MOON_FULL_FRAME,
             clouds: Vec::new(),
@@ -410,12 +391,8 @@ impl LuckyLandingScene {
         for star in &mut self.stars {
             let x = rand_range_f32(rng, 0.0, WORLD_W as f32);
             let top = self.terrain.ground_y(x) - STAR_GROUND_MARGIN;
-            *star = Star {
-                x: x as i16,
-                y: rand_range_f32(rng, 0.0, top) as i16,
-                twinkles: rand_range_u32(rng, 0, 99) < TWINKLE_RATIO_PERCENT,
-                phase_offset: rand_range_u32(rng, 0, TWINKLE_CYCLE_LENGTH as u32 - 1) as u8,
-            };
+            let y = rand_range_f32(rng, 0.0, top);
+            *star = Star::at(x as i16, y as i16, rng);
         }
     }
 
@@ -595,19 +572,7 @@ impl LuckyLandingScene {
             if y <= FUEL_BAR_H as i32 + 1 && x >= FUEL_BAR_X - 4 {
                 continue;
             }
-            renderer.draw_pixel(Point::new(x, y), true);
-            if !star.twinkles {
-                continue;
-            }
-            let phase = (self.twinkle_phase + star.phase_offset) % TWINKLE_CYCLE_LENGTH;
-            if phase == TWINKLE_LARGE_PHASE || TWINKLE_SMALL_PHASES.contains(&phase) {
-                renderer.draw_pixel(Point::new(x - 1, y), true);
-                renderer.draw_pixel(Point::new(x + 1, y), true);
-            }
-            if phase == TWINKLE_LARGE_PHASE {
-                renderer.draw_pixel(Point::new(x, y - 1), true);
-                renderer.draw_pixel(Point::new(x, y + 1), true);
-            }
+            star.draw(renderer, x, y, self.twinkle.phase());
         }
     }
 
@@ -864,11 +829,7 @@ impl Scene for LuckyLandingScene {
         self.update_sparks(&mut rng, dt);
         ctx.rng = rng;
 
-        self.twinkle_timer += dt;
-        if self.twinkle_timer > TWINKLE_PERIOD {
-            self.twinkle_timer = 0.0;
-            self.twinkle_phase = (self.twinkle_phase + 1) % TWINKLE_CYCLE_LENGTH;
-        }
+        self.twinkle.update(dt);
         None
     }
 

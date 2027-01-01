@@ -12,6 +12,7 @@ use crate::{
         icons,
         plants::{pot_sprite, plant_sprite, PotKind},
     },
+    board::DISPLAY_W,
     context::GameContext,
     environment::Environment,
     input::{Button, Buttons},
@@ -20,7 +21,6 @@ use crate::{
     scene::SceneId,
 };
 
-const DISPLAY_WIDTH: i32 = 128;
 const STEP: i32 = 8;
 const BOUNCE_PERIOD: f32 = 0.4;
 
@@ -87,7 +87,7 @@ pub fn rehome_stranded_plants(
         return;
     };
     let (lo, hi) = (floor.x_min, surface_x_max(&floor, env));
-    let max_cam = (env.world_width - DISPLAY_WIDTH).max(0);
+    let max_cam = (env.world_width - DISPLAY_W).max(0);
     for i in 0..ctx.plants.len() {
         let p = ctx.plants[i];
         if p.scene != scene || on_a_surface(surfaces, env, p.layer, p.x, p.y_snap) {
@@ -116,7 +116,7 @@ pub fn rehome_stranded_plants(
         // Where the plant shows on screen with the camera centred on it,
         // then the floor x that shows in the same place.
         let par = env.parallax(p.layer.to_env());
-        let cam = ((p.x - DISPLAY_WIDTH / 2) as f32 / par).clamp(0.0, max_cam as f32);
+        let cam = ((p.x - DISPLAY_W / 2) as f32 / par).clamp(0.0, max_cam as f32);
         let want = (p.x as f32 + cam * (1.0 - par)) as i32;
         let want = want.clamp(lo, hi);
         let taken = |x: i32| {
@@ -223,7 +223,7 @@ impl PlacementMode {
         self.kind = kind;
         self.bounce_t = 0.0;
         // The foreground floor, in the middle of the screen.
-        self.go_to_level(self.surfaces.len() - 1, env.camera_x + DISPLAY_WIDTH / 2, env);
+        self.go_to_level(self.surfaces.len() - 1, env.camera_x + DISPLAY_W / 2, env);
     }
 
     pub fn cancel(&mut self) {
@@ -326,9 +326,9 @@ impl PlacementMode {
         let sx = self.cursor_x - (env.camera_x as f32 * parallax) as i32;
         if sx < margin {
             env.set_camera(((self.cursor_x - margin) as f32 / parallax) as i32);
-        } else if sx > DISPLAY_WIDTH - margin {
+        } else if sx > DISPLAY_W - margin {
             env.set_camera(
-                ((self.cursor_x - (DISPLAY_WIDTH - margin)) as f32 / parallax) as i32,
+                ((self.cursor_x - (DISPLAY_W - margin)) as f32 / parallax) as i32,
             );
         }
     }
@@ -541,7 +541,7 @@ impl PlantSelectionMode {
         };
         let sx = plant.x - env.camera_offset(plant.layer.to_env());
         let pot_w = pot_sprite(plant.pot).map(|s| s.width as i32).unwrap_or(0);
-        sx >= 0 && sx + pot_w <= DISPLAY_WIDTH
+        sx >= 0 && sx + pot_w <= DISPLAY_W
     }
 
     pub fn cancel(&mut self) {
@@ -605,7 +605,7 @@ impl PlantSelectionMode {
             None => return,
         };
         let parallax = env.parallax(plant.layer.to_env());
-        let target = ((plant.x - DISPLAY_WIDTH / 2) as f32 / parallax) as i32;
+        let target = ((plant.x - DISPLAY_W / 2) as f32 / parallax) as i32;
         env.set_camera(target);
     }
 

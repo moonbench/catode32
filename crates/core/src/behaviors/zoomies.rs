@@ -82,7 +82,6 @@ impl Behavior for ZoomiesBehavior {
         self.phase = Phase::WindingUp;
         self.phase_timer = 0.0;
         self.windup_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
-        // Python __init__ sets uniform(15, 50) but start() overrides with randint(20, 45).
         self.zoom_duration = rand::rand_range_u32(&mut ctx.rng, 20, 45) as f32;
         self.collapse_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
         self.speed = rand::rand_range_u32(&mut ctx.rng, 40, 60) as f32;

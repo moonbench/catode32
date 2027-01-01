@@ -1,4 +1,4 @@
-//! Cat name pools. Ports the three lists in `scenes/adoption.py`.
+//! Cat name pools.
 
 use crate::t;
 

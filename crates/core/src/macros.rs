@@ -42,7 +42,6 @@ macro_rules! enum_str_method {
 ///
 /// Use for save-file fields where an unknown serialized key should bubble
 /// up as a load failure rather than silently being replaced with a sentinel.
-/// (Matches the Python convention for these enums.)
 #[macro_export]
 macro_rules! enum_key_pair_option {
     (

@@ -4,12 +4,7 @@
 use embedded_graphics::prelude::Point;
 use heapless::Vec;
 
-use crate::render::Renderer;
-
-/// Advance of FONT_4X6, as drawn by `Renderer::draw_text_small`.
-pub const SMALL_CHAR_W: i32 = 4;
-/// Advance of the 6x10 font, as drawn by `Renderer::draw_text`.
-pub const CHAR_W: i32 = 6;
+use crate::render::{Renderer, CHAR_W, SMALL_CHAR_W};
 
 /// Break `text` at spaces into lines of at most `max_chars` characters.
 /// A single word longer than that gets a line to itself. Lines past `N`

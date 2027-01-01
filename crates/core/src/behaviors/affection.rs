@@ -67,7 +67,6 @@ pub struct AffectionBehavior {
 }
 
 impl AffectionBehavior {
-    #[allow(dead_code)]
     pub fn new(variant: AffectionVariant) -> Self {
         Self {
             variant,
@@ -316,7 +315,7 @@ impl Behavior for AffectionBehavior {
     }
 }
 
-// --- bonus tables (mirrors VARIANTS in affection.py) --------------------
+// --- bonus tables -------------------------------------------------------
 
 type Bonus = heapless::Vec<(StatId, f32), 14>;
 

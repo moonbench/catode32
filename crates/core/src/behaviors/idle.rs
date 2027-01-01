@@ -25,7 +25,6 @@ const NEUTRAL: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
 ];
 
-// Python: HAPPY_POSES = NEUTRAL_POSES + (extras...)
 const HAPPY: &[PoseId] = &[
     // NEUTRAL
     PoseId::SittingSideNeutral,
@@ -47,7 +46,6 @@ const HAPPY: &[PoseId] = &[
     PoseId::SittingSillySideAloof,
 ];
 
-// Python: UPSET_POSES = NEUTRAL_POSES + (extras...)
 const UPSET: &[PoseId] = &[
     // NEUTRAL
     PoseId::SittingSideNeutral,
@@ -269,8 +267,8 @@ impl IdleBehavior {
         }
         let pool = Self::pose_pool(ctx);
         let weight = Self::look_away_weight(ctx.last_main_scene) as usize;
-        // Python excludes the current pose from the candidate list when it's
-        // in the pool and the pool has at least 2 entries.
+        // The current pose is left out of the candidates when it's in the
+        // pool and the pool has at least 2 entries.
         // A pose with its other eyes or its tail wrapped counts as the plain
         // one here.
         let current = pool

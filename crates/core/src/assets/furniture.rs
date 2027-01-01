@@ -569,9 +569,8 @@ mod fridge_tests {
 }
 
 // Kitchen bin, as an open body and a lid. Stack the lid so its bottom row
-// lands on the body's top row (one line, not two): a lidded bin is
-// TRASHCAN_LIDDED_H tall. Fill masks cover them edge to edge so they hide
-// whatever is behind them.
+// lands on the body's top row (one line, not two). Fill masks cover them edge
+// to edge so they hide whatever is behind them.
 const TRASHCAN_BODY_FRAMES: &[&[u8]] = &[
     b"\xff\xff\xf8\x6a\xaa\xb0\x40\x00\x10\x40\x00\x10\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x22\x22\x20\x20\x00\x20\x20\x00\x20\x38\x00\xe0\x1f\xff\xc0",
 ];
@@ -593,8 +592,6 @@ pub static TRASHCAN_LID: Sprite = Sprite {
     frames: TRASHCAN_LID_FRAMES,
     fill_frames: Some(TRASHCAN_LID_FILL_FRAMES),
 };
-
-pub const TRASHCAN_LIDDED_H: i32 = TRASHCAN_BODY.height as i32 + TRASHCAN_LID.height as i32 - 1;
 
 /// Kitchen counter, countertop to floor.
 pub const COUNTER_H: i32 = 34;

@@ -101,8 +101,7 @@ fn named(template: &str, name: &str) -> String<64> {
 /// doesn't carry a popup's buffer for a message it rarely shows.
 fn draw_notice(renderer: &mut Renderer, template: &str, name: &str) {
     let mut popup = Popup::new(10, 14, 108, 36);
-    popup.set_text(named(template, name).as_str(), true, true);
-    popup.fit_height(24, 32);
+    popup.set_notice(named(template, name).as_str());
     popup.draw(renderer, false);
 }
 

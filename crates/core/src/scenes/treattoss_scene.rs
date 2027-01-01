@@ -32,7 +32,7 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
-use crate::scenes::minigame;
+use crate::scenes::{gauge, minigame};
 use crate::{
     assets::{
         character::PoseId,
@@ -50,6 +50,7 @@ use crate::{
         nature::{BUSH, CLOUD2, CLOUD3, ROCK_PILE},
         plants::POT_MEDIUM,
     },
+    board::DISPLAY_W,
     context::{GameContext, StatId},
     entities::character::Character,
     input::{Button, Buttons},
@@ -59,8 +60,6 @@ use crate::{
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
 };
-
-const SCREEN_W: i32 = 128;
 
 // World, in px. y grows downwards and the screen shows y 0..64.
 const FLOOR: f32 = 60.0;
@@ -134,7 +133,6 @@ const ANGLE_MAX: f32 = 80.0;
 /// One full swing of the aim, bottom to top and back. A sine, so it
 /// lingers at the extremes and rushes through the middle angles.
 const AIM_PERIOD: f32 = 2.2;
-const POWER_PERIOD: f32 = 1.4;
 /// How quickly the camera's look-ahead swings round when the treat turns.
 const CAM_LEAD_RATE: f32 = 2.5;
 /// Path length of the dotted aim preview.
@@ -1144,11 +1142,6 @@ fn fly(h: &House, t: &mut Treat, f: &mut Flight, rng: &mut u32, dt: f32) -> Fly 
     Fly::Moving
 }
 
-/// Gauge reading, 0..1, swinging smoothly up and down.
-fn gauge(phase: f32) -> f32 {
-    (1.0 - phase.cos()) / 2.0
-}
-
 fn paws(x: f32) -> u32 {
     ((x - LAUNCH_X) / PAW).max(0.0) as u32
 }
@@ -1364,11 +1357,11 @@ impl TreatTossScene {
 
     fn update_aim(&mut self, dt: f32) {
         self.aim_phase = (self.aim_phase + dt * 2.0 * core::f32::consts::PI / AIM_PERIOD) % (2.0 * core::f32::consts::PI);
-        self.angle = ANGLE_MIN + gauge(self.aim_phase) * (ANGLE_MAX - ANGLE_MIN);
+        self.angle = ANGLE_MIN + gauge::level(self.aim_phase) * (ANGLE_MAX - ANGLE_MIN);
     }
 
     fn throw(&mut self, ctx: &GameContext) {
-        self.treat = launch(self.angle, gauge(self.phase));
+        self.treat = launch(self.angle, gauge::level(self.phase));
         self.flight = Flight::default();
         self.state = State::Flight;
         self.cam_lead = 0.0;
@@ -1379,7 +1372,7 @@ impl TreatTossScene {
     }
 
     fn ease_cam(&mut self, target: f32, rate: f32, dt: f32) {
-        let target = target.clamp(0.0, WORLD_W - SCREEN_W as f32);
+        let target = target.clamp(0.0, WORLD_W - DISPLAY_W as f32);
         let k = (rate * dt).min(1.0);
         self.cam_x += (target - self.cam_x) * k;
     }
@@ -1463,7 +1456,7 @@ impl TreatTossScene {
 
         // The pet runs in from just off the left of the screen, unless the
         // treat is close enough to run from where it was waiting.
-        let cam = (self.treat.x - 76.0).clamp(0.0, WORLD_W - SCREEN_W as f32);
+        let cam = (self.treat.x - 76.0).clamp(0.0, WORLD_W - DISPLAY_W as f32);
         if self.treat.x - EAT_OFF > PET_HOME_X + 90.0 {
             self.pet_x = (cam - 30.0).max(PET_HOME_X);
         }
@@ -1718,8 +1711,7 @@ impl TreatTossScene {
             let _ = text.push_str(t!("Lost it!"));
         }
         self.popup = Popup::new(2, 14, 124, 36);
-        self.popup.set_text(&text, true, true);
-        self.popup.fit_height(24, 32);
+        self.popup.set_notice(&text);
         self.state = State::Result;
     }
 
@@ -1744,14 +1736,14 @@ impl TreatTossScene {
     }
 
     fn visible(&self, x0: f32, x1: f32) -> bool {
-        x1 >= self.cam_x - 4.0 && x0 <= self.cam_x + SCREEN_W as f32 + 4.0
+        x1 >= self.cam_x - 4.0 && x0 <= self.cam_x + DISPLAY_W as f32 + 4.0
     }
 
     fn draw_background(&self, r: &mut Renderer) {
         let floor = FLOOR as i32;
-        r.draw_line(Point::new(0, floor), Point::new(SCREEN_W - 1, floor));
+        r.draw_line(Point::new(0, floor), Point::new(DISPLAY_W - 1, floor));
         let cam = self.cam_x.round() as i32;
-        for sx in 0..SCREEN_W {
+        for sx in 0..DISPLAY_W {
             let wx = sx + cam;
             let x = wx as f32;
             let carpet = x < LIVING_END || (x >= KITCHEN_END && x < BEDROOM_END);
@@ -1791,7 +1783,7 @@ impl TreatTossScene {
             let s = self.sx(FENCE_X);
             let top = FENCE_TOP as i32;
             r.draw_rect(Point::new(s, top), Size::new(4, (floor - top) as u32), false);
-            let end = self.sx(WORLD_W).min(SCREEN_W);
+            let end = self.sx(WORLD_W).min(DISPLAY_W);
             r.draw_line(Point::new(s + 4, top + 6), Point::new(end, top + 6));
             r.draw_line(Point::new(s + 4, floor - 8), Point::new(end, floor - 8));
             let mut px = s + 9;
@@ -2012,21 +2004,9 @@ impl TreatTossScene {
         }
     }
 
-    fn draw_power(&self, r: &mut Renderer) {
-        const W: i32 = 6;
-        const H: i32 = 48;
-        let (x, y) = (SCREEN_W - W - 2, 8);
-        r.fill_rect_off(Point::new(x - 1, y - 1), Size::new(W as u32 + 2, H as u32 + 2));
-        r.draw_rect(Point::new(x, y), Size::new(W as u32, H as u32), false);
-        let fill = (gauge(self.phase) * (H - 2) as f32 + 0.5) as i32;
-        if fill > 0 {
-            r.draw_rect(Point::new(x + 1, y + H - 1 - fill), Size::new(W as u32 - 2, fill as u32), true);
-        }
-    }
-
     fn draw_label(&self, r: &mut Renderer, text: &str, right: bool) {
         let w = text.chars().count() as i32 * 4 + 1;
-        let x = if right { SCREEN_W - w } else { (SCREEN_W - w) / 2 };
+        let x = if right { DISPLAY_W - w } else { (DISPLAY_W - w) / 2 };
         let y = if right { 0 } else { 14 };
         r.draw_rect(Point::new(x, y), Size::new(w as u32, 7), true);
         r.draw_text_small_inverted(text, Point::new(x + 1, y + 1));
@@ -2076,7 +2056,7 @@ impl TreatTossScene {
         crate::i18n::substitute(&mut text, t!("Score: {n}"), &[("n", n.as_str())]);
         r.draw_text(&text, Point::new(2, 14));
         let best = minigame::best_line(self.best, self.new_best);
-        r.draw_text(&best, Point::new(SCREEN_W - 6 * best.chars().count() as i32 - 2, 27));
+        r.draw_text(&best, Point::new(DISPLAY_W - 6 * best.chars().count() as i32 - 2, 27));
         for (i, s) in self.scores.iter().enumerate() {
             let y = 25 + i as i32 * 7;
             r.draw_sprite(&TREAT, Point::new(4, y + 1), SpriteOpts::default());
@@ -2091,7 +2071,7 @@ impl TreatTossScene {
             }
             r.draw_text_small(&line, Point::new(12, y));
         }
-        r.draw_text_small(t!("A: Next"), Point::new(SCREEN_W - 4 * t!("A: Next").chars().count() as i32 - 2, 56));
+        r.draw_text_small(t!("A: Next"), Point::new(DISPLAY_W - 4 * t!("A: Next").chars().count() as i32 - 2, 56));
     }
 }
 
@@ -2172,7 +2152,7 @@ impl Scene for TreatTossScene {
                 }
             }
             State::Power => {
-                self.phase = (self.phase + dt * 2.0 * core::f32::consts::PI / POWER_PERIOD) % (2.0 * core::f32::consts::PI);
+                self.phase = gauge::swing(self.phase, dt);
                 self.ease_cam(0.0, 10.0, dt);
                 if let Some(v) = self.house.vacuum.as_mut() {
                     v.update(dt);
@@ -2272,7 +2252,7 @@ impl Scene for TreatTossScene {
         }
 
         if self.state == State::Power {
-            self.draw_power(r);
+            gauge::draw(r, Point::new(DISPLAY_W - 8, 8), Size::new(6, 48), gauge::level(self.phase));
         }
         self.draw_hud(r);
 

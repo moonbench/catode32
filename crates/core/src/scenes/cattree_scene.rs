@@ -12,15 +12,15 @@
 //! The sky changes with height as in Balancing Act: clouds drift past, then
 //! birds, then stars come out, the moon rises, and shooting stars streak by.
 
-use core::fmt::Write as _;
 use crate::reward::Reward;
 
 use embedded_graphics::prelude::{Point, Size};
-use heapless::{String, Vec};
+use heapless::Vec;
 #[cfg(not(feature = "desktop"))]
 use micromath::F32Ext;
 use crate::t;
 
+use crate::scenes::climb_sky::{ClimbSky, ClimbSkyCfg, Odds, PLANT_MAX_H};
 use crate::scenes::minigame;
 use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
@@ -28,23 +28,18 @@ use crate::{
         effects::{POOF, POOF_FRAME_DUR},
         items::FISH1,
         minigame_assets::{CATTREE_JETPACK, CATTREE_PROPELLER_HAT, CATTREE_SPRING, CATTREE_SPRING_SPRUNG},
-        minigame_character::{PLATFORMER_CAT_JUMP, PLATFORMER_CAT_RUN, PLATFORMER_CAT_SIT, PLATFORMER_SLIME_IDLE, SMALL_BIRD1},
-        nature::{CLOUD1, CLOUD2, CLOUD3, MOON},
-        plants::{FREESIA_GROWING, FREESIA_YOUNG, GRASS_GROWING, GRASS_MATURE, GRASS_YOUNG, ROSE_YOUNG, SUNFLOWER_YOUNG},
+        minigame_character::{PLATFORMER_CAT_JUMP, PLATFORMER_CAT_RUN, PLATFORMER_CAT_SIT, PLATFORMER_SLIME_IDLE},
     },
-    board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
+    board::{DISPLAY_H, DISPLAY_W},
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_range_f32, xorshift32},
     render::{Renderer, Sprite, SpriteOpts},
     scene::{Scene, SceneId},
-    sky::ShootingStarEvent,
     ui::burst::{BurstEffect, DEFAULT_STYLE},
     ui::popup::Popup,
 };
 
-const DISPLAY_W: i32 = DISPLAY_WIDTH as i32;
-const DISPLAY_H: i32 = DISPLAY_HEIGHT as i32;
 const WF: f32 = DISPLAY_W as f32;
 
 // World space: y grows downward like the screen, and the ground's top is at
@@ -168,49 +163,21 @@ const STAGES: [Stage; 5] = [
     Stage { from: 2000.0, gap: (18.0, 26.0), width: (14, 20), slide: 45, slide_speed: 34.0, extra: 55, goo: 55, rest: 6, spring: 5, hat: 3, jet: 4, fish: 10 },
 ];
 
-// Sky, borrowed from Balancing Act. Heights are how far the camera has
-// risen, in px; scenery scrolls at a fraction of that so it reads as far
-// away.
-const SKY_PARALLAX: f32 = 0.5;
-const MAX_CLOUDS: usize = 5;
-const CLOUD_FIRST: f32 = 100.0;
-const CLOUD_LAST: f32 = 600.0;
-const CLOUD_DRIFT_MAX: f32 = 5.0;
-const GRASS_SPRITES: [&Sprite; 3] = [&GRASS_YOUNG, &GRASS_GROWING, &GRASS_MATURE];
-const FLOWER_SPRITES: [&Sprite; 4] = [&FREESIA_YOUNG, &FREESIA_GROWING, &ROSE_YOUNG, &SUNFLOWER_YOUNG];
-const PLANT_MAX_H: i32 = 17;
-const MAX_PLANTS: usize = 10;
-const PLANT_GAP_MIN: u32 = 3;
-const PLANT_GAP_MAX: u32 = 14;
-const MAX_BIRDS: usize = 1;
-const BIRDS_FROM: f32 = 300.0;
-const BIRD_WAIT_MIN: f32 = 6.0;
-const BIRD_WAIT_MAX: f32 = 15.0;
-const BIRD_CHANCE: f32 = 0.6;
-const BIRD_SPEED_MIN: f32 = 32.0;
-const BIRD_SPEED_MAX: f32 = 48.0;
-const BIRD_Y_MIN: f32 = 10.0;
-const BIRD_Y_MAX: f32 = 34.0;
-const BIRD_ANIM_FPS: f32 = 8.0;
-const SHOOTING_STARS_FROM: f32 = 1800.0;
-const SHOOTING_STARS_MORE_FROM: f32 = 3000.0;
-const SHOOTING_STAR_ODDS: (f32, f32, f32) = (12.0, 30.0, 0.4);
-const SHOOTING_STAR_MORE_ODDS: (f32, f32, f32) = (6.0, 18.0, 0.65);
-const MAX_STARS: usize = 48;
-/// Stars fade in between these heights, and scroll slower than clouds.
-const STARS_FROM: f32 = 700.0;
-const STARS_FULL: f32 = 1200.0;
-const STAR_PARALLAX: f32 = 0.1;
-const TWINKLE_RATIO_PERCENT: u32 = 20;
-const TWINKLE_CYCLE_LENGTH: u8 = 12;
-const TWINKLE_LARGE_PHASE: u8 = 10;
-const TWINKLE_SMALL_PHASES: [u8; 3] = [8, 9, 11];
-const TWINKLE_PERIOD: f32 = 0.3;
-/// The moon drifts down into view around this height, then stays put.
-const MOON_HEIGHT: f32 = 1400.0;
-const MOON_X: i32 = 100;
-const MOON_PARK_Y: i32 = 9;
-const MOON_FULL_FRAME: usize = 3;
+// Heights are how far the camera has risen, in px.
+static SKY: ClimbSkyCfg = ClimbSkyCfg {
+    rise_at: |px| px,
+    parallax: 0.5,
+    star_parallax: 0.1,
+    clouds: (100.0, 600.0),
+    birds_from: 300.0,
+    bird_odds: Odds { wait_min: 6.0, wait_max: 15.0, chance: 0.6 },
+    stars: (700.0, 1200.0),
+    moon: 1400.0,
+    shooting_stars: [
+        (1800.0, Odds { wait_min: 12.0, wait_max: 30.0, chance: 0.4 }),
+        (3000.0, Odds { wait_min: 6.0, wait_max: 18.0, chance: 0.65 }),
+    ],
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -311,34 +278,6 @@ struct Dropped {
     vy: f32,
 }
 
-struct Cloud {
-    sprite: &'static Sprite,
-    x: f32,
-    y: f32,
-    vx: f32,
-}
-
-struct Bird {
-    x: f32,
-    y: f32,
-    speed: f32,
-    anim: f32,
-}
-
-struct Plant {
-    sprite: &'static Sprite,
-    x: i16,
-    mirror: bool,
-}
-
-#[derive(Clone, Copy)]
-struct Star {
-    x: u8,
-    y: u8,
-    twinkles: bool,
-    phase_offset: u8,
-}
-
 fn stage_at(height: f32) -> &'static Stage {
     STAGES.iter().rev().find(|s| height >= s.from).unwrap_or(&STAGES[0])
 }
@@ -433,15 +372,7 @@ pub struct CatTreeScene {
     session_total: u32,
     result_popup: Popup,
 
-    clouds: Vec<Cloud, MAX_CLOUDS>,
-    plants: Vec<Plant, MAX_PLANTS>,
-    birds: Vec<Bird, MAX_BIRDS>,
-    bird_wait: f32,
-    shooting_star: Option<ShootingStarEvent>,
-    shooting_star_wait: f32,
-    stars: [Star; MAX_STARS],
-    twinkle_timer: f32,
-    twinkle_phase: u8,
+    sky: ClimbSky,
 }
 
 impl CatTreeScene {
@@ -483,15 +414,7 @@ impl CatTreeScene {
             session_total: 0,
             result_popup: Popup::new(14, 13, 100, 38),
 
-            clouds: Vec::new(),
-            plants: Vec::new(),
-            birds: Vec::new(),
-            bird_wait: BIRD_WAIT_MIN,
-            shooting_star: None,
-            shooting_star_wait: SHOOTING_STAR_ODDS.0,
-            stars: [Star { x: 0, y: 0, twinkles: false, phase_offset: 0 }; MAX_STARS],
-            twinkle_timer: 0.0,
-            twinkle_phase: 0,
+            sky: ClimbSky::new(&SKY),
         }
     }
 
@@ -519,12 +442,7 @@ impl CatTreeScene {
         self.best_height = 0.0;
         self.fish = 0;
         self.spawn_ahead(rng);
-        self.generate_sky(rng);
-        self.generate_plants(rng);
-        self.birds.clear();
-        self.bird_wait = rand_range_f32(rng, BIRD_WAIT_MIN, BIRD_WAIT_MAX);
-        self.shooting_star = None;
-        self.shooting_star_wait = rand_range_f32(rng, SHOOTING_STAR_ODDS.0, SHOOTING_STAR_ODDS.1);
+        self.sky.reset(rng, None);
     }
 
     /// How far the camera has risen from the ground.
@@ -927,128 +845,13 @@ impl CatTreeScene {
     }
 
     fn set_result_text(&mut self, new_best: bool) {
-        let mut text: String<64> = String::new();
-        let mut n: String<8> = String::new();
-        let _ = write!(n, "{}", self.score());
-        crate::i18n::substitute(&mut text, t!("\n\nScore: {n}"), &[("n", n.as_str())]);
-        let _ = text.push('\n');
-        let _ = text.push_str(&minigame::best_line(self.best, new_best));
-        let _ = text.push('\n');
-        let _ = text.push_str(t!("A: RETRY"));
-        self.result_popup.set_text(text.trim_start_matches('\n'), false, true);
+        let text = minigame::result_text(self.score(), self.best, new_best);
+        self.result_popup.set_text(&text, false, true);
     }
 
     fn start_run(&mut self) {
         self.state = State::Playing;
         self.vy = BOUNCE_VEL;
-    }
-
-    // -----------------------------------------------------------------------
-    // Sky
-    // -----------------------------------------------------------------------
-
-    fn generate_plants(&mut self, rng: &mut u32) {
-        self.plants.clear();
-        let mut x = (xorshift32(rng) % PLANT_GAP_MAX) as i32;
-        let mut flower = xorshift32(rng) % 2 == 0;
-        while x < DISPLAY_W && !self.plants.is_full() {
-            let pool: &[&'static Sprite] = if flower { &FLOWER_SPRITES } else { &GRASS_SPRITES };
-            let sprite = pool[xorshift32(rng) as usize % pool.len()];
-            if x + sprite.width as i32 > DISPLAY_W {
-                break;
-            }
-            let mirror = xorshift32(rng) % 2 == 0;
-            let _ = self.plants.push(Plant { sprite, x: x as i16, mirror });
-            flower = !flower;
-            x += sprite.width as i32 + (PLANT_GAP_MIN + xorshift32(rng) % (PLANT_GAP_MAX - PLANT_GAP_MIN + 1)) as i32;
-        }
-    }
-
-    fn generate_sky(&mut self, rng: &mut u32) {
-        self.clouds.clear();
-        let band = (CLOUD_LAST - CLOUD_FIRST) / MAX_CLOUDS as f32;
-        for i in 0..MAX_CLOUDS {
-            let sprite: &'static Sprite = match xorshift32(rng) % 6 {
-                0 => &CLOUD1,
-                1 | 2 => &CLOUD2,
-                _ => &CLOUD3,
-            };
-            // Just above the top of the screen at this height.
-            let h = CLOUD_FIRST + band * (i as f32 + rand_range_f32(rng, 0.0, 1.0));
-            let y = -(sprite.height as f32) - h * SKY_PARALLAX;
-            let x = rand_range_f32(rng, -(sprite.width as f32) / 2.0, WF - sprite.width as f32 / 2.0);
-            let mut vx = rand_range_f32(rng, 1.0, CLOUD_DRIFT_MAX);
-            if xorshift32(rng) % 2 == 0 {
-                vx = -vx;
-            }
-            let _ = self.clouds.push(Cloud { sprite, x, y, vx });
-        }
-
-        for star in self.stars.iter_mut() {
-            *star = Star {
-                x: (xorshift32(rng) % DISPLAY_W as u32) as u8,
-                y: (xorshift32(rng) % DISPLAY_H as u32) as u8,
-                twinkles: xorshift32(rng) % 100 < TWINKLE_RATIO_PERCENT,
-                phase_offset: (xorshift32(rng) % TWINKLE_CYCLE_LENGTH as u32) as u8,
-            };
-        }
-    }
-
-    fn sky_y(&self, y: f32) -> i32 {
-        (y + self.lift() * SKY_PARALLAX) as i32
-    }
-
-    fn update_birds(&mut self, rng: &mut u32, dt: f32) {
-        for b in self.birds.iter_mut() {
-            b.x -= b.speed * dt;
-            b.anim += BIRD_ANIM_FPS * dt;
-        }
-        self.birds.retain(|b| b.x > -(SMALL_BIRD1.width as f32));
-
-        if !(BIRDS_FROM..STARS_FROM).contains(&self.lift()) || self.birds.is_full() {
-            return;
-        }
-        self.bird_wait -= dt;
-        if self.bird_wait > 0.0 {
-            return;
-        }
-        self.bird_wait = rand_range_f32(rng, BIRD_WAIT_MIN, BIRD_WAIT_MAX);
-        if rand_range_f32(rng, 0.0, 1.0) < BIRD_CHANCE {
-            let screen_y = rand_range_f32(rng, BIRD_Y_MIN, BIRD_Y_MAX);
-            let _ = self.birds.push(Bird {
-                x: WF,
-                y: screen_y - self.lift() * SKY_PARALLAX,
-                speed: rand_range_f32(rng, BIRD_SPEED_MIN, BIRD_SPEED_MAX),
-                anim: 0.0,
-            });
-        }
-    }
-
-    fn update_shooting_star(&mut self, rng: &mut u32, dt: f32) {
-        if let Some(ss) = &mut self.shooting_star {
-            ss.update(dt);
-            if !ss.is_active() {
-                self.shooting_star = None;
-            }
-            return;
-        }
-        let lift = self.lift();
-        if lift < SHOOTING_STARS_FROM {
-            return;
-        }
-        self.shooting_star_wait -= dt;
-        if self.shooting_star_wait > 0.0 {
-            return;
-        }
-        let (wait_min, wait_max, chance) = if lift >= SHOOTING_STARS_MORE_FROM {
-            SHOOTING_STAR_MORE_ODDS
-        } else {
-            SHOOTING_STAR_ODDS
-        };
-        self.shooting_star_wait = rand_range_f32(rng, wait_min, wait_max);
-        if rand_range_f32(rng, 0.0, 1.0) < chance {
-            self.shooting_star = Some(ShootingStarEvent::random(rng));
-        }
     }
 
     fn update_ambient(&mut self, dt: f32) {
@@ -1059,22 +862,7 @@ impl CatTreeScene {
             self.cat_frame = (self.cat_frame + 1) % PLATFORMER_CAT_SIT.frames.len();
         }
 
-        for c in self.clouds.iter_mut() {
-            let w = c.sprite.width as f32;
-            c.x += c.vx * dt;
-            if c.x > WF {
-                c.x = -w;
-            } else if c.x < -w {
-                c.x = WF;
-            }
-        }
-
-        self.twinkle_timer += dt;
-        if self.twinkle_timer > TWINKLE_PERIOD {
-            self.twinkle_timer = 0.0;
-            self.twinkle_phase = (self.twinkle_phase + 1) % TWINKLE_CYCLE_LENGTH;
-        }
-
+        self.sky.update_ambient(dt);
         self.sparkles.update(dt);
     }
 
@@ -1094,61 +882,9 @@ impl CatTreeScene {
         (world_y - self.cam).round() as i32
     }
 
-    fn draw_sky(&self, r: &mut Renderer) {
-        let lift = self.lift();
-        let visible = (((lift - STARS_FROM) / (STARS_FULL - STARS_FROM)).clamp(0.0, 1.0) * MAX_STARS as f32) as usize;
-        let drift = (lift * STAR_PARALLAX) as i32;
-        for star in &self.stars[..visible] {
-            let x = star.x as i32;
-            let y = (star.y as i32 + drift).rem_euclid(DISPLAY_H);
-            r.draw_pixel(Point::new(x, y), true);
-            if !star.twinkles {
-                continue;
-            }
-            let phase = (self.twinkle_phase + star.phase_offset) % TWINKLE_CYCLE_LENGTH;
-            if phase == TWINKLE_LARGE_PHASE || TWINKLE_SMALL_PHASES.contains(&phase) {
-                r.draw_pixel(Point::new(x - 1, y), true);
-                r.draw_pixel(Point::new(x + 1, y), true);
-            }
-            if phase == TWINKLE_LARGE_PHASE {
-                r.draw_pixel(Point::new(x, y - 1), true);
-                r.draw_pixel(Point::new(x, y + 1), true);
-            }
-        }
-
-        if let Some(ss) = &self.shooting_star {
-            ss.draw(r);
-        }
-
-        let moon_y = (MOON_PARK_Y - ((MOON_HEIGHT - lift) * SKY_PARALLAX) as i32).min(MOON_PARK_Y);
-        if moon_y > -(MOON.height as i32) {
-            let opts = SpriteOpts { frame: MOON_FULL_FRAME, ..SpriteOpts::default() };
-            r.draw_sprite(&MOON, Point::new(MOON_X, moon_y), opts);
-        }
-
-        for c in &self.clouds {
-            let y = self.sky_y(c.y);
-            if y < DISPLAY_H && y + c.sprite.height as i32 > 0 {
-                r.draw_sprite(c.sprite, Point::new(c.x as i32, y), SpriteOpts::default());
-            }
-        }
-
-        for b in &self.birds {
-            let frame = b.anim as usize % SMALL_BIRD1.frames.len();
-            let pos = Point::new(b.x as i32, self.sky_y(b.y));
-            r.draw_sprite(&SMALL_BIRD1, pos, SpriteOpts { frame, ..SpriteOpts::default() });
-        }
-    }
-
     fn draw_ground(&self, r: &mut Renderer) {
         let ground = self.screen_y(0.0);
-        if ground - PLANT_MAX_H >= DISPLAY_H {
-            return;
-        }
-        for p in &self.plants {
-            let pos = Point::new(p.x as i32, ground + 1 - p.sprite.height as i32);
-            r.draw_sprite(p.sprite, pos, SpriteOpts { mirror_h: p.mirror, ..SpriteOpts::default() });
-        }
+        self.sky.draw_plants(r, ground);
         if ground < DISPLAY_H {
             r.draw_line(Point::new(0, ground), Point::new(DISPLAY_W - 1, ground));
         }
@@ -1282,22 +1018,6 @@ impl CatTreeScene {
     fn draw_sparkles(&self, r: &mut Renderer) {
         let at = Point::new(self.sparkle_at.x, self.screen_y(self.sparkle_at.y as f32));
         self.sparkles.draw(r, at);
-    }
-
-    fn draw_hud(&self, r: &mut Renderer) {
-        let mut n: String<8> = String::new();
-        let _ = write!(n, "{}", self.score());
-        r.draw_text_small(n.as_str(), Point::new(2, 1));
-
-        let best = self.best.max(self.score());
-        if best > 0 {
-            n.clear();
-            let _ = write!(n, "{}", best);
-            let mut best: String<24> = String::new();
-            crate::i18n::substitute(&mut best, t!("Best: {n}"), &[("n", n.as_str())]);
-            let x = DISPLAY_W - 1 - 4 * best.chars().count() as i32;
-            r.draw_text_small(best.as_str(), Point::new(x, 1));
-        }
     }
 
     fn open_menu(&mut self) {
@@ -1479,8 +1199,8 @@ impl Scene for CatTreeScene {
         }
         self.cull_perches();
         self.spawn_ahead(&mut rng);
-        self.update_birds(&mut rng, dt);
-        self.update_shooting_star(&mut rng, dt);
+        let lift = self.lift();
+        self.sky.update_visitors(&mut rng, lift, lift, dt);
         ctx.rng = rng;
         ctx.cattree_high_score = ctx.cattree_high_score.max(self.best);
 
@@ -1493,12 +1213,12 @@ impl Scene for CatTreeScene {
             self.options_menu.draw(renderer);
             return;
         }
-        self.draw_sky(renderer);
+        self.sky.draw(renderer, self.lift());
         self.draw_ground(renderer);
         self.draw_perches(renderer);
         self.draw_cat(renderer);
         self.draw_sparkles(renderer);
-        self.draw_hud(renderer);
+        minigame::draw_score(renderer, self.score(), self.best);
 
         match self.state {
             State::Ready => {

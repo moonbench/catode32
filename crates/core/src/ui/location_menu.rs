@@ -367,25 +367,6 @@ fn push_count(
     });
 }
 
-fn pot_label(p: PotSize) -> &'static str {
-    match p {
-        PotSize::Small => t!("Small pot"),
-        PotSize::Medium => t!("Medium pot"),
-        PotSize::Large => t!("Large pot"),
-        PotSize::Planter => t!("Planter box"),
-    }
-}
-
-fn seed_label(s: SeedKind) -> &'static str {
-    match s {
-        SeedKind::CatGrass => t!("Cat Grass"),
-        SeedKind::Freesia => t!("Freesia"),
-        SeedKind::Rose => t!("Rose"),
-        SeedKind::Sunflower => t!("Sunflower"),
-        SeedKind::Fern => t!("Fern"),
-    }
-}
-
 fn scene_label(s: SceneId) -> &'static str {
     match s {
         SceneId::Inside => t!("To Inside"),
@@ -578,7 +559,7 @@ fn build_page(
                 }
                 push_count(
                     items,
-                    pot_label(pot),
+                    pot.label(),
                     count,
                     Some(icons::TREES),
                     LocationAction::Gardening(GardeningAction::PlacePot(PotKind::from_pot_size(pot))),
@@ -616,7 +597,7 @@ fn build_page(
                 }
                 push_count(
                     items,
-                    seed_label(seed),
+                    seed.label(),
                     count,
                     Some(icons::TREES),
                     LocationAction::Gardening(GardeningAction::PlantSeedInPot(seed)),
@@ -631,7 +612,7 @@ fn build_page(
                 }
                 push_count(
                     items,
-                    seed_label(seed),
+                    seed.label(),
                     count,
                     Some(icons::TREES),
                     LocationAction::Gardening(GardeningAction::PlantSeedInGround(seed)),
@@ -762,20 +743,10 @@ fn build_tend_items(items: &mut Vec<Item, MAX_PAGE_ITEMS>, ctx: &GameContext, pl
     );
 }
 
-fn pot_rank(p: PotKind) -> i32 {
-    match p {
-        PotKind::Small => 0,
-        PotKind::Medium => 1,
-        PotKind::Large => 2,
-        PotKind::Planter => 3,
-        PotKind::Ground => 4,
-    }
-}
-
 /// Repot targets must be larger than the current pot and in inventory
 /// (mirrors `plant_system::repot_plant`).
 fn is_repot_target(ctx: &GameContext, plant: &Plant, pot: PotSize) -> bool {
-    pot_rank(PotKind::from_pot_size(pot)) > pot_rank(plant.pot) && ctx.pots[pot as usize] > 0
+    PotKind::from_pot_size(pot) > plant.pot && ctx.pots[pot as usize] > 0
 }
 
 fn repot_has_options(ctx: &GameContext, plant: &Plant) -> bool {
@@ -795,7 +766,7 @@ fn build_repot_items(items: &mut Vec<Item, MAX_PAGE_ITEMS>, ctx: &GameContext, p
         let kind = PotKind::from_pot_size(pot);
         push_item(
             items,
-            pot_label(pot),
+            pot.label(),
             None,
             Some(LocationAction::Gardening(GardeningAction::Repot(plant.id, kind))),
             None,

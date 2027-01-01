@@ -69,6 +69,13 @@ impl Popup {
         (content_height / LINE_HEIGHT).max(0) as usize
     }
 
+    /// Show a short wrapped, centred message, in the middle of the screen and
+    /// as tall as it needs.
+    pub fn set_notice(&mut self, text: &str) {
+        self.set_text(text, true, true);
+        self.fit_height(24, 32);
+    }
+
     /// Resize the box to show every line of the current text (never shorter
     /// than `min_height`), centred on `center_y` and kept on screen.
     pub fn fit_height(&mut self, min_height: u32, center_y: i32) {

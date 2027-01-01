@@ -63,7 +63,6 @@ pub struct WifiEntry {
     pub count: f32,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StatId {
     Fullness,
@@ -206,7 +205,6 @@ pub enum PowerAction {
     Hibernate,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FavWeather {
     Sunny,
@@ -215,7 +213,6 @@ pub enum FavWeather {
     Overcast,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FoodKind {
     Kibble,
@@ -227,7 +224,6 @@ pub enum FoodKind {
 
 /// Specific food/snack items the player can purchase and keep stock of.
 /// Distinct from `FoodKind`, which is the coarse category used for meal variety.
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
 pub enum FoodItem {
@@ -387,14 +383,12 @@ pub struct InputSnapshot {
 
 /// What the eating behavior records in `recent_meals`. Typed so the variety
 /// penalty can compare entries cleanly.
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MealEntry {
     Item(FoodItem),
     CaughtSnack,
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
 pub enum ToyVariant {
@@ -524,7 +518,6 @@ pub fn accessory_wear_chance(id: AccessoryId, room: SceneId, rest: u8) -> f32 {
     (ticks_per_day / typical_day * weight).min(1.0)
 }
 
-#[allow(dead_code)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
 pub enum PotSize {
@@ -536,7 +529,17 @@ pub enum PotSize {
 
 pub const POT_SIZE_COUNT: usize = 4;
 
-#[allow(dead_code)]
+impl PotSize {
+    pub const fn label(self) -> &'static str {
+        match self {
+            PotSize::Small => t!("Small pot"),
+            PotSize::Medium => t!("Medium pot"),
+            PotSize::Large => t!("Large pot"),
+            PotSize::Planter => t!("Planter box"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
 pub enum SeedKind {
@@ -549,7 +552,18 @@ pub enum SeedKind {
 
 pub const SEED_KIND_COUNT: usize = 5;
 
-#[allow(dead_code)]
+impl SeedKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            SeedKind::CatGrass => t!("Cat Grass"),
+            SeedKind::Freesia => t!("Freesia"),
+            SeedKind::Sunflower => t!("Sunflower"),
+            SeedKind::Rose => t!("Rose"),
+            SeedKind::Fern => t!("Fern"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
 pub enum ToolKind {
@@ -558,6 +572,15 @@ pub enum ToolKind {
 }
 
 pub const TOOL_COUNT: usize = 2;
+
+impl ToolKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            ToolKind::Spade => t!("Spade"),
+            ToolKind::WateringCan => t!("Watering Can"),
+        }
+    }
+}
 
 pub const RECENT_HISTORY: usize = 5;
 
@@ -716,7 +739,6 @@ impl FlashlightPrefs {
     pub const DEFAULT: Self = Self { mode: 0, level: 5, rgb: [160, 80, 255] };
 }
 
-#[allow(dead_code)]
 pub struct GameContext {
     pub health: f32,
     pub fullness: f32,
@@ -1111,6 +1133,15 @@ pub struct GameContext {
 }
 
 impl GameContext {
+    /// Pay `cost` coins. False, and nothing paid, if there aren't enough.
+    pub fn try_spend(&mut self, cost: u8) -> bool {
+        let enough = self.coins >= cost as i32;
+        if enough {
+            self.coins -= cost as i32;
+        }
+        enough
+    }
+
     /// In-game time as minutes since day 0, 00:00.
     pub fn game_minute(&self) -> u32 {
         self.day_number

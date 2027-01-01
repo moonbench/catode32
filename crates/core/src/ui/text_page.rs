@@ -14,8 +14,6 @@ use crate::{
 
 /// Visible lines on screen (8 rows x 8 px = 64 px).
 pub const VISIBLE: usize = 8;
-/// Pixel width of a single glyph in the current font (FONT_6X10).
-pub const CHAR_W: i32 = 6;
 /// Full-width column count, leaving room for scroll arrows on the right
 /// edge. Arrows render at x=119; reserving ~16 px of right margin gives
 /// (128 - 16 - 3) / 6 ~= 18 chars.

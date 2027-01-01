@@ -3,6 +3,7 @@ use crate::t;
 
 use crate::{
     behavior::{BehaviorId, BehaviorManager, EatingSource, NextBehavior, SuspendedBehavior},
+    board::{DISPLAY_H, DISPLAY_W},
     context::GameContext,
     entities::{
         character::Character,
@@ -45,7 +46,6 @@ mod playdate;
 use companion::OtherPet;
 
 const PAN_SPEED: i32 = 4;
-const DISPLAY_WIDTH: i32 = 128;
 const FOLLOW_MARGIN: i32 = 32;
 
 /// Shared "entry" anchor used when placing the two pets at the start
@@ -379,10 +379,6 @@ impl LocationScene {
         self.menu_active
     }
 
-    pub fn plant_overlay_active(&self) -> bool {
-        self.placement.active() || self.selection.active()
-    }
-
     /// Per-scene entry point. `plant_surfaces` is the slice of placement
     /// surfaces defined as a const on the scene type (empty slice for scenes
     /// that don't support gardening).
@@ -425,7 +421,7 @@ impl LocationScene {
         self.character.reseed_anim(&mut ctx.rng);
         self.character.randomize_facing(&mut ctx.rng);
         self.environment
-            .set_camera(self.character.pos.x - DISPLAY_WIDTH / 2);
+            .set_camera(self.character.pos.x - DISPLAY_W / 2);
         self.behaviors.start(ctx, &mut self.character);
         self.placement.cancel();
         self.selection.cancel();
@@ -458,7 +454,7 @@ impl LocationScene {
             // Camera was set from the (pre-visit) character x above.
             // Re-center on the new x.
             self.environment
-                .set_camera(self.character.pos.x - DISPLAY_WIDTH / 2);
+                .set_camera(self.character.pos.x - DISPLAY_W / 2);
         } else {
             self.other = None;
             self.visitor_bubble = None;
@@ -740,9 +736,9 @@ impl LocationScene {
         if screen_x < FOLLOW_MARGIN {
             self.environment
                 .set_camera(self.character.pos.x - FOLLOW_MARGIN);
-        } else if screen_x > DISPLAY_WIDTH - FOLLOW_MARGIN {
+        } else if screen_x > DISPLAY_W - FOLLOW_MARGIN {
             self.environment
-                .set_camera(self.character.pos.x - (DISPLAY_WIDTH - FOLLOW_MARGIN));
+                .set_camera(self.character.pos.x - (DISPLAY_W - FOLLOW_MARGIN));
         }
     }
 
@@ -1329,10 +1325,6 @@ impl LocationScene {
         self.sky.draw(renderer, ctx, self.environment.camera_x);
     }
 
-    pub fn draw_layers(&self, renderer: &mut Renderer) {
-        self.environment.draw_all_layers(renderer);
-    }
-
     pub fn draw_plants(&self, ctx: &GameContext, renderer: &mut Renderer, layer: PlantLayer) {
         self.draw_plants_where(ctx, renderer, layer, |_| true);
     }
@@ -1531,22 +1523,20 @@ fn draw_window_cutout_with(renderer: &mut Renderer, win_sx: i32, win_y: i32, win
 /// Black out everything outside a window's opening: the wall it's in.
 pub fn black_out_wall(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
     use embedded_graphics::prelude::Size;
-    const DISPLAY_WIDTH: i32 = 128;
-    const DISPLAY_HEIGHT: i32 = 64;
     let wall_bottom = win_y + win_h;
     let screen_left = win_sx.max(0);
-    let screen_right = (win_sx + win_w).min(DISPLAY_WIDTH);
+    let screen_right = (win_sx + win_w).min(DISPLAY_W);
 
     if screen_left > 0 {
         renderer.fill_rect_off(
             Point::new(0, 0),
-            Size::new(screen_left as u32, DISPLAY_HEIGHT as u32),
+            Size::new(screen_left as u32, DISPLAY_H as u32),
         );
     }
-    if screen_right < DISPLAY_WIDTH {
+    if screen_right < DISPLAY_W {
         renderer.fill_rect_off(
             Point::new(screen_right, 0),
-            Size::new((DISPLAY_WIDTH - screen_right) as u32, DISPLAY_HEIGHT as u32),
+            Size::new((DISPLAY_W - screen_right) as u32, DISPLAY_H as u32),
         );
     }
     if win_y > 0 && screen_right > screen_left {
@@ -1555,12 +1545,12 @@ pub fn black_out_wall(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i
             Size::new((screen_right - screen_left) as u32, win_y as u32),
         );
     }
-    if wall_bottom < DISPLAY_HEIGHT && screen_right > screen_left {
+    if wall_bottom < DISPLAY_H && screen_right > screen_left {
         renderer.fill_rect_off(
             Point::new(screen_left, wall_bottom),
             Size::new(
                 (screen_right - screen_left) as u32,
-                (DISPLAY_HEIGHT - wall_bottom) as u32,
+                (DISPLAY_H - wall_bottom) as u32,
             ),
         );
     }

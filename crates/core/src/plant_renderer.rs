@@ -6,6 +6,7 @@ use embedded_graphics::prelude::Point;
 
 use crate::{
     assets::plants::{plant_sprite, pot_sprite, PotKind},
+    board::DISPLAY_W,
     context::GameContext,
     environment::Environment,
     plant_system::{display_stage, Plant, PlantLayer},
@@ -14,7 +15,6 @@ use crate::{
     wind::Wind,
 };
 
-const DISPLAY_WIDTH: i32 = 128;
 /// How far a plant may reach past its pot's left edge, either way, leaning
 /// in the wind included.
 const REACH_LEFT: i32 = 16;
@@ -65,7 +65,7 @@ pub fn draw_shown_plants(
 /// `screen_x` and its base resting on `y_snap`, the plant bent over by
 /// `bend` (see [`Wind::bend_at`]; 0 is upright).
 pub fn draw_plant_at(renderer: &mut Renderer, plant: &Plant, screen_x: i32, y_snap: i32, bend: f32) {
-    if screen_x + REACH_RIGHT < 0 || screen_x - REACH_LEFT > DISPLAY_WIDTH {
+    if screen_x + REACH_RIGHT < 0 || screen_x - REACH_LEFT > DISPLAY_W {
         return;
     }
 

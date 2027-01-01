@@ -16,7 +16,7 @@ use crate::{
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::xorshift32,
-    render::Renderer,
+    render::{Renderer, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
@@ -24,9 +24,6 @@ use crate::{
 
 const N: usize = 4;
 const CELLS: usize = N * N;
-
-const CHAR_W: i32 = 6; // FONT_6X10
-const SMALL_CHAR_W: i32 = 4; // FONT_4X6
 
 // Wide tiles suit the 128x64 screen: the grid fills the whole display, so
 // values up to 9999 fit in the regular font.

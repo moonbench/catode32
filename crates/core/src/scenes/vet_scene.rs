@@ -132,8 +132,7 @@ impl VetScene {
     }
 
     fn set_popup(&mut self, text: &str) {
-        self.popup.set_text(text, true, true);
-        self.popup.fit_height(24, 32);
+        self.popup.set_notice(text);
         self.popup_active = true;
     }
 
@@ -141,15 +140,6 @@ impl VetScene {
         let mut buf: String<48> = String::new();
         substitute(&mut buf, template, &[("item", item)]);
         self.set_popup(buf.as_str());
-    }
-
-    fn try_spend(ctx: &mut GameContext, cost: u8) -> bool {
-        if ctx.coins >= cost as i32 {
-            ctx.coins -= cost as i32;
-            true
-        } else {
-            false
-        }
     }
 
     /// Why `action` can't be had right now, if it can't. Checked before
@@ -239,7 +229,7 @@ impl VetScene {
             | VetAction::Rename(c) => c,
             VetAction::Leave | VetAction::Genome => return,
         };
-        if !Self::try_spend(ctx, cost) {
+        if !ctx.try_spend(cost) {
             log!(Store, "vet, {:?}: can't afford it ({} coins)", action, ctx.coins);
             self.set_popup(t!("Can't afford!"));
             return;

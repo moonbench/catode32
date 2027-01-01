@@ -10,8 +10,6 @@
 //! in the debug log). Unknown tags are dropped silently by the
 //! receiver.
 
-#![allow(dead_code)]
-
 use heapless::String;
 #[cfg(not(feature = "desktop"))]
 use micromath::F32Ext;
@@ -146,7 +144,6 @@ pub const VSE_BODY_LEN: usize = 5;
 /// flock's seed.
 pub const TAG_VBD: [u8; 4] = *b"vbd ";
 pub const VBD_BODY_LEN: usize = 5;
-
 
 /// Generate paired `pub fn $to(_: $Enum) -> u8` and
 /// `pub fn $from(_: u8) -> $Enum` from a `Variant => byte` table.

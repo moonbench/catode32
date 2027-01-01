@@ -323,8 +323,8 @@ impl MorseScene {
         } else {
             r.draw_text(label, Point::new(x, 1));
         }
-        draw_arrow(r, 4, 5, -1);
-        draw_arrow(r, 123, 5, 1);
+        tool::draw_arrow(r, 4, 5, -1);
+        tool::draw_arrow(r, 123, 5, 1);
     }
 
     fn draw_hint(&self, r: &mut Renderer, text: &str) {
@@ -338,8 +338,8 @@ impl MorseScene {
         let _ = s.push(c);
         r.draw_text_scaled(&s, Point::new(8, 13), 3, true);
         if !self.on_title {
-            draw_arrow(r, 3, 27, -1);
-            draw_arrow(r, 30, 27, 1);
+            tool::draw_arrow(r, 3, 27, -1);
+            tool::draw_arrow(r, 30, 27, 1);
         }
         draw_code(r, code, 40, 27, self.lit_symbol());
         self.draw_hint(r, t!("A: play"));
@@ -568,13 +568,5 @@ fn draw_code(r: &mut Renderer, code: &str, x: i32, cy: i32, lit: Option<usize>) 
             r.draw_rect(Point::new(x, cy + SYM_H / 2 + 3), Size::new(w as u32, 2), true);
         }
         x += w + SYM_GAP;
-    }
-}
-
-/// 4px-tall triangle pointing left (`dir` = -1) or right (`dir` = 1), tip at x.
-fn draw_arrow(r: &mut Renderer, tip_x: i32, cy: i32, dir: i32) {
-    for k in 0..4 {
-        let x = tip_x - dir * k;
-        r.draw_line(Point::new(x, cy - k), Point::new(x, cy + k));
     }
 }

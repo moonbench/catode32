@@ -20,17 +20,13 @@ use crate::scenes::minigame;
 use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::{minigame_assets::PAW_SMALL1, minigame_character::CAT_AVATAR1},
-    board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
+    board::{DISPLAY_H, DISPLAY_W},
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::{rand_bool, rand_range_u32, xorshift32},
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W},
     scene::{Scene, SceneId},
 };
-
-const DISPLAY_W: i32 = DISPLAY_WIDTH as i32;
-const DISPLAY_H: i32 = DISPLAY_HEIGHT as i32;
-const CHAR_W: i32 = 6; // FONT_6X10
 
 // Brick dimensions
 const BRICK_WIDTH: i32 = 6;

@@ -1,4 +1,4 @@
-//! Player-steered play sessions. Mirrors `entities/behaviors/playing.py`.
+//! Player-steered play sessions.
 //!
 //! Eight variants:
 //! - `Ball`, `Mouse`, `Hand`: shared sliding-toy physics (push / friction /
@@ -67,7 +67,7 @@ pub fn solo_toys_in_inventory(
     out
 }
 
-// -- Tuning constants (mirrors playing.py top-of-file constants) ---------
+// -- Tuning constants ---------------------------------------------------
 
 const POUNCE_SLIDE_SPEED: f32 = 28.0;
 const POUNCE_SLIDE_DURATION: f32 = 0.9;

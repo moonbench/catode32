@@ -12,13 +12,14 @@ use heapless::String;
 use crate::{
     assets::{accessories::AccessoryId, character::PoseId},
     board::config::DEEP_WAKE_BUTTONS,
+    board::DISPLAY_W,
     character::{draw_pose, PoseAnim},
     input::{Button, Buttons},
     platform::{
         time::{self, Duration, Instant},
         watchdog,
     },
-    render::Renderer,
+    render::{Renderer, SMALL_CHAR_W},
     t,
     ui::popup::Popup,
 };
@@ -37,9 +38,7 @@ const POSE: PoseId = PoseId::SleepingSideModest;
 const CAT_POS: Point = Point::new(66, 33);
 const COUNT_Y: i32 = 39;
 const HINT_Y: i32 = 53;
-const SCREEN_W: i32 = 128;
 const BIG_CHAR_W: i32 = 6;
-const SMALL_CHAR_W: i32 = 4;
 
 /// Show the cat (wearing `accessory`) asleep over a countdown. True when it
 /// reaches zero (the caller sleeps the chip straight after), false if the
@@ -95,8 +94,7 @@ pub fn countdown(
 /// Show `text` in a box on an otherwise black screen for `MESSAGE_TIME`.
 pub fn message(renderer: &mut Renderer, text: &str) {
     let mut popup = Popup::new(4, 0, 120, 24);
-    popup.set_text(text, true, true);
-    popup.fit_height(24, 32);
+    popup.set_notice(text);
     renderer.set_invert(false);
     renderer.clear();
     popup.draw(renderer, false);
@@ -111,7 +109,7 @@ pub fn message(renderer: &mut Renderer, text: &str) {
 /// X that centres `text` in a font `char_w` pixels wide. Counts characters,
 /// not bytes, so accented letters don't push it off centre.
 fn centred(text: &str, char_w: i32) -> i32 {
-    ((SCREEN_W - text.chars().count() as i32 * char_w) / 2).max(0)
+    ((DISPLAY_W - text.chars().count() as i32 * char_w) / 2).max(0)
 }
 
 /// `template` with `placeholder` replaced by what `value` writes.

@@ -16,20 +16,16 @@ use crate::scenes::minigame;
 use crate::ui::menu::{Menu, MenuItem, MenuResult};
 use crate::{
     assets::effects::{POOF, POOF_FRAME_DUR},
-    board::{DISPLAY_HEIGHT, DISPLAY_WIDTH},
+    board::{DISPLAY_H, DISPLAY_W},
     context::{GameContext, StatId},
     input::{Button, Buttons},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts},
+    render::{Renderer, SpriteOpts, CHAR_W, SMALL_CHAR_W},
     scene::{Scene, SceneId},
 };
 
-const DISPLAY_W: i32 = DISPLAY_WIDTH as i32;
-const DISPLAY_H: i32 = DISPLAY_HEIGHT as i32;
 const FIELD_W: f32 = DISPLAY_W as f32;
 const FIELD_H: f32 = DISPLAY_H as f32;
-const CHAR_W: i32 = 6; // FONT_6X10
-const SMALL_CHAR_W: i32 = 4; // FONT_4X6
 
 // Ship
 const TURN_SPEED: f32 = 4.0;
