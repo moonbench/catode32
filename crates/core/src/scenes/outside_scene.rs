@@ -54,6 +54,17 @@ const TUFT_HALF: Tuft = &[(0, 0), (0, -1), (0, -2), (-2, 0), (-3, -1)];
 /// `TUFT_HALF` mirrored, leaning right, so the half tufts don't all match.
 const TUFT_HALF_FLIP: Tuft = &[(0, 0), (0, -1), (0, -2), (2, 0), (3, -1)];
 const TUFT_SMALL: Tuft = &[(0, 0), (0, -1), (2, 0)];
+/// At the foot of the weather station, either side of its pole.
+const TUFT_STATION: Tuft = &[(-2, 0), (-2, -1), (-2, -2), (2, 0)];
+
+/// Draw `tuft` at screen `x`, standing on row `y` and bent by the wind.
+fn draw_tuft(renderer: &mut Renderer, tuft: Tuft, x: i32, y: i32, bend: f32) {
+    let height = 1 - tuft.iter().map(|&(_, dy)| dy).min().unwrap_or(0);
+    for &(dx, dy) in tuft {
+        let shift = crate::wind::row_shift(bend, -dy, height);
+        renderer.draw_pixel(Point::new(x + dx + shift, y + dy), true);
+    }
+}
 
 struct GrassLayer {
     /// Ground row the tufts stand on.
@@ -433,8 +444,7 @@ impl OutsideScene {
         }
 
         // Grass at the foot.
-        line(renderer, x - 2, y - 2, x - 2, y);
-        renderer.draw_pixel(Point::new(x + 2, y), true);
+        draw_tuft(renderer, TUFT_STATION, x, y, self.base.wind().bend_at(STATION_X));
     }
 
     fn draw_horizon(&self, ctx: &GameContext, renderer: &mut Renderer) {
@@ -520,17 +530,16 @@ impl OutsideScene {
             if sx < -5 || sx > 128 + 5 {
                 continue;
             }
+            let bend = self.base.wind().bend_at(world_x);
             if let Some((flower, frame)) = bloom.and_then(|b| b.flower(layer, i)) {
                 let pos = Point::new(
                     sx - flower.width as i32 / 2,
                     grass.ground_y - flower.height as i32 + 1,
                 );
-                renderer.draw_sprite(flower, pos, SpriteOpts { frame, ..Default::default() });
+                renderer.draw_sprite_swayed(flower, pos, SpriteOpts { frame, ..Default::default() }, bend);
                 continue;
             }
-            for &(dx, dy) in tuft {
-                renderer.draw_pixel(Point::new(sx + dx, grass.ground_y + dy), true);
-            }
+            draw_tuft(renderer, tuft, sx, grass.ground_y, bend);
         }
         // The front layer's leaves fly about the cat, so go on after it.
         if !matches!(layer, Layer::Foreground) {

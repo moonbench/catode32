@@ -108,6 +108,7 @@ pub mod ui;
 pub mod units;
 pub mod weather_station;
 pub mod weather_system;
+pub mod wind;
 pub mod versus;
 pub mod visit_world;
 pub mod wifi_tracker;

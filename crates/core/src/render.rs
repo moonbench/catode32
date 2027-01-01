@@ -436,6 +436,56 @@ impl Renderer {
             opts,
         );
     }
+
+    /// Draw a sprite standing on its bottom row and bent over by the wind:
+    /// each row is pushed sideways, the top most (see [`crate::wind`]).
+    pub fn draw_sprite_swayed(&mut self, sprite: &Sprite, pos: Point, opts: SpriteOpts, bend: f32) {
+        if bend == 0.0 {
+            self.draw_sprite(sprite, pos, opts);
+            return;
+        }
+        let height = sprite.height as usize;
+        let row_bytes = (sprite.width as usize + 7) / 8;
+        let fill_opts = SpriteOpts { transparent: true, transparent_color: true, invert: true, ..opts };
+        let pick = |frames: &'static [&'static [u8]]| frames[opts.frame.min(frames.len().saturating_sub(1))];
+        let fill = sprite.fill_frames.map(pick);
+        let frame = pick(sprite.frames);
+        for y in 0..height {
+            let shift = crate::wind::row_shift(bend, (height - 1 - y) as i32, height as i32);
+            let at = Point::new(pos.x + shift, pos.y + y as i32);
+            let row = if opts.mirror_v { height - 1 - y } else { y };
+            let bytes = row * row_bytes..(row + 1) * row_bytes;
+            if let Some(fill) = fill {
+                self.draw_sprite_raw(&fill[bytes.clone()], sprite.width, 1, at, fill_opts);
+            }
+            self.draw_sprite_raw(&frame[bytes], sprite.width, 1, at, opts);
+        }
+        // Where a row has moved away from the one below it, a diagonal
+        // leaning the same way opens a gap of one pixel: fill it in.
+        let width = sprite.width as i32;
+        let lit = |x: i32, y: usize| {
+            if !(0..width).contains(&x) {
+                return false;
+            }
+            let x = if opts.mirror_h { width - 1 - x } else { x } as usize;
+            let y = if opts.mirror_v { height - 1 - y } else { y };
+            (frame[y * row_bytes + x / 8] >> (7 - x % 8)) & 1 == 1
+        };
+        for y in 1..height {
+            let shift = |y: usize| crate::wind::row_shift(bend, (height - 1 - y) as i32, height as i32);
+            let below = shift(y);
+            let step = shift(y - 1) - below;
+            if step == 0 {
+                continue;
+            }
+            for x in 0..width {
+                let broken = lit(x, y - 1) && lit(x - step, y) && !lit(x, y) && !lit(x - step, y - 1);
+                if broken {
+                    self.draw_pixel(Point::new(pos.x + x + below, pos.y + y as i32), !opts.invert);
+                }
+            }
+        }
+    }
 }
 
 // --- Desktop framebuffer ---------------------------------------------------

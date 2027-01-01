@@ -26,6 +26,7 @@ use crate::{
     render::Renderer,
     scene::SceneId,
     sky::SkyRenderer,
+    wind::Wind,
     ui::{
         bubble::{self, BubbleIcon, Corner},
         burst::HEAL_STYLE,
@@ -175,6 +176,8 @@ pub struct LocationScene {
     pub environment: Environment,
     pub character: Character,
     pub sky: SkyRenderer,
+    /// Wind in the plants here; still indoors.
+    wind: Wind,
     pub behaviors: BehaviorManager,
     menu: LocationMenu,
     menu_active: bool,
@@ -285,6 +288,7 @@ impl LocationScene {
             environment: Environment::new(world_width),
             character: Character::new(character_pos),
             sky: SkyRenderer::new(world_width),
+            wind: Wind::new(),
             behaviors: BehaviorManager::new(),
             menu: LocationMenu::new(),
             menu_active: false,
@@ -408,6 +412,7 @@ impl LocationScene {
         // run (lightning can startle the cat) without shifting the game's.
         let mut peek = ctx.rng;
         self.sky.reseed(crate::rand::child_seed(&mut peek));
+        self.wind.set(self.wind_weather(ctx));
         // Default walkable strip. Scenes that need tighter bounds (e.g.
         // treehouse's tree trunks, bedroom's bed) overwrite these after
         // calling `base.enter`.
@@ -691,6 +696,7 @@ impl LocationScene {
 
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
+        self.wind.update(self.wind_weather(ctx), dt);
         // Unseen lightning doesn't startle the cat (nor, later, on waking).
         let _ = self.sky.take_flash();
         if !is_guest(ctx) {
@@ -819,6 +825,7 @@ impl LocationScene {
         // World ticks regardless of menu state.
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
+        self.wind.update(self.wind_weather(ctx), dt);
         // Lightning the player can see may make the cat jump.
         if let Some(bolt) = self.sky.take_flash() {
             if crate::behaviors::startled::thunder(ctx, bolt, self.behaviors.current_id()) {
@@ -1308,6 +1315,15 @@ impl LocationScene {
         None
     }
 
+    /// The weather whose wind reaches this room: none indoors.
+    fn wind_weather(&self, ctx: &GameContext) -> Option<crate::time_system::Weather> {
+        crate::behaviors::common::is_outdoor(self.scene_id).then_some(ctx.weather)
+    }
+
+    pub fn wind(&self) -> &Wind {
+        &self.wind
+    }
+
     pub fn draw_sky(&self, renderer: &mut Renderer, ctx: &GameContext) {
         renderer.set_invert(self.sky.lightning_invert());
         self.sky.draw(renderer, ctx, self.environment.camera_x);
@@ -1330,7 +1346,7 @@ impl LocationScene {
         }
         // A guest sees the host's plants here, not its own.
         if let Some(guest) = crate::visit_world::guest(ctx) {
-            draw_shown_plants(renderer, &self.environment, self.scene_id, layer, keep, guest.plants.for_room(self.scene_id));
+            draw_shown_plants(renderer, &self.environment, self.scene_id, layer, keep, guest.plants.for_room(self.scene_id), &self.wind);
             return;
         }
         let moving = self.placement.moving_plant();
@@ -1342,6 +1358,7 @@ impl LocationScene {
             layer,
             keep,
             moving.map(|(id, ..)| id),
+            &self.wind,
         );
         // The plant being moved follows the cursor, drawn in the layer it
         // would land on. Looked up by id, not scene, so a plant arriving
@@ -1350,7 +1367,7 @@ impl LocationScene {
             if move_layer == layer && keep(y_snap) {
                 if let Some(plant) = ctx.plants.iter().find(|p| p.id == id) {
                     let offset = self.environment.camera_offset(layer.to_env());
-                    draw_plant_at(renderer, plant, x - offset, y_snap);
+                    draw_plant_at(renderer, plant, x - offset, y_snap, self.wind.bend_at(x));
                 }
             }
         }
