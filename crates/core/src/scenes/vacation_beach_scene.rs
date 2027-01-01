@@ -13,7 +13,10 @@ use crate::{
     location_scene::LocationScene,
     render::{Renderer, Sprite, SpriteOpts},
     scene::SceneId,
-    scenes::vacation_base::{VacationConfig, VacationScene, VacationWorld},
+    scenes::{
+        room::{Room, RoomScene},
+        vacation::Rewards,
+    },
 };
 
 const WORLD_WIDTH: i32 = 234;
@@ -83,7 +86,7 @@ pub struct BeachWorld {
     wave_timer: f32,
 }
 
-pub type VacationBeachScene = VacationScene<BeachWorld>;
+pub type VacationBeachScene = RoomScene<BeachWorld>;
 
 impl BeachWorld {
     fn draw_background(&self, renderer: &mut Renderer, base: &LocationScene) {
@@ -301,37 +304,36 @@ fn rem_euclid_f32(a: f32, m: f32) -> f32 {
     }
 }
 
-impl VacationWorld for BeachWorld {
+impl Room for BeachWorld {
     const SCENE_ID: SceneId = SceneId::VacationBeach;
     const WORLD_WIDTH: i32 = WORLD_WIDTH;
-    const CHAR_WORLD_X: i32 = CHAR_WORLD_X;
-    const GROUND_Y: i32 = GROUND_Y;
-    // Beach walkable strip is shifted right so the cat stays on sand, not water.
-    const X_MIN: i32 = 100;
-    const X_MAX: i32 = WORLD_WIDTH - 10;
-    const CONFIG: VacationConfig = VacationConfig::standard(&[
-        (StatId::Serenity, 8.0),
-        (StatId::Fulfillment, 8.0),
-    ]);
-    const HAS_SKY: bool = true;
+    const START: Point = Point::new(CHAR_WORLD_X, GROUND_Y);
+    const VACATION: Option<Rewards> = Some([(StatId::Serenity, 8.0), (StatId::Fulfillment, 8.0)]);
 
-    fn enter(&mut self, _ctx: &mut GameContext, _base: &mut LocationScene) {
-        self.wave_timer = 0.0;
+    fn new() -> Self {
+        Self::default()
     }
 
-    fn tick(&mut self, _ctx: &mut GameContext, dt: f32) {
+    fn enter(&mut self, ctx: &mut GameContext, _base: &mut LocationScene) {
+        self.wave_timer = 0.0;
+        // Keep the cat on the sand, out of the water.
+        ctx.scene_x_min = 100;
+    }
+
+    fn tick(&mut self, _ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         self.wave_timer += dt;
         if self.wave_timer >= TIMER_LENGTH {
             self.wave_timer -= TIMER_LENGTH;
         }
     }
 
-    fn draw_world(&self, _ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         base.environment.draw_layer(renderer, Layer::Background);
         self.draw_background(renderer, base);
         base.environment.draw_layer(renderer, Layer::Midground);
         self.draw_midground(renderer, base);
         base.environment.draw_layer(renderer, Layer::Foreground);
         self.draw_foreground(renderer, base);
+        base.draw_character(renderer, ctx);
     }
 }

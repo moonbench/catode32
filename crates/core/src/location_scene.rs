@@ -52,7 +52,7 @@ const FOLLOW_MARGIN: i32 = 32;
 /// of a visit. Both devices use the same constant so the absolute x
 /// each pet broadcasts in its first `vst ` lands at the position the
 /// other device expects.
-const VISIT_ANCHOR_X: i32 = 64;
+pub const VISIT_ANCHOR_X: i32 = 64;
 
 /// Distance from the anchor to each pet at the start of a visit.
 /// Inviter is placed at `ANCHOR - GAP`, invitee at `ANCHOR + GAP`;
@@ -522,12 +522,6 @@ impl LocationScene {
         }
     }
 
-    /// Tell the active behavior to wind down quickly (wake from device sleep).
-    /// Forwarded by the `Scene` trait method of the same name.
-    pub fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.behaviors.mark_almost_done(ctx);
-    }
-
     /// The behavior the pet is running right now.
     pub fn current_behavior_id(&self) -> crate::behavior::BehaviorId {
         self.behaviors.current_id()
@@ -636,6 +630,14 @@ impl LocationScene {
         place_room(room, holidays, seed, year, &blockers, &mut self.decor);
     }
 
+    /// Draw what stands on `layer`: the room's objects, then its plants,
+    /// then the holiday decorations.
+    pub fn draw_layer(&self, ctx: &GameContext, renderer: &mut Renderer, layer: PlantLayer) {
+        self.environment.draw_layer(renderer, layer.to_env());
+        self.draw_plants(ctx, renderer, layer);
+        self.draw_decor(ctx, renderer, layer);
+    }
+
     /// Draw the holiday decorations standing on `layer`.
     pub fn draw_decor(&self, ctx: &GameContext, renderer: &mut Renderer, layer: PlantLayer) {
         if self.decor.is_empty() {
@@ -668,39 +670,42 @@ impl LocationScene {
         }
     }
 
-    /// World-tick used by callers (e.g. the big-menu overlay) that want the
-    /// scene to keep advancing while input is being consumed elsewhere. Runs
-    /// the same world updates as `update` but without reading the player's
-    /// buttons, dispatching menu/placement input, or returning a scene swap.
+    /// Carry on behind the big menu: as `update`, but with no buttons, no
+    /// room menus and nowhere to go.
     pub fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        ctx.scene_camera_x = self.environment.camera_offset(Layer::Foreground);
-        ctx.input.left = false;
-        ctx.input.right = false;
-        ctx.input.up = false;
-        ctx.input.down = false;
-        ctx.input.a = false;
-        ctx.input.b = false;
-        ctx.input.a_just_pressed = false;
-        ctx.input.b_just_pressed = false;
-        ctx.input.up_just_pressed = false;
-        ctx.input.down_just_pressed = false;
-        ctx.input.left_just_pressed = false;
-        ctx.input.right_just_pressed = false;
-        ctx.input.focused = false;
+        ctx.input = Default::default();
+        if self.tick_world(ctx, dt, false) {
+            self.keep_cat_in_view();
+        }
+    }
 
+    /// Move on everything in the room that moves by itself. Out of the
+    /// `foreground` it's behind the big menu. Returns whether the cat moved,
+    /// with the camera free to follow it (not steering a plant cursor).
+    fn tick_world(&mut self, ctx: &mut GameContext, dt: f32, foreground: bool) -> bool {
+        ctx.scene_camera_x = self.environment.camera_offset(Layer::Foreground);
+        // Refresh the aggregate plant-health score behaviors read from ctx.
         ctx.scene_plant_health = self.plant_health(ctx);
 
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
         self.wind.update(self.wind_weather(ctx), dt);
-        // Unseen lightning doesn't startle the cat (nor, later, on waking).
-        let _ = self.sky.take_flash();
+        // Lightning the player can see may make the cat jump. Unseen, it's
+        // dropped, so it doesn't startle the cat later either.
+        if let Some(bolt) = self.sky.take_flash().filter(|_| foreground) {
+            if crate::behaviors::startled::thunder(ctx, bolt, self.behaviors.current_id()) {
+                let next = NextBehavior::Startled(crate::behavior::StartleCause::Thunder);
+                self.behaviors.react(next, ctx, &mut self.character);
+            }
+        }
+        // Advance plants once per in-game hour (catches up if many hours elapsed).
         if !is_guest(ctx) {
             tick_plants(ctx);
         }
-        // A park cat carries on with the screen off (a playdate's link
-        // doesn't: visits end when the screen goes off).
-        self.tick_company(ctx, dt, false);
+        // Pet-to-pet: drain any inbound frames from nearby pets, emit our
+        // own pending broadcast, and keep company with the other pet
+        // (a playdate's, or a park cat), if any.
+        self.tick_company(ctx, dt, foreground);
         self.maybe_scan_sniff(ctx);
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
@@ -720,13 +725,8 @@ impl LocationScene {
         if self.selection.active() {
             self.selection.update(dt);
         }
-
-        // Auto-follow: player isn't panning (they're in the overlay), so the
-        // camera tracks the cat normally if a behavior nudged it.
         let cursor_active = self.placement.active() || self.selection.active();
-        if !cursor_active && self.character.pos.x != prev_x {
-            self.keep_cat_in_view();
-        }
+        !cursor_active && self.character.pos.x != prev_x
     }
 
     /// Nudge the camera so the cat sits at least FOLLOW_MARGIN inside the
@@ -786,7 +786,6 @@ impl LocationScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        ctx.scene_camera_x = self.environment.camera_offset(Layer::Foreground);
         ctx.input.left = buttons.is_pressed(Button::Left);
         ctx.input.right = buttons.is_pressed(Button::Right);
         ctx.input.up = buttons.is_pressed(Button::Up);
@@ -815,54 +814,11 @@ impl LocationScene {
             ctx.input = input;
         }
 
-        // Refresh the aggregate plant-health score behaviors read from ctx.
-        ctx.scene_plant_health = self.plant_health(ctx);
-
-        // World ticks regardless of menu state.
-        self.sky.set_camera_x(self.environment.camera_x);
-        self.sky.update(ctx, dt);
-        self.wind.update(self.wind_weather(ctx), dt);
-        // Lightning the player can see may make the cat jump.
-        if let Some(bolt) = self.sky.take_flash() {
-            if crate::behaviors::startled::thunder(ctx, bolt, self.behaviors.current_id()) {
-                let next = NextBehavior::Startled(crate::behavior::StartleCause::Thunder);
-                self.behaviors.react(next, ctx, &mut self.character);
-            }
-        }
-        // Advance plants once per in-game hour (catches up if many hours elapsed).
-        if !is_guest(ctx) {
-            tick_plants(ctx);
-        }
-        // Pet-to-pet: drain any inbound frames from nearby pets, emit our
-        // own pending broadcast, and keep company with the other pet
-        // (a playdate's, or a park cat), if any.
-        self.tick_company(ctx, dt, true);
-        self.maybe_scan_sniff(ctx);
-        self.sync_perch(ctx);
-        let prev_x = self.character.pos.x;
-        self.behaviors.update(ctx, &mut self.character, dt);
-        self.pose_cat(ctx);
-        self.character.animate(dt);
-        self.character.eye_override = self.behaviors.current_eye_frame_override();
-        self.plant_bursts.update(dt);
-        self.tick_poof(ctx, dt);
-        self.tick_decor(ctx, dt);
-        let storm = ctx.weather == crate::time_system::Weather::Storm;
-        let raining = storm || ctx.weather == crate::time_system::Weather::Rain;
-        self.window_rain.update(dt, raining, storm);
-        if self.placement.active() {
-            self.placement.update(dt);
-        }
-        if self.selection.active() {
-            self.selection.update(dt);
-        }
-
         // Auto-follow: when the cat moves on its own, nudge the camera so it
         // stays within FOLLOW_MARGIN of the screen edges. Suppressed while the
         // player is actively panning or steering plant cursors.
         let panning = buttons.is_pressed(Button::Left) || buttons.is_pressed(Button::Right);
-        let cursor_active = self.placement.active() || self.selection.active();
-        if !panning && !cursor_active && self.character.pos.x != prev_x {
+        if self.tick_world(ctx, dt, true) && !panning {
             self.keep_cat_in_view();
         }
 
@@ -1481,42 +1437,6 @@ fn log_action(ctx: &GameContext, action: LocationAction) {
         LocationAction::GoHome => log!(Player, "ends the trip"),
         LocationAction::Gardening(GardeningAction::InspectDismiss) => {}
         LocationAction::Gardening(a) => log!(Player, "gardening: {:?}", a),
-    }
-}
-
-/// A window in a wall looking out on the sky. Call it right after
-/// `draw_sky`: it blacks out everything outside the opening (tall sky
-/// sprites such as the balloon or plane included), then draws the frame and a
-/// filled sill. `win_sx` is the opening's left edge on screen.
-pub fn draw_window_cutout(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
-    draw_window_cutout_with(renderer, win_sx, win_y, win_w, win_h, true);
-}
-
-/// `draw_window_cutout` without the sill: just the opening and its frame.
-pub fn draw_window_cutout_no_sill(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
-    draw_window_cutout_with(renderer, win_sx, win_y, win_w, win_h, false);
-}
-
-fn draw_window_cutout_with(renderer: &mut Renderer, win_sx: i32, win_y: i32, win_w: i32, win_h: i32, sill: bool) {
-    use embedded_graphics::prelude::Size;
-    black_out_wall(renderer, win_sx, win_y, win_w, win_h);
-    // Inner outline, outer outline, and a filled sill.
-    renderer.draw_rect(
-        Point::new(win_sx, win_y),
-        Size::new(win_w as u32, win_h as u32),
-        false,
-    );
-    renderer.draw_rect(
-        Point::new(win_sx - 4, win_y - 4),
-        Size::new((win_w + 8) as u32, (win_h + 8) as u32),
-        false,
-    );
-    if sill {
-        renderer.draw_rect(
-            Point::new(win_sx - 6, win_y + win_h + 4),
-            Size::new((win_w + 12) as u32, 3),
-            true,
-        );
     }
 }
 

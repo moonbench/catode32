@@ -38,6 +38,15 @@ pub struct EnvObject {
     pub mirror_h: bool,
 }
 
+/// A sprite lying about on a layer, for a room that draws them straight
+/// from a list.
+pub struct Scatter {
+    pub x: i32,
+    pub sprite: &'static Sprite,
+    /// The row just below it.
+    pub y_bottom: i32,
+}
+
 pub struct Environment {
     pub world_width: i32,
     pub camera_x: i32,
@@ -117,6 +126,17 @@ impl Environment {
                     ..Default::default()
                 },
             );
+        }
+    }
+
+    pub fn draw_scatter(&self, renderer: &mut Renderer, layer: Layer, items: &[Scatter]) {
+        let offset = self.camera_offset(layer);
+        for s in items {
+            let sx = s.x - offset;
+            if sx + s.sprite.width as i32 > 0 && sx < DISPLAY_W {
+                let at = Point::new(sx, s.y_bottom - s.sprite.height as i32);
+                renderer.draw_sprite(s.sprite, at, SpriteOpts::default());
+            }
         }
     }
 }

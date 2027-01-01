@@ -79,6 +79,7 @@ pub mod purrimeter_scene;
 #[cfg(feature = "ble")]
 pub mod remote_scene;
 pub mod reversi_scene;
+pub mod room;
 pub mod save_recovery_scene;
 pub mod scratch_scene;
 pub mod sleepingdogs_scene;
@@ -96,8 +97,8 @@ pub mod timer_scene;
 pub mod tool;
 pub mod treattoss_scene;
 pub mod treehouse_scene;
+pub mod vacation;
 pub mod vacation_aquarium_scene;
-pub mod vacation_base;
 pub mod vacation_beach_scene;
 pub mod vacation_forest_scene;
 pub mod vacation_park_scene;

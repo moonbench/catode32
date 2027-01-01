@@ -12,12 +12,15 @@ use crate::{
         flyer::FlyerKind,
         jumper::JumperKind,
     },
-    environment::Layer,
+    environment::{Layer, Scatter},
     location_scene::LocationScene,
     rand::{rand_bool, rand_range_u32},
     render::{Renderer, Sprite, SpriteOpts},
     scene::SceneId,
-    scenes::vacation_base::{VacationConfig, VacationScene, VacationWorld},
+    scenes::{
+        room::{Room, RoomScene},
+        vacation::Rewards,
+    },
     time_system::{Season, Weather},
 };
 
@@ -85,12 +88,6 @@ const MG_BUSH_POSITIONS: &[(i32, i32)] = &[
     (20, 55), (75, 54), (130, 55), (185, 54), (235, 55),
 ];
 
-struct Scatter {
-    x: i32,
-    sprite: &'static Sprite,
-    y_bottom: i32,
-}
-
 const SCATTER_FOREGROUND: &[Scatter] = &[
     Scatter { x: 10, sprite: &GRASS_YOUNG, y_bottom: 63 },
     Scatter { x: 45, sprite: &GRASS_GROWING, y_bottom: 63 },
@@ -130,7 +127,7 @@ pub struct ForestWorld {
     rng: u32,
 }
 
-pub type VacationForestScene = VacationScene<ForestWorld>;
+pub type VacationForestScene = RoomScene<ForestWorld>;
 
 impl ForestWorld {
     fn place_bushes(base: &mut LocationScene) {
@@ -237,39 +234,20 @@ impl ForestWorld {
         }
     }
 
-    fn draw_scatter(renderer: &mut Renderer, base: &LocationScene, layer: Layer, items: &[Scatter]) {
-        let offset = base.environment.camera_offset(layer);
-        for s in items {
-            let sx = s.x - offset;
-            let w = s.sprite.width as i32;
-            if sx + w < 0 || sx >= 128 {
-                continue;
-            }
-            renderer.draw_sprite(
-                s.sprite,
-                Point::new(sx, s.y_bottom - s.sprite.height as i32),
-                SpriteOpts::default(),
-            );
-        }
-    }
-
     fn draw_critters(&self, renderer: &mut Renderer, base: &LocationScene, layer: Layer) {
         self.critters.draw(renderer, layer, base.environment.camera_offset(layer));
     }
 }
 
-impl VacationWorld for ForestWorld {
+impl Room for ForestWorld {
     const SCENE_ID: SceneId = SceneId::VacationForest;
     const WORLD_WIDTH: i32 = WORLD_WIDTH;
-    const CHAR_WORLD_X: i32 = CHAR_WORLD_X;
-    const GROUND_Y: i32 = GROUND_Y;
-    const X_MIN: i32 = 10;
-    const X_MAX: i32 = WORLD_WIDTH - 10;
-    const CONFIG: VacationConfig = VacationConfig::standard(&[
-        (StatId::Serenity, 8.0),
-        (StatId::Fulfillment, 8.0),
-    ]);
-    const HAS_SKY: bool = true;
+    const START: Point = Point::new(CHAR_WORLD_X, GROUND_Y);
+    const VACATION: Option<Rewards> = Some([(StatId::Serenity, 8.0), (StatId::Fulfillment, 8.0)]);
+
+    fn new() -> Self {
+        Self::default()
+    }
 
     fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
         self.rng = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
@@ -281,11 +259,11 @@ impl VacationWorld for ForestWorld {
         critters::clear_ctx(ctx);
     }
 
-    fn tick(&mut self, ctx: &mut GameContext, dt: f32) {
+    fn tick(&mut self, ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         self.update_critters(ctx, dt);
     }
 
-    fn draw_world(&self, _ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         base.environment.draw_layer(renderer, Layer::Background);
         Self::draw_trees(
             renderer,
@@ -318,10 +296,11 @@ impl VacationWorld for ForestWorld {
             TREE_LEFT_LINE,
             TREE_RIGHT_LINE,
         );
-        Self::draw_scatter(renderer, base, Layer::Midground, SCATTER_MIDGROUND);
+        base.environment.draw_scatter(renderer, Layer::Midground, SCATTER_MIDGROUND);
         self.draw_critters(renderer, base, Layer::Midground);
         base.environment.draw_layer(renderer, Layer::Foreground);
-        Self::draw_scatter(renderer, base, Layer::Foreground, SCATTER_FOREGROUND);
+        base.environment.draw_scatter(renderer, Layer::Foreground, SCATTER_FOREGROUND);
         self.draw_critters(renderer, base, Layer::Foreground);
+        base.draw_character(renderer, ctx);
     }
 }

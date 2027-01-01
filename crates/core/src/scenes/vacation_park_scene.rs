@@ -10,12 +10,15 @@ use crate::{
     },
     context::{GameContext, StatId},
     entities::flyer::{FlyerEntity, FlyerKind},
-    environment::Layer,
+    environment::{Layer, Scatter},
     location_scene::LocationScene,
     rand::{rand_range_f32, rand_range_u32},
-    render::{Renderer, Sprite, SpriteOpts},
+    render::Renderer,
     scene::SceneId,
-    scenes::vacation_base::{VacationConfig, VacationScene, VacationWorld},
+    scenes::{
+        room::{Room, RoomScene},
+        vacation::Rewards,
+    },
 };
 
 const WORLD_WIDTH: i32 = 300;
@@ -34,12 +37,6 @@ const BUSH_POSITIONS: &[(i32, i32)] = &[(8, 42), (42, 41), (88, 42), (120, 41)];
 const PATH_GRASS_X: &[i32] = &[5, 12, 28, 33, 51, 67, 72, 89, 98, 119, 138, 142, 161];
 
 // (world_x, sprite, y_bottom)
-struct Scatter {
-    x: i32,
-    sprite: &'static Sprite,
-    y_bottom: i32,
-}
-
 const SCATTER_FOREGROUND: &[Scatter] = &[
     Scatter { x: 15, sprite: &GRASS_YOUNG, y_bottom: 63 },
     Scatter { x: 55, sprite: &GRASS_GROWING, y_bottom: 63 },
@@ -70,7 +67,7 @@ pub struct ParkWorld {
     rng: u32,
 }
 
-pub type VacationParkScene = VacationScene<ParkWorld>;
+pub type VacationParkScene = RoomScene<ParkWorld>;
 
 impl ParkWorld {
     fn spawn_butterflies(&mut self) {
@@ -152,22 +149,6 @@ impl ParkWorld {
         }
     }
 
-    fn draw_scatter(renderer: &mut Renderer, base: &LocationScene, layer: Layer, items: &[Scatter]) {
-        let offset = base.environment.camera_offset(layer);
-        for s in items {
-            let sx = s.x - offset;
-            let w = s.sprite.width as i32;
-            if sx + w < 0 || sx >= 128 {
-                continue;
-            }
-            renderer.draw_sprite(
-                s.sprite,
-                Point::new(sx, s.y_bottom - s.sprite.height as i32),
-                SpriteOpts::default(),
-            );
-        }
-    }
-
     fn draw_butterflies(&self, renderer: &mut Renderer, base: &LocationScene) {
         let offset = base.environment.camera_offset(Layer::Foreground);
         for b in &self.butterflies {
@@ -176,18 +157,15 @@ impl ParkWorld {
     }
 }
 
-impl VacationWorld for ParkWorld {
+impl Room for ParkWorld {
     const SCENE_ID: SceneId = SceneId::VacationPark;
     const WORLD_WIDTH: i32 = WORLD_WIDTH;
-    const CHAR_WORLD_X: i32 = CHAR_WORLD_X;
-    const GROUND_Y: i32 = GROUND_Y;
-    const X_MIN: i32 = 10;
-    const X_MAX: i32 = WORLD_WIDTH - 10;
-    const CONFIG: VacationConfig = VacationConfig::standard(&[
-        (StatId::Fulfillment, 8.0),
-        (StatId::Playfulness, 8.0),
-    ]);
-    const HAS_SKY: bool = true;
+    const START: Point = Point::new(CHAR_WORLD_X, GROUND_Y);
+    const VACATION: Option<Rewards> = Some([(StatId::Fulfillment, 8.0), (StatId::Playfulness, 8.0)]);
+
+    fn new() -> Self {
+        Self::default()
+    }
 
     fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
         self.rng = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
@@ -197,19 +175,20 @@ impl VacationWorld for ParkWorld {
         base.welcome_littermates(ctx);
     }
 
-    fn tick(&mut self, _ctx: &mut GameContext, dt: f32) {
+    fn tick(&mut self, _ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         for b in self.butterflies.iter_mut() {
             b.update(dt);
         }
     }
 
-    fn draw_world(&self, _ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         Self::draw_path(renderer, base);
         base.environment.draw_layer(renderer, Layer::Background);
         base.environment.draw_layer(renderer, Layer::Midground);
-        Self::draw_scatter(renderer, base, Layer::Midground, SCATTER_MIDGROUND);
+        base.environment.draw_scatter(renderer, Layer::Midground, SCATTER_MIDGROUND);
         base.environment.draw_layer(renderer, Layer::Foreground);
-        Self::draw_scatter(renderer, base, Layer::Foreground, SCATTER_FOREGROUND);
+        base.environment.draw_scatter(renderer, Layer::Foreground, SCATTER_FOREGROUND);
         self.draw_butterflies(renderer, base);
+        base.draw_character(renderer, ctx);
     }
 }

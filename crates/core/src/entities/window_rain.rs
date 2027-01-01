@@ -49,9 +49,8 @@ pub struct Glass {
 }
 
 impl Glass {
-    /// The glass of a window drawn by `draw_window_cutout` with these
-    /// arguments, inside its frame. Its top-left is at `(win_sx + 1,
-    /// win_y + 1)` on screen.
+    /// The glass of a window whose opening is `win_w` by `win_h` with its
+    /// top at `win_y`, inside its frame: a pixel in from it on each side.
     pub const fn of_window(win_y: i32, win_w: i32, win_h: i32) -> Glass {
         Glass { w: (win_w - 2) as i16, h: (win_h - 2) as i16, hidden: -(win_y + 1) as i16 }
     }

@@ -8,15 +8,15 @@ use crate::{
         },
         items::{CLOCKFACE, FOOD_BOWL},
     },
-    clock::ClockWidget,
+    clock::draw_clock,
     context::GameContext,
     environment::Layer,
     gardening_ui::PlantSurface,
-    input::Buttons,
     location_scene::LocationScene,
     plant_system::PlantLayer,
     render::{Renderer, SpriteOpts},
-    scene::{Scene, SceneId},
+    scene::SceneId,
+    scenes::room::{Room, RoomScene},
 };
 
 const PLANT_SURFACES: &[PlantSurface] = &[
@@ -57,32 +57,24 @@ const TRASH_X: i32 = COUNTER_X_END + 5;
 const WATER_BOWL_X: i32 = 140;
 const WATER_BOWL_Y: i32 = MIDGROUND_FLOOR - FOOD_BOWL.height as i32;
 
-pub struct KitchenScene {
-    base: LocationScene,
-    clock: ClockWidget,
+pub struct Kitchen {
     fridge: FridgeLayout,
 }
 
-impl KitchenScene {
-    pub fn new() -> Self {
-        Self {
-            base: LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y)),
-            clock: ClockWidget::new(CLOCK_WORLD_X, 0),
-            fridge: FridgeLayout::from_seed(0),
-        }
-    }
+pub type KitchenScene = RoomScene<Kitchen>;
 
+impl Kitchen {
     /// The fridge, the counter and the bin.
-    fn draw_fittings(&self, renderer: &mut Renderer) {
-        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+    fn draw_fittings(&self, renderer: &mut Renderer, base: &LocationScene) {
+        let bg_offset = base.environment.camera_offset(Layer::Background);
         draw_fridge(renderer, FRIDGE_X - bg_offset, BACKGROUND_FLOOR - FRIDGE_H, &self.fridge);
         let faucet_dx = FAUCET_WORLD_X - COUNTER_X;
         draw_counter(renderer, COUNTER_X - bg_offset, COUNTER_TOP_Y, COUNTER_PAIRS, faucet_dx);
         draw_trashcan(renderer, TRASH_X - bg_offset, BACKGROUND_FLOOR);
     }
 
-    fn draw_water_bowl(&self, renderer: &mut Renderer) {
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
+    fn draw_water_bowl(renderer: &mut Renderer, base: &LocationScene) {
+        let mg_offset = base.environment.camera_offset(Layer::Midground);
         let empty = FOOD_BOWL.frames.len() - 1;
         renderer.draw_sprite(
             &FOOD_BOWL,
@@ -92,63 +84,37 @@ impl KitchenScene {
     }
 }
 
-impl Scene for KitchenScene {
-    fn enter(&mut self, ctx: &mut GameContext) {
+impl Room for Kitchen {
+    const SCENE_ID: SceneId = SceneId::Kitchen;
+    const WORLD_WIDTH: i32 = WORLD_WIDTH;
+    const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
+    const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
+    // A closed room.
+    const HAS_SKY: bool = false;
+
+    fn new() -> Self {
+        Self { fridge: FridgeLayout::from_seed(0) }
+    }
+
+    fn enter(&mut self, ctx: &mut GameContext, _base: &mut LocationScene) {
         self.fridge = FridgeLayout::from_seed(crate::visit_world::world_seed(ctx));
-        self.base.enter(ctx, SceneId::Kitchen, PLANT_SURFACES);
         ctx.water_bowl = Some((Layer::Midground, WATER_BOWL_X + FOOD_BOWL.width as i32 / 2));
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        self.base.exit(ctx);
         ctx.water_bowl = None;
     }
 
-    fn update(
-        &mut self,
-        ctx: &mut GameContext,
-        buttons: &mut Buttons,
-        dt: f32,
-    ) -> Option<SceneId> {
-        if let Some(id) = self.base.update(ctx, buttons, dt) {
-            return Some(id);
-        }
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
-        None
-    }
-
-    fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.base.tick_background(ctx, dt);
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
-    }
-
-    fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.base.mark_behavior_almost_done(ctx);
-    }
-
-    fn location_mut(&mut self) -> Option<&mut LocationScene> {
-        Some(&mut self.base)
-    }
-
-    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.base.menu_active() {
-            self.base.draw_menu(renderer);
-            return;
-        }
-        // Closed room, no sky.
-        self.base.environment.draw_layer(renderer, Layer::Background);
-        let bg_offset = self.base.environment.camera_offset(Layer::Background);
-        self.clock.draw(renderer, bg_offset);
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        let bg_offset = base.environment.camera_offset(Layer::Background);
+        draw_clock(renderer, CLOCK_WORLD_X - bg_offset, 0, ctx.time_hours, ctx.time_minutes);
         // Counter before the back wall's plants, so the ones on top stand
         // on it.
-        self.draw_fittings(renderer);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
-        self.base.environment.draw_layer(renderer, Layer::Midground);
-        self.draw_water_bowl(renderer);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
-        self.base.environment.draw_layer(renderer, Layer::Foreground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_character(renderer, ctx);
-        self.base.draw_overlay(ctx, renderer);
+        self.draw_fittings(renderer, base);
+        base.draw_layer(ctx, renderer, PlantLayer::Background);
+        Self::draw_water_bowl(renderer, base);
+        base.draw_layer(ctx, renderer, PlantLayer::Midground);
+        base.draw_layer(ctx, renderer, PlantLayer::Foreground);
+        base.draw_character(renderer, ctx);
     }
 }

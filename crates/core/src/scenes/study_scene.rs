@@ -14,17 +14,17 @@ use crate::{
         },
     },
     behaviors::climbing::Perch,
-    clock::ClockWidget,
+    clock::draw_clock,
     cold::draw_window_cold,
     context::GameContext,
     entities::{monitor::MonitorScreen, window_rain::Glass},
     environment::Layer,
     gardening_ui::{PlantSurface, MAX_SURFACES},
-    input::Buttons,
     location_scene::{black_out_wall, LocationScene},
     plant_system::PlantLayer,
     render::{Renderer, Sprite, SpriteOpts},
-    scene::{Scene, SceneId},
+    scene::SceneId,
+    scenes::room::{Room, RoomScene},
 };
 
 const PLANT_SURFACES: &[PlantSurface] = &[
@@ -131,24 +131,17 @@ const PERCHES: &[Perch] = &[
 
 const _: () = assert!(DESK_X + DESK_W < DRAWERS_X && FOOTSTOOL_X + 30 < CHAIR_X);
 
-pub struct StudyScene {
-    base: LocationScene,
-    clock: ClockWidget,
+pub struct Study {
     screen: MonitorScreen,
 }
 
-impl StudyScene {
-    pub fn new() -> Self {
-        let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
-        base.environment.set_background_parallax(BACKGROUND_PARALLAX);
-        base.visit_anchor_x = CHAR_WORLD_X;
-        Self { base, clock: ClockWidget::new(CLOCK_X, 1), screen: MonitorScreen::new() }
-    }
+pub type StudyScene = RoomScene<Study>;
 
-    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer, bg: i32) {
+impl Study {
+    fn draw_window(ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene, bg: i32) {
         let x = WINDOW_X - bg;
         black_out_wall(renderer, x, WINDOW_Y, WINDOW_W, WINDOW_H);
-        self.base.window_rain.draw(renderer, x + 1, WINDOW_Y + 1);
+        base.window_rain.draw(renderer, x + 1, WINDOW_Y + 1);
         // The uprights between the panes, over the rain on the glass.
         for pane in &PANES[1..] {
             renderer.fill_rect_off(Point::new(x + pane.0 - 2, WINDOW_Y), Size::new(3, WINDOW_H as u32));
@@ -168,10 +161,10 @@ impl StudyScene {
         renderer.draw_sprite(art, Point::new(x + inset, 2), SpriteOpts::default());
     }
 
-    fn draw_background(&self, ctx: &GameContext, renderer: &mut Renderer) {
-        let bg = self.base.environment.camera_offset(Layer::Background);
-        self.draw_window(ctx, renderer, bg);
-        self.clock.draw(renderer, bg);
+    fn draw_background(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        let bg = base.environment.camera_offset(Layer::Background);
+        Self::draw_window(ctx, renderer, base, bg);
+        draw_clock(renderer, CLOCK_X - bg, 1, ctx.time_hours, ctx.time_minutes);
         for (art, x) in [&ART_CAT5, &ART_CAT4].into_iter().zip(PICTURE_XS) {
             Self::draw_picture(renderer, art, x - bg);
         }
@@ -181,72 +174,58 @@ impl StudyScene {
         }
         draw_small_drawers(renderer, DRAWERS_X - bg, DRAWERS_Y);
         // The sill is behind everything on the desk.
-        self.base.draw_plants_where(ctx, renderer, PlantLayer::Background, |y| y == SILL_PLANT_Y);
+        base.draw_plants_where(ctx, renderer, PlantLayer::Background, |y| y == SILL_PLANT_Y);
         draw_desk(renderer, DESK_X - bg, DESK_Y, self.screen.lights());
         draw_monitor(renderer, MONITOR_X - bg, MONITOR_Y);
         let (sx, sy) = MONITOR_SCREEN_AT;
         self.screen.draw(renderer, MONITOR_X + sx - bg, MONITOR_Y + sy);
         draw_desk_lamp(renderer, LAMP_X - bg, LAMP_Y);
-        self.base.draw_plants_where(ctx, renderer, PlantLayer::Background, |y| y != SILL_PLANT_Y);
+        base.draw_plants_where(ctx, renderer, PlantLayer::Background, |y| y != SILL_PLANT_Y);
     }
 }
 
-impl Scene for StudyScene {
-    fn enter(&mut self, ctx: &mut GameContext) {
-        self.base.enter(ctx, SceneId::Study, PLANT_SURFACES);
-        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
+impl Room for Study {
+    const SCENE_ID: SceneId = SceneId::Study;
+    const WORLD_WIDTH: i32 = WORLD_WIDTH;
+    const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
+    const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
+    const VISIT_ANCHOR_X: i32 = CHAR_WORLD_X;
+    const BACKGROUND_PARALLAX: f32 = BACKGROUND_PARALLAX;
+
+    fn new() -> Self {
+        Self { screen: MonitorScreen::new() }
+    }
+
+    fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
+        base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
         ctx.cat_bed_x = Some(CAT_BED_X);
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
         ctx.cat_bed_raise = CAT_BED_RAISE;
         ctx.perches = PERCHES;
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
         self.screen.start(ctx);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
         ctx.cat_bed_raise = 0;
     }
 
-    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        let next = self.base.update(ctx, buttons, dt);
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
-        self.screen.update(ctx, dt);
-        next
-    }
-
-    fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.base.tick_background(ctx, dt);
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
+    fn tick(&mut self, ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         self.screen.update(ctx, dt);
     }
 
-    fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.base.mark_behavior_almost_done(ctx);
-    }
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        self.draw_background(ctx, renderer, base);
 
-    fn location_mut(&mut self) -> Option<&mut LocationScene> {
-        Some(&mut self.base)
-    }
-
-    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.base.menu_active() {
-            self.base.draw_menu(renderer);
-            return;
-        }
-        self.base.draw_sky(renderer, ctx);
-        self.draw_background(ctx, renderer);
-
-        let mg = self.base.environment.camera_offset(Layer::Midground);
+        let mg = base.environment.camera_offset(Layer::Midground);
         draw_footstool(renderer, FOOTSTOOL_X - mg, FOOTSTOOL_Y);
         draw_chair(renderer, CHAIR_X - mg, CHAIR_Y);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
+        base.draw_layer(ctx, renderer, PlantLayer::Midground);
         // Up on the furniture the cat is behind the front plants, and in the
         // chair behind its armrest too.
         if let Some(at) = ctx.perch {
-            self.base.draw_character(renderer, ctx);
+            base.draw_character(renderer, ctx);
             if at.idx == CHAIR_PERCH {
                 draw_chair_armrest(renderer, CHAIR_X - mg, CHAIR_Y);
             }
@@ -254,16 +233,15 @@ impl Scene for StudyScene {
 
         // The bed is behind the front plants and a passing cat, but over a cat
         // asleep in it.
-        let bed_x = CAT_BED_WORLD_X - self.base.environment.camera_offset(Layer::Foreground);
-        let in_bed = self.base.cat_bed_taken(ctx);
+        let bed_x = CAT_BED_WORLD_X - base.environment.camera_offset(Layer::Foreground);
+        let in_bed = base.cat_bed_taken(ctx);
         if in_bed && ctx.perch.is_none() {
-            self.base.draw_character(renderer, ctx);
+            base.draw_character(renderer, ctx);
         }
         draw_cat_bed_rim_at(renderer, bed_x, CAT_BED_Y);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
+        base.draw_layer(ctx, renderer, PlantLayer::Foreground);
         if !in_bed && ctx.perch.is_none() {
-            self.base.draw_character(renderer, ctx);
+            base.draw_character(renderer, ctx);
         }
-        self.base.draw_overlay(ctx, renderer);
     }
 }

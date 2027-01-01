@@ -1,8 +1,6 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
-    cold::draw_window_cold,
-    entities::window_rain::Glass,
     assets::art::{draw_thin_framed_art, ART_CAT3},
     assets::furniture::{
         draw_bed, draw_cat_bed_rim, draw_cat_portrait, draw_dresser, BASKET, BED_H, BED_MATTRESS_Y, CABINET_H, CABINET_W,
@@ -13,12 +11,12 @@ use crate::{
     environment::Layer,
     gardening_ui::PlantSurface,
     holidays::Holiday,
-    input::Buttons,
-    location_scene::{draw_window_cutout, LocationScene},
+    location_scene::LocationScene,
     plant_system::PlantLayer,
     rand::{child_seed, rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
-    scene::{Scene, SceneId},
+    scene::SceneId,
+    scenes::room::{Room, RoomScene, Window},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
     visit_world::shown_crystal_ball,
 };
@@ -135,8 +133,7 @@ impl BallSparkle {
     }
 }
 
-pub struct BedroomScene {
-    base: LocationScene,
+pub struct Bedroom {
     ball: BallSparkle,
     /// Sparkles around the crystal ball on an eclipse day.
     aura: BurstEffect,
@@ -144,39 +141,30 @@ pub struct BedroomScene {
     aura_in: f32,
 }
 
-impl BedroomScene {
-    pub fn new() -> Self {
-        let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
-        base.visit_anchor_x = CHAR_WORLD_X;
+pub type BedroomScene = RoomScene<Bedroom>;
+
+// Approx foreground world-x of the bed interior; sleep/nap behaviors read
+// this so the cat can walk to the bed and get the in-bed comfort bonus.
+const CAT_BED_X: i32 = CAT_BED_WORLD_X + 29;
+
+impl Room for Bedroom {
+    const SCENE_ID: SceneId = SceneId::Bedroom;
+    const WORLD_WIDTH: i32 = WORLD_WIDTH;
+    const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
+    const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
+    const WINDOW: Option<Window> =
+        Some(Window { x: WINDOW_WORLD_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, sill: true });
+    const VISIT_ANCHOR_X: i32 = CHAR_WORLD_X;
+
+    fn new() -> Self {
         Self {
-            base,
             ball: BallSparkle { rng: 1, t: BALL_REST_SECS.0 },
             aura: BurstEffect::new(),
             aura_in: 0.0,
         }
     }
 
-    fn draw_bed(&self, renderer: &mut Renderer) {
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
-        draw_bed(renderer, BED_WORLD_X - mg_offset, BED_Y, false);
-    }
-
-    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer) {
-        let bg_offset = self.base.environment.camera_offset(Layer::Background);
-        draw_window_cutout(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
-        draw_window_cold(renderer, ctx.temperature, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
-        self.base.window_rain.draw(renderer, WINDOW_WORLD_X - bg_offset + 1, WINDOW_Y + 1);
-    }
-}
-
-// Approx foreground world-x of the bed interior; sleep/nap behaviors read
-// this so the cat can walk to the bed and get the in-bed comfort bonus.
-const CAT_BED_X: i32 = CAT_BED_WORLD_X + 29;
-
-impl Scene for BedroomScene {
-    fn enter(&mut self, ctx: &mut GameContext) {
-        self.base.enter(ctx, SceneId::Bedroom, PLANT_SURFACES);
-        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
+    fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
         // Walkable strip stops well short of the world_width because the
         // bed occupies the right side of the room.
         ctx.scene_x_min = 10;
@@ -184,7 +172,7 @@ impl Scene for BedroomScene {
         ctx.cat_bed_x = Some(CAT_BED_X);
         ctx.cat_bed_span = Some((CAT_BED_WORLD_X, CAT_BED_WORLD_X + CAT_BED_RIM_WIDTH));
         ctx.perches = PERCHES;
-        self.base.environment.add_object(
+        base.environment.add_object(
             Layer::Background,
             &BASKET,
             BASKET_WORLD_X,
@@ -198,17 +186,11 @@ impl Scene for BedroomScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        self.base.exit(ctx);
         ctx.cat_bed_x = None;
         ctx.cat_bed_span = None;
     }
 
-    fn update(
-        &mut self,
-        ctx: &mut GameContext,
-        buttons: &mut Buttons,
-        dt: f32,
-    ) -> Option<SceneId> {
+    fn tick(&mut self, ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         self.ball.update(dt);
         self.aura.update(dt);
         if shown_crystal_ball(ctx) && ctx.holidays().has(Holiday::Eclipse) {
@@ -221,36 +203,16 @@ impl Scene for BedroomScene {
                 self.aura.trigger_with(rng, n, DEFAULT_STYLE, -14.0, 14.0, -16.0, 2.0, 0.3);
             }
         }
-        self.base.update(ctx, buttons, dt)
     }
 
-    fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.base.tick_background(ctx, dt);
-    }
-
-    fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.base.mark_behavior_almost_done(ctx);
-    }
-
-    fn location_mut(&mut self) -> Option<&mut LocationScene> {
-        Some(&mut self.base)
-    }
-
-    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.base.menu_active() {
-            self.base.draw_menu(renderer);
-            return;
-        }
-        self.base.draw_sky(renderer, ctx);
-        self.draw_window(ctx, renderer);
-        let bg_offset = self.base.environment.camera_offset(Layer::Background);
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        let bg_offset = base.environment.camera_offset(Layer::Background);
         draw_cat_portrait(renderer, PORTRAIT_X - bg_offset, PORTRAIT_Y);
         draw_thin_framed_art(renderer, &ART_CAT3, ART_X - bg_offset, ART_Y);
-        self.base.environment.draw_layer(renderer, Layer::Background);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        base.draw_layer(ctx, renderer, PlantLayer::Background);
         // Dresser and bed before the midground layer so their masks don't
         // wipe anything placed on it.
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
+        let mg_offset = base.environment.camera_offset(Layer::Midground);
         draw_dresser(renderer, DRESSER_X - mg_offset, DRESSER_Y);
         if shown_crystal_ball(ctx) {
             let x = BALL_CENTER_X - CRYSTAL_BALL.width as i32 / 2 - mg_offset;
@@ -260,15 +222,12 @@ impl Scene for BedroomScene {
             let middle = Point::new(BALL_CENTER_X - mg_offset, DRESSER_Y - CRYSTAL_BALL.height as i32 / 2);
             self.aura.draw(renderer, middle);
         }
-        self.draw_bed(renderer);
-        self.base.environment.draw_layer(renderer, Layer::Midground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
-        let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
-        self.base.environment.draw_layer(renderer, Layer::Foreground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_character(renderer, ctx);
+        draw_bed(renderer, BED_WORLD_X - mg_offset, BED_Y, false);
+        base.draw_layer(ctx, renderer, PlantLayer::Midground);
+        let fg_offset = base.environment.camera_offset(Layer::Foreground);
+        base.draw_layer(ctx, renderer, PlantLayer::Foreground);
+        base.draw_character(renderer, ctx);
         // Cat bed rim drawn AFTER the character so the cat appears nestled inside.
         draw_cat_bed_rim(renderer, CAT_BED_WORLD_X - fg_offset);
-        self.base.draw_overlay(ctx, renderer);
     }
 }

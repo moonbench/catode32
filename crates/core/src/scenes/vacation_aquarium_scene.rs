@@ -12,7 +12,10 @@ use crate::{
     location_scene::LocationScene,
     render::{Renderer, Sprite, SpriteOpts},
     scene::SceneId,
-    scenes::vacation_base::{VacationConfig, VacationScene, VacationWorld},
+    scenes::{
+        room::{Room, RoomScene},
+        vacation::Rewards,
+    },
 };
 
 const WORLD_WIDTH: i32 = 342;
@@ -113,7 +116,7 @@ pub struct AquariumWorld {
     rng: u32,
 }
 
-pub type VacationAquariumScene = VacationScene<AquariumWorld>;
+pub type VacationAquariumScene = RoomScene<AquariumWorld>;
 
 impl AquariumWorld {
     fn spawn_creatures(&mut self) {
@@ -279,19 +282,17 @@ impl AquariumWorld {
     }
 }
 
-impl VacationWorld for AquariumWorld {
+impl Room for AquariumWorld {
     const SCENE_ID: SceneId = SceneId::VacationAquarium;
     const WORLD_WIDTH: i32 = WORLD_WIDTH;
-    const CHAR_WORLD_X: i32 = CHAR_WORLD_X;
-    const GROUND_Y: i32 = GROUND_Y;
-    const X_MIN: i32 = 10;
-    const X_MAX: i32 = WORLD_WIDTH - 10;
-    const CONFIG: VacationConfig = VacationConfig::standard(&[
-        (StatId::Serenity, 8.0),
-        (StatId::Fulfillment, 8.0),
-    ]);
+    const START: Point = Point::new(CHAR_WORLD_X, GROUND_Y);
+    const VACATION: Option<Rewards> = Some([(StatId::Serenity, 8.0), (StatId::Fulfillment, 8.0)]);
     // Indoor scene, no sky. Tanks sit against a black wall.
     const HAS_SKY: bool = false;
+
+    fn new() -> Self {
+        Self::default()
+    }
 
     fn enter(&mut self, _ctx: &mut GameContext, _base: &mut LocationScene) {
         self.rng = (Instant::now().duration_since_epoch().as_micros() as u32).max(1);
@@ -305,7 +306,7 @@ impl VacationWorld for AquariumWorld {
         self.debris = None;
     }
 
-    fn tick(&mut self, _ctx: &mut GameContext, dt: f32) {
+    fn tick(&mut self, _ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         self.sw_timer += dt;
         if self.sw_timer >= SW_FRAME_INTERVAL {
             self.sw_timer -= SW_FRAME_INTERVAL;
@@ -325,7 +326,7 @@ impl VacationWorld for AquariumWorld {
         }
     }
 
-    fn draw_world(&self, _ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         base.environment.draw_layer(renderer, Layer::Background);
         base.environment.draw_layer(renderer, Layer::Midground);
         // Midground custom passes: rocks -> seaweed -> creatures -> particles ->
@@ -337,5 +338,6 @@ impl VacationWorld for AquariumWorld {
         self.draw_occluders(renderer, base);
         self.draw_tank_outlines(renderer, base);
         base.environment.draw_layer(renderer, Layer::Foreground);
+        base.draw_character(renderer, ctx);
     }
 }

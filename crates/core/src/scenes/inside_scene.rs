@@ -1,8 +1,6 @@
 use embedded_graphics::prelude::Point;
 
 use crate::{
-    cold::draw_window_cold,
-    entities::window_rain::Glass,
     assets::{
         art::{draw_framed_art, draw_thin_framed_art, ART_CAT1, ART_CAT2},
         furniture::{
@@ -13,17 +11,17 @@ use crate::{
     },
     behavior::NextBehavior,
     behaviors::climbing::Perch,
-    clock::ClockWidget,
+    clock::draw_clock,
     context::GameContext,
     environment::Layer,
     gardening_ui::PlantSurface,
     holiday_decor::{draw_light_strand, draw_light_string, Anim, DecorSpec, HolidayDecorSet, Near, RoomDecor},
     holidays::Holiday,
-    input::Buttons,
-    location_scene::{draw_window_cutout, LocationScene},
+    location_scene::LocationScene,
     plant_system::PlantLayer,
     render::Renderer,
-    scene::{Scene, SceneId},
+    scene::SceneId,
+    scenes::room::{Room, RoomScene, Window},
 };
 
 // The window, clock and cat pictures hang on the back wall (background
@@ -186,41 +184,28 @@ static HOLIDAY_DECOR: RoomDecor = RoomDecor {
     }],
 };
 
-pub struct InsideScene {
-    base: LocationScene,
-    clock: ClockWidget,
-}
+pub struct Inside;
 
-impl InsideScene {
-    pub fn new() -> Self {
-        let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
-        base.visit_anchor_x = CHAR_WORLD_X;
-        Self {
-            base,
-            clock: ClockWidget::new(CLOCK_WORLD_X, 0),
-        }
+pub type InsideScene = RoomScene<Inside>;
+
+impl Room for Inside {
+    const SCENE_ID: SceneId = SceneId::Inside;
+    const WORLD_WIDTH: i32 = WORLD_WIDTH;
+    const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
+    const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
+    const WINDOW: Option<Window> =
+        Some(Window { x: WINDOW_WORLD_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, sill: true });
+    const VISIT_ANCHOR_X: i32 = CHAR_WORLD_X;
+
+    fn new() -> Self {
+        Self
     }
 
-    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer) {
-        let bg_offset = self.base.environment.camera_offset(Layer::Background);
-        draw_window_cutout(renderer, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
-        draw_window_cold(renderer, ctx.temperature, WINDOW_WORLD_X - bg_offset, WINDOW_Y, WINDOW_W, WINDOW_H);
-        self.base.window_rain.draw(renderer, WINDOW_WORLD_X - bg_offset + 1, WINDOW_Y + 1);
-    }
-}
-
-impl Scene for InsideScene {
-    fn exit(&mut self, ctx: &mut GameContext) {
-        self.base.exit(ctx);
-    }
-
-    fn enter(&mut self, ctx: &mut GameContext) {
-        self.base.enter(ctx, SceneId::Inside, PLANT_SURFACES);
-        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
-        self.base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
+    fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
+        base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
         ctx.perches = PERCHES;
         let box_y = BOOKSHELF_Y - BOX_SMALL_1.height as i32;
-        self.base.environment.add_object(
+        base.environment.add_object(
             Layer::Midground,
             &BOX_SMALL_1,
             BOX_X,
@@ -239,49 +224,15 @@ impl Scene for InsideScene {
             } else {
                 NextBehavior::Investigating
             };
-            self.base
-                .behaviors
-                .trigger(next, ctx, &mut self.base.character);
+            base.behaviors.trigger(next, ctx, &mut base.character);
         }
     }
 
-    fn update(
-        &mut self,
-        ctx: &mut GameContext,
-        buttons: &mut Buttons,
-        dt: f32,
-    ) -> Option<SceneId> {
-        if let Some(id) = self.base.update(ctx, buttons, dt) {
-            return Some(id);
-        }
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
-        None
-    }
-
-    fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.base.tick_background(ctx, dt);
-        self.clock.set_time(ctx.time_hours, ctx.time_minutes);
-    }
-
-    fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.base.mark_behavior_almost_done(ctx);
-    }
-
-    fn location_mut(&mut self) -> Option<&mut LocationScene> {
-        Some(&mut self.base)
-    }
-
-    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.base.menu_active() {
-            self.base.draw_menu(renderer);
-            return;
-        }
-        self.base.draw_sky(renderer, ctx);
-        self.draw_window(ctx, renderer);
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         // Clock and pictures before the back floor's plants, so a tall one
         // stands in front of them.
-        let bg_offset = self.base.environment.camera_offset(Layer::Background);
-        self.clock.draw(renderer, bg_offset);
+        let bg_offset = base.environment.camera_offset(Layer::Background);
+        draw_clock(renderer, CLOCK_WORLD_X - bg_offset, 0, ctx.time_hours, ctx.time_minutes);
         draw_thin_framed_art(renderer, &ART_CAT2, MOON_ART_WORLD_X - bg_offset, MOON_ART_Y);
         draw_framed_art(renderer, &ART_CAT1, ART_WORLD_X - bg_offset, ART_Y);
         if ctx.holidays().has(Holiday::WinterFest) {
@@ -290,32 +241,25 @@ impl Scene for InsideScene {
             let left = WINDOW_WORLD_X - 7 - bg_offset;
             let right = WINDOW_WORLD_X + WINDOW_W + 6 - bg_offset;
             let mid = (left + right) / 2;
-            let t = self.base.decor_ms();
+            let t = base.decor_ms();
             let sill = WINDOW_Y + WINDOW_H + 2;
             draw_light_strand(renderer, left, 0, sill, t);
             draw_light_strand(renderer, right, 0, sill, t);
             draw_light_string(renderer, left, mid, 0, 4, t);
             draw_light_string(renderer, mid, right, 0, 4, t);
         }
-        self.base.environment.draw_layer(renderer, Layer::Background);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
-        self.base.draw_decor(ctx, renderer, PlantLayer::Background);
+        base.draw_layer(ctx, renderer, PlantLayer::Background);
         // Midground furniture before the midground layer so the box on the
         // bookshelf draws on top.
-        let mg_offset = self.base.environment.camera_offset(Layer::Midground);
+        let mg_offset = base.environment.camera_offset(Layer::Midground);
         draw_bookshelf(renderer, BOOKSHELF_X - mg_offset, BOOKSHELF_Y);
         draw_couch(renderer, COUCH_WORLD_X - mg_offset, COUCH_Y);
         draw_floor_lamp(renderer, LAMP_WORLD_X - mg_offset, MIDGROUND_FLOOR - 1);
-        self.base.environment.draw_layer(renderer, Layer::Midground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
-        self.base.draw_decor(ctx, renderer, PlantLayer::Midground);
-        let fg_offset = self.base.environment.camera_offset(Layer::Foreground);
+        base.draw_layer(ctx, renderer, PlantLayer::Midground);
+        let fg_offset = base.environment.camera_offset(Layer::Foreground);
         // Rug before the foreground layer so floor plants and the cat stand on it.
         draw_rug(renderer, RUG_WORLD_X - fg_offset, RUG_FLOOR, RUG_WIDTH, true);
-        self.base.environment.draw_layer(renderer, Layer::Foreground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_decor(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_character(renderer, ctx);
-        self.base.draw_overlay(ctx, renderer);
+        base.draw_layer(ctx, renderer, PlantLayer::Foreground);
+        base.draw_character(renderer, ctx);
     }
 }

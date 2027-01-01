@@ -17,17 +17,15 @@ use crate::{
         items::BOX_SMALL_1,
     },
     behavior::BehaviorId,
-    cold::draw_window_cold,
     context::GameContext,
-    entities::window_rain::Glass,
     environment::Layer,
     gardening_ui::PlantSurface,
-    input::Buttons,
     litterbox::FULL_STAGE,
-    location_scene::{draw_window_cutout_no_sill, LocationScene},
+    location_scene::LocationScene,
     plant_system::PlantLayer,
     render::{Renderer, Sprite, SpriteOpts},
-    scene::{Scene, SceneId},
+    scene::SceneId,
+    scenes::room::{Room, RoomScene, Window},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
     visit_world::shown_litterbox_stage,
 };
@@ -115,36 +113,19 @@ const STINK_FPS: f32 = 2.0;
 const FULL_EXCLAIM_UP: i32 = 15;
 const FULL_EXCLAIM_BOUNCE: f32 = 4.0;
 
-pub struct BathroomScene {
-    base: LocationScene,
+pub struct Bathroom {
     stink_t: f32,
     /// How used the litterbox was last frame, to sparkle when it's emptied.
     uses: u8,
     sparkle: BurstEffect,
 }
 
-impl BathroomScene {
-    pub fn new() -> Self {
-        let mut base = LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y));
-        base.environment.set_background_parallax(BACKGROUND_PARALLAX);
-        base.visit_anchor_x = VISIT_ANCHOR_X;
-        Self { base, stink_t: 0.0, uses: 0, sparkle: BurstEffect::new() }
-    }
+pub type BathroomScene = RoomScene<Bathroom>;
 
-    fn tick_litterbox(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.stink_t = (self.stink_t + dt * STINK_FPS) % SWEAT.frames.len() as f32;
-        self.sparkle.update(dt);
-        if ctx.litterbox.uses < self.uses {
-            self.sparkle.trigger_with(&mut ctx.rng, 8, DEFAULT_STYLE, -24.0, 24.0, -14.0, 6.0, 0.15);
-        }
-        self.uses = ctx.litterbox.uses;
-    }
-
-    fn draw_window(&self, ctx: &GameContext, renderer: &mut Renderer, bg: i32) {
+impl Bathroom {
+    /// The sill and curtains of the window.
+    fn draw_curtains(renderer: &mut Renderer, bg: i32) {
         let x = WINDOW_X - bg;
-        draw_window_cutout_no_sill(renderer, x, WINDOW_Y, WINDOW_W, WINDOW_H);
-        draw_window_cold(renderer, ctx.temperature, x, WINDOW_Y, WINDOW_W, WINDOW_H);
-        self.base.window_rain.draw(renderer, x + 1, WINDOW_Y + 1);
         renderer.draw_rect(Point::new(x - 6, SILL_Y), Size::new(WINDOW_W as u32 + 12, 2), true);
         let left = SpriteOpts { mirror_h: true, ..SpriteOpts::default() };
         renderer.draw_sprite(&CURTAIN, Point::new(x - 9, 0), left);
@@ -169,7 +150,7 @@ impl BathroomScene {
         }
     }
 
-    fn draw_back_wall(&self, renderer: &mut Renderer, bg: i32) {
+    fn draw_back_wall(renderer: &mut Renderer, bg: i32) {
         let mut put = |s: &'static Sprite, x: i32, y: i32| {
             renderer.draw_sprite(s, Point::new(x - bg, y), SpriteOpts::default());
         };
@@ -203,13 +184,13 @@ impl BathroomScene {
         renderer.draw_sprite_raw(photo, w, h, Point::new(x + 25, 2), SpriteOpts::default());
     }
 
-    fn draw_litterbox(&self, renderer: &mut Renderer) {
-        let x = LITTERBOX_X - self.base.environment.camera_offset(Layer::Foreground);
+    fn draw_litterbox(renderer: &mut Renderer, base: &LocationScene) {
+        let x = LITTERBOX_X - base.environment.camera_offset(Layer::Foreground);
         renderer.draw_sprite(&LITTERBOX, Point::new(x, LITTERBOX_Y), SpriteOpts::default());
     }
 
-    fn draw_stink(&self, ctx: &GameContext, renderer: &mut Renderer) {
-        let x = LITTERBOX_X - self.base.environment.camera_offset(Layer::Foreground);
+    fn draw_stink(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        let x = LITTERBOX_X - base.environment.camera_offset(Layer::Foreground);
         let stage = shown_litterbox_stage(ctx);
         for &(dx, up, ahead) in STINK[(stage as usize).min(STINK.len() - 1)] {
             let frame = (self.stink_t as usize + ahead) % SWEAT.frames.len();
@@ -235,75 +216,68 @@ impl BathroomScene {
 
 const _: () = assert!(BATHTUB_X + BATHTUB_W < CABINET_X);
 
-impl Scene for BathroomScene {
-    fn enter(&mut self, ctx: &mut GameContext) {
-        self.base.enter(ctx, SceneId::Bathroom, PLANT_SURFACES);
-        self.base.window_rain.set_glass(Glass::of_window(WINDOW_Y, WINDOW_W, WINDOW_H));
+impl Room for Bathroom {
+    const SCENE_ID: SceneId = SceneId::Bathroom;
+    const WORLD_WIDTH: i32 = WORLD_WIDTH;
+    const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
+    const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
+    const WINDOW: Option<Window> = Some(Window { x: WINDOW_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, sill: false });
+    const VISIT_ANCHOR_X: i32 = VISIT_ANCHOR_X;
+    const BACKGROUND_PARALLAX: f32 = BACKGROUND_PARALLAX;
+
+    fn new() -> Self {
+        Self { stink_t: 0.0, uses: 0, sparkle: BurstEffect::new() }
+    }
+
+    fn enter(&mut self, ctx: &mut GameContext, _base: &mut LocationScene) {
         ctx.litterbox_x = Some(LITTERBOX_MID);
         self.uses = ctx.litterbox.uses;
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        self.base.exit(ctx);
         ctx.litterbox_x = None;
         ctx.in_litterbox = false;
     }
 
-    fn update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<SceneId> {
-        let next = self.base.update(ctx, buttons, dt);
-        self.tick_litterbox(ctx, dt);
-        next
-    }
-
-    fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.base.tick_background(ctx, dt);
-        self.tick_litterbox(ctx, dt);
-    }
-
-    fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.base.mark_behavior_almost_done(ctx);
-    }
-
-    fn location_mut(&mut self) -> Option<&mut LocationScene> {
-        Some(&mut self.base)
-    }
-
-    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.base.menu_active() {
-            self.base.draw_menu(renderer);
-            return;
+    fn tick(&mut self, ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
+        self.stink_t = (self.stink_t + dt * STINK_FPS) % SWEAT.frames.len() as f32;
+        self.sparkle.update(dt);
+        if ctx.litterbox.uses < self.uses {
+            self.sparkle.trigger_with(&mut ctx.rng, 8, DEFAULT_STYLE, -24.0, 24.0, -14.0, 6.0, 0.15);
         }
-        let bg = self.base.environment.camera_offset(Layer::Background);
-        self.base.draw_sky(renderer, ctx);
-        self.draw_window(ctx, renderer, bg);
+        self.uses = ctx.litterbox.uses;
+    }
+
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        let bg = base.environment.camera_offset(Layer::Background);
+        Self::draw_curtains(renderer, bg);
         for x in (bg % 2..128).step_by(2) {
             renderer.draw_pixel(Point::new(x, WALL_FOOT_Y), true);
         }
         Self::draw_mirror(renderer, bg);
-        self.draw_back_wall(renderer, bg);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
+        Self::draw_back_wall(renderer, bg);
+        base.draw_layer(ctx, renderer, PlantLayer::Background);
 
-        let mg = self.base.environment.camera_offset(Layer::Midground);
+        let mg = base.environment.camera_offset(Layer::Midground);
         for mat in MAT_XS {
             for i in 0..MAT_W {
                 renderer.draw_pixel(Point::new(mat - mg + i, MAT_Y + 1 - i % 2), true);
             }
         }
-        self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
+        base.draw_layer(ctx, renderer, PlantLayer::Midground);
 
         // The cat walks in front of the litterbox, and sits down in it.
-        let inside = ctx.in_litterbox && self.base.current_behavior_id() == BehaviorId::Litterbox;
-        self.draw_stink(ctx, renderer);
+        let inside = ctx.in_litterbox && base.current_behavior_id() == BehaviorId::Litterbox;
+        self.draw_stink(ctx, renderer, base);
         if !inside {
-            self.draw_litterbox(renderer);
+            Self::draw_litterbox(renderer, base);
         }
-        self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_character(renderer, ctx);
+        base.draw_layer(ctx, renderer, PlantLayer::Foreground);
+        base.draw_character(renderer, ctx);
         if inside {
-            self.draw_litterbox(renderer);
+            Self::draw_litterbox(renderer, base);
         }
-        let fg = self.base.environment.camera_offset(Layer::Foreground);
+        let fg = base.environment.camera_offset(Layer::Foreground);
         self.sparkle.draw(renderer, Point::new(LITTERBOX_MID - fg, LITTERBOX_Y));
-        self.base.draw_overlay(ctx, renderer);
     }
 }

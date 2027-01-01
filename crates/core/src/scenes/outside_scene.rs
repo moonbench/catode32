@@ -20,12 +20,12 @@ use crate::{
     gardening_ui::PlantSurface,
     holiday_decor::{Anim, Blocker, DecorSpec, HolidayDecorSet, Look, Near, RoomDecor},
     holidays::{self, Holiday},
-    input::Buttons,
     location_scene::LocationScene,
     plant_system::PlantLayer,
     rand::{rand_bool, rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
-    scene::{Scene, SceneId},
+    scene::SceneId,
+    scenes::room::{Room, RoomScene},
     time_system::{Season, Weather},
 };
 
@@ -355,8 +355,7 @@ impl Bloom {
     }
 }
 
-pub struct OutsideScene {
-    base: LocationScene,
+pub struct Outside {
     critters: Critters,
     respawn_timers: Vec<(f32, &'static CritterSpec), MAX_RESPAWN_TIMERS>,
     rng: u32,
@@ -374,23 +373,9 @@ pub struct OutsideScene {
     snow: Snow,
 }
 
-impl OutsideScene {
-    pub fn new() -> Self {
-        Self {
-            base: LocationScene::new(WORLD_WIDTH, Point::new(CHAR_WORLD_X, CHAR_WORLD_Y)),
-            critters: Critters::new(),
-            respawn_timers: Vec::new(),
-            rng: 1,
-            last_weather: None,
-            spin_phase: 0.0,
-            spin_speed: 0.0,
-            vane: Default::default(),
-            leaves: Leaves::new(),
-            pile: LeafPile::new(),
-            snow: Snow::new(),
-        }
-    }
+pub type OutsideScene = RoomScene<Outside>;
 
+impl Outside {
     fn update_station(&mut self, ctx: &GameContext, dt: f32) {
         let target = crate::weather_station::spin_fps(ctx.weather);
         self.spin_speed += (target - self.spin_speed) * (dt * SPIN_EASE).min(1.0);
@@ -401,13 +386,13 @@ impl OutsideScene {
 
     /// The station head, cups and vane are sprites; the pole and grass are
     /// lines, all placed relative to the foot of the pole.
-    fn draw_station(&self, ctx: &GameContext, renderer: &mut Renderer) {
+    fn draw_station(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         // A guest on a visit sees the host's station.
         let station = &crate::visit_world::shown_station(ctx);
         if !station.owned {
             return;
         }
-        let x = STATION_X - self.base.environment.camera_offset(Layer::Background);
+        let x = STATION_X - base.environment.camera_offset(Layer::Background);
         if x + STATION_RIGHT < 0 || x - STATION_LEFT > 127 {
             return;
         }
@@ -444,11 +429,11 @@ impl OutsideScene {
         }
 
         // Grass at the foot.
-        draw_tuft(renderer, TUFT_STATION, x, y, self.base.wind().bend_at(STATION_X));
+        draw_tuft(renderer, TUFT_STATION, x, y, base.wind().bend_at(STATION_X));
     }
 
-    fn draw_horizon(&self, ctx: &GameContext, renderer: &mut Renderer) {
-        let offset = self.base.environment.camera_offset(Layer::Background);
+    fn draw_horizon(ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        let offset = base.environment.camera_offset(Layer::Background);
         let station = crate::visit_world::shown_station(ctx).owned;
         for sx in 0..128 {
             let x = sx + offset;
@@ -467,9 +452,9 @@ impl OutsideScene {
             .find(|s| matches!(s.kind, CritterKind::Jumper(k) if k == kind))
     }
 
-    fn update_leaves(&mut self, ctx: &GameContext, dt: f32) {
+    fn update_leaves(&mut self, ctx: &GameContext, base: &LocationScene, dt: f32) {
         let blowing = ctx.holidays().has(Holiday::FallLeaves) && ctx.weather == Weather::Windy;
-        let env = &self.base.environment;
+        let env = &base.environment;
         let offsets = [
             env.camera_offset(Layer::Background),
             env.camera_offset(Layer::Midground),
@@ -491,9 +476,8 @@ impl OutsideScene {
 
     /// Keep the leaf pile where the decorations put it, scatter it when
     /// the cat dives in, and tell the cat where it is.
-    fn update_pile(&mut self, ctx: &mut GameContext, dt: f32) {
-        let spot = self
-            .base
+    fn update_pile(&mut self, ctx: &mut GameContext, base: &LocationScene, dt: f32) {
+        let spot = base
             .holiday_decor()
             .iter()
             .find(|p| p.anim == Anim::Room)
@@ -511,26 +495,26 @@ impl OutsideScene {
         ctx.leaf_pile = self.pile.spot();
     }
 
-    fn update_snow(&mut self, ctx: &GameContext, dt: f32) {
+    fn update_snow(&mut self, ctx: &GameContext, base: &LocationScene, dt: f32) {
         let snowing = ctx.weather == Weather::Snow;
-        self.snow.update(dt, ctx.shown_snow(), snowing, &self.base.character, GRASS[2].ground_y);
+        self.snow.update(dt, ctx.shown_snow(), snowing, &base.character, GRASS[2].ground_y);
     }
 
-    fn draw_snow(&self, ctx: &GameContext, renderer: &mut Renderer, layer: Layer) {
-        let offset = self.base.environment.camera_offset(layer);
+    fn draw_snow(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene, layer: Layer) {
+        let offset = base.environment.camera_offset(layer);
         self.snow.draw(renderer, layer as usize, GRASS[layer as usize].ground_y, offset, ctx.shown_snow());
     }
 
-    fn draw_grass(&self, ctx: &GameContext, renderer: &mut Renderer, layer: Layer) {
+    fn draw_grass(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene, layer: Layer) {
         let grass = &GRASS[layer as usize];
-        let offset = self.base.environment.camera_offset(layer);
+        let offset = base.environment.camera_offset(layer);
         let bloom = Bloom::now(ctx);
         for (i, &(world_x, tuft)) in grass.tufts.iter().enumerate() {
             let sx = world_x - offset;
             if sx < -5 || sx > 128 + 5 {
                 continue;
             }
-            let bend = self.base.wind().bend_at(world_x);
+            let bend = base.wind().bend_at(world_x);
             if let Some((flower, frame)) = bloom.and_then(|b| b.flower(layer, i)) {
                 let pos = Point::new(
                     sx - flower.width as i32 / 2,
@@ -594,16 +578,35 @@ impl OutsideScene {
         }
     }
 
-    fn draw_critters(&self, renderer: &mut Renderer, layer: Layer) {
-        let offset = self.base.environment.camera_offset(layer);
+    fn draw_critters(&self, renderer: &mut Renderer, base: &LocationScene, layer: Layer) {
+        let offset = base.environment.camera_offset(layer);
         self.critters.draw(renderer, layer, offset);
     }
 }
 
-impl Scene for OutsideScene {
-    fn enter(&mut self, ctx: &mut GameContext) {
-        self.base.enter(ctx, SceneId::Outside, PLANT_SURFACES);
-        self.base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
+impl Room for Outside {
+    const SCENE_ID: SceneId = SceneId::Outside;
+    const WORLD_WIDTH: i32 = WORLD_WIDTH;
+    const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
+    const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
+
+    fn new() -> Self {
+        Self {
+            critters: Critters::new(),
+            respawn_timers: Vec::new(),
+            rng: 1,
+            last_weather: None,
+            spin_phase: 0.0,
+            spin_speed: 0.0,
+            vane: Default::default(),
+            leaves: Leaves::new(),
+            pile: LeafPile::new(),
+            snow: Snow::new(),
+        }
+    }
+
+    fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
+        base.set_holiday_decor(ctx, &HOLIDAY_DECOR);
         // Each entry rolls a fresh world. Drawn from the game's RNG, not the
         // clock, so a seeded run (the balance sim) plays out the same.
         self.rng = crate::rand::child_seed(&mut ctx.rng);
@@ -621,7 +624,6 @@ impl Scene for OutsideScene {
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        self.base.exit(ctx);
         ctx.leaf_pile = None;
         ctx.leaf_pile_hit = None;
         critters::clear_ctx(ctx);
@@ -629,15 +631,7 @@ impl Scene for OutsideScene {
         crate::social_link::stop_session(ctx, crate::social_link::Listen::Passive);
     }
 
-    fn update(
-        &mut self,
-        ctx: &mut GameContext,
-        buttons: &mut Buttons,
-        dt: f32,
-    ) -> Option<SceneId> {
-        if let Some(id) = self.base.update(ctx, buttons, dt) {
-            return Some(id);
-        }
+    fn tick(&mut self, ctx: &mut GameContext, base: &LocationScene, dt: f32) {
         if self.last_weather != Some(ctx.weather) {
             self.respawn_timers.clear();
             self.spawn_critters(ctx);
@@ -645,58 +639,29 @@ impl Scene for OutsideScene {
         }
         self.update_critters(ctx, dt);
         self.update_station(ctx, dt);
-        self.update_leaves(ctx, dt);
-        self.update_pile(ctx, dt);
-        self.update_snow(ctx, dt);
-        None
+        self.update_leaves(ctx, base, dt);
+        self.update_pile(ctx, base, dt);
+        self.update_snow(ctx, base, dt);
     }
 
-    fn tick_background(&mut self, ctx: &mut GameContext, dt: f32) {
-        self.base.tick_background(ctx, dt);
-        self.update_critters(ctx, dt);
-        self.update_leaves(ctx, dt);
-        self.update_pile(ctx, dt);
-        self.update_snow(ctx, dt);
-    }
-
-    fn mark_behavior_almost_done(&mut self, ctx: &mut GameContext) {
-        self.base.mark_behavior_almost_done(ctx);
-    }
-
-    fn location_mut(&mut self) -> Option<&mut LocationScene> {
-        Some(&mut self.base)
-    }
-
-    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        if self.base.menu_active() {
-            self.base.draw_menu(renderer);
-            return;
-        }
-        self.base.draw_sky(renderer, ctx);
-        self.draw_horizon(ctx, renderer);
-        self.base.environment.draw_layer(renderer, Layer::Background);
-        self.draw_station(ctx, renderer);
-        self.draw_grass(ctx, renderer, Layer::Background);
-        self.draw_snow(ctx, renderer, Layer::Background);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Background);
-        self.base.draw_decor(ctx, renderer, PlantLayer::Background);
-        self.base.environment.draw_layer(renderer, Layer::Midground);
-        self.draw_grass(ctx, renderer, Layer::Midground);
-        self.draw_snow(ctx, renderer, Layer::Midground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Midground);
-        self.base.draw_decor(ctx, renderer, PlantLayer::Midground);
-        self.draw_critters(renderer, Layer::Midground);
-        self.base.environment.draw_layer(renderer, Layer::Foreground);
-        self.draw_grass(ctx, renderer, Layer::Foreground);
-        let fg = self.base.environment.camera_offset(Layer::Foreground);
+    fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
+        Self::draw_horizon(ctx, renderer, base);
+        self.draw_station(ctx, renderer, base);
+        self.draw_grass(ctx, renderer, base, Layer::Background);
+        self.draw_snow(ctx, renderer, base, Layer::Background);
+        base.draw_layer(ctx, renderer, PlantLayer::Background);
+        self.draw_grass(ctx, renderer, base, Layer::Midground);
+        self.draw_snow(ctx, renderer, base, Layer::Midground);
+        base.draw_layer(ctx, renderer, PlantLayer::Midground);
+        self.draw_critters(renderer, base, Layer::Midground);
+        self.draw_grass(ctx, renderer, base, Layer::Foreground);
+        let fg = base.environment.camera_offset(Layer::Foreground);
         self.pile.draw(renderer, fg);
-        self.draw_critters(renderer, Layer::Foreground);
-        self.base.draw_plants(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_decor(ctx, renderer, PlantLayer::Foreground);
-        self.base.draw_character(renderer, ctx);
+        self.draw_critters(renderer, base, Layer::Foreground);
+        base.draw_layer(ctx, renderer, PlantLayer::Foreground);
+        base.draw_character(renderer, ctx);
         // In front of the cat, so it wades through the snow.
-        self.draw_snow(ctx, renderer, Layer::Foreground);
+        self.draw_snow(ctx, renderer, base, Layer::Foreground);
         self.leaves.draw(renderer, Layer::Foreground as u8, fg);
-        self.base.draw_overlay(ctx, renderer);
     }
 }

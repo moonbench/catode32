@@ -73,8 +73,8 @@ pub fn draw_icicles(renderer: &mut Renderer, temp: f32, x0: i32, y: i32, icicles
     }
 }
 
-/// Frost and icicles on a window drawn by `draw_window_cutout` (same
-/// arguments), sized for `temp`. Icicles hang from the top of the glass, or
+/// Frost and icicles on a window whose opening is at screen `(win_sx,
+/// win_y)`, sized for `temp`. Icicles hang from the top of the glass, or
 /// the top of the screen when that's off it.
 pub fn draw_window_cold(renderer: &mut Renderer, temp: f32, win_sx: i32, win_y: i32, win_w: i32, win_h: i32) {
     // The glass, inside the frame's inner outline.
