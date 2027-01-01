@@ -7,7 +7,7 @@ use micromath::F32Ext;
 use crate::{
     assets::{
         minigame_character::SMALL_BIRD1,
-        nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, FLYING_BIRD_SMALL, HOT_AIR_BALLOON, MOON, PLANE_TINY, SUN, SUN_HOT},
+        nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, CLOUD7, CLOUD8, CLOUD9, CLOUD10, FLYING_BIRD_SMALL, HOT_AIR_BALLOON, MOON, PLANE_TINY, SUN, SUN_HOT},
     },
     context::GameContext,
     rand::{child_seed, rand_bool, rand_range_f32, rand_range_u32, xorshift32},
@@ -70,10 +70,6 @@ const TWINKLE_PERIOD: f32 = 0.3;
 const DISPLAY_WIDTH: i32 = 128;
 
 const MAX_CLOUDS: usize = 18;
-const CLOUD_WRAP_BUFFER: i32 = 65;
-// Wider than the widest cloud sprite (CLOUD5, 80px) so wrapping clouds
-// never pop in already partially on screen.
-const CLOUD_RESPAWN_X: f32 = -85.0;
 // Per-cloud parallax is derived from drift speed: the slowest clouds sit
 // furthest back (matching the sun/moon at SKY_PARALLAX_BG) and the fastest
 // sit nearest the camera.
@@ -81,9 +77,15 @@ const CLOUD_SPEED_MIN: f32 = 2.0;
 const CLOUD_SPEED_MAX: f32 = 8.0;
 const CLOUD_PARALLAX_FAR: f32 = SKY_PARALLAX_BG;
 const CLOUD_PARALLAX_NEAR: f32 = 0.5;
+// How much of its height range the nearest cloud gives up, keeping it towards
+// the top of the sky. The farthest clouds use their whole range.
+const CLOUD_NEAR_LIFT: f32 = 0.7;
+// How far down its height range the farthest cloud starts, so the back of the
+// sky sits lower in general. The nearest clouds start at the very top.
+const CLOUD_FAR_DROP: f32 = 0.2;
 // Overall visual drift rate. Scales on-screen movement only; parallax depth
 // still comes from each cloud's base_speed.
-const CLOUD_DRIFT_SCALE: f32 = 0.75;
+const CLOUD_DRIFT_SCALE: f32 = 0.15;
 
 const MAX_PARTICLES: usize = 16;
 const SS_MAX_LIFETIME: f32 = 3.1;
@@ -166,33 +168,32 @@ pub(crate) const MOON_PHASE_FRAMES: [Option<u8>; 8] = [
     Some(6), // Wan Cres
 ];
 
-struct CloudTemplate {
+/// A cloud sprite with the heights (top edge) and drift speeds it may be
+/// given. Heights lean towards the top of their range; the lowest all end
+/// around the middle of the screen.
+struct CloudKind {
     sprite: &'static Sprite,
-    y: i16,
-    base_speed: f32,
+    y: (i16, i16),
+    speed: (f32, f32),
 }
 
-const CLOUD_TEMPLATES: &[CloudTemplate] = &[
-    CloudTemplate { sprite: &CLOUD1, y: -7,  base_speed: 2.5 },
-    CloudTemplate { sprite: &CLOUD1, y: -17, base_speed: 8.0 },
-    CloudTemplate { sprite: &CLOUD2, y: 0,   base_speed: 4.0 },
-    CloudTemplate { sprite: &CLOUD2, y: -10, base_speed: 3.0 },
-    CloudTemplate { sprite: &CLOUD1, y: -5,  base_speed: 5.0 },
-    CloudTemplate { sprite: &CLOUD2, y: -15, base_speed: 6.0 },
-    CloudTemplate { sprite: &CLOUD1, y: -12, base_speed: 3.5 },
-    CloudTemplate { sprite: &CLOUD3, y: -3,  base_speed: 3.0 },
-    CloudTemplate { sprite: &CLOUD3, y: -14, base_speed: 5.5 },
-    // Heavier-weather extras: only reached at higher cloud counts, so the
-    // big CLOUD4/CLOUD5 banks mostly show up when it's overcast or worse.
-    CloudTemplate { sprite: &CLOUD4, y: -4,  base_speed: 3.0 },
-    CloudTemplate { sprite: &CLOUD5, y: -10, base_speed: 2.2 },
-    CloudTemplate { sprite: &CLOUD3, y: -8,  base_speed: 4.5 },
-    CloudTemplate { sprite: &CLOUD4, y: -9,  base_speed: 5.0 },
-    CloudTemplate { sprite: &CLOUD5, y: -13, base_speed: 2.8 },
-    CloudTemplate { sprite: &CLOUD2, y: -2,  base_speed: 6.5 },
-    CloudTemplate { sprite: &CLOUD4, y: -1,  base_speed: 3.8 },
-    CloudTemplate { sprite: &CLOUD5, y: -7,  base_speed: 2.0 },
-    CloudTemplate { sprite: &CLOUD1, y: -14, base_speed: 4.2 },
+// Little clouds read as far off: slow, and lower in the sky.
+const SMALL_CLOUDS: &[CloudKind] = &[
+    CloudKind { sprite: &CLOUD7,  y: (-2, 22), speed: (2.0, 4.0) },
+    CloudKind { sprite: &CLOUD8,  y: (-2, 22), speed: (2.0, 4.0) },
+    CloudKind { sprite: &CLOUD9,  y: (-2, 21), speed: (2.0, 4.0) },
+    CloudKind { sprite: &CLOUD10, y: (0, 24), speed: (2.0, 4.0) },
+];
+
+const MEDIUM_CLOUDS: &[CloudKind] = &[
+    CloudKind { sprite: &CLOUD2, y: (-7, 18), speed: (3.0, 6.5) },
+    CloudKind { sprite: &CLOUD3, y: (-10, 14), speed: (3.0, 5.5) },
+];
+
+const LARGE_CLOUDS: &[CloudKind] = &[
+    CloudKind { sprite: &CLOUD1, y: (-17, 6), speed: (2.5, 8.0) },
+    CloudKind { sprite: &CLOUD4, y: (-9, 14), speed: (3.0, 5.0) },
+    CloudKind { sprite: &CLOUD5, y: (-13, 8), speed: (2.0, 2.8) },
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -247,6 +248,19 @@ fn weather_cloud_config(weather: Weather) -> (u8, u8, f32) {
         Weather::Storm => (14, 18, 1.3),
         Weather::Snow => (10, 14, 0.6),
         Weather::Windy => (5, 8, 1.5),
+    }
+}
+
+/// Percent chance of a cloud being (small, medium); the rest are large. Every
+/// weather keeps some of each, it only leans one way.
+fn cloud_size_odds(weather: Weather) -> (u32, u32) {
+    match weather {
+        Weather::Clear => (70, 20),
+        Weather::Cloudy => (45, 35),
+        Weather::Windy => (40, 35),
+        Weather::Snow => (15, 35),
+        Weather::Overcast | Weather::Rain => (10, 25),
+        Weather::Storm => (5, 20),
     }
 }
 
@@ -808,11 +822,68 @@ struct Cloud {
     base_speed: f32,
     parallax: f32,
     x: f32,
+    mirror_h: bool,
+}
+
+impl Cloud {
+    /// A random cloud just off the left edge, its size leaning with the
+    /// weather.
+    fn roll(rng: &mut u32, weather: Weather) -> Self {
+        let (small, medium) = cloud_size_odds(weather);
+        let size = xorshift32(rng) % 100;
+        let kinds = if size < small {
+            SMALL_CLOUDS
+        } else if size < small + medium {
+            MEDIUM_CLOUDS
+        } else {
+            LARGE_CLOUDS
+        };
+        let kind = &kinds[xorshift32(rng) as usize % kinds.len()];
+        let base_speed = crate::rand::rand_range_f32(rng, kind.speed.0, kind.speed.1);
+        let (y_min, y_max) = kind.y;
+        // Far clouds start lower and spread evenly down towards the horizon.
+        // Nearer ones stay overhead and lean towards the top, so the group
+        // thins out downwards instead of ending on a line.
+        let near = cloud_nearness(base_speed);
+        let roll = crate::rand::rand_f32(rng);
+        let lean = roll * (1.0 - near + near * roll);
+        let highest = CLOUD_FAR_DROP * (1.0 - near);
+        let lowest = 1.0 - CLOUD_NEAR_LIFT * near;
+        let down = highest + lean * (lowest - highest);
+        let y = y_min + (down * (y_max - y_min) as f32 + 0.5) as i16;
+        Self {
+            sprite: kind.sprite,
+            y,
+            base_speed,
+            parallax: cloud_parallax(base_speed),
+            x: Self::start_x(kind.sprite),
+            mirror_h: xorshift32(rng) % 2 == 0,
+        }
+    }
+
+    /// Where a cloud drifts in from: just out of sight with the camera at
+    /// the far left.
+    fn start_x(sprite: &Sprite) -> f32 {
+        -(sprite.width as f32)
+    }
+
+    /// Where it has drifted out of sight even with the camera at the far
+    /// right. Distant clouds scroll less, so theirs comes sooner. Wrapping
+    /// here rather than at the end of the room keeps every cloud in the part
+    /// of the sky that can be seen.
+    fn end_x(&self, world_width: i32) -> f32 {
+        let max_camera = (world_width - DISPLAY_WIDTH).max(0) as f32;
+        DISPLAY_WIDTH as f32 + max_camera * self.parallax
+    }
+}
+
+/// 0 for the slowest, farthest clouds to 1 for the fastest, nearest ones.
+fn cloud_nearness(base_speed: f32) -> f32 {
+    ((base_speed - CLOUD_SPEED_MIN) / (CLOUD_SPEED_MAX - CLOUD_SPEED_MIN)).clamp(0.0, 1.0)
 }
 
 fn cloud_parallax(base_speed: f32) -> f32 {
-    let t = ((base_speed - CLOUD_SPEED_MIN) / (CLOUD_SPEED_MAX - CLOUD_SPEED_MIN)).clamp(0.0, 1.0);
-    CLOUD_PARALLAX_FAR + t * (CLOUD_PARALLAX_NEAR - CLOUD_PARALLAX_FAR)
+    CLOUD_PARALLAX_FAR + cloud_nearness(base_speed) * (CLOUD_PARALLAX_NEAR - CLOUD_PARALLAX_FAR)
 }
 
 /// A drawn lightning bolt: a zig-zag of line segments between random
@@ -1244,12 +1315,17 @@ impl SkyRenderer {
             self.configure_precipitation(ctx.weather);
         }
 
-        let wrap_point = (self.world_width + CLOUD_WRAP_BUFFER) as f32;
+        let mut wrapped = false;
         for cloud in self.clouds.iter_mut() {
             cloud.x += dt * cloud.base_speed * self.cloud_speed_mult * CLOUD_DRIFT_SCALE;
-            if cloud.x > wrap_point {
-                cloud.x = CLOUD_RESPAWN_X;
+            if cloud.x > cloud.end_x(self.world_width) {
+                // Off screen at both ends, so a different cloud can drift in.
+                *cloud = Cloud::roll(&mut self.rng, ctx.weather);
+                wrapped = true;
             }
+        }
+        if wrapped {
+            self.sort_clouds();
         }
 
         if let Some(ss) = self.shooting_star.as_mut() {
@@ -1397,28 +1473,28 @@ impl SkyRenderer {
         }
     }
 
-    fn configure_clouds(&mut self, weather: Weather) {
-        let (min_count, max_count, speed_mult) = weather_cloud_config(weather);
-        let rolled = crate::rand::rand_range_u32(&mut self.rng, min_count as u32, max_count as u32);
-        let count = (rolled as usize).min(CLOUD_TEMPLATES.len());
-        self.cloud_speed_mult = speed_mult;
-        self.clouds.clear();
-        let spacing = self.world_width / count.max(1) as i32;
-        for i in 0..count {
-            let template = &CLOUD_TEMPLATES[i % CLOUD_TEMPLATES.len()];
-            let cloud = Cloud {
-                sprite: template.sprite,
-                y: template.y,
-                base_speed: template.base_speed,
-                parallax: cloud_parallax(template.base_speed),
-                x: (i as i32 * spacing - 30) as f32,
-            };
-            let _ = self.clouds.push(cloud);
-        }
+    fn sort_clouds(&mut self) {
         // Slow clouds are the distant layer (lower parallax), so draw them
         // first and let faster, nearer clouds layer on top.
         self.clouds
             .sort_unstable_by(|a, b| a.base_speed.partial_cmp(&b.base_speed).unwrap_or(core::cmp::Ordering::Equal));
+    }
+
+    fn configure_clouds(&mut self, weather: Weather) {
+        let (min_count, max_count, speed_mult) = weather_cloud_config(weather);
+        let rolled = crate::rand::rand_range_u32(&mut self.rng, min_count as u32, max_count as u32);
+        let count = (rolled as usize).min(MAX_CLOUDS);
+        self.cloud_speed_mult = speed_mult;
+        self.clouds.clear();
+        for i in 0..count {
+            let mut cloud = Cloud::roll(&mut self.rng, weather);
+            // Spread over the whole loop they drift around, so there's no
+            // empty stretch waiting to come into view.
+            let along = (i as f32 + crate::rand::rand_f32(&mut self.rng)) / count as f32;
+            cloud.x += along * (cloud.end_x(self.world_width) - cloud.x);
+            let _ = self.clouds.push(cloud);
+        }
+        self.sort_clouds();
         self.last_weather = Some(weather);
     }
 
@@ -1648,7 +1724,7 @@ impl SkyRenderer {
             renderer.draw_sprite(
                 cloud.sprite,
                 Point::new(screen_x, cloud.y as i32),
-                SpriteOpts::default(),
+                SpriteOpts { mirror_h: cloud.mirror_h, ..Default::default() },
             );
         }
     }
