@@ -25,11 +25,9 @@ use heapless::{String, Vec};
 use micromath::F32Ext;
 use crate::t;
 
-use crate::scenes::{gauge, minigame};
-#[cfg(feature = "ble")]
-use crate::{
-    scenes::versus::{Lobby, LobbyOut, Versus},
-    versus::{Game, Match},
+use crate::scenes::{
+    gauge, minigame,
+    opponent::{Opponent, Step},
 };
 use crate::{
     assets::minigame_assets::CAT_THIN_DOWN,
@@ -41,6 +39,7 @@ use crate::{
     scene::{Scene, SceneId},
     ui::menu::{MenuItem, OptionsMenu},
     ui::popup::Popup,
+    versus::{Game, MSG_GAME, MSG_MAX},
 };
 
 // Table, in px with pixel i's centre at i. The cushion lines are drawn at
@@ -156,19 +155,15 @@ const OPTIONS_ITEMS: &[MenuItem<ScratchAction>] = &[
 ];
 
 /// Against the other player: one can't start a new game alone.
-#[cfg(feature = "ble")]
 const VERSUS_ITEMS: &[MenuItem<ScratchAction>] = &[minigame::exit_item(ScratchAction::Exit)];
 
 /// A shot as it's played: `[MSG_SHOT, aim f32-LE, gauge f32-LE]`.
-#[cfg(feature = "ble")]
-const MSG_SHOT: u8 = crate::versus::MSG_GAME;
+const MSG_SHOT: u8 = MSG_GAME;
 /// Where the shot left things: `[MSG_TABLE, on-table mask u16-LE,
 /// first ball hit (0xFF for none), potted count, potted..., then x and y
 /// as i16-LE sixteenths of a px for each ball on the table]`.
-#[cfg(feature = "ble")]
-const MSG_TABLE: u8 = crate::versus::MSG_GAME + 1;
+const MSG_TABLE: u8 = MSG_GAME + 1;
 /// Ball positions travel in sixteenths of a pixel.
-#[cfg(feature = "ble")]
 const POS_SCALE: f32 = 16.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -183,7 +178,6 @@ enum State {
     Rolling,
     /// Against the other player: their shot has stopped rolling here, and
     /// we wait to hear where it stopped on their table.
-    #[cfg(feature = "ble")]
     Settling,
     GameOver,
 }
@@ -499,15 +493,10 @@ pub struct ScratchScene {
     /// Who won the game just over, and who lost it on the 8 and how.
     over: Option<(u8, Option<(u8, &'static str)>)>,
 
-    /// Choosing between the pet and the other player, on a playdate.
-    #[cfg(feature = "ble")]
-    lobby: Option<Lobby>,
-    /// Playing the other player: "Pet" is them.
-    #[cfg(feature = "ble")]
-    versus: Option<Versus>,
+    /// The pet, or on a playdate the other player.
+    opponent: Opponent,
     /// Against the other player, racks come from here so both deal the
     /// same.
-    #[cfg(feature = "ble")]
     rack_rng: u32,
 }
 
@@ -541,63 +530,34 @@ impl ScratchScene {
 
             options_menu: OptionsMenu::new(),
             over: None,
-            #[cfg(feature = "ble")]
-            lobby: None,
-            #[cfg(feature = "ble")]
-            versus: None,
-            #[cfg(feature = "ble")]
+            opponent: Opponent::new(Game::Scratch),
             rack_rng: 1,
         }
-    }
-
-    /// Playing the other player rather than the pet.
-    fn versus(&self) -> bool {
-        #[cfg(feature = "ble")]
-        return self.versus.is_some();
-        #[cfg(not(feature = "ble"))]
-        false
     }
 
     /// Rack the balls: from the match's seed against the other player, so
     /// both tables match.
     fn rack(&mut self, ctx: &mut GameContext) {
-        #[cfg(feature = "ble")]
-        if self.versus() {
-            rack(&mut self.balls, &mut self.rack_rng);
-            return;
-        }
-        let mut rng = ctx.rng;
-        rack(&mut self.balls, &mut rng);
-        ctx.rng = rng;
+        let rng = if self.opponent.is_human() { &mut self.rack_rng } else { &mut ctx.rng };
+        rack(&mut self.balls, rng);
     }
 
-    /// Who breaks this game: turn about, the other player's invite
-    /// deciding who breaks first in a match.
-    fn player_breaks(&self) -> bool {
-        #[cfg(feature = "ble")]
-        if let Some(v) = &self.versus {
-            return v.m.i_start(self.game_no);
-        }
-        self.game_no % 2 == 0
-    }
-
-    /// What the other side is called.
-    fn pet_label(&self) -> &str {
-        #[cfg(feature = "ble")]
-        if let Some(v) = &self.versus {
-            return v.short_name(8);
-        }
-        t!("Pet")
+    /// The first game against whoever we're playing.
+    fn start_session(&mut self, ctx: &mut GameContext) {
+        self.game_no = 0;
+        self.wins = [0; 2];
+        self.session_games = 0;
+        self.session_wins = 0;
+        self.new_game(ctx);
     }
 
     fn new_game(&mut self, ctx: &mut GameContext) {
         minigame::log_new(SceneId::Scratch);
-        #[cfg(feature = "ble")]
-        if let Some(v) = &self.versus {
-            self.rack_rng = v.m.round_seed(self.game_no);
+        if let Some(seed) = self.opponent.round_seed(self.game_no) {
+            self.rack_rng = seed;
         }
         self.rack(ctx);
-        self.shooter = if self.player_breaks() { PLAYER } else { PET };
+        self.shooter = if self.opponent.player_starts(self.game_no) { PLAYER } else { PET };
         self.player_group = None;
         self.is_break = true;
         self.aim = 0.0;
@@ -627,14 +587,12 @@ impl ScratchScene {
         })
     }
 
-    fn turn_text(&self) -> String<32> {
-        let mut out = String::new();
-        #[cfg(feature = "ble")]
-        if let (Some(v), PET) = (&self.versus, self.shooter) {
-            let _ = out.push_str(v.named(t!("{name}'s shot")).as_str());
-            return out;
+    fn turn_text(&self) -> String<64> {
+        if self.shooter == PET {
+            return self.opponent.text(t!("Pet's shot"), t!("{name}'s shot"));
         }
-        let _ = out.push_str(if self.shooter == PLAYER { t!("Your shot") } else { t!("Pet's shot") });
+        let mut out = String::new();
+        let _ = out.push_str(t!("Your shot"));
         out
     }
 
@@ -750,7 +708,7 @@ impl ScratchScene {
         if assigned {
             let g = self.player_group.unwrap();
             let _ = write!(you, "{}: {}", t!("You"), Self::group_name(g));
-            let _ = write!(pet, "{}: {}", self.pet_label(), Self::group_name(other_group(g)));
+            let _ = write!(pet, "{}: {}", self.opponent.label(8), Self::group_name(other_group(g)));
             group_line = Some(lines.len());
             let _ = lines.push(&you);
             let _ = lines.push(&pet);
@@ -791,15 +749,10 @@ impl ScratchScene {
         let mut text: String<96> = String::new();
         let _ = text.push_str(if winner == PLAYER { t!("You Win!") } else { t!("You Lose!") });
         if let Some((who, why)) = lost_by {
-            let _ = write!(text, "\n{}: {}", if who == PLAYER { t!("You") } else { self.pet_label() }, why);
+            let _ = write!(text, "\n{}: {}", if who == PLAYER { t!("You") } else { self.opponent.label(8) }, why);
         }
         let _ = write!(text, "\n{}-{}\n", self.wins[0], self.wins[1]);
-        // Against the other player, A says we're ready for the next one.
-        #[cfg(feature = "ble")]
-        let waiting = self.versus.as_ref().is_some_and(|v| v.waiting(self.game_no + 1));
-        #[cfg(not(feature = "ble"))]
-        let waiting = false;
-        let _ = text.push_str(if waiting { t!("Waiting...") } else { t!("A: New Game") });
+        let _ = text.push_str(self.opponent.prompt(self.game_no + 1));
         self.size_popup(3 + lost_by.is_some() as usize);
         self.popup.set_text(&text, false, true);
     }
@@ -1050,61 +1003,13 @@ impl ScratchScene {
             Self::draw_ball(r, mask, x, y);
         }
     }
-}
 
-#[cfg(feature = "ble")]
-impl ScratchScene {
-    /// Opening: straight into a match the other player said yes to, or
-    /// asking who to play on a playdate.
-    fn enter_versus(&mut self, ctx: &mut GameContext) {
-        self.versus = None;
-        self.lobby = None;
-        match ctx.versus.take() {
-            Some(m) => self.start_versus(ctx, m),
-            None => self.lobby = Lobby::offer(ctx, Game::Scratch),
-        }
-    }
-
-    fn start_versus(&mut self, ctx: &mut GameContext, m: Match) {
-        self.lobby = None;
-        self.versus = Some(Versus::new(ctx, m));
-        self.game_no = 0;
-        self.wins = [0; 2];
-        self.new_game(ctx);
-    }
-
-    /// The lobby and the match, before the rest of `update`. `Some` ends
-    /// the frame there.
-    fn update_versus(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<Option<SceneId>> {
-        if let Some(lobby) = self.lobby.as_mut() {
-            return match lobby.update(ctx, buttons, dt) {
-                LobbyOut::Pending => Some(None),
-                LobbyOut::Pet | LobbyOut::Cancel => {
-                    self.lobby = None;
-                    Some(None)
-                }
-                LobbyOut::Play(m) if m.game == Game::Scratch => {
-                    self.start_versus(ctx, m);
-                    Some(None)
-                }
-                LobbyOut::Play(m) => {
-                    ctx.versus = Some(m);
-                    Some(Some(m.game.scene()))
-                }
-                LobbyOut::Go(next) => Some(Some(next)),
-            };
-        }
-        let v = self.versus.as_mut()?;
-        if let Some(next) = v.poll(ctx, dt) {
-            return Some(Some(next));
-        }
-        if v.peer_left() {
-            return Some(v.after_left(ctx, buttons));
-        }
-        // Their shot while it's theirs to play, and then where it stopped
-        // once it has stopped here; anything else waits its turn.
+    /// What the other player has sent: their shot while it's theirs to
+    /// play, and then where it stopped once it has stopped here. Anything
+    /// else waits.
+    fn take_messages(&mut self, ctx: &mut GameContext) {
         while matches!(self.state, State::PetThink | State::Settling) {
-            let Some(msg) = self.versus.as_mut().and_then(Versus::next) else {
+            let Some(msg) = self.opponent.next() else {
                 break;
             };
             match (msg.first(), self.state) {
@@ -1124,21 +1029,13 @@ impl ScratchScene {
                 _ => {}
             }
         }
-        let next = self.game_no + 1;
-        let over = self.state == State::GameOver;
-        let v = self.versus.as_mut()?;
-        if over && v.go(next) {
-            self.game_no = next;
-            self.new_game(ctx);
-        }
-        None
     }
 
     /// Our shot has stopped: tell the other player where everything is,
     /// and take the same rounded positions ourselves so both tables stay
     /// exactly alike.
     fn send_table(&mut self, ctx: &GameContext) {
-        let mut msg: heapless::Vec<u8, { crate::versus::MSG_MAX }> = heapless::Vec::new();
+        let mut msg: Vec<u8, MSG_MAX> = Vec::new();
         let mask = (0..N).filter(|&i| self.balls[i].on).fold(0u16, |m, i| m | 1 << i);
         let _ = msg.push(MSG_TABLE);
         let _ = msg.extend_from_slice(&mask.to_le_bytes());
@@ -1150,9 +1047,7 @@ impl ScratchScene {
             let _ = msg.extend_from_slice(&((b.y * POS_SCALE).round() as i16).to_le_bytes());
         }
         self.take_table(&msg);
-        if let Some(v) = self.versus.as_mut() {
-            v.send(ctx, &msg);
-        }
+        self.opponent.send(ctx, &msg);
     }
 
     /// Set the table to a `MSG_TABLE`. False if it doesn't make sense.
@@ -1198,18 +1093,7 @@ impl ScratchScene {
         let mut msg = [MSG_SHOT; 9];
         msg[1..5].copy_from_slice(&self.aim.to_le_bytes());
         msg[5..9].copy_from_slice(&g.to_le_bytes());
-        if let Some(v) = self.versus.as_mut() {
-            v.send(ctx, &msg);
-        }
-    }
-
-    /// A on the result: ready for the next game.
-    fn ready_for_next(&mut self, ctx: &GameContext) {
-        let next = self.game_no + 1;
-        if let Some(v) = self.versus.as_mut() {
-            v.ready(ctx, next);
-        }
-        self.set_over_popup();
+        self.opponent.send(ctx, &msg);
     }
 }
 
@@ -1218,25 +1102,13 @@ impl Scene for ScratchScene {
         let focus = ctx.focus.clamp(0.0, 100.0) / 100.0;
         let intelligence = ctx.intelligence.clamp(0.0, 100.0) / 100.0;
         self.pet_skill = 0.6 * focus + 0.4 * intelligence;
-        self.game_no = 0;
-        self.wins = [0; 2];
-        self.session_games = 0;
-        self.session_wins = 0;
         self.options_menu.close();
-        #[cfg(feature = "ble")]
-        {
-            self.versus = None;
-        }
-        self.new_game(ctx);
-        #[cfg(feature = "ble")]
-        self.enter_versus(ctx);
+        self.opponent.enter(ctx);
+        self.start_session(ctx);
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        #[cfg(feature = "ble")]
-        if let Some(v) = self.versus.as_mut() {
-            v.leave(ctx);
-        }
+        self.opponent.leave(ctx);
         rewards(self.session_games as u32, self.session_wins as u32).apply(ctx);
     }
 
@@ -1246,9 +1118,18 @@ impl Scene for ScratchScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        #[cfg(feature = "ble")]
-        if let Some(next) = self.update_versus(ctx, buttons, dt) {
-            return next;
+        match self.opponent.update(ctx, buttons, dt) {
+            Step::Play => {}
+            Step::Start => {
+                self.start_session(ctx);
+                return None;
+            }
+            Step::Stop(to) => return to,
+        }
+        self.take_messages(ctx);
+        if self.state == State::GameOver && self.opponent.both_ready(self.game_no + 1) {
+            self.game_no += 1;
+            self.new_game(ctx);
         }
         if self.options_menu.is_open() {
             let action = self.options_menu.picked(buttons)?;
@@ -1256,12 +1137,8 @@ impl Scene for ScratchScene {
         }
 
         if buttons.was_just_pressed(Button::Menu2) {
-            #[cfg(feature = "ble")]
-            if self.versus() {
-                self.options_menu.open(VERSUS_ITEMS);
-                return None;
-            }
-            self.options_menu.open(OPTIONS_ITEMS);
+            let items = if self.opponent.is_human() { VERSUS_ITEMS } else { OPTIONS_ITEMS };
+            self.options_menu.open(items);
             return None;
         }
 
@@ -1284,14 +1161,13 @@ impl Scene for ScratchScene {
                 if buttons.was_just_pressed(Button::A) {
                     let g = gauge::level(self.phase);
                     self.shoot(g);
-                    #[cfg(feature = "ble")]
                     self.send_shot(ctx, g);
                 } else if buttons.was_just_pressed(Button::B) {
                     self.state = State::Aim;
                 }
             }
             // The other player's turn: their shot comes over the air.
-            State::PetThink if self.versus() => {}
+            State::PetThink if self.opponent.is_human() => {}
             State::PetThink => {
                 self.timer += dt;
                 if self.timer >= PET_THINK {
@@ -1327,8 +1203,7 @@ impl Scene for ScratchScene {
             }
             State::Rolling => {
                 if !step(&mut self.balls, dt, &mut self.log) {
-                    #[cfg(feature = "ble")]
-                    if self.versus() {
+                    if self.opponent.is_human() {
                         // The shooter's table has the say.
                         if self.shooter == PLAYER {
                             self.send_table(ctx);
@@ -1340,14 +1215,12 @@ impl Scene for ScratchScene {
                     self.resolve(ctx);
                 }
             }
-            #[cfg(feature = "ble")]
             State::Settling => {}
             State::GameOver => {
                 self.timer += dt;
                 if self.timer >= GAME_OVER_DELAY && buttons.was_just_pressed(Button::A) {
-                    #[cfg(feature = "ble")]
-                    if self.versus() {
-                        self.ready_for_next(ctx);
+                    if self.opponent.wait_for(ctx, self.game_no + 1) {
+                        self.set_over_popup();
                         return None;
                     }
                     self.game_no += 1;
@@ -1359,9 +1232,7 @@ impl Scene for ScratchScene {
     }
 
     fn draw(&self, _ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        #[cfg(feature = "ble")]
-        if let Some(lobby) = &self.lobby {
-            lobby.draw(renderer);
+        if self.opponent.draw_lobby(renderer) {
             return;
         }
         if self.options_menu.draw(renderer) {
@@ -1391,10 +1262,7 @@ impl Scene for ScratchScene {
             }
             _ => {}
         }
-        #[cfg(feature = "ble")]
-        if let Some(v) = self.versus.as_ref().filter(|v| v.peer_left()) {
-            v.draw_left(renderer);
-        }
+        self.opponent.draw_notice(renderer);
     }
 }
 

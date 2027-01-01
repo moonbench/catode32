@@ -101,8 +101,8 @@ enum YarnballAction {
 }
 
 const OPTIONS_ITEMS: &[MenuItem<YarnballAction>] = &[
-    MenuItem::new(t!("New Board"), YarnballAction::NewBoard),
     MenuItem::new(t!("Clear"), YarnballAction::Clear),
+    MenuItem::new(t!("New Board"), YarnballAction::NewBoard),
     minigame::exit_item(YarnballAction::Exit),
 ];
 

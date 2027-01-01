@@ -14,13 +14,12 @@ use heapless::String;
 use micromath::F32Ext;
 use crate::t;
 
-use crate::scenes::minigame;
-#[cfg(feature = "ble")]
-use crate::{
-    scenes::versus::{Lobby, LobbyOut, Versus},
-    versus::{Game, Match},
+use crate::scenes::{
+    minigame,
+    opponent::{score_text, Opponent, Step},
 };
 use crate::ui::menu::{MenuItem, OptionsMenu};
+use crate::versus::{Game, MSG_GAME};
 use crate::{
     assets::character::PoseId,
     context::{GameContext, StatId},
@@ -384,12 +383,10 @@ const OPTIONS_ITEMS: &[MenuItem<PurrimeterAction>] = &[
 ];
 
 /// Against the other player: one can't start a new game alone.
-#[cfg(feature = "ble")]
 const VERSUS_ITEMS: &[MenuItem<PurrimeterAction>] = &[minigame::exit_item(PurrimeterAction::Exit)];
 
 /// A move in a match: `[MSG_MOVE, line]`.
-#[cfg(feature = "ble")]
-const MSG_MOVE: u8 = crate::versus::MSG_GAME;
+const MSG_MOVE: u8 = MSG_GAME;
 const _: () = assert!(EDGES <= 256);
 
 pub struct PurrimeterScene {
@@ -417,12 +414,8 @@ pub struct PurrimeterScene {
     end_delay_timer: f32,
     state: State,
 
-    /// Choosing between the pet and the other player, on a playdate.
-    #[cfg(feature = "ble")]
-    lobby: Option<Lobby>,
-    /// Playing the other player: "Pet" is them.
-    #[cfg(feature = "ble")]
-    versus: Option<Versus>,
+    /// The pet, or on a playdate the other player.
+    opponent: Opponent,
 }
 
 impl PurrimeterScene {
@@ -449,13 +442,19 @@ impl PurrimeterScene {
             pet_think_timer: 0.0,
             end_delay_timer: 0.0,
             state: State::PlayerTurn,
-            #[cfg(feature = "ble")]
-            lobby: None,
-            #[cfg(feature = "ble")]
-            versus: None,
+            opponent: Opponent::new(Game::Purrimeter),
         };
         scene.reset_game();
         scene
+    }
+
+    /// The first round against whoever we're playing.
+    fn start_session(&mut self) {
+        self.level = 1;
+        self.round_number = 0;
+        self.player_score = 0.0;
+        self.pet_score = 0.0;
+        self.start_game();
     }
 
     fn start_game(&mut self) {
@@ -474,29 +473,11 @@ impl PurrimeterScene {
 
         self.character.set_pose(PoseId::LayingSideNeutral);
 
-        if self.player_starts() {
+        if self.opponent.player_starts(self.round_number) {
             self.start_player_turn();
         } else {
             self.start_pet_turn();
         }
-    }
-
-    /// Who goes first this round: turn about, the other player's invite
-    /// deciding who starts a match.
-    fn player_starts(&self) -> bool {
-        #[cfg(feature = "ble")]
-        if let Some(v) = &self.versus {
-            return v.m.i_start(self.round_number);
-        }
-        self.round_number % 2 == 0
-    }
-
-    /// Playing the other player rather than the pet.
-    fn versus(&self) -> bool {
-        #[cfg(feature = "ble")]
-        return self.versus.is_some();
-        #[cfg(not(feature = "ble"))]
-        false
     }
 
     /// The line from the dot at (`row`, `col`) towards `dir`, if it stays on the board.
@@ -559,27 +540,18 @@ impl PurrimeterScene {
             self.player_score += 0.5;
             self.pet_score += 0.5;
         }
-        self.set_end_popup(player, pet);
+        self.set_end_popup();
     }
 
-    fn set_end_popup(&mut self, player: u32, pet: u32) {
-        use core::fmt::Write as _;
-        let mut msg: String<64> = String::new();
-        let _ = msg.push_str(match self.state {
+    fn set_end_popup(&mut self) {
+        let headline = match self.state {
             State::PlayerWin => t!("You Win!"),
             State::PetWin => t!("You Lose!"),
             _ => t!("Draw!"),
-        });
-        let _ = write!(msg, "\n{}-{}\n", player, pet);
-        // Against the other player, A says we're ready for the next one.
-        #[cfg(feature = "ble")]
-        if self.versus.as_ref().is_some_and(|v| v.waiting(self.round_number + 1)) {
-            let _ = msg.push_str(t!("Waiting..."));
-            self.result_popup.set_text(msg.as_str(), false, true);
-            return;
-        }
-        let _ = msg.push_str(t!("A: New Game"));
-        self.result_popup.set_text(msg.as_str(), false, true);
+        };
+        let (player, pet) = (self.board.count(PLAYER), self.board.count(PET));
+        let text = self.opponent.result(headline, player, pet, self.round_number + 1);
+        self.result_popup.set_text(&text, false, true);
     }
 
     fn player_draw_line(&mut self, e: usize) {
@@ -729,16 +701,7 @@ impl PurrimeterScene {
     fn draw_score(&self, r: &mut Renderer) {
         let mut buf: String<8> = String::new();
         self.draw_column(r, &mut buf, 77, t!("You"), PLAYER, self.player_score);
-        self.draw_column(r, &mut buf, 101, self.pet_label(), PET, self.pet_score);
-    }
-
-    /// What the score column calls the other side.
-    fn pet_label(&self) -> &str {
-        #[cfg(feature = "ble")]
-        if let Some(v) = &self.versus {
-            return v.short_name(4);
-        }
-        t!("Pet")
+        self.draw_column(r, &mut buf, 101, self.opponent.label(4), PET, self.pet_score);
     }
 
     /// One side's panel: name, box marker with boxes this game, then rounds won.
@@ -756,9 +719,7 @@ impl PurrimeterScene {
         let _ = write!(buf, "{}", self.board.count(who));
         r.draw_text(buf.as_str(), Point::new(x + 8, 12));
 
-        buf.clear();
-        format_score(buf, wins);
-        r.draw_text(buf.as_str(), Point::new(x, 22));
+        r.draw_text(&score_text(wins), Point::new(x, 22));
     }
 
     fn draw_state_message(&self, r: &mut Renderer) {
@@ -786,15 +747,6 @@ impl PurrimeterScene {
         }
     }
 
-    fn open_menu(&mut self) {
-        #[cfg(feature = "ble")]
-        if self.versus() {
-            self.options_menu.open(VERSUS_ITEMS);
-            return;
-        }
-        self.options_menu.open(OPTIONS_ITEMS);
-    }
-
     /// An options row was picked.
     fn pick_option(&mut self, ctx: &mut GameContext, action: PurrimeterAction) -> Option<SceneId> {
         match action {
@@ -811,73 +763,12 @@ impl PurrimeterScene {
         }
         None
     }
-}
 
-fn format_score(out: &mut String<8>, v: f32) {
-    use core::fmt::Write as _;
-    let whole = v as i32;
-    if (v - whole as f32).abs() < 0.001 {
-        let _ = write!(out, "{}", whole);
-    } else {
-        let _ = write!(out, "{}.5", whole);
-    }
-}
-
-#[cfg(feature = "ble")]
-impl PurrimeterScene {
-    /// Opening: straight into a match the other player said yes to, or
-    /// asking who to play on a playdate.
-    fn enter_versus(&mut self, ctx: &mut GameContext) {
-        self.versus = None;
-        self.lobby = None;
-        match ctx.versus.take() {
-            Some(m) => self.start_versus(ctx, m),
-            None => self.lobby = Lobby::offer(ctx, Game::Purrimeter),
-        }
-    }
-
-    fn start_versus(&mut self, ctx: &GameContext, m: Match) {
-        self.lobby = None;
-        self.versus = Some(Versus::new(ctx, m));
-        self.level = 1;
-        self.round_number = 0;
-        self.player_score = 0.0;
-        self.pet_score = 0.0;
-        self.start_game();
-    }
-
-    /// The lobby and the match, before the rest of `update`. `Some` ends
-    /// the frame there.
-    fn update_versus(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) -> Option<Option<SceneId>> {
-        if let Some(lobby) = self.lobby.as_mut() {
-            return match lobby.update(ctx, buttons, dt) {
-                LobbyOut::Pending => Some(None),
-                LobbyOut::Pet | LobbyOut::Cancel => {
-                    self.lobby = None;
-                    Some(None)
-                }
-                LobbyOut::Play(m) if m.game == Game::Purrimeter => {
-                    self.start_versus(ctx, m);
-                    Some(None)
-                }
-                LobbyOut::Play(m) => {
-                    ctx.versus = Some(m);
-                    Some(Some(m.game.scene()))
-                }
-                LobbyOut::Go(next) => Some(Some(next)),
-            };
-        }
-        let v = self.versus.as_mut()?;
-        if let Some(next) = v.poll(ctx, dt) {
-            return Some(Some(next));
-        }
-        if v.peer_left() {
-            return Some(v.after_left(ctx, buttons));
-        }
-        // Their moves on their turn; one that comes early (we're still
-        // showing a pass, or the last round) waits for it.
+    /// The other player's moves, on their turn. One that comes early (we're
+    /// still on the last round) waits for it.
+    fn take_moves(&mut self) {
         while self.state == State::PetTurn {
-            let Some(msg) = self.versus.as_mut().and_then(Versus::next) else {
+            let Some(msg) = self.opponent.next() else {
                 break;
             };
             if let [MSG_MOVE, line] = &msg[..] {
@@ -890,52 +781,18 @@ impl PurrimeterScene {
                 }
             }
         }
-        let next = self.round_number + 1;
-        let over = self.round_over();
-        let v = self.versus.as_mut()?;
-        if over && v.go(next) {
-            // The board grows every round, the same on both sides.
-            self.round_number = next;
-            self.level = next + 1;
-            self.start_game();
-        }
-        None
-    }
-
-    /// A on a finished round: ready for the next.
-    fn ready_for_next(&mut self, ctx: &GameContext) {
-        let next = self.round_number + 1;
-        if let Some(v) = self.versus.as_mut() {
-            v.ready(ctx, next);
-        }
-        let (player, pet) = (self.board.count(PLAYER), self.board.count(PET));
-        self.set_end_popup(player, pet);
-    }
-
-    fn send_move(&mut self, ctx: &GameContext, line: usize) {
-        if let Some(v) = self.versus.as_mut() {
-            v.send(ctx, &[MSG_MOVE, line as u8]);
-        }
     }
 }
 
 impl Scene for PurrimeterScene {
     fn enter(&mut self, ctx: &mut GameContext) {
-        self.level = 1;
-        self.round_number = 0;
-        self.player_score = 0.0;
-        self.pet_score = 0.0;
         self.intelligence = ctx.intelligence;
-        self.start_game();
-        #[cfg(feature = "ble")]
-        self.enter_versus(ctx);
+        self.opponent.enter(ctx);
+        self.start_session();
     }
 
     fn exit(&mut self, ctx: &mut GameContext) {
-        #[cfg(feature = "ble")]
-        if let Some(v) = self.versus.as_mut() {
-            v.leave(ctx);
-        }
+        self.opponent.leave(ctx);
         let current_ended = self.round_over();
         let total_rounds = self.round_number + if current_ended { 1 } else { 0 };
         rewards(total_rounds as u32).apply(ctx);
@@ -947,16 +804,28 @@ impl Scene for PurrimeterScene {
         buttons: &mut Buttons,
         dt: f32,
     ) -> Option<SceneId> {
-        #[cfg(feature = "ble")]
-        if let Some(next) = self.update_versus(ctx, buttons, dt) {
-            return next;
+        match self.opponent.update(ctx, buttons, dt) {
+            Step::Play => {}
+            Step::Start => {
+                self.start_session();
+                return None;
+            }
+            Step::Stop(to) => return to,
+        }
+        self.take_moves();
+        if self.round_over() && self.opponent.both_ready(self.round_number + 1) {
+            // The board grows every round, the same on both sides.
+            self.level += 1;
+            self.round_number += 1;
+            self.start_game();
         }
         if self.options_menu.is_open() {
             let action = self.options_menu.picked(buttons)?;
             return self.pick_option(ctx, action);
         }
         if buttons.was_just_pressed(Button::Menu2) {
-            self.open_menu();
+            let items = if self.opponent.is_human() { VERSUS_ITEMS } else { OPTIONS_ITEMS };
+            self.options_menu.open(items);
             return None;
         }
 
@@ -971,7 +840,7 @@ impl Scene for PurrimeterScene {
 
         match self.state {
             // The other player's turn: their move comes over the air.
-            State::PetTurn if self.versus() => {}
+            State::PetTurn if self.opponent.is_human() => {}
             State::PetTurn => {
                 self.pet_think_timer += dt;
                 if self.pet_think_timer >= PET_THINK_DELAY {
@@ -984,9 +853,8 @@ impl Scene for PurrimeterScene {
             State::PlayerWin | State::PetWin | State::Draw => {
                 self.end_delay_timer += dt;
                 if buttons.was_just_pressed(Button::A) && self.end_delay_timer >= END_DELAY {
-                    #[cfg(feature = "ble")]
-                    if self.versus() {
-                        self.ready_for_next(ctx);
+                    if self.opponent.wait_for(ctx, self.round_number + 1) {
+                        self.set_end_popup();
                         return None;
                     }
                     if self.state == State::PlayerWin {
@@ -997,13 +865,9 @@ impl Scene for PurrimeterScene {
                 }
             }
             State::PlayerTurn => {
-                let drawn = self.update_player_turn(buttons);
-                #[cfg(feature = "ble")]
-                if let Some(e) = drawn {
-                    self.send_move(ctx, e);
+                if let Some(e) = self.update_player_turn(buttons) {
+                    self.opponent.send(ctx, &[MSG_MOVE, e as u8]);
                 }
-                #[cfg(not(feature = "ble"))]
-                let _ = drawn;
             }
         }
 
@@ -1011,9 +875,7 @@ impl Scene for PurrimeterScene {
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, _dt_ms: u64) {
-        #[cfg(feature = "ble")]
-        if let Some(lobby) = &self.lobby {
-            lobby.draw(renderer);
+        if self.opponent.draw_lobby(renderer) {
             return;
         }
         if self.options_menu.draw(renderer) {
@@ -1023,10 +885,7 @@ impl Scene for PurrimeterScene {
         self.draw_score(renderer);
         self.draw_state_message(renderer);
         self.character.draw(renderer, 0, ctx.accessory_worn);
-        #[cfg(feature = "ble")]
-        if let Some(v) = self.versus.as_ref().filter(|v| v.peer_left()) {
-            v.draw_left(renderer);
-        }
+        self.opponent.draw_notice(renderer);
     }
 }
 

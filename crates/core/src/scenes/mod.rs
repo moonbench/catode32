@@ -65,6 +65,7 @@ pub mod metronome_scene;
 pub mod minigame;
 pub mod minigolf_scene;
 pub mod morse_scene;
+pub mod opponent;
 pub mod outside_scene;
 pub mod pawpong_scene;
 pub mod pestcontrol_scene;
