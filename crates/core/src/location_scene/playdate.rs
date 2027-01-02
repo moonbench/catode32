@@ -32,17 +32,22 @@ impl LocationScene {
     /// Per-frame pet-to-pet radio hook, called from
     /// [`Self::tick_company`]. Drains the link's inbox, processes any
     /// `voc ` frames into a heard-bubble overlay + maybe-Hearing trigger,
-    /// ticks the existing flash timer, broadcasts `our_meow` (a sound our
-    /// pet made), and runs a playdate's radio side.
+    /// ticks the existing flash timer, sends `our_meow` (a sound our pet
+    /// made), and runs a playdate's radio side.
     ///
-    /// Whole method is a no-op when no scene is listening for other
-    /// pets (the inbox stays empty and the broadcast no-ops).
+    /// Only pets outdoors call to the neighbours and hear them. That goes
+    /// by the room, not by whether the radio is up, which it can be
+    /// indoors too. On a playdate the two pets hear each other anywhere.
     pub(super) fn tick_social(&mut self, ctx: &mut GameContext, dt: f32, our_meow: Option<&'static str>) {
+        let outdoors = crate::behaviors::common::is_outdoor(self.scene_id);
         // Outgoing: behaviors set `pending_vocalize_broadcast` when
         // they want a sound to travel over the air.
-        if let Some(name) = our_meow {
-            if let Some(icon) = BubbleIcon::from_name(name) {
-                social_link::send_broadcast(ctx, &social_msg::encode_vocalize(icon));
+        if let Some(icon) = our_meow.and_then(BubbleIcon::from_name) {
+            let frame = social_msg::encode_vocalize(icon);
+            match ctx.visit.as_ref().map(|v| v.peer_addr) {
+                Some(peer) => social_link::send_to(ctx, peer, &frame),
+                None if outdoors => social_link::send_broadcast(ctx, &frame),
+                None => {}
             }
         }
 
@@ -121,7 +126,7 @@ impl LocationScene {
                     // their head rather than as a distant corner flash.
                     self.visit_silence_timer = 0.0;
                     self.handle_visitor_vocalize(ctx, icon);
-                } else {
+                } else if outdoors || peer_addr.is_some() {
                     self.handle_heard_vocalize(ctx, icon);
                 }
                 continue;

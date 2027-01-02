@@ -1,11 +1,12 @@
 //! Pet-to-pet links: which scenes want to hear other pets, and sending and
 //! receiving app frames ([`crate::social_msg`]) over Bluetooth LE.
 //!
-//! Scenes and visits start and stop *sessions*; [`tick`] (every frame)
-//! brings the BLE social session up or down to match, and picks how hard
-//! it listens: [`Listen::Interactive`] while the Social menu, a playdate
-//! or the debug screen is open, [`Listen::Passive`] otherwise (a pet
-//! idling Outside). Sleep suspends it all so the chip can light-sleep.
+//! Scenes start and stop *sessions*, and a visit counts as one for as long
+//! as it lasts; [`tick`] (every frame) brings the BLE social session up or
+//! down to match, and picks how hard it listens: [`Listen::Interactive`]
+//! while the Social menu, a playdate or the debug screen is open,
+//! [`Listen::Passive`] otherwise (a pet idling Outside). Sleep suspends it
+//! all so the chip can light-sleep.
 //!
 //! Sending never blocks: frames are queued for the BLE thread, which
 //! advertises each one for a short while, or during a visit sends it over
@@ -107,8 +108,8 @@ pub fn own_addr() -> PeerAddr {
     ble::static_address(device_id())
 }
 
-/// Want pet-to-pet traffic. Scenes call this on `enter`, and a visit
-/// holds an interactive session for as long as it lasts.
+/// Want pet-to-pet traffic. Scenes call this on `enter` and
+/// [`stop_session`] on `exit`. A visit needs neither (see [`wanted`]).
 pub fn start_session(ctx: &mut GameContext, listen: Listen) {
     let s = &mut ctx.social;
     match listen {
@@ -130,10 +131,11 @@ pub fn stop_session(ctx: &mut GameContext, listen: Listen) {
     *count -= 1;
 }
 
-/// Some scene or visit wants to hear other pets, and we aren't asleep.
+/// Some scene or visit wants to hear other pets, and we aren't asleep. A
+/// visit wants it by being there, so its end always lets the radio go.
 pub fn wanted(ctx: &GameContext) -> bool {
     let s = &ctx.social;
-    s.interactive + s.passive > 0 && !s.suspended
+    (s.interactive > 0 || s.passive > 0 || ctx.visit.is_some()) && !s.suspended
 }
 
 /// The Bluetooth session running (or starting, or stopping) is ours, not
@@ -148,7 +150,7 @@ pub fn is_active(ctx: &GameContext) -> bool {
 }
 
 fn scan_timing(ctx: &GameContext) -> ScanTiming {
-    if ctx.social.interactive > 0 {
+    if ctx.social.interactive > 0 || ctx.visit.is_some() {
         social::INTERACTIVE
     } else {
         social::PASSIVE
@@ -336,5 +338,4 @@ pub fn end_visit(ctx: &mut GameContext, notify_peer: bool) {
     if notify_peer {
         send_to(ctx, visit.peer_addr, &encode_empty(TAG_VBYE));
     }
-    stop_session(ctx, Listen::Interactive);
 }

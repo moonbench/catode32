@@ -150,9 +150,9 @@ impl Behavior for VocalizingBehavior {
                 // Up on its hind legs yelling, or a side sit meowing.
                 self.side = rand::rand_bool(&mut ctx.rng, 0.5);
                 self.pose_id = PoseId::YellingForwardLiftAndYell;
-                // Signal LocationScene: a park cat may answer, and it
-                // broadcasts this to nearby pets if the scene is
-                // listening for them. The icon hint reuses the same
+                // Signal LocationScene: a park cat may answer, and from
+                // outdoors (or on a playdate) other pets hear it over
+                // the radio. The icon hint reuses the same
                 // `pending_popup_icon` value that drives the bubble.
                 ctx.pending_vocalize_broadcast = ctx.pending_popup_icon;
             }

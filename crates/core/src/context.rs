@@ -953,9 +953,8 @@ pub struct GameContext {
     /// Set by the Vocalizing behavior when it transitions from
     /// WindingUp into the actual Vocalizing phase. `LocationScene`
     /// reads-and-clears this each frame: a park cat there may answer it,
-    /// and (with `ble`) if the cat is in a scene listening for other pets
-    /// (outside/treehouse), it broadcasts a `voc ` frame so nearby cats
-    /// can hear the vocalization.
+    /// and (with `ble`) it goes out as a `voc ` frame: to the other pet on
+    /// a playdate, or else to all nearby cats if ours is outdoors.
     pub pending_vocalize_broadcast: Option<&'static str>,
     /// Where the next Greeting stands and faces. Set by `LocationScene`
     /// when entering a scene during an active visit or when a

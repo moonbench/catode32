@@ -33,8 +33,8 @@
 //! [`crate::ble::social`]).
 //!
 //! Session handoff: the scene holds an interactive social session while
-//! open, and a successful handshake starts a second one for the visit, so
-//! the link stays up after this scene exits. `end_visit` stops that one.
+//! open. After a successful handshake the visit itself keeps the radio
+//! up, so the link survives this scene's exit and goes when the visit ends.
 
 use core::fmt::Write as _;
 
@@ -394,6 +394,11 @@ impl SocialScene {
         peer_name: PetName,
         role: VisitRole,
     ) {
+        // The invitee's yes can arrive twice (its `vok `, then its `vwt `)
+        // before the fade out of this scene is over.
+        if ctx.visit.is_some() {
+            return;
+        }
         // Its `ver `, if one came; the visit's first room sends ours over
         // the link as well, in case one went missing.
         let peer_protocol = self
@@ -419,10 +424,6 @@ impl SocialScene {
         if role == VisitRole::Invitee {
             crate::visit_world::begin_guest(ctx);
         }
-        // The visit holds its own session so the link survives this
-        // scene's `exit` (which stops the one it started in `enter`).
-        // `end_visit` stops this one.
-        social_link::start_session(ctx, Listen::Interactive);
     }
 
     fn draw_browsing(&self, renderer: &mut Renderer) {
@@ -476,7 +477,7 @@ impl Scene for SocialScene {
 
     fn exit(&mut self, ctx: &mut GameContext) {
         // Always stop the session this scene started in `enter`. A
-        // visit holds its own, so the link stays up for it regardless.
+        // visit keeps the link up by itself.
         social_link::stop_session(ctx, Listen::Interactive);
     }
 
