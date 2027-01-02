@@ -12,7 +12,6 @@ use catode32_core::{
         WifiEntry, BLE_FAMILIAR_MAX, BLE_RECENT_MAX, FOOD_ITEM_COUNT, FRIENDS_MAX, MAX_PLANTS, WIFI_FAMILIAR_MAX,
         WIFI_RECENT_MAX,
     },
-    led::Led,
     pet_seed::{PetGender, StarSign},
     plant_system::{Plant, PlantLayer},
     scene::SceneId,
@@ -71,7 +70,7 @@ const POTS: [PotKind; 5] = [
 const LAYERS: [PlantLayer; 3] = [PlantLayer::Background, PlantLayer::Midground, PlantLayer::Foreground];
 
 pub fn maxed_context() -> GameContext {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = super::fresh();
 
     ctx.pet_seed = 0x0123_4567_89AB_CDEF;
     ctx.pet_name.clear();

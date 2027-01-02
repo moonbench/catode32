@@ -5,12 +5,11 @@
 
 #![cfg(feature = "desktop")]
 
-use std::sync::{Mutex, MutexGuard};
+mod common;
 
 use catode32_core::{
     context::GameContext,
-    input::{set_desktop_button, Button, ButtonPin, Buttons},
-    led::Led,
+    input::Button,
     scene::{SceneId, SceneManager},
     scenes::store_scene::{StoreSection, STATION_COST, STATION_REPAIR_COST},
     time_system::Weather,
@@ -18,6 +17,7 @@ use catode32_core::{
     weather_station::{damage_chance, on_weather_spell, WindVane, VANE_FRAMES, WEAR_START_DAYS},
     weather_system::{init_from_seed, WeatherSystem},
 };
+use common::{fresh, own_buttons, press};
 
 const ALL_WEATHER: [Weather; 7] = [
     Weather::Clear,
@@ -29,24 +29,9 @@ const ALL_WEATHER: [Weather; 7] = [
     Weather::Snow,
 ];
 
-static BUTTONS: Mutex<()> = Mutex::new(());
-
-/// Hold the desktop buttons for a whole test.
-fn buttons() -> MutexGuard<'static, ()> {
-    BUTTONS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// Press and release `button` for one frame.
-fn press(manager: &mut SceneManager, ctx: &mut GameContext, button: Button) -> Option<SceneId> {
-    let mut b = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
-    set_desktop_button(button as usize, true);
-    let requested = manager.update(ctx, &mut b, 1.0 / 12.0);
-    set_desktop_button(button as usize, false);
-    requested
-}
-
-fn fresh() -> GameContext {
-    let mut ctx = GameContext::new(Led::new());
+/// A cat whose player was last in the kitchen.
+fn from_kitchen() -> GameContext {
+    let mut ctx = fresh();
     ctx.pet_seed = 99;
     ctx.last_main_scene = SceneId::Kitchen;
     ctx
@@ -68,7 +53,7 @@ fn no_wear_before_two_years() {
 
 #[test]
 fn only_a_working_aged_station_is_damaged_by_a_storm() {
-    let mut ctx = fresh();
+    let mut ctx = from_kitchen();
     ctx.day_number = 10 * 365;
 
     // Not owned: nothing to damage.
@@ -93,7 +78,7 @@ fn only_a_working_aged_station_is_damaged_by_a_storm() {
 
 #[test]
 fn weather_damages_an_old_station_only_as_a_storm_or_wind_begins() {
-    let mut ctx = fresh();
+    let mut ctx = from_kitchen();
     init_from_seed(&mut ctx);
     ctx.day_number = 10 * 365;
     ctx.weather_station.install(0);
@@ -115,7 +100,7 @@ fn weather_damages_an_old_station_only_as_a_storm_or_wind_begins() {
 
 #[test]
 fn young_station_survives_any_weather() {
-    let mut ctx = fresh();
+    let mut ctx = from_kitchen();
     init_from_seed(&mut ctx);
     ctx.day_number = WEAR_START_DAYS - 1;
     ctx.weather_station.install(0);
@@ -128,8 +113,8 @@ fn young_station_survives_any_weather() {
 
 #[test]
 fn buy_then_repair_at_the_store() {
-    let _buttons = buttons();
-    let mut ctx = fresh();
+    let _buttons = own_buttons();
+    let mut ctx = from_kitchen();
     ctx.coins = 200;
     ctx.day_number = 10;
     ctx.store_section = Some(StoreSection::Weather);
@@ -168,8 +153,8 @@ fn buy_then_repair_at_the_store() {
 
 #[test]
 fn cant_afford_the_station() {
-    let _buttons = buttons();
-    let mut ctx = fresh();
+    let _buttons = own_buttons();
+    let mut ctx = from_kitchen();
     ctx.coins = STATION_COST as i32 - 1;
     ctx.store_section = Some(StoreSection::Weather);
     let mut manager = SceneManager::new(&mut ctx, SceneId::Store);
@@ -181,8 +166,8 @@ fn cant_afford_the_station() {
 
 #[test]
 fn locked_forecast_links_to_the_station_in_the_store() {
-    let _buttons = buttons();
-    let mut ctx = fresh();
+    let _buttons = own_buttons();
+    let mut ctx = from_kitchen();
     let mut manager = SceneManager::new(&mut ctx, SceneId::Forecast);
 
     assert_eq!(press(&mut manager, &mut ctx, Button::A), Some(SceneId::Store));
@@ -197,8 +182,8 @@ fn locked_forecast_links_to_the_station_in_the_store() {
 
 #[test]
 fn locked_forecast_back_leaves() {
-    let _buttons = buttons();
-    let mut ctx = fresh();
+    let _buttons = own_buttons();
+    let mut ctx = from_kitchen();
     ctx.weather_station.install(0);
     ctx.weather_station.damaged = true;
     let mut manager = SceneManager::new(&mut ctx, SceneId::Forecast);
@@ -208,8 +193,8 @@ fn locked_forecast_back_leaves() {
 
 #[test]
 fn working_station_shows_the_full_forecast() {
-    let _buttons = buttons();
-    let mut ctx = fresh();
+    let _buttons = own_buttons();
+    let mut ctx = from_kitchen();
     ctx.weather_station.install(0);
     let mut manager = SceneManager::new(&mut ctx, SceneId::Forecast);
     // On the full forecast, A leaves rather than going to the store.

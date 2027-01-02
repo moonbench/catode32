@@ -9,22 +9,12 @@ mod common;
 use std::fs;
 
 use catode32_core::{
-    context::GameContext,
-    led::Led,
-    ring::{self, MAX_PAYLOAD, SLOT_SIZE, HEADER_LEN},
-    save, save_v1, storage,
+    ring::{self, SLOT_SIZE, HEADER_LEN},
+    save, storage,
 };
-use common::{assert_same_cat, maxed::maxed_context, CwdGuard, MemFlash};
+use common::{assert_same_cat, encode, fresh, maxed::maxed_context, CwdGuard, MemFlash, PLANT_TOL};
 
 const SECTORS: usize = 6;
-const PLANT_TOL: f32 = 0.5;
-
-fn encode(ctx: &GameContext) -> Vec<u8> {
-    let mut buf = vec![0u8; MAX_PAYLOAD];
-    let n = save_v1::encode(ctx, &mut buf).expect("encode");
-    buf.truncate(n);
-    buf
-}
 
 fn append(flash: &mut MemFlash, payload: &[u8]) -> ring::Snap {
     let scan = ring::scan(flash);
@@ -37,7 +27,7 @@ fn inspect_reads_pet_and_world_like_the_device() {
     let mut flash = MemFlash::new(SECTORS);
     let snap = append(&mut flash, &encode(&cat));
 
-    let mut seen = GameContext::new(Led::new());
+    let mut seen = fresh();
     let report = save::inspect_image(&mut flash, &mut seen);
     assert!(report.has_cat());
     assert_eq!(report.pet_seq, Some(snap.seq));
@@ -49,7 +39,7 @@ fn inspect_reads_pet_and_world_like_the_device() {
     // The same bytes as the desktop save image load the same cat.
     let _cwd = CwdGuard::enter();
     fs::write(storage::IMAGE_PATH, &flash.data).unwrap();
-    let mut loaded = GameContext::new(Led::new());
+    let mut loaded = fresh();
     assert_eq!(save::load(&mut loaded), save::LoadOutcome::Loaded);
     assert_same_cat(&loaded, &seen, 0.0);
 }
@@ -71,7 +61,7 @@ fn damaged_world_falls_back_to_an_older_snapshot() {
     let world_body = 5 + pet_len + 5;
     flash.data[second.slot * SLOT_SIZE + HEADER_LEN + world_body] ^= 0x01;
 
-    let mut seen = GameContext::new(Led::new());
+    let mut seen = fresh();
     let report = save::inspect_image(&mut flash, &mut seen);
     assert_eq!(report.pet_seq, Some(second.seq));
     assert_eq!(report.world_seq, Some(first.seq));
@@ -84,7 +74,7 @@ fn damaged_world_falls_back_to_an_older_snapshot() {
 #[test]
 fn blank_image_has_no_save() {
     let mut flash = MemFlash::new(SECTORS);
-    let report = save::inspect_image(&mut flash, &mut GameContext::new(Led::new()));
+    let report = save::inspect_image(&mut flash, &mut fresh());
     assert!(report.is_empty());
     assert!(!report.has_cat());
 }
@@ -93,7 +83,7 @@ fn blank_image_has_no_save() {
 fn snapshot_without_a_readable_pet_is_reported_unreadable() {
     let mut flash = MemFlash::new(SECTORS);
     append(&mut flash, &[0xA5; 64]);
-    let report = save::inspect_image(&mut flash, &mut GameContext::new(Led::new()));
+    let report = save::inspect_image(&mut flash, &mut fresh());
     assert!(!report.is_empty());
     assert!(!report.has_cat());
     assert_eq!(report.world_seq, None);

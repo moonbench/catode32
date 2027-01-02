@@ -1,15 +1,8 @@
 [build]
 target = "riscv32imac-unknown-none-elf"
 
-[target.riscv32imac-unknown-none-elf]
-runner = "espflash flash --monitor"
-rustflags = [
-  "-C", "link-arg=-Tlinkall.x",
-  # Lets esp-backtrace walk the stack for the panic record.
-  "-C", "force-frame-pointers",
-]
-
-[target.riscv32imc-unknown-none-elf]
+# C6 and H2 (riscv32imac), C3 (riscv32imc).
+[target.'cfg(target_arch = "riscv32")']
 runner = "espflash flash --monitor"
 rustflags = [
   "-C", "link-arg=-Tlinkall.x",

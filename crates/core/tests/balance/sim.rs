@@ -316,16 +316,7 @@ pub const ROOMS: &[(SceneId, &str)] = &[
 ];
 
 fn new_buttons() -> Buttons {
-    Buttons::new([
-        ButtonPin::new(0),
-        ButtonPin::new(1),
-        ButtonPin::new(2),
-        ButtonPin::new(3),
-        ButtonPin::new(4),
-        ButtonPin::new(5),
-        ButtonPin::new(6),
-        ButtonPin::new(7),
-    ])
+    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
 }
 
 impl Sim {

@@ -7,12 +7,51 @@ pub mod maxed;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 
 use catode32_core::{
     context::GameContext,
-    ring::{Flash, SECTOR_SIZE, WORD},
+    input::{set_desktop_button, Button, ButtonPin, Buttons},
+    led::Led,
+    ring::{Flash, MAX_PAYLOAD, SECTOR_SIZE, WORD},
+    save_v1,
+    scene::{SceneId, SceneManager},
 };
+
+pub fn fresh() -> GameContext {
+    GameContext::new(Led::new())
+}
+
+/// The device's buttons, reading whatever `press` and `with_press` hold
+/// down.
+pub fn buttons() -> Buttons {
+    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
+}
+
+/// Keep the buttons to this test until the guard is dropped. Which ones are
+/// down is a process-wide static, so tests in one file that press buttons
+/// would press each other's; files don't share it, each being its own
+/// process.
+pub fn own_buttons() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Run `frame` with `button` newly pressed, then let go. Each press gets its
+/// own `Buttons`, which keeps the debounce timer from swallowing
+/// back-to-back ones.
+pub fn with_press<R>(button: Button, frame: impl FnOnce(&mut Buttons) -> R) -> R {
+    set_desktop_button(button as usize, true);
+    let result = frame(&mut buttons());
+    set_desktop_button(button as usize, false);
+    result
+}
+
+/// Press and release `button` for one frame of the current scene. Returns
+/// the scene it asked for.
+pub fn press(manager: &mut SceneManager, ctx: &mut GameContext, button: Button) -> Option<SceneId> {
+    with_press(button, |b| manager.update(ctx, b, 1.0 / 12.0))
+}
 
 /// Serialises tests that change the process working directory, and runs
 /// each in a fresh temp dir so the real save files are never touched.
@@ -24,11 +63,8 @@ pub struct CwdGuard {
 
 impl CwdGuard {
     pub fn enter() -> Self {
-        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-        let _lock = LOCK
-            .get_or_init(|| Mutex::new(()))
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
+        static LOCK: Mutex<()> = Mutex::new(());
+        let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let prev = env::current_dir().expect("get cwd");
         let mut tmp = env::temp_dir();
         tmp.push(format!(
@@ -136,6 +172,18 @@ impl Flash for MemFlash {
         true
     }
 }
+
+/// `ctx` as a save payload.
+pub fn encode(ctx: &GameContext) -> Vec<u8> {
+    let mut buf = vec![0u8; MAX_PAYLOAD];
+    let n = save_v1::encode(ctx, &mut buf).expect("encode");
+    buf.truncate(n);
+    buf
+}
+
+/// The `water_tol` for a cat that went through a save: the largest rounding
+/// error on plant water (0.25 h) or fertilizer (0.5).
+pub const PLANT_TOL: f32 = 0.5;
 
 /// Assert every saved field of two contexts matches. `water_tol` covers
 /// plant water debt and fertilizer, which v1 rounds (water to half hours,

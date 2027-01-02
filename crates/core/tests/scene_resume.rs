@@ -4,26 +4,24 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
     behavior::{BehaviorId, NextBehavior},
     context::GameContext,
-    input::{ButtonPin, Buttons},
-    led::Led,
+    input::Buttons,
     location_scene::SUSPEND_MAX_AWAY_SECS,
     scene::{SceneId, SceneManager},
     storage,
 };
+use common::{buttons, fresh};
 
 const DT: f32 = 0.1;
-
-fn buttons() -> Buttons {
-    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
-}
 
 fn setup(room: SceneId) -> (GameContext, SceneManager, Buttons) {
     // Napping saves on settling in; keep the desktop save image untouched.
     storage::lock();
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 7;
     ctx.energy = 20.0;
     ctx.sickness = 1.0;
@@ -163,7 +161,7 @@ fn room_to_room_moves_end_the_behavior_as_before() {
 
 #[test]
 fn every_room_is_a_location_scene() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     for room in [
         SceneId::Inside,
         SceneId::Outside,

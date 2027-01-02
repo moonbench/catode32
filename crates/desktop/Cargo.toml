@@ -1,10 +1,10 @@
 [package]
 name = "catode32-desktop"
-version = "0.34.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Desktop simulator for catode32"
-license = "MIT"
-repository = "https://github.com/moonbench/catode32"
+license.workspace = true
+repository.workspace = true
 
 [features]
 default = ["lang-en"]
@@ -16,8 +16,8 @@ lang-it = ["catode32-core/lang-it"]
 lang-nl = ["catode32-core/lang-nl"]
 
 [dependencies]
-catode32-core = { path = "../core", default-features = false, features = ["desktop"] }
-embedded-graphics = "0.8.2"
+catode32-core = { workspace = true, features = ["desktop"] }
+embedded-graphics.workspace = true
 embedded-graphics-simulator = "0.7.0"
 
 # Windows: compile SDL2 from source and link it into the exe, so the build

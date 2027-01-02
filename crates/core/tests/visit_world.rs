@@ -4,10 +4,11 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
     assets::plants::{PlantStage, PotKind},
     context::{GameContext, SeedKind, VisitRole, VisitState},
-    led::Led,
     plant_system::{tick_plants, Plant, PlantLayer},
     ring::MAX_PAYLOAD,
     save_v1::{self, SECTION_WORLD},
@@ -22,13 +23,10 @@ use catode32_core::{
         WorldEnv, SHOWN_PLANTS_MAX,
     },
 };
+use common::fresh;
 
 /// Real seconds in one game hour.
 const HOUR_S: f32 = 15.0 * 60.0;
-
-fn fresh() -> GameContext {
-    GameContext::new(Led::new())
-}
 
 /// A host's place: late evening, stormy, in winter.
 fn host_env(room: SceneId) -> HostEnv {

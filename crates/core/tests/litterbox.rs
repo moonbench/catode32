@@ -3,22 +3,22 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
-    context::GameContext,
-    input::{ButtonPin, Buttons},
-    led::Led,
     litterbox::{self, FULL_USES},
     scene::{SceneId, SceneManager},
 };
+use common::{buttons, fresh};
 
 #[test]
 fn a_cat_in_the_treehouse_goes_to_the_litterbox_with_the_screen_off() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 99;
     ctx.day_number = 10;
     ctx.litterbox.due_at = 1;
     let mut manager = SceneManager::new(&mut ctx, SceneId::Treehouse);
-    let mut b = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
+    let mut b = buttons();
 
     let dt = 0.5;
     let mut t = 0.0;
@@ -35,7 +35,7 @@ fn a_cat_in_the_treehouse_goes_to_the_litterbox_with_the_screen_off() {
 
 #[test]
 fn it_fills_up_until_emptied() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     for _ in 0..FULL_USES + 3 {
         litterbox::record_use(&mut ctx);
     }
@@ -50,11 +50,11 @@ fn it_fills_up_until_emptied() {
 #[test]
 fn a_sleepy_cat_leaves_the_bathroom_to_sleep() {
     use catode32_core::behavior::{BehaviorId, NextBehavior};
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 99;
     ctx.energy = 5.0;
     let mut manager = SceneManager::new(&mut ctx, SceneId::Bathroom);
-    let mut b = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
+    let mut b = buttons();
     let room = manager.location_mut().unwrap();
     room.behaviors.trigger(NextBehavior::Napping, &mut ctx, &mut room.character);
 

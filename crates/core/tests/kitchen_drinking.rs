@@ -4,15 +4,16 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
     behavior::{BehaviorId, NextBehavior},
     context::GameContext,
     environment::Layer,
-    input::{ButtonPin, Buttons},
-    led::Led,
     scene::{SceneId, SceneManager},
     storage,
 };
+use common::{buttons, fresh};
 
 const DT: f32 = 0.1;
 
@@ -27,10 +28,10 @@ fn cat_from_bowl(manager: &mut SceneManager, ctx: &GameContext) -> i32 {
 #[test]
 fn a_drinking_cat_stays_at_the_bowl_as_the_view_pans() {
     storage::lock();
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 7;
     let mut manager = SceneManager::new(&mut ctx, SceneId::Kitchen);
-    let mut b = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
+    let mut b = buttons();
     assert!(matches!(ctx.water_bowl, Some((Layer::Midground, _))));
 
     let room = manager.location_mut().unwrap();

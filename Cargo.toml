@@ -3,6 +3,23 @@ members = ["crates/core", "crates/firmware", "crates/desktop", "crates/i18n-macr
 default-members = ["crates/firmware"]
 resolver = "2"
 
+# Every crate takes these from here, so a release bumps the version once.
+[workspace.package]
+version = "0.34.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/moonbench/catode32"
+
+# Crates that more than one member uses, so their versions can't drift apart.
+[workspace.dependencies]
+catode32-core = { path = "crates/core", default-features = false }
+embedded-graphics = "0.8.2"
+esp-bootloader-esp-idf = { version = "0.6.0", default-features = false }
+esp-hal = { version = "1.2.2", default-features = false, features = ["rt"] }
+esp-println = { version = "0.18.0", default-features = false }
+esp-rtos = { version = "0.4.0", default-features = false, features = ["esp-radio", "esp-alloc", "embassy"] }
+static_cell = "2.1"
+
 [profile.dev.package.esp-radio]
 opt-level = 3
 [profile.dev.package.esp-wifi-sys-esp32c6]

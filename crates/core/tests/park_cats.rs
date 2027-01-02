@@ -3,23 +3,19 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use std::collections::HashSet;
 
 use catode32_core::{
     behavior::BehaviorId,
-    context::GameContext,
-    input::{ButtonPin, Buttons},
-    led::Led,
     littermates::{from_litter, park_day, stand_ins},
     pet_seed::{derive_favorites, PetGender},
     scene::{SceneId, SceneManager},
 };
+use common::{buttons, fresh};
 
 const SEED: u64 = 0x0DDB_A11C_A7F0_0D00;
-
-fn buttons() -> Buttons {
-    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
-}
 
 #[test]
 fn stand_ins_are_fixed_and_distinct() {
@@ -70,7 +66,7 @@ fn a_different_littermate_on_different_days() {
 /// their friendship.
 #[test]
 fn a_park_trip_with_a_littermate_is_a_playdate() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.reseed(SEED);
     ctx.littermates = stand_ins(SEED, "Biscuit");
     let (day, today) = (0..50).find_map(|d| park_day(SEED, d, &ctx.littermates).map(|t| (d, t))).unwrap();

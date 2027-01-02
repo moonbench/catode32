@@ -10,27 +10,12 @@ use std::fs;
 use catode32_core::{
     assets::character::{legacy_portrait, PoseId},
     context::{GameContext, SeedKind, ToyVariant},
-    led::Led,
     ring::{self, crc16_update, MAX_PAYLOAD},
     save::{self, LoadOutcome},
     save_v1::{self, SECTION_PET, SECTION_WORLD},
     storage,
 };
-use common::{assert_same_cat, fixture, maxed::{maxed_context, ROOMS}, CwdGuard, MemFlash};
-
-/// Largest rounding error on plant water (0.25 h) or fertilizer (0.5).
-const PLANT_TOL: f32 = 0.5;
-
-fn fresh() -> GameContext {
-    GameContext::new(Led::new())
-}
-
-fn encode(ctx: &GameContext) -> Vec<u8> {
-    let mut buf = vec![0u8; MAX_PAYLOAD];
-    let n = save_v1::encode(ctx, &mut buf).expect("encode");
-    buf.truncate(n);
-    buf
-}
+use common::{assert_same_cat, encode, fixture, fresh, maxed::{maxed_context, ROOMS}, CwdGuard, MemFlash, PLANT_TOL};
 
 /// Decode a whole payload the way `save::load` does for one snapshot.
 fn decode(payload: &[u8], ctx: &mut GameContext) {

@@ -5,13 +5,8 @@
 
 mod common;
 
-use catode32_core::{
-    context::GameContext,
-    led::Led,
-    ring::{self, Flash, MAX_PAYLOAD, SECTOR_SIZE, SLOTS_PER_SECTOR, SLOT_SIZE},
-    save_v1,
-};
-use common::{maxed::maxed_context, MemFlash};
+use catode32_core::ring::{self, Flash, MAX_PAYLOAD, SECTOR_SIZE, SLOTS_PER_SECTOR, SLOT_SIZE};
+use common::{encode, fresh, maxed::maxed_context, MemFlash};
 
 const SECTORS: usize = 6;
 const ERASE_CYCLES: f64 = 100_000.0;
@@ -19,13 +14,6 @@ const ERASE_CYCLES: f64 = 100_000.0;
 /// hibernating, rebooting and the like.
 fn saves_per_day() -> f64 {
     86_400.0 / catode32_core::save::SAVE_INTERVAL.as_secs() as f64 + 2.0
-}
-
-fn encode(ctx: &GameContext) -> Vec<u8> {
-    let mut buf = vec![0u8; MAX_PAYLOAD];
-    let n = save_v1::encode(ctx, &mut buf).expect("encode");
-    buf.truncate(n);
-    buf
 }
 
 /// Stamp a counter into a payload so every save differs.
@@ -97,7 +85,7 @@ fn worst_case_save_lifespan_and_even_wear() {
 
 #[test]
 fn typical_save_lifespan() {
-    let payload = encode(&GameContext::new(Led::new()));
+    let payload = encode(&fresh());
     let (years, erases, _) = simulate(&payload, 10_000);
     println!("fresh pet {} B: {:.0} years, erases per sector {:?}", payload.len(), years, erases);
     assert!(years >= 300.0);
@@ -211,7 +199,7 @@ fn migration_never_erases_the_v0_save() {
 
 #[test]
 fn protected_sectors_are_never_erased() {
-    let payload = encode(&GameContext::new(Led::new()));
+    let payload = encode(&fresh());
     let mut flash = MemFlash::new(SECTORS);
     let protect = 0b001100; // sectors 2 and 3
     for n in 0..500 {
@@ -223,7 +211,7 @@ fn protected_sectors_are_never_erased() {
 
 #[test]
 fn scan_keeps_newest_snapshots_in_order() {
-    let payload = encode(&GameContext::new(Led::new()));
+    let payload = encode(&fresh());
     let mut flash = MemFlash::new(SECTORS);
     for n in 0..40 {
         let scan = ring::scan(&mut flash);

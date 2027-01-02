@@ -5,56 +5,28 @@
 
 #![cfg(feature = "desktop")]
 
-use std::env;
-use std::fs;
+mod common;
 
 use catode32_core::{
     game::Game,
-    input::{ButtonPin, Buttons},
     led::Led,
     platform::{analog::Analog, rng::Rng},
     render::Renderer,
     storage,
 };
+use common::{buttons, CwdGuard};
 
 #[test]
 fn ten_ticks_paints_pixels() {
-    // Move CWD into a temp dir so we don't touch a real save file in the
-    // repo root, then start fresh by erasing whatever's there.
-    let prev = env::current_dir().expect("get cwd");
-    let mut tmp = env::temp_dir();
-    tmp.push(format!(
-        "catode32-smoke-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-    ));
-    fs::create_dir_all(&tmp).expect("create tmp");
-    env::set_current_dir(&tmp).expect("set cwd");
-
-    let _restore = scopeguard(|| {
-        let _ = env::set_current_dir(&prev);
-        let _ = fs::remove_dir_all(&tmp);
-    });
+    // A temp dir, so a real save in the working folder isn't touched.
+    let _g = CwdGuard::enter();
 
     storage::init();
 
     let renderer = Renderer::new();
-    let buttons = Buttons::new([
-        ButtonPin::new(0),
-        ButtonPin::new(1),
-        ButtonPin::new(2),
-        ButtonPin::new(3),
-        ButtonPin::new(4),
-        ButtonPin::new(5),
-        ButtonPin::new(6),
-        ButtonPin::new(7),
-    ]);
     let mut game = Game::new(
         renderer,
-        buttons,
+        buttons(),
         Rng::new(),
         Analog::new(),
         Led::new(),
@@ -77,19 +49,4 @@ fn ten_ticks_paints_pixels() {
         }
     }
     assert!(any_lit, "expected at least one pixel set after 10 ticks");
-}
-
-/// Minimal Drop guard so we restore CWD even if the test panics.
-struct ScopeGuard<F: FnOnce()>(Option<F>);
-
-impl<F: FnOnce()> Drop for ScopeGuard<F> {
-    fn drop(&mut self) {
-        if let Some(f) = self.0.take() {
-            f();
-        }
-    }
-}
-
-fn scopeguard<F: FnOnce()>(f: F) -> ScopeGuard<F> {
-    ScopeGuard(Some(f))
 }

@@ -20,7 +20,6 @@ use catode32_core::{
         place_room, Anim, Blocker, DecorSpec, HolidayDecorSet, Insert, Look, Near, Placed, RoomDecor, MAX_PLACED,
     },
     holidays::{self, Holiday, HolidayOverride, Holidays},
-    led::Led,
     plant_system::PlantLayer,
     save,
     scene::SceneId,
@@ -29,13 +28,10 @@ use catode32_core::{
     time_system::{day_of_year, year, Season, Weather, FALL_END, FALL_START, SPRING_START, SUMMER_START},
     visit_world::{self, HostEnv, ShownPlant},
 };
+use common::fresh;
 
 /// Ten years of days.
 const DAYS: u32 = 365 * 10;
-
-fn fresh() -> GameContext {
-    GameContext::new(Led::new())
-}
 
 // --- Calendar ------------------------------------------------------------
 

@@ -4,23 +4,19 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
-    context::GameContext,
-    input::{Buttons, ButtonPin},
-    led::Led,
     scene::{SceneId, SceneManager, DARK_EXIT_SECS},
     scenes::minigame,
     storage,
     time_system::Weather,
 };
-
-fn buttons() -> Buttons {
-    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
-}
+use common::{buttons, fresh};
 
 #[test]
 fn sleeping_device_lets_the_cat_shelter_from_a_storm() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 99;
     let mut manager = SceneManager::new(&mut ctx, SceneId::Outside);
     let mut b = buttons();
@@ -50,7 +46,7 @@ fn a_screen_left_dark_goes_back_to_the_cats_room() {
     let mut b = buttons();
     let screens = minigame::ALL.iter().copied().chain([SceneId::Stats, SceneId::Store]);
     for screen in screens {
-        let mut ctx = GameContext::new(Led::new());
+        let mut ctx = fresh();
         ctx.pet_seed = 7;
         ctx.last_main_scene = SceneId::Kitchen;
         let mut manager = SceneManager::new(&mut ctx, screen);
@@ -67,7 +63,7 @@ fn a_screen_left_dark_goes_back_to_the_cats_room() {
     }
 
     // There's no cat to go back to before one is adopted.
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     let mut manager = SceneManager::new(&mut ctx, SceneId::Adoption);
     for _ in 0..steps * 2 {
         manager.sleep_update(&mut ctx, &mut b, dt);

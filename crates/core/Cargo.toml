@@ -1,10 +1,10 @@
 [package]
 name = "catode32-core"
-version = "0.34.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Core game logic for catode32 — shared between firmware and desktop builds"
-license = "MIT"
-repository = "https://github.com/moonbench/catode32"
+license.workspace = true
+repository.workspace = true
 
 [features]
 # Chip features (`c3`, `c6`, `h2`, `s3`) pull in the esp-* crates for that chip
@@ -20,7 +20,7 @@ repository = "https://github.com/moonbench/catode32"
 # `wifi`: a Wi-Fi radio. Without it the Wi-Fi scanner, the Wi-Fi debug
 # screen and the hourly network scans (home detection) don't exist. Saves
 # keep their Wi-Fi fields either way.
-wifi = []
+wifi = ["esp-radio?/wifi"]
 
 # `ble`: a Bluetooth LE radio. Without it the Remote tool, Social/playdates,
 # passive pet-to-pet listening and the social debug screen don't exist.
@@ -29,9 +29,8 @@ wifi = []
 # either way so its host tests run. Saves keep their friends either way.
 ble = []
 
-c6 = [
-    "wifi",
-    "ble",
+# The crates every chip needs. Turned on by the chip features, never alone.
+_esp = [
     "dep:esp-hal",
     "dep:esp-println",
     "dep:esp-bootloader-esp-idf",
@@ -48,93 +47,51 @@ c6 = [
     "dep:bt-hci",
     "dep:static_cell",
     "dep:esp-radio-rtos-driver",
+]
+
+c6 = [
+    "_esp",
+    "wifi",
+    "ble",
     "esp-hal/esp32c6",
     "esp-println/esp32c6",
     "esp-bootloader-esp-idf/esp32c6",
     "esp-storage/esp32c6",
     "esp-hal-smartled/esp32c6",
     "esp-radio/esp32c6",
-    "esp-radio/wifi",
     "esp-rtos/esp32c6",
 ]
 c3 = [
+    "_esp",
     "wifi",
     "ble",
-    "dep:esp-hal",
-    "dep:esp-println",
-    "dep:esp-bootloader-esp-idf",
-    "dep:esp-storage",
-    "dep:esp-hal-smartled",
-    "dep:smart-leds",
-    "dep:esp-radio",
-    "dep:esp-rtos",
-    "dep:embassy-futures",
-    "dep:embassy-executor",
-    "dep:embassy-time",
-    "dep:embassy-sync",
-    "dep:trouble-host",
-    "dep:bt-hci",
-    "dep:static_cell",
-    "dep:esp-radio-rtos-driver",
     "esp-hal/esp32c3",
     "esp-println/esp32c3",
     "esp-bootloader-esp-idf/esp32c3",
     "esp-storage/esp32c3",
     "esp-hal-smartled/esp32c3",
     "esp-radio/esp32c3",
-    "esp-radio/wifi",
     "esp-rtos/esp32c3",
 ]
 # ESP32-S3: Xtensa, not RISC-V, so it builds with the `esp` toolchain
 # (espup) instead of stable.
 s3 = [
+    "_esp",
     "wifi",
     "ble",
-    "dep:esp-hal",
-    "dep:esp-println",
-    "dep:esp-bootloader-esp-idf",
-    "dep:esp-storage",
-    "dep:esp-hal-smartled",
-    "dep:smart-leds",
-    "dep:esp-radio",
-    "dep:esp-rtos",
-    "dep:embassy-futures",
-    "dep:embassy-executor",
-    "dep:embassy-time",
-    "dep:embassy-sync",
-    "dep:trouble-host",
-    "dep:bt-hci",
-    "dep:static_cell",
-    "dep:esp-radio-rtos-driver",
     "esp-hal/esp32s3",
     "esp-println/esp32s3",
     "esp-bootloader-esp-idf/esp32s3",
     "esp-storage/esp32s3",
     "esp-hal-smartled/esp32s3",
     "esp-radio/esp32s3",
-    "esp-radio/wifi",
     "esp-rtos/esp32s3",
 ]
 # ESP32-H2: Bluetooth LE and 802.15.4, but no Wi-Fi (it learns home from
 # Bluetooth devices instead).
 h2 = [
+    "_esp",
     "ble",
-    "dep:esp-hal",
-    "dep:esp-println",
-    "dep:esp-bootloader-esp-idf",
-    "dep:esp-storage",
-    "dep:esp-hal-smartled",
-    "dep:smart-leds",
-    "dep:esp-radio",
-    "dep:esp-rtos",
-    "dep:embassy-futures",
-    "dep:embassy-executor",
-    "dep:embassy-time",
-    "dep:embassy-sync",
-    "dep:trouble-host",
-    "dep:bt-hci",
-    "dep:static_cell",
-    "dep:esp-radio-rtos-driver",
     "esp-hal/esp32h2",
     "esp-println/esp32h2",
     "esp-bootloader-esp-idf/esp32h2",
@@ -157,13 +114,13 @@ lang-it = ["catode32-i18n-macros/lang-it"]
 lang-nl = ["catode32-i18n-macros/lang-nl"]
 
 [dependencies]
-esp-hal = { version = "1.2.2", default-features = false, features = ["rt"], optional = true }
-esp-println = { version = "0.18.0", default-features = false, features = ["auto"], optional = true }
-esp-bootloader-esp-idf = { version = "0.6.0", default-features = false, optional = true }
+esp-hal = { workspace = true, optional = true }
+esp-println = { workspace = true, features = ["auto"], optional = true }
+esp-bootloader-esp-idf = { workspace = true, optional = true }
 esp-storage = { version = "0.10.0", default-features = false, optional = true }
 esp-hal-smartled = { version = "0.18.0", default-features = false, optional = true }
 esp-radio = { version = "=1.0.0-beta.1", default-features = false, features = ["ble", "esp-alloc", "unstable"], optional = true }
-esp-rtos = { version = "0.4.0", default-features = false, features = ["esp-radio", "esp-alloc", "embassy"], optional = true }
+esp-rtos = { workspace = true, optional = true }
 embassy-futures = { version = "0.1", optional = true }
 # Bluetooth remote: an async BLE host on top of esp-radio's controller, run
 # on an embassy executor that esp-rtos provides. trouble-host 0.7 is the
@@ -179,12 +136,12 @@ trouble-host = { version = "=0.7.0", default-features = false, features = ["peri
 # (scan parameters, advertising report kinds). Same version trouble-host
 # uses, so Cargo unifies them.
 bt-hci = { version = "0.9", default-features = false, optional = true }
-static_cell = { version = "2.1", optional = true }
+static_cell = { workspace = true, optional = true }
 # The scheduler interface esp-radio uses; we use it to give the BLE host
 # its own thread.
 esp-radio-rtos-driver = { version = "0.4.2", default-features = false, optional = true }
 
-embedded-graphics = "0.8.2"
+embedded-graphics.workspace = true
 heapless = { version = "0.8", features = ["serde"] }
 micromath = "2"
 smart-leds = { version = "0.4.0", optional = true }

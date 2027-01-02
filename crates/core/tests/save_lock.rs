@@ -8,17 +8,11 @@ mod common;
 use std::fs;
 
 use catode32_core::{
-    context::GameContext,
-    led::Led,
     ring,
     save::{self, LoadOutcome},
     storage,
 };
-use common::{maxed::maxed_context, CwdGuard, MemFlash};
-
-fn fresh() -> GameContext {
-    GameContext::new(Led::new())
-}
+use common::{fresh, maxed::maxed_context, CwdGuard, MemFlash};
 
 #[test]
 fn unreadable_saves_lock_storage_until_explicitly_erased() {

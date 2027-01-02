@@ -9,23 +9,23 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
-    context::GameContext,
-    input::{ButtonPin, Buttons},
-    led::Led,
     scene::{SceneId, SceneManager},
     sleep_manager::SLEEP_STEP_MS,
     time_system::{TimeSystem, Weather},
 };
+use common::fresh;
 
 #[test]
 fn screen_off_stepping_never_gets_stuck_in_one_behavior() {
     catode32_core::sim_hooks::set_log_quiet(true);
     for seed in [1u64, 0xC0FFEE, 0xDEAD_BEEF_1234] {
-        let mut ctx = GameContext::new(Led::new());
+        let mut ctx = fresh();
         ctx.reseed(seed);
         ctx.rng = seed as u32 | 1;
-        let mut buttons = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
+        let mut buttons = common::buttons();
         let mut time = TimeSystem::new();
         for room in [SceneId::Inside, SceneId::Bedroom, SceneId::Kitchen, SceneId::Outside] {
             let mut scenes = SceneManager::new(&mut ctx, room);

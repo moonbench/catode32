@@ -1,10 +1,10 @@
 [package]
 name = "catode32-i18n-macros"
-version = "0.34.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Compile-time translation macros for catode32"
-license = "MIT"
-repository = "https://github.com/moonbench/catode32"
+license.workspace = true
+repository.workspace = true
 
 [lib]
 proc-macro = true

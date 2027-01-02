@@ -1,23 +1,21 @@
-//! The long prompt can't be confirmed before its end is on screen. Kept in
-//! its own test binary because desktop button state is a process-wide static.
+//! The long prompt can't be confirmed before its end is on screen.
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
-    input::{set_desktop_button, Button, ButtonPin, Buttons},
+    input::Button,
     ui::{confirm::ConfirmResult, long_confirm::LongConfirm},
 };
+use common::with_press;
 
 const TEXT: &str = "one two three four five six seven eight nine ten eleven twelve \
     thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
 
 /// Press and release `button`, giving the prompt a frame of each.
 fn press(p: &mut LongConfirm, button: Button) -> ConfirmResult {
-    let mut b = Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new));
-    set_desktop_button(button as usize, true);
-    let result = p.handle_input(&mut b, 1.0 / 12.0);
-    set_desktop_button(button as usize, false);
-    result
+    with_press(button, |b| p.handle_input(b, 1.0 / 12.0))
 }
 
 #[test]

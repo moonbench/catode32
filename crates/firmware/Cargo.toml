@@ -1,55 +1,22 @@
 [package]
 name = "catode32-firmware"
-version = "0.34.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "ESP32 firmware binary for catode32"
-license = "MIT"
-repository = "https://github.com/moonbench/catode32"
+license.workspace = true
+repository.workspace = true
 
 [features]
 default = ["c6", "lang-en"]
-c6 = [
-    "wifi",
-    "ble",
-    "catode32-core/c6",
-    "esp-hal/esp32c6",
-    "esp-backtrace/esp32c6",
-    "esp-println/esp32c6",
-    "esp-bootloader-esp-idf/esp32c6",
-    "esp-rtos/esp32c6",
-]
-c3 = [
-    "wifi",
-    "ble",
-    "catode32-core/c3",
-    "esp-hal/esp32c3",
-    "esp-backtrace/esp32c3",
-    "esp-println/esp32c3",
-    "esp-bootloader-esp-idf/esp32c3",
-    "esp-rtos/esp32c3",
-]
-s3 = [
-    "wifi",
-    "ble",
-    "catode32-core/s3",
-    "esp-hal/esp32s3",
-    "esp-backtrace/esp32s3",
-    "esp-println/esp32s3",
-    "esp-bootloader-esp-idf/esp32s3",
-    "esp-rtos/esp32s3",
-]
-# Mirrors core's capability of the same name, so `main.rs` can cfg on it.
+# The chip. Core's feature of the same name picks it for the esp-* crates the
+# two share.
+c6 = ["wifi", "ble", "catode32-core/c6", "esp-backtrace/esp32c6"]
+c3 = ["wifi", "ble", "catode32-core/c3", "esp-backtrace/esp32c3"]
+s3 = ["wifi", "ble", "catode32-core/s3", "esp-backtrace/esp32s3"]
+h2 = ["ble", "catode32-core/h2", "esp-backtrace/esp32h2"]
+# Mirror core's capabilities of the same names, so `main.rs` can cfg on them.
 wifi = ["catode32-core/wifi"]
 ble = ["catode32-core/ble"]
-h2 = [
-    "ble",
-    "catode32-core/h2",
-    "esp-hal/esp32h2",
-    "esp-backtrace/esp32h2",
-    "esp-println/esp32h2",
-    "esp-bootloader-esp-idf/esp32h2",
-    "esp-rtos/esp32h2",
-]
 
 # Language selection — pass-through to core. Exactly one should be active.
 lang-en = ["catode32-core/lang-en"]
@@ -60,13 +27,13 @@ lang-it = ["catode32-core/lang-it"]
 lang-nl = ["catode32-core/lang-nl"]
 
 [dependencies]
-catode32-core = { path = "../core", default-features = false }
-esp-hal = { version = "1.2.2", default-features = false, features = ["rt"] }
+catode32-core.workspace = true
+esp-hal.workspace = true
 # Backtrace capture only; the panic handler lives in `src/panic.rs` so it can
 # record the panic to RTC RAM and reset.
 esp-backtrace = { version = "0.20.0", default-features = false, features = ["println"] }
-esp-println = { version = "0.18.0", default-features = false }
-esp-bootloader-esp-idf = { version = "0.6.0", default-features = false }
+esp-println.workspace = true
+esp-bootloader-esp-idf.workspace = true
 esp-alloc = "0.11.0"
-static_cell = "2.1"
-esp-rtos = { version = "0.4.0", default-features = false, features = ["esp-radio", "esp-alloc", "embassy"] }
+static_cell.workspace = true
+esp-rtos.workspace = true

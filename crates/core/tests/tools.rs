@@ -3,11 +3,11 @@
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
     calc::{evaluate, format_number, CalcError, Calculator, Key},
     context::{FlashlightPrefs, GameContext},
-    input::{ButtonPin, Buttons},
-    led::Led,
     render::Renderer,
     scene::Scene,
     units::{Kind, BASE_MAX, CATEGORIES},
@@ -25,6 +25,7 @@ use catode32_core::{
         timer_scene::{interval_at, TimerScene},
     },
 };
+use common::{buttons, fresh};
 
 fn eval(s: &str) -> f64 {
     evaluate(s).unwrap_or_else(|e| panic!("{s:?} failed: {e:?}"))
@@ -251,10 +252,6 @@ fn dice_reach_every_face() {
 
 // --- Scenes ------------------------------------------------------------------
 
-fn buttons() -> Buttons {
-    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
-}
-
 fn exercise(scene: &mut dyn Scene, ctx: &mut GameContext) {
     let mut r = Renderer::new();
     let mut b = buttons();
@@ -270,7 +267,7 @@ fn exercise(scene: &mut dyn Scene, ctx: &mut GameContext) {
 
 #[test]
 fn tool_scenes_enter_run_and_exit() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 99;
     exercise(&mut CalculatorScene::new(), &mut ctx);
     exercise(&mut DiceScene::new(), &mut ctx);
@@ -287,7 +284,7 @@ fn tool_scenes_enter_run_and_exit() {
 
 #[test]
 fn flashlight_holds_off_sleep_only_while_open() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     let mut scene = FlashlightScene::new();
     let mut b = buttons();
     scene.enter(&mut ctx);
@@ -300,7 +297,7 @@ fn flashlight_holds_off_sleep_only_while_open() {
 
 #[test]
 fn flashlight_goes_dark_while_the_menu_is_open() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     let mut scene = FlashlightScene::new();
     let mut b = buttons();
     scene.enter(&mut ctx);
@@ -312,7 +309,7 @@ fn flashlight_goes_dark_while_the_menu_is_open() {
 
 #[test]
 fn flashlight_reopens_as_it_was_left() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     let prefs = FlashlightPrefs { mode: 6, level: 2, rgb: [1, 2, 3] };
     ctx.flashlight = prefs;
     let mut scene = FlashlightScene::new();
@@ -325,7 +322,7 @@ fn flashlight_reopens_as_it_was_left() {
 
 #[test]
 fn flashlight_tolerates_out_of_range_prefs() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.flashlight = FlashlightPrefs { mode: 200, level: 200, rgb: [255; 3] };
     let mut scene = FlashlightScene::new();
     let mut r = Renderer::new();
@@ -420,7 +417,7 @@ fn metronome_timing() {
 
 #[test]
 fn led_cues_queue_in_time_order_and_fire_when_due() {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     assert!(ctx.schedule_led(300, (3, 3, 3)));
     assert!(ctx.schedule_led(100, (1, 1, 1)));
     assert!(ctx.schedule_led(200, (2, 2, 2)));

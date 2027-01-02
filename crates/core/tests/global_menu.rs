@@ -1,29 +1,22 @@
 //! Menu 1 is the global escape hatch: it opens the big menu from every
-//! scene except the ones the player must not leave. Kept in its own test
-//! binary because desktop button state is a process-wide static.
+//! scene except the ones the player must not leave.
 
 #![cfg(feature = "desktop")]
 
+mod common;
+
 use catode32_core::{
-    context::GameContext,
-    input::{set_desktop_button, Button, ButtonPin, Buttons},
-    led::Led,
+    input::Button,
     scene::{SceneId, SceneManager},
 };
-
-fn buttons() -> Buttons {
-    Buttons::new([0, 1, 2, 3, 4, 5, 6, 7].map(ButtonPin::new))
-}
+use common::{fresh, press};
 
 /// Start `id`, press Menu 1 once, and report whether the menu opened.
 fn menu1_opens_menu(id: SceneId) -> bool {
-    let mut ctx = GameContext::new(Led::new());
+    let mut ctx = fresh();
     ctx.pet_seed = 99;
     let mut manager = SceneManager::new(&mut ctx, id);
-    let mut b = buttons();
-    set_desktop_button(Button::Menu1 as usize, true);
-    let requested = manager.update(&mut ctx, &mut b, 1.0 / 12.0);
-    set_desktop_button(Button::Menu1 as usize, false);
+    let requested = press(&mut manager, &mut ctx, Button::Menu1);
     assert_eq!(requested, None, "{id:?}: opening the menu never swaps scenes");
     manager.menu_open()
 }
