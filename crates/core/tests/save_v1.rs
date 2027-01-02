@@ -269,7 +269,7 @@ fn save_and_load_through_the_ring() {
     let _g = CwdGuard::enter();
     let mut ctx = maxed_context();
     assert!(save::save(&mut ctx));
-    assert_eq!(fs::metadata(storage::IMAGE_PATH).unwrap().len(), 6 * 4096);
+    assert_eq!(fs::metadata(storage::IMAGE_FILE).unwrap().len(), 6 * 4096);
     let mut back = fresh();
     assert_eq!(save::load(&mut back), LoadOutcome::Loaded);
     assert_same_cat(&ctx, &back, PLANT_TOL);
@@ -288,12 +288,12 @@ fn fresh_device_has_no_save() {
 /// the v1 snapshot and check it's the same cat.
 fn migrate_fixture(name: &str) -> GameContext {
     let _g = CwdGuard::enter();
-    fs::copy(fixture(name), storage::LEGACY_PATH).expect("copy fixture");
+    fs::copy(fixture(name), storage::LEGACY_FILE).expect("copy fixture");
 
     let mut from_v0 = fresh();
     assert_eq!(save::load(&mut from_v0), LoadOutcome::Loaded);
-    assert!(fs::metadata(storage::IMAGE_PATH).is_ok(), "migration wrote a v1 snapshot");
-    assert!(fs::metadata(storage::LEGACY_PATH).is_ok(), "v0 save kept as a backup");
+    assert!(fs::metadata(storage::IMAGE_FILE).is_ok(), "migration wrote a v1 snapshot");
+    assert!(fs::metadata(storage::LEGACY_FILE).is_ok(), "v0 save kept as a backup");
 
     let mut from_v1 = fresh();
     assert_eq!(save::load(&mut from_v1), LoadOutcome::Loaded);
@@ -543,7 +543,7 @@ fn feather_ball_round_trips_as_its_own_toy() {
 #[test]
 fn newer_v1_wins_over_kept_v0_backup() {
     let _g = CwdGuard::enter();
-    fs::copy(fixture("v0_typical.json"), storage::LEGACY_PATH).unwrap();
+    fs::copy(fixture("v0_typical.json"), storage::LEGACY_FILE).unwrap();
     let mut ctx = fresh();
     assert_eq!(save::load(&mut ctx), LoadOutcome::Loaded);
     ctx.coins = 4242;
@@ -556,7 +556,7 @@ fn newer_v1_wins_over_kept_v0_backup() {
 
 /// Offset in the image of the newest snapshot's payload.
 fn newest_payload_offset() -> (usize, ring::Snap) {
-    let mut flash = MemFlash::from_bytes(fs::read(storage::IMAGE_PATH).unwrap());
+    let mut flash = MemFlash::from_bytes(fs::read(storage::IMAGE_FILE).unwrap());
     let scan = ring::scan(&mut flash);
     let s = scan.snaps[0];
     (s.slot * ring::SLOT_SIZE + ring::HEADER_LEN, s)
@@ -575,10 +575,10 @@ fn damaged_world_falls_back_to_older_snapshot_but_keeps_newest_pet() {
 
     // Flip a byte inside the newest snapshot's WORLD body.
     let (off, _) = newest_payload_offset();
-    let mut image = fs::read(storage::IMAGE_PATH).unwrap();
+    let mut image = fs::read(storage::IMAGE_FILE).unwrap();
     let pet_len = u16::from_le_bytes([image[off + 1], image[off + 2]]) as usize;
     image[off + 5 + pet_len + 5 + 20] ^= 0x40;
-    fs::write(storage::IMAGE_PATH, &image).unwrap();
+    fs::write(storage::IMAGE_FILE, &image).unwrap();
 
     let mut back = fresh();
     assert_eq!(save::load(&mut back), LoadOutcome::Loaded);
@@ -596,9 +596,9 @@ fn damaged_pet_falls_back_to_older_snapshot() {
     assert!(save::save(&mut ctx));
 
     let (off, _) = newest_payload_offset();
-    let mut image = fs::read(storage::IMAGE_PATH).unwrap();
+    let mut image = fs::read(storage::IMAGE_FILE).unwrap();
     image[off + 5 + 3] ^= 0x01;
-    fs::write(storage::IMAGE_PATH, &image).unwrap();
+    fs::write(storage::IMAGE_FILE, &image).unwrap();
 
     let mut back = fresh();
     assert_eq!(save::load(&mut back), LoadOutcome::Loaded);

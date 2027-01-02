@@ -24,7 +24,6 @@ use catode32_core::{
     save,
     scene::SceneId,
     social_msg::{decode_venv, encode_venv},
-    storage,
     time_system::{day_of_year, year, Season, Weather, FALL_END, FALL_START, SPRING_START, SUMMER_START},
     visit_world::{self, HostEnv, ShownPlant},
 };
@@ -221,7 +220,6 @@ fn the_debug_override_forces_or_clears_holidays() {
 #[test]
 fn the_override_isnt_saved_and_a_load_puts_the_season_right() {
     let _g = common::CwdGuard::enter();
-    storage::init();
 
     let mut ctx = fresh();
     ctx.holiday_override = HolidayOverride::Force(Holiday::WinterFest);

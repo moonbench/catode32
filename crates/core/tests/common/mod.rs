@@ -16,6 +16,7 @@ use catode32_core::{
     ring::{Flash, MAX_PAYLOAD, SECTOR_SIZE, WORD},
     save_v1,
     scene::{SceneId, SceneManager},
+    storage,
 };
 
 pub fn fresh() -> GameContext {
@@ -53,8 +54,8 @@ pub fn press(manager: &mut SceneManager, ctx: &mut GameContext, button: Button) 
     with_press(button, |b| manager.update(ctx, b, 1.0 / 12.0))
 }
 
-/// Serialises tests that change the process working directory, and runs
-/// each in a fresh temp dir so the real save files are never touched.
+/// Gives a test a fresh temp dir to save in, which is also its working
+/// directory, one test at a time. Without one, nothing can be saved.
 pub struct CwdGuard {
     prev: PathBuf,
     tmp: PathBuf,
@@ -77,12 +78,14 @@ impl CwdGuard {
         ));
         fs::create_dir_all(&tmp).expect("create tmp");
         env::set_current_dir(&tmp).expect("set cwd");
+        storage::init(&tmp);
         Self { prev, tmp, _lock }
     }
 }
 
 impl Drop for CwdGuard {
     fn drop(&mut self) {
+        storage::close();
         let _ = env::set_current_dir(&self.prev);
         let _ = fs::remove_dir_all(&self.tmp);
     }

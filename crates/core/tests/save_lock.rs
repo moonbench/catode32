@@ -23,12 +23,12 @@ fn unreadable_saves_lock_storage_until_explicitly_erased() {
         assert!(save::save(&mut ctx));
         assert!(save::save(&mut ctx));
 
-        let mut image = fs::read(storage::IMAGE_PATH).unwrap();
+        let mut image = fs::read(storage::IMAGE_FILE).unwrap();
         let mut flash = MemFlash::from_bytes(image.clone());
         for s in ring::scan(&mut flash).snaps.iter() {
             image[s.slot * ring::SLOT_SIZE + ring::HEADER_LEN + 8] ^= 0x01;
         }
-        fs::write(storage::IMAGE_PATH, &image).unwrap();
+        fs::write(storage::IMAGE_FILE, &image).unwrap();
 
         let mut back = fresh();
         assert_eq!(save::load(&mut back), LoadOutcome::Unreadable);
@@ -38,7 +38,7 @@ fn unreadable_saves_lock_storage_until_explicitly_erased() {
         let mut other = fresh();
         assert!(!save::save(&mut other));
         save::save_if_needed(&mut other);
-        assert_eq!(fs::read(storage::IMAGE_PATH).unwrap(), image);
+        assert_eq!(fs::read(storage::IMAGE_FILE).unwrap(), image);
 
         // The explicit erase is the only way out.
         assert!(storage::erase_all());
@@ -50,12 +50,12 @@ fn unreadable_saves_lock_storage_until_explicitly_erased() {
     // Case 2: a legacy v0 save that doesn't parse.
     {
         let _g = CwdGuard::enter();
-        fs::write(storage::LEGACY_PATH, b"{\"pet_seed\": 12, \"plants\": [ oops").unwrap();
+        fs::write(storage::LEGACY_FILE, b"{\"pet_seed\": 12, \"plants\": [ oops").unwrap();
         let mut back = fresh();
         assert_eq!(save::load(&mut back), LoadOutcome::Unreadable);
         assert!(storage::is_locked());
         assert!(!save::save(&mut back));
-        assert!(fs::metadata(storage::IMAGE_PATH).is_err(), "no snapshot written over it");
+        assert!(fs::metadata(storage::IMAGE_FILE).is_err(), "no snapshot written over it");
         assert!(storage::erase_all());
         assert!(!storage::is_locked());
     }
@@ -71,13 +71,13 @@ fn unreadable_saves_lock_storage_until_explicitly_erased() {
         ctx.coins = 20;
         assert!(save::save(&mut ctx));
 
-        let mut image = fs::read(storage::IMAGE_PATH).unwrap();
+        let mut image = fs::read(storage::IMAGE_FILE).unwrap();
         let newest = ring::scan(&mut MemFlash::from_bytes(image.clone())).snaps[0];
         let h = newest.slot * ring::SLOT_SIZE;
         image[h + 10] = ring::SCHEMA + 1;
         let crc = ring::crc16(&image[h..h + 14]);
         image[h + 14..h + 16].copy_from_slice(&crc.to_le_bytes());
-        fs::write(storage::IMAGE_PATH, &image).unwrap();
+        fs::write(storage::IMAGE_FILE, &image).unwrap();
 
         let mut seen = fresh();
         let report = save::inspect_image(&mut MemFlash::from_bytes(image.clone()), &mut seen);
@@ -89,7 +89,7 @@ fn unreadable_saves_lock_storage_until_explicitly_erased() {
         assert_ne!(back.coins, 10, "no rollback to the older snapshot");
         assert!(storage::is_locked());
         assert!(!save::save(&mut back));
-        assert_eq!(fs::read(storage::IMAGE_PATH).unwrap(), image);
+        assert_eq!(fs::read(storage::IMAGE_FILE).unwrap(), image);
         assert!(storage::erase_all());
         assert!(!storage::is_locked());
     }

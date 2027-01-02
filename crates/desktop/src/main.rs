@@ -20,6 +20,7 @@
 //! hardware test instead of the game (on a board: A+B+Left+Right held at
 //! power-on); it never touches the save.
 
+use std::path::Path;
 use std::process;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -219,7 +220,8 @@ fn main() {
         let mut test = Standalone::new(renderer, buttons, led, Analog::new());
         run(&mut test, palette, "catode32 hardware test");
     } else {
-        storage::init();
+        // The player's own save, in the folder the app was started from.
+        storage::init(Path::new("."));
         let mut game = Game::new(renderer, buttons, Rng::new(), Analog::new(), led);
         run(&mut game, palette, "catode32");
     }

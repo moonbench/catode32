@@ -38,7 +38,7 @@ fn inspect_reads_pet_and_world_like_the_device() {
 
     // The same bytes as the desktop save image load the same cat.
     let _cwd = CwdGuard::enter();
-    fs::write(storage::IMAGE_PATH, &flash.data).unwrap();
+    fs::write(storage::IMAGE_FILE, &flash.data).unwrap();
     let mut loaded = fresh();
     assert_eq!(save::load(&mut loaded), save::LoadOutcome::Loaded);
     assert_same_cat(&loaded, &seen, 0.0);

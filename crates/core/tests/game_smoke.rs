@@ -12,7 +12,6 @@ use catode32_core::{
     led::Led,
     platform::{analog::Analog, rng::Rng},
     render::Renderer,
-    storage,
 };
 use common::{buttons, CwdGuard};
 
@@ -20,8 +19,6 @@ use common::{buttons, CwdGuard};
 fn ten_ticks_paints_pixels() {
     // A temp dir, so a real save in the working folder isn't touched.
     let _g = CwdGuard::enter();
-
-    storage::init();
 
     let renderer = Renderer::new();
     let mut game = Game::new(

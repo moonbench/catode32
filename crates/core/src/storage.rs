@@ -8,7 +8,9 @@
 //!
 //! Desktop stands in for the partition with a 24 KB image file
 //! (`catode32-save.bin`), so the ring logic runs identically on both. The
-//! legacy save on desktop is the old `catode32-save.json` file.
+//! legacy save on desktop is the old `catode32-save.json` file. Nothing is
+//! read or written until `init` names the folder they live in, so tests and
+//! tools can't touch the player's cat just by running next to it.
 
 use crate::ring::{self, Scan};
 
@@ -173,28 +175,58 @@ use firmware::{erase_all as platform_erase_all, legacy, open, open_bonds, read_l
 
 #[cfg(feature = "desktop")]
 mod desktop {
-    //! The partition is a fixed-size image file in the working directory,
-    //! rewritten after every operation. Writes AND into the existing bytes
-    //! like NOR flash, so interrupted-write behaviour matches the hardware.
+    //! The partition is a fixed-size image file in the folder given to
+    //! [`init`], rewritten after every operation. Writes AND into the
+    //! existing bytes like NOR flash, so interrupted-write behaviour matches
+    //! the hardware.
 
+    use std::cell::RefCell;
     use std::fs;
-    use std::path::Path;
+    use std::io::{ErrorKind, Write};
+    use std::path::{Path, PathBuf};
 
     use crate::ring::{Flash, Scan, SECTOR_SIZE};
 
-    pub const IMAGE_PATH: &str = "./catode32-save.bin";
+    pub const IMAGE_FILE: &str = "catode32-save.bin";
     /// The v0 desktop save. Kept after migration as a backup.
-    pub const LEGACY_PATH: &str = "./catode32-save.json";
+    pub const LEGACY_FILE: &str = "catode32-save.json";
 
-    pub fn init() {}
+    std::thread_local! {
+        /// Where this thread's saves live. Per thread, so tests running side
+        /// by side don't share one.
+        static FOLDER: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    }
+
+    /// Keep saves in `folder` from now on. Until this is called there is no
+    /// partition, as on firmware. Only the desktop app should pass the
+    /// folder holding the player's save; tests use a temporary one.
+    pub fn init(folder: &Path) {
+        FOLDER.with(|f| *f.borrow_mut() = Some(folder.to_path_buf()));
+    }
+
+    /// Forget the folder given to [`init`].
+    pub fn close() {
+        FOLDER.with(|f| *f.borrow_mut() = None);
+    }
+
+    fn path(file: &str) -> Option<PathBuf> {
+        FOLDER.with(|f| f.borrow().as_ref().map(|dir| dir.join(file)))
+    }
 
     pub struct Partition {
+        image: PathBuf,
         data: Vec<u8>,
     }
 
     impl Partition {
+        /// Write the whole image beside the old one, then swap it in, so a
+        /// crash part-way leaves the old file and every snapshot in it.
         fn persist(&self) -> bool {
-            match fs::write(IMAGE_PATH, &self.data) {
+            let new = self.image.with_extension("new.bin");
+            let written = fs::File::create(&new)
+                .and_then(|mut f| f.write_all(&self.data).and_then(|()| f.sync_all()))
+                .and_then(|()| fs::rename(&new, &self.image));
+            match written {
                 Ok(()) => true,
                 Err(e) => {
                     warn!(Save, "image write failed: {:?}", e);
@@ -241,20 +273,29 @@ mod desktop {
 
     pub fn open() -> Option<Partition> {
         let size = super::DESKTOP_SECTORS * SECTOR_SIZE;
-        let mut data = fs::read(IMAGE_PATH).unwrap_or_default();
+        let image = path(IMAGE_FILE)?;
+        let mut data = match fs::read(&image) {
+            Ok(data) => data,
+            Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+            // There is a save, so it mustn't pass for a blank one.
+            Err(e) => {
+                warn!(Save, "image read failed: {:?}", e);
+                return None;
+            }
+        };
         data.resize(size, 0xFF);
-        Some(Partition { data })
+        Some(Partition { image, data })
     }
 
     pub fn legacy(_scan: &Scan) -> Option<super::LegacyRef> {
-        let len = fs::metadata(LEGACY_PATH).ok()?.len() as usize;
+        let len = fs::metadata(path(LEGACY_FILE)?).ok()?.len() as usize;
         // Sequence 0: any v1 snapshot (sequence >= 1) is newer.
         Some(super::LegacyRef { seq: 0, len })
     }
 
     pub fn read_legacy(_flash: &mut Partition, _scan: &Scan, buf: &mut [u8]) -> bool {
-        match fs::read(LEGACY_PATH) {
-            Ok(bytes) if bytes.len() <= buf.len() => {
+        match path(LEGACY_FILE).map(fs::read) {
+            Some(Ok(bytes)) if bytes.len() <= buf.len() => {
                 buf[..bytes.len()].copy_from_slice(&bytes);
                 true
             }
@@ -263,8 +304,11 @@ mod desktop {
     }
 
     pub fn erase_all() -> bool {
-        for path in [IMAGE_PATH, LEGACY_PATH] {
-            if Path::new(path).exists() {
+        let (Some(image), Some(legacy)) = (path(IMAGE_FILE), path(LEGACY_FILE)) else {
+            return false;
+        };
+        for path in [image, legacy] {
+            if path.exists() {
                 if let Err(e) = fs::remove_file(path) {
                     warn!(Save, "erase failed: {:?}", e);
                     return false;
@@ -277,7 +321,7 @@ mod desktop {
 }
 
 #[cfg(feature = "desktop")]
-pub use desktop::{init, Partition};
+pub use desktop::{close, init, Partition};
 #[cfg(feature = "desktop")]
 use desktop::{erase_all as platform_erase_all, legacy, open, read_legacy as platform_read_legacy};
 
@@ -329,5 +373,5 @@ pub fn erase_all() -> bool {
 }
 
 #[cfg(feature = "desktop")]
-pub use desktop::{IMAGE_PATH, LEGACY_PATH};
+pub use desktop::{IMAGE_FILE, LEGACY_FILE};
 
