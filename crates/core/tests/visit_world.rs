@@ -49,6 +49,7 @@ fn host_env(room: SceneId) -> HostEnv {
         plants_hash: 0x1234,
         holidays: None,
         year: 0,
+        day_of_year: Some(0),
     }
 }
 

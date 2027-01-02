@@ -241,8 +241,8 @@ impl Behavior for SleepingBehavior {
             bonus.add(StatId::Serenity, -2.0);
             bonus.scale(StatId::Comfort, 0.85);
         }
-        // A meteor shower or an eclipse: the sky putting on a show.
-        if ctx.meteor_shower_happening() || ctx.eclipse_happening() {
+        // The sky putting on a show.
+        if ctx.sky_show_happening() {
             bonus.add(StatId::Serenity, 3.0);
             bonus.add(StatId::Fulfillment, 1.5);
         }

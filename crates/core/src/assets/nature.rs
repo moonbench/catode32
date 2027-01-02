@@ -411,6 +411,53 @@ pub static MOON_MINI: Sprite = Sprite {
     fill_frames: Some(MOON_MINI_FILL_FRAMES),
 };
 
+/// Venus and Jupiter in the sky, lit on the right: in turn a ring (when
+/// it's a thin crescent), lit, with gaps round the dark side as the moon
+/// has, and full. The small one has no full frame, so it stays lit.
+const PLANET_TINY_FRAMES: &[&[u8]] = &[
+    b"\x60\x90\x90\x60",
+    b"\x60\xb0\x10\x20",
+    b"\x60\xf0\xf0\x60",
+];
+
+const PLANET_TINY_FILL_FRAMES: &[&[u8]] = &[b"\x60\xf0\xf0\x60"];
+
+pub static PLANET_TINY: Sprite = Sprite {
+    width: 4,
+    height: 4,
+    frames: PLANET_TINY_FRAMES,
+    fill_frames: Some(PLANET_TINY_FILL_FRAMES),
+};
+
+const PLANET_SMALL_FRAMES: &[&[u8]] = &[
+    b"\x20\x50\x88\x50\x20",
+    b"\x20\x70\x98\x10\x20",
+];
+
+const PLANET_SMALL_FILL_FRAMES: &[&[u8]] = &[b"\x20\x70\xf8\x70\x20"];
+
+pub static PLANET_SMALL: Sprite = Sprite {
+    width: 5,
+    height: 5,
+    frames: PLANET_SMALL_FRAMES,
+    fill_frames: Some(PLANET_SMALL_FILL_FRAMES),
+};
+
+const PLANET_LARGE_FRAMES: &[&[u8]] = &[
+    b"\x30\x48\x84\x84\x48\x30",
+    b"\x30\x78\x9c\x0c\x08\x10",
+    b"\x30\x78\xfc\xfc\x78\x30",
+];
+
+const PLANET_LARGE_FILL_FRAMES: &[&[u8]] = &[b"\x30\x78\xfc\xfc\x78\x30"];
+
+pub static PLANET_LARGE: Sprite = Sprite {
+    width: 6,
+    height: 6,
+    frames: PLANET_LARGE_FRAMES,
+    fill_frames: Some(PLANET_LARGE_FILL_FRAMES),
+};
+
 // ----- Vacation scene sprites --------------------------------------------
 
 const BUSH_FRAMES: &[&[u8]] = &[

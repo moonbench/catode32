@@ -869,6 +869,9 @@ pub struct GameContext {
     /// The debug Environment screen's holiday setting (runtime only, not
     /// saved).
     pub holiday_override: crate::holidays::HolidayOverride,
+    /// Today's [`alignment`](Self::alignment), once it's been worked out
+    /// (not saved).
+    alignment_memo: crate::planets::AlignmentMemo,
     /// The debug Environment screen's snow depth, shown in place of
     /// `snow_depth` (runtime only, not saved).
     pub snow_override: Option<f32>,
@@ -1237,6 +1240,7 @@ impl GameContext {
             pending_poof: false,
             last_witch_minute: None,
             holiday_override: crate::holidays::HolidayOverride::Auto,
+            alignment_memo: Default::default(),
             snow_override: None,
             last_leaf_dive_minute: None,
             last_critter_play_minute: None,
@@ -1435,6 +1439,43 @@ impl GameContext {
     /// The moon is covering some of the sun right now.
     pub fn eclipse_happening(&self) -> bool {
         crate::sky::sun_cover(self).is_some()
+    }
+
+    /// The day on the calendar where we are, counted from a New Year (so
+    /// every 365th is one): the host's on a playdate, or none if its
+    /// firmware doesn't say.
+    pub fn calendar_day(&self) -> Option<u32> {
+        match crate::visit_world::guest(self) {
+            Some(g) => Some(g.host_year * 365 + g.host_day_of_year? as u32),
+            None => Some(self.day_number + self.season_offset as u32),
+        }
+    }
+
+    /// Where Venus and Jupiter are right now.
+    pub fn planets(&self) -> Option<crate::planets::Planets> {
+        let hours = self.time_hours as f32 + self.time_minutes as f32 / 60.0;
+        Some(crate::planets::at(self.calendar_day()?, hours))
+    }
+
+    /// How the planets line up today, if they do.
+    pub fn alignment(&self) -> Option<crate::planets::Alignment> {
+        use crate::time_system::{first_day_of_phase, MOON_CYCLE_DAYS};
+        let moon_day = (first_day_of_phase(self.moon_phase) + self.moon_day()) % MOON_CYCLE_DAYS;
+        self.alignment_memo.get(self.calendar_day()?, moon_day)
+    }
+
+    /// The moon has joined the lined-up planets, and it's the dark half of
+    /// the night that's seen in: from when the stars come out until
+    /// midnight, or from midnight until they go.
+    pub fn moon_alignment_happening(&self) -> bool {
+        crate::sky::TimeCategory::from_hour(self.time_hours).show_stars()
+            && self.alignment().is_some_and(|a| a.moon && a.evening == (self.time_hours >= 12))
+    }
+
+    /// The sky is putting on a show: a meteor shower, an eclipse, or the
+    /// moon joining the planets.
+    pub fn sky_show_happening(&self) -> bool {
+        self.meteor_shower_happening() || self.eclipse_happening() || self.moon_alignment_happening()
     }
 
     /// Work the season out from the day count again, as the clock does at

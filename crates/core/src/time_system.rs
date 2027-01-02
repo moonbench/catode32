@@ -19,6 +19,11 @@ pub fn moon_phase_for_day(day: u32) -> u8 {
     ((day / MOON_PHASE_DAYS + 2) % 8) as u8
 }
 
+/// The first day `moon_phase_for_day` gives `phase`.
+pub fn first_day_of_phase(phase: u8) -> u32 {
+    (phase as u32 + 6) % 8 * MOON_PHASE_DAYS
+}
+
 /// Days from one full moon to the next.
 pub const MOON_CYCLE_DAYS: u32 = 48;
 

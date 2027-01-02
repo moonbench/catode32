@@ -4,16 +4,24 @@
 //!   orrery    the sun, the cat's world on its year-long orbit (a tick at
 //!             the start of each season), and the moon round the world
 //!             where it really is: new between the world and the sun, full
-//!             on the far side. Rings on the orbit mark the holidays, each
-//!             in the middle of its days (the witch moon's moves from year
-//!             to year with the moon); the day's holiday, if any, is named
-//!             at the bottom. The moon's phase shows at the top right.
+//!             on the far side. Venus goes round inside the world's orbit
+//!             and Jupiter outside it, where `planets` has them. Rings on
+//!             the orbit mark the holidays, each in the middle of its days
+//!             (the witch moon's moves from year to year with the moon);
+//!             the day's holiday, if any, is named at the bottom. The
+//!             moon's phase shows at the top right.
 //!             Left/Right step a day (hold to run through them) and
 //!             Up/Down jump to the next or the last full moon, on the
 //!             night it's fullest.
 //!   moon      tonight's moon up close, lit as it is now, with its seas and
 //!             craters (every cat's moon is its own), among the cat's
 //!             stars.
+//!   Venus     up close, among the same stars. It has phases like the
+//!             moon's, and is a big crescent when it's near and small and
+//!             full when it's far.
+//!   Jupiter   up close too, with its stripes, a spot that turns with the
+//!             hours, and four moons that change places from night to
+//!             night.
 //!   nights    the week's nights, as the weather station's forecast lays
 //!             out the hours: how many days off each is, its moon, and a
 //!             meteor shower on each one's expected while the stars are
@@ -39,8 +47,9 @@ use crate::{
     },
     i18n::substitute,
     input::{Button, Buttons},
+    planets::{self, orbit_at, JUPITER_ORBIT, VENUS_ORBIT},
     rand::xorshift32,
-    render::{Renderer, SpriteOpts},
+    render::{small_text_width, text_width, Renderer, SpriteOpts},
     scene::{Scene, SceneId},
     scenes::treehouse_scene::telescope_camera_x,
     sky::{
@@ -84,6 +93,20 @@ const WORLD_R: f32 = 4.0;
 const MOON_ORBIT_RX: f32 = 15.0;
 const MOON_ORBIT_RY: f32 = 8.0;
 const SMALL_MOON_R: f32 = 2.0;
+const VENUS_R: f32 = 2.0;
+const JUPITER_R: f32 = 4.0;
+/// How far Jupiter goes above and below the sun: more than its orbit's slant
+/// would give, to leave the world's orbit room. It's half off the screen at
+/// the sides and the bottom.
+const JUPITER_RY: f32 = 29.0;
+/// Jupiter's stripes, in rows from its middle.
+const JUPITER_STRIPES: [i32; 2] = [-1, 2];
+/// The other planets' orbits are dotted more thinly than the world's.
+const VENUS_ORBIT_DOTS: u32 = 20;
+const JUPITER_ORBIT_DOTS: u32 = 36;
+
+// Close-ups: where each is named, clear of stars.
+const NAME_Y: i32 = 58;
 
 // Moon close-up.
 const MOON_X: i32 = 64;
@@ -96,6 +119,28 @@ const FAINT_GAP: i32 = 2;
 const FAINT_SEED: u32 = 0x0fa1_257a;
 /// Width of the soft edge between day and night, in moon radii.
 const TERMINATOR: f32 = 0.1;
+
+// The planets close up, in the middle of the eyepiece.
+/// Venus's radius when it's as far off as the sun (it looks bigger the
+/// nearer it is: 6 to 24 on its orbit).
+const VENUS_FAR_R: f32 = 10.0;
+const JUPITER_CLOSE_R: i32 = 14;
+/// Jupiter's belts: the rows each runs between, in radii down from its
+/// middle, and how dark it is as a dither level.
+const BELTS: [(f32, f32, u8); 4] = [(-1.0, -0.8, 10), (-0.45, -0.2, 5), (0.15, 0.45, 5), (0.75, 1.0, 10)];
+/// Its great spot: how far down it is, and how big, in radii. It goes round
+/// in 10 hours, so it's back where it was every 5 days.
+const SPOT_V: f32 = 0.42;
+const SPOT_SIZE: (f32, f32) = (0.26, 0.17);
+const SPOT_HOURS: f32 = 10.0;
+const SPOT_REPEAT_DAYS: u32 = 5;
+/// Its four big moons (Io, Europa, Ganymede and Callisto): how long each
+/// takes to go round, in hundredths of a day, and how far out it goes in px
+/// (nearer in than they really are, to fit). Their orbits are seen almost
+/// edge on, this much of their width high.
+const JUPITER_MOONS: [(u32, f32); 4] = [(177, 21.0), (355, 30.0), (715, 42.0), (1669, 58.0)];
+const MOONS_SLANT: f32 = 0.06;
+
 // Nights: how many, tonight first, in columns how wide; where their
 // labels, moons and meteor showers go, and the box round the one picked.
 const NIGHTS: usize = 7;
@@ -134,7 +179,18 @@ const CRATER_SHADE: u8 = 8;
 enum Face {
     Orrery,
     Moon,
+    Venus,
+    Jupiter,
     Nights,
+}
+
+/// What goes round on the orrery.
+#[derive(Clone, Copy)]
+enum Body {
+    Venus,
+    World,
+    Moon,
+    Jupiter,
 }
 
 /// A crater or sea, in moon radii from the middle of the disc.
@@ -276,11 +332,22 @@ fn shower_nights(ctx: &GameContext) -> [bool; NIGHTS] {
     nights
 }
 
+/// Where a point round the sun goes on the orrery, seen at its slant (see
+/// `planets::Planet::at`).
+fn on_orrery((x, y): (f32, f32)) -> (f32, f32) {
+    (SUN_X + ORBIT_RX * x, SUN_Y + ORBIT_RY * y)
+}
+
+/// [`on_orrery`] for Jupiter, which goes further up and down
+/// ([`JUPITER_RY`]).
+fn jupiter_on_orrery((x, y): (f32, f32)) -> (f32, f32) {
+    (on_orrery((x, y)).0, SUN_Y + JUPITER_RY * y / JUPITER_ORBIT)
+}
+
 /// Where the world is on its orbit `year` of the way through the year:
 /// New Year at the front, spring to the right, summer at the back.
 fn orbit_point(year: f32) -> (f32, f32) {
-    let a = 2.0 * PI * year;
-    (SUN_X + ORBIT_RX * a.sin(), SUN_Y + ORBIT_RY * a.cos())
+    on_orrery(orbit_at(year, 1.0))
 }
 
 fn pt(x: f32, y: f32) -> Point {
@@ -302,6 +369,22 @@ fn body(r: &mut Renderer, cx: f32, cy: f32, radius: f32) {
             }
             let lit = x as f32 * sx + y as f32 * sy > 0.0;
             r.draw_pixel(Point::new(c.x + x, c.y + y), lit || d2 > inner);
+        }
+    }
+}
+
+/// Jupiter on the orrery: lit like the rest, with its stripes dark on the
+/// sunny side and light on the night side.
+fn jupiter_body(r: &mut Renderer, cx: f32, cy: f32) {
+    body(r, cx, cy, JUPITER_R);
+    let c = pt(cx, cy);
+    let (sx, sy) = (SUN_X - cx, SUN_Y - cy);
+    for y in JUPITER_STRIPES {
+        // Within the rim.
+        let half = ((JUPITER_R - 0.5) * (JUPITER_R - 0.5) - (y * y) as f32).sqrt() as i32;
+        for x in -half..=half {
+            let sunny = x as f32 * sx + y as f32 * sy > 0.0;
+            r.draw_pixel(Point::new(c.x + x, c.y + y), !sunny);
         }
     }
 }
@@ -352,6 +435,65 @@ fn draw_moon(r: &mut Renderer, cx: i32, cy: i32, radius: i32, age: f32, craters:
     }
 }
 
+/// Jupiter up close `hours` into calendar day `day`, with its belts and
+/// its spot, clearing what's behind it.
+fn draw_jupiter(r: &mut Renderer, c: Point, day: u32, hours: f32) {
+    let radius = JUPITER_CLOSE_R as f32;
+    let edge = (1.0 + 0.5 / radius) * (1.0 + 0.5 / radius);
+    let rim = (1.0 - 0.7 / radius) * (1.0 - 0.7 / radius);
+    let turned = ((day % SPOT_REPEAT_DAYS) as f32 * 24.0 + hours) / SPOT_HOURS;
+    // Coming in on the left and going out on the right, then round the back.
+    let (spot, toward_us) = ((2.0 * PI * turned).sin(), (2.0 * PI * turned).cos());
+    for y in -JUPITER_CLOSE_R..=JUPITER_CLOSE_R {
+        for x in -JUPITER_CLOSE_R..=JUPITER_CLOSE_R {
+            let (u, v) = (x as f32 / radius, y as f32 / radius);
+            if u * u + v * v > edge {
+                continue;
+            }
+            let (px, py) = (c.x + x, c.y + y);
+            if u * u + v * v > rim {
+                r.draw_pixel(Point::new(px, py), true);
+                continue;
+            }
+            let mut level = BELTS.iter().find(|b| (b.0..b.1).contains(&v)).map_or(16, |b| b.2);
+            if toward_us > 0.0 {
+                // Foreshortened toward the rim.
+                let (su, sv) = ((u - spot) / (SPOT_SIZE.0 * toward_us.max(0.3)), (v - SPOT_V) / SPOT_SIZE.1);
+                let d2 = su * su + sv * sv;
+                if d2 < 1.0 {
+                    level = 16;
+                } else if d2 < 2.6 {
+                    level = 0;
+                }
+            }
+            r.draw_pixel(Point::new(px, py), dither::lit(px, py, level));
+        }
+    }
+}
+
+/// Jupiter's moons `hours` into calendar day `day`: where each is from its
+/// middle, and whether it's this side of it.
+fn jupiter_moons(day: u32, hours: f32) -> [(i32, i32, bool); 4] {
+    JUPITER_MOONS.map(|(period, out)| {
+        let into = (day as u64 * 100 % period as u64) as f32 + hours * 100.0 / 24.0;
+        let a = 2.0 * PI * into / period as f32;
+        let (x, toward_us) = (out * a.sin(), a.cos());
+        ((x + 64.5) as i32 - 64, (toward_us * out * MOONS_SLANT + 64.5) as i32 - 64, toward_us > 0.0)
+    })
+}
+
+/// Whether a star at (`x`, `y`) would be well clear of a close-up of
+/// `radius`.
+fn clear_of_disc(x: i32, y: i32, radius: i32) -> bool {
+    let reach = radius + 3;
+    (x - MOON_X) * (x - MOON_X) + (y - MOON_Y) * (y - MOON_Y) > reach * reach
+}
+
+/// Whether a star at (`x`, `y`) would be clear of the `name` in the corner.
+fn clear_of_name(name: &str, x: i32, y: i32) -> bool {
+    x > small_text_width(name) + 1 || y < NAME_Y - 2
+}
+
 /// A round dot of `radius`.
 fn disc(r: &mut Renderer, c: Point, radius: i32) {
     let reach = (radius as f32 + 0.5) * (radius as f32 + 0.5);
@@ -364,14 +506,23 @@ fn disc(r: &mut Renderer, c: Point, radius: i32) {
     }
 }
 
-/// A ring on the orbit, 5x5, clearing the orbit's dots under it.
-fn ring(r: &mut Renderer, c: Point) {
-    for y in -2..=2i32 {
-        for x in -2..=2i32 {
-            let on = x.abs().max(y.abs()) == 2 && x.abs() + y.abs() < 4;
-            r.draw_pixel(Point::new(c.x + x, c.y + y), on);
+/// A ring on the orbit at (`x`, `y`), 4x4, clearing the orbit's dots under
+/// it.
+fn ring(r: &mut Renderer, (x, y): (f32, f32)) {
+    let edge = |i: i32| i == 0 || i == 3;
+    let corner = pt(x - 1.5, y - 1.5);
+    for v in 0..4 {
+        for u in 0..4 {
+            r.draw_pixel(corner + Point::new(u, v), edge(u) != edge(v));
         }
     }
+}
+
+/// Black behind `width` x `height` of text at `pos`, and a pixel above and
+/// left of it (letters have their own gap on the right), so it reads over
+/// whatever's under it.
+fn clear_behind(r: &mut Renderer, pos: Point, width: i32, height: i32) {
+    r.fill_rect_off(pos - Point::new(1, 1), Size::new(width as u32 + 1, height as u32 + 1));
 }
 
 /// When in the year `h` falls, in days from New Year: from the start of
@@ -421,7 +572,8 @@ impl StarMapScene {
     }
 
     /// Which day it is (Today, +3d, -2d), at the top left.
-    fn draw_header(&self, r: &mut Renderer) {
+    /// The day we're looking at, counted from today.
+    fn when(&self) -> String<12> {
         let mut when: String<12> = String::new();
         if self.offset == 0 {
             let _ = when.push_str(t!("Today"));
@@ -430,13 +582,27 @@ impl StarMapScene {
             let _ = write!(n, "{:+}", self.offset);
             substitute(&mut when, t!("{n}d"), &[("n", n.as_str())]);
         }
-        r.draw_text(when.as_str(), Point::new(0, 0));
+        when
+    }
+
+    fn draw_header(&self, r: &mut Renderer) {
+        r.draw_text(self.when().as_str(), Point::new(0, 0));
     }
 
     fn draw_orrery(&self, ctx: &GameContext, r: &mut Renderer) {
         let day = self.day(ctx);
         let hours = Self::hours(ctx);
         let year = |d: u32| (day_of_year(d, ctx.season_offset) as f32 + hours / 24.0) / YEAR_DAYS;
+
+        // The other planets' orbits, thinly dotted.
+        for i in 0..VENUS_ORBIT_DOTS {
+            let (x, y) = on_orrery(orbit_at(i as f32 / VENUS_ORBIT_DOTS as f32, VENUS_ORBIT));
+            r.draw_pixel(pt(x, y), true);
+        }
+        for i in 0..JUPITER_ORBIT_DOTS {
+            let (x, y) = jupiter_on_orrery(orbit_at(i as f32 / JUPITER_ORBIT_DOTS as f32, JUPITER_ORBIT));
+            r.draw_pixel(pt(x, y), true);
+        }
 
         // The orbit, dotted, with a tick across it where each season starts.
         for i in 0..120 {
@@ -457,14 +623,12 @@ impl StarMapScene {
         // A ring in the middle of each holiday...
         for h in Holiday::ALL {
             if let Some((from, until)) = holiday_span(h, day, ctx.season_offset) {
-                let (x, y) = orbit_point((from + until) as f32 / 2.0 / YEAR_DAYS);
-                ring(r, pt(x, y));
+                ring(r, orbit_point((from + until) as f32 / 2.0 / YEAR_DAYS));
             }
         }
         // ...and on each eclipse in the year ahead.
         for d in eclipses_from(day, ctx.season_offset) {
-            let (x, y) = orbit_point((day_of_year(d, ctx.season_offset) as f32 + 0.5) / YEAR_DAYS);
-            ring(r, pt(x, y));
+            ring(r, orbit_point((day_of_year(d, ctx.season_offset) as f32 + 0.5) / YEAR_DAYS));
         }
 
         // The sun, its rays turning slowly.
@@ -492,19 +656,31 @@ impl StarMapScene {
             let b = i as f32 * PI / 10.0;
             r.draw_pixel(pt(wx + MOON_ORBIT_RX * b.cos(), wy + MOON_ORBIT_RY * b.sin()), true);
         }
-        // Whichever is nearer us goes in front.
-        if a.sin() > 0.0 {
-            body(r, wx, wy, WORLD_R);
-            body(r, mx, my, SMALL_MOON_R);
-        } else {
-            body(r, mx, my, SMALL_MOON_R);
-            body(r, wx, wy, WORLD_R);
+        // Whatever is nearer us goes in front.
+        let planets = planets::at(day + ctx.season_offset as u32, hours);
+        let mut bodies = [
+            (Body::Venus, on_orrery(planets.venus.at)),
+            (Body::World, (wx, wy)),
+            (Body::Moon, (mx, my)),
+            (Body::Jupiter, jupiter_on_orrery(planets.jupiter.at)),
+        ];
+        bodies.sort_unstable_by(|a, b| a.1 .1.partial_cmp(&b.1 .1).unwrap_or(core::cmp::Ordering::Equal));
+        for (which, (x, y)) in bodies {
+            match which {
+                Body::Venus => body(r, x, y, VENUS_R),
+                Body::World => body(r, x, y, WORLD_R),
+                Body::Moon => body(r, x, y, SMALL_MOON_R),
+                Body::Jupiter => jupiter_body(r, x, y),
+            }
         }
 
+        // Jupiter goes behind the words round the edge.
+        clear_behind(r, Point::new(0, 0), text_width(self.when().as_str()), 10);
         self.draw_header(r);
         let mini = Point::new(128 - MOON_MINI.width as i32, 1);
         r.draw_sprite(&MOON_MINI, mini, SpriteOpts { frame: moon_phase_for_day(day) as usize, ..Default::default() });
         let season = Season::for_day(day, ctx.season_offset).label();
+        clear_behind(r, Point::new(0, 58), small_text_width(season), 6);
         r.draw_text_small(season, Point::new(0, 58));
         if let Some(h) = holiday_on(day, ctx.season_offset) {
             let name = match eclipse_on(day, ctx.season_offset) {
@@ -512,23 +688,22 @@ impl StarMapScene {
                 Some(Eclipse::Partial { .. }) if h == Holiday::Eclipse => t!("Partial eclipse"),
                 _ => h.label(),
             };
+            let width = small_text_width(name);
+            clear_behind(r, Point::new(128 - width, 58), width, 6);
             r.draw_text_small_right(name, 128, 58);
         }
     }
 
-    fn draw_moon_face(&self, ctx: &GameContext, r: &mut Renderer) {
-        // The sky above the treehouse telescope as the cat sees it, star for
-        // star and twinkle for twinkle, stretched down the eyepiece, with
-        // fainter stars between that only the lens picks out. None cross the moon.
+    /// The sky above the treehouse telescope as the cat sees it, star for
+    /// star and twinkle for twinkle, stretched down the eyepiece, with
+    /// fainter stars between that only the lens picks out: all those that
+    /// `clear` lets through.
+    fn draw_field(&self, ctx: &GameContext, r: &mut Renderer, clear: &impl Fn(i32, i32) -> bool) {
         let left = star_window_left(ctx.day_number, telescope_camera_x());
         let phase = twinkle_phase_at(self.t);
         let seed = star_seed(ctx.pet_seed);
         let stars = generate_stars(seed);
-        let clear_of_moon = |x: i32, y: i32| {
-            let reach = MOON_R + 3;
-            (x - MOON_X) * (x - MOON_X) + (y - MOON_Y) * (y - MOON_Y) > reach * reach
-        };
-        draw_screen_stars(r, &stars, left, phase, &clear_of_moon);
+        draw_screen_stars(r, &stars, left, phase, clear);
         let mut state = (seed ^ FAINT_SEED).max(1);
         for _ in 0..FAINT_STARS {
             let x = ((xorshift32(&mut state) % STAR_FIELD_WIDTH as u32) as i32 - left).rem_euclid(STAR_FIELD_WIDTH);
@@ -537,11 +712,50 @@ impl StarMapScene {
                 let (sx, sy) = star_on_screen(s, left);
                 (sx - x).abs() <= FAINT_GAP && (sy - y).abs() <= FAINT_GAP
             });
-            if x < 128 && !crowded && clear_of_moon(x, y) {
+            if x < 128 && !crowded && clear(x, y) {
                 r.draw_pixel(Point::new(x, y), true);
             }
         }
+    }
+
+    fn draw_moon_face(&self, ctx: &GameContext, r: &mut Renderer) {
+        let name = t!("Moon");
+        self.draw_field(ctx, r, &|x, y| clear_of_name(name, x, y) && clear_of_disc(x, y, MOON_R));
         draw_moon(r, MOON_X, MOON_Y, MOON_R, moon_age(ctx.day_number, Self::hours(ctx)), &self.craters);
+        r.draw_text_small(name, Point::new(0, NAME_Y));
+    }
+
+    fn draw_venus_face(&self, ctx: &GameContext, r: &mut Renderer) {
+        let name = t!("Venus");
+        let venus = planets::at(ctx.day_number + ctx.season_offset as u32, Self::hours(ctx)).venus;
+        let radius = (VENUS_FAR_R / venus.distance) as i32;
+        self.draw_field(ctx, r, &|x, y| clear_of_name(name, x, y) && clear_of_disc(x, y, radius));
+        draw_moon(r, MOON_X, MOON_Y, radius, venus.phase(), &[]);
+        r.draw_text_small(name, Point::new(0, NAME_Y));
+    }
+
+    fn draw_jupiter_face(&self, ctx: &GameContext, r: &mut Renderer) {
+        let name = t!("Jupiter");
+        let (day, hours) = (ctx.day_number + ctx.season_offset as u32, Self::hours(ctx));
+        let moons = jupiter_moons(day, hours);
+        self.draw_field(ctx, r, &|x, y| {
+            clear_of_name(name, x, y)
+                && clear_of_disc(x, y, JUPITER_CLOSE_R)
+                && moons.iter().all(|m| (MOON_X + m.0 - x).abs() > 4 || (MOON_Y + m.1 - y).abs() > 4)
+        });
+        // Each moon is a square dot, dark against Jupiter's face.
+        let dots = |r: &mut Renderer, near: bool| {
+            for &(x, y, _) in moons.iter().filter(|m| m.2 == near) {
+                let over = near && x * x + y * y < JUPITER_CLOSE_R * JUPITER_CLOSE_R;
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    r.draw_pixel(Point::new(MOON_X + x + dx, MOON_Y + y + dy), !over);
+                }
+            }
+        };
+        dots(r, false);
+        draw_jupiter(r, Point::new(MOON_X, MOON_Y), day, hours);
+        dots(r, true);
+        r.draw_text_small(name, Point::new(0, NAME_Y));
     }
 
     fn draw_nights(&self, ctx: &GameContext, r: &mut Renderer) {
@@ -615,7 +829,9 @@ impl Scene for StarMapScene {
         if buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::Menu2) {
             self.face = match self.face {
                 Face::Orrery => Face::Moon,
-                Face::Moon => Face::Nights,
+                Face::Moon => Face::Venus,
+                Face::Venus => Face::Jupiter,
+                Face::Jupiter => Face::Nights,
                 Face::Nights => Face::Orrery,
             };
             if self.face == Face::Nights {
@@ -648,7 +864,7 @@ impl Scene for StarMapScene {
                 let offset = day as i32 - today + step;
                 self.offset = offset.clamp((-today).max(-SCRUB_DAYS), SCRUB_DAYS);
             }
-            Face::Moon => {}
+            Face::Moon | Face::Venus | Face::Jupiter => {}
             Face::Nights => {
                 let step =
                     buttons.was_just_pressed(Button::Right) as i32 - buttons.was_just_pressed(Button::Left) as i32;
@@ -662,6 +878,8 @@ impl Scene for StarMapScene {
         match self.face {
             Face::Orrery => self.draw_orrery(ctx, renderer),
             Face::Moon => self.draw_moon_face(ctx, renderer),
+            Face::Venus => self.draw_venus_face(ctx, renderer),
+            Face::Jupiter => self.draw_jupiter_face(ctx, renderer),
             Face::Nights => self.draw_nights(ctx, renderer),
         }
     }

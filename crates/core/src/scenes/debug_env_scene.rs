@@ -4,6 +4,7 @@ use crate::{
     context::GameContext,
     holidays::{Holiday, HolidayOverride},
     input::Buttons,
+    planets::{alignment, Lineup},
     render::Renderer,
     scene::{Scene, SceneId},
     time_system::{moon_phase_for_day, Season, Weather, MOON_PHASES},
@@ -27,6 +28,39 @@ const STATION_IDX: usize = 7;
 const HOLIDAY_IDX: usize = 8;
 const SNOW_IDX: usize = 9;
 const TELESCOPE_IDX: usize = 10;
+const PLANETS_IDX: usize = 11;
+
+/// The Planets row: jump ahead to the next time they line up.
+const PLANETS: &[&str] = &["Stay", "Meeting", "Meet+moon", "Row", "Row+moon"];
+/// How far ahead to look for one, in days.
+const PLANETS_AHEAD: u32 = 365 * 30;
+
+/// Jump to the next day the planets line up as row `index` says, at an
+/// hour they show.
+fn jump_to_alignment(ctx: &mut GameContext, index: usize) {
+    let (lineup, moon) = match index {
+        1 => (Lineup::Meeting, false),
+        2 => (Lineup::Meeting, true),
+        3 => (Lineup::Row, false),
+        4 => (Lineup::Row, true),
+        _ => return,
+    };
+    let found = (ctx.day_number + 1..ctx.day_number + PLANETS_AHEAD).find_map(|day| {
+        let a = alignment(day + ctx.season_offset as u32, day)?;
+        (a.lineup == lineup && (a.moon || !moon)).then_some((day, a))
+    });
+    if let Some((day, a)) = found {
+        ctx.day_number = day;
+        ctx.moon_phase = moon_phase_for_day(day);
+        ctx.sync_season();
+        ctx.time_hours = match a.lineup {
+            Lineup::Meeting if a.evening => 19,
+            Lineup::Meeting => 5,
+            Lineup::Row => 23,
+        };
+        ctx.time_minutes = 0;
+    }
+}
 
 /// The Snow row: how deep it looks outside, the real depth or a fixed one.
 const SNOWS: &[&str] = &["Auto", "0%", "25%", "50%", "100%"];
@@ -140,6 +174,7 @@ impl DebugEnvScene {
             SettingItem::choice("Holiday", holiday_to_index(ctx.holiday_override), HOLIDAYS),
             SettingItem::choice("Snow", snow_to_index(ctx.snow_override), SNOWS),
             SettingItem::choice("Telescope", ctx.telescope as usize, NO_YES),
+            SettingItem::choice("Planets", 0, PLANETS),
         ];
         self.settings.open(&items);
     }
@@ -206,6 +241,9 @@ impl DebugEnvScene {
                     }
                 }
             }
+        }
+        if let Some(SettingValue::Choice { index, .. }) = self.settings.value(PLANETS_IDX) {
+            jump_to_alignment(ctx, *index);
         }
         ctx.weather_timer = 60.0;
     }

@@ -7,10 +7,11 @@ use micromath::F32Ext;
 use crate::{
     assets::{
         minigame_character::SMALL_BIRD1,
-        nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, CLOUD7, CLOUD8, CLOUD9, CLOUD10, FLYING_BIRD_SMALL, HOT_AIR_BALLOON, MOON, PLANE_TINY, SUN, SUN_HOT},
+        nature::{CLOUD1, CLOUD2, CLOUD3, CLOUD4, CLOUD5, CLOUD7, CLOUD8, CLOUD9, CLOUD10, FLYING_BIRD_SMALL, HOT_AIR_BALLOON, MOON, PLANET_LARGE, PLANET_SMALL, PLANET_TINY, PLANE_TINY, SUN, SUN_HOT},
     },
     board::{DISPLAY_H, DISPLAY_W},
     context::GameContext,
+    planets::{Lineup, Planet, Planets},
     rand::{child_seed, rand_bool, rand_range_f32, rand_range_u32, xorshift32},
     render::{Renderer, Sprite, SpriteOpts},
     time_system::{day_of_year, Eclipse, Season, Weather, FALL_END, SPRING_START},
@@ -59,6 +60,34 @@ const TOTALITY_PX: f32 = MOON_RADIUS - SUN_CORE_RADIUS;
 const CORONA_RAY_FROM: f32 = 11.0;
 const CORONA_RAY_SHORT: f32 = 13.0;
 const CORONA_RAY_LONG: f32 = 14.0;
+
+/// The planets go over on the sun's path, this far below it. That keeps
+/// them clear of each other and of the moon, which is drawn far bigger than
+/// it is and would hide them whenever it went by.
+const VENUS_DROP: f32 = 14.0;
+const JUPITER_DROP: f32 = 21.0;
+/// When each planet is bright enough to see, and how many hours it takes to
+/// come out and fade: Venus before the stars are out and after they're gone.
+const VENUS_OUT: (f32, f32) = (18.0, 8.0);
+const VENUS_FADE: f32 = 1.0;
+const JUPITER_OUT: (f32, f32) = (19.0, 7.0);
+const JUPITER_FADE: f32 = 0.5;
+/// How near the sun a planet is lost in its glare, and how far from it it's
+/// at its brightest (shares of a turn).
+const GLARE: f32 = 6.0 / 360.0;
+const CLEAR_OF_GLARE: f32 = 15.0 / 360.0;
+/// Each is drawn large when it's nearer than the first of these and tiny
+/// when it's further than the second, the sun being 1 off: Venus large only
+/// as it comes between us and the sun, Jupiter whenever it's on our side of
+/// the sun.
+const VENUS_NEAR_FAR: (f32, f32) = (0.65, 1.2);
+const JUPITER_NEAR_FAR: (f32, f32) = (1.7, 2.1);
+/// Less lit than this, a planet is only a ring; more than this, it's full.
+const CRESCENT: f32 = 0.25;
+const NEARLY_FULL: f32 = 0.92;
+/// Further round from the sun than this (a share of a turn), so over on the
+/// night side, it's full too.
+const NIGHT_SIDE: f32 = 0.25;
 
 const STAR_SEED: u32 = 42;
 pub(crate) const STAR_COUNT: usize = 50;
@@ -1300,6 +1329,11 @@ impl SkyRenderer {
         if ctx.meteor_shower_timer > 0.0 {
             rate *= METEOR_SHOWER_MULT;
         }
+        // The moon joining the planets brings a shower of its own, as good
+        // as summer's whatever the season.
+        if ctx.moon_alignment_happening() {
+            rate = rate.max(METEOR_BASE_RATE * METEOR_SHOWER_MULT);
+        }
         rate
     }
 
@@ -1552,9 +1586,10 @@ impl SkyRenderer {
     }
 
     /// Drawn strictly farthest first, by how far away things really are:
-    /// stars, sun, moon, shooting stars, then far off in the air (balloon,
-    /// plane, little birds, fireworks), clouds, lightning, near birds, and
-    /// rain or snow. Put anything new where it belongs in that order.
+    /// stars, Jupiter, sun, moon, shooting stars, then far off in the air
+    /// (balloon, plane, little birds, fireworks), clouds, lightning, near
+    /// birds, and rain or snow. Venus is behind the sun or in front of it,
+    /// whichever it is. Put anything new where it belongs in that order.
     pub fn draw(&self, renderer: &mut Renderer, ctx: &GameContext, camera_x: i32) {
         let hours_f = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
         let time_cat = TimeCategory::from_hour(ctx.time_hours);
@@ -1565,8 +1600,19 @@ impl SkyRenderer {
         if time_cat.show_stars() || totality {
             self.draw_stars(renderer, ctx, bg_offset);
         }
+        let planets = ctx.planets();
+        if let Some(Planets { venus, jupiter }) = &planets {
+            let size = if totality { planet_size(1.0, jupiter, JUPITER_NEAR_FAR) } else { jupiter_size(hours_f, jupiter) };
+            draw_planet(renderer, planet_middle(hours_f, jupiter.age, JUPITER_DROP), bg_offset, jupiter, size);
+            if venus.distance >= 1.0 {
+                draw_venus(renderer, hours_f, venus, totality, bg_offset);
+            }
+        }
         // The moon goes in front of the sun, so it can eclipse it.
         self.draw_sun(renderer, hours_f, bg_offset, ctx.temperature);
+        if let Some(venus) = planets.map(|p| p.venus).filter(|v| v.distance < 1.0) {
+            draw_venus(renderer, hours_f, &venus, totality, bg_offset);
+        }
         let (moon_age, drop) = (ctx.moon_age(), moon_drop(ctx.moon_phase, ctx.eclipse()));
         self.draw_moon(renderer, ctx.moon_phase, moon_age, drop, hours_f, bg_offset);
         if totality {
@@ -1819,6 +1865,107 @@ fn moon_pos(hours_f: f32, moon_age: f32, drop: f32) -> (f32, f32) {
     let t = moon_arc(hours_f, moon_age);
     let y = MOON_Y_HORIZON - (MOON_Y_HORIZON - MOON_Y_PEAK) * 4.0 * t * (1.0 - t) + drop;
     (MOON_X_START + t * (MOON_X_END - MOON_X_START), y)
+}
+
+/// The x of the moon's middle, as `moon_pos` has it.
+pub(crate) fn moon_middle_x(hours_f: f32, moon_age: f32) -> f32 {
+    moon_pos(hours_f, moon_age, 0.0).0 + MOON_HALF
+}
+
+// -- Planets -----------------------------------------------------------------
+
+/// Hours since a planet `age` of a day behind the sun last rose. It's up as
+/// long as the sun is.
+fn since_planet_rise(hours_f: f32, age: f32) -> f32 {
+    (hours_f - SUN_RISE - age * 24.0 + 48.0) % 24.0
+}
+
+/// Where the middle of a planet `age` of a day behind the sun is at
+/// `hours_f` (in the sky's background coordinates), `drop` below the sun's
+/// path. Past its setting it carries on down, off to the right.
+fn planet_middle(hours_f: f32, age: f32, drop: f32) -> (f32, f32) {
+    let (x, y) = sun_pos(SUN_RISE + since_planet_rise(hours_f, age));
+    (x + SUN_HALF, y + SUN_HALF + drop)
+}
+
+/// The x of a planet's middle.
+pub(crate) fn planet_x(hours_f: f32, age: f32) -> f32 {
+    planet_middle(hours_f, age, 0.0).0
+}
+
+/// How much of itself a planet shows at `hours_f`, 0 to 1, if it comes out
+/// and goes in at `out`, taking `fade` hours over each: less near the sun.
+fn planet_glow(hours_f: f32, planet: &Planet, out: (f32, f32), fade: f32) -> f32 {
+    let night = (out.1 - out.0 + 24.0) % 24.0;
+    let into = (hours_f - out.0 + 24.0) % 24.0;
+    let dark = into.min(night - into) / fade;
+    let clear = (planet.from_sun() - GLARE) / (CLEAR_OF_GLARE - GLARE);
+    dark.min(clear).clamp(0.0, 1.0)
+}
+
+fn venus_size(hours_f: f32, venus: &Planet) -> u8 {
+    planet_size(planet_glow(hours_f, venus, VENUS_OUT, VENUS_FADE), venus, VENUS_NEAR_FAR)
+}
+
+fn jupiter_size(hours_f: f32, jupiter: &Planet) -> u8 {
+    planet_size(planet_glow(hours_f, jupiter, JUPITER_OUT, JUPITER_FADE), jupiter, JUPITER_NEAR_FAR)
+}
+
+/// How big a planet is when it shows `glow` of itself (see `draw_planet`),
+/// looking large nearer than `near` and tiny further than `far`.
+fn planet_size(glow: f32, planet: &Planet, (near, far): (f32, f32)) -> u8 {
+    let brightest = match planet.distance {
+        d if d < near => 5.0,
+        d if d <= far => 4.0,
+        _ => 3.0,
+    };
+    (glow * brightest).ceil() as u8
+}
+
+fn draw_venus(renderer: &mut Renderer, hours_f: f32, venus: &Planet, totality: bool, camera_offset: i32) {
+    let size = if totality { planet_size(1.0, venus, VENUS_NEAR_FAR) } else { venus_size(hours_f, venus) };
+    draw_planet(renderer, planet_middle(hours_f, venus.age, VENUS_DROP), camera_offset, venus, size);
+}
+
+/// A planet: a steady light, which is how to tell it from a star. It grows
+/// from nothing (0) through a dot and a plus to a tiny disc (3), a small one
+/// and a large one (5), lit on the side the sun is.
+fn draw_planet(renderer: &mut Renderer, middle: (f32, f32), camera_offset: i32, planet: &Planet, size: u8) {
+    let (x, y) = (middle.0.floor() as i32 - camera_offset, middle.1.floor() as i32);
+    if size >= 3 {
+        let sprite = [&PLANET_TINY, &PLANET_SMALL, &PLANET_LARGE][size as usize - 3];
+        let frame = match planet.lit() {
+            lit if lit > NEARLY_FULL || planet.from_sun() > NIGHT_SIDE => 2,
+            lit if lit < CRESCENT => 0,
+            _ => 1,
+        };
+        let opts = SpriteOpts { frame, mirror_h: !planet.evening(), ..Default::default() };
+        let middle = (sprite.width as i32 - 1) / 2;
+        renderer.draw_sprite(sprite, Point::new(x - middle, y - middle), opts);
+        return;
+    }
+    for (dx, dy) in [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)].into_iter().take([0, 1, 5][size as usize]) {
+        renderer.draw_pixel(Point::new(x + dx, y + dy), true);
+    }
+}
+
+/// Where the lined-up planets are, if they're lined up today and out right
+/// now: how far along their way across the sky, 0 to 1 (Jupiter's, with
+/// Venus by it or hidden).
+pub(crate) fn aligned_planets_out(ctx: &GameContext) -> Option<f32> {
+    let hours_f = ctx.time_hours as f32 + ctx.time_minutes as f32 / 60.0;
+    // None are out by day, which saves working them out.
+    if (VENUS_OUT.1..VENUS_OUT.0).contains(&hours_f) {
+        return None;
+    }
+    let alignment = ctx.alignment()?;
+    let Planets { venus, jupiter } = ctx.planets()?;
+    let up = |p: &Planet| since_planet_rise(hours_f, p.age) / (SUN_SET - SUN_RISE);
+    let out = match alignment.lineup {
+        Lineup::Meeting => venus_size(hours_f, &venus) > 0 && up(&venus) <= 1.0,
+        Lineup::Row => jupiter_size(hours_f, &jupiter) > 0,
+    };
+    Some(up(&jupiter)).filter(|&along| out && along <= 1.0)
 }
 
 /// How far below its usual path the moon goes while it shows `moon_phase`,

@@ -259,6 +259,7 @@ fn host_env(holidays: Option<Holidays>, year: u16) -> HostEnv {
         plants_hash: 7,
         holidays,
         year,
+        day_of_year: Some(364),
     }
 }
 
@@ -277,8 +278,12 @@ fn an_older_hosts_venv_means_no_holidays() {
     let frame = encode_venv(&host_env(Some(Holidays::only(Holiday::WitchMoon)), 9));
     // Older firmware sent only the first 14 bytes.
     let old = decode_venv(&frame[..14]).expect("still reads");
-    assert_eq!(old.holidays, None);
+    assert_eq!((old.holidays, old.day_of_year), (None, None));
     assert_eq!(old.hour, 23);
+    // Then the holidays and year, but not the day of the year.
+    let old = decode_venv(&frame[..17]).expect("still reads");
+    assert_eq!((old.holidays, old.year), (Some(Holidays::only(Holiday::WitchMoon)), 9));
+    assert_eq!(old.day_of_year, None);
 }
 
 #[test]
@@ -304,6 +309,8 @@ fn a_guest_shows_the_hosts_holidays() {
     host_env(Some(set), 5).show(&mut ctx);
     assert_eq!(ctx.holidays(), set);
     assert_eq!(ctx.holiday_year(), 5);
+    // And the planets where the host has them.
+    assert_eq!(ctx.calendar_day(), Some(5 * 365 + 364));
 
     // An older host: none.
     host_env(None, 0).show(&mut ctx);

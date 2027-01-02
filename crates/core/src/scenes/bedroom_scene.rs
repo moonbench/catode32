@@ -100,9 +100,9 @@ const BALL_SPARKLE_FRAME_SECS: f32 = 0.15;
 /// Between sparkles it rests on its first frame for this long.
 const BALL_REST_SECS: (f32, f32) = (6.0, 20.0);
 
-/// On an eclipse day, seconds between bursts of sparkles around the
-/// crystal ball.
-const ECLIPSE_SPARKLE_SECS: (f32, f32) = (2.0, 4.0);
+/// On an eclipse day, or with the planets lined up, seconds between bursts
+/// of sparkles around the crystal ball.
+const AURA_SECS: (f32, f32) = (2.0, 4.0);
 
 /// The crystal ball resting on its first frame, now and then playing
 /// through the others (a sparkle) and resting again.
@@ -135,7 +135,8 @@ impl BallSparkle {
 
 pub struct Bedroom {
     ball: BallSparkle,
-    /// Sparkles around the crystal ball on an eclipse day.
+    /// Sparkles around the crystal ball on an eclipse day, or with the
+    /// planets lined up.
     aura: BurstEffect,
     /// Seconds until the next burst of them.
     aura_in: f32,
@@ -193,11 +194,11 @@ impl Room for Bedroom {
     fn tick(&mut self, ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
         self.ball.update(dt);
         self.aura.update(dt);
-        if shown_crystal_ball(ctx) && ctx.holidays().has(Holiday::Eclipse) {
+        if shown_crystal_ball(ctx) && (ctx.holidays().has(Holiday::Eclipse) || ctx.alignment().is_some()) {
             self.aura_in -= dt;
             if self.aura_in <= 0.0 {
                 let rng = &mut self.ball.rng;
-                self.aura_in = rand_range_f32(rng, ECLIPSE_SPARKLE_SECS.0, ECLIPSE_SPARKLE_SECS.1);
+                self.aura_in = rand_range_f32(rng, AURA_SECS.0, AURA_SECS.1);
                 let n = rand_range_u32(rng, 3, 4) as usize;
                 // Around the ball and over it, not down into the dresser.
                 self.aura.trigger_with(rng, n, DEFAULT_STYLE, -14.0, 14.0, -16.0, 2.0, 0.3);

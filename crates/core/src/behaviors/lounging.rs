@@ -53,8 +53,8 @@ pub struct LoungingBehavior {
     rouse_duration: f32,
     pose_id: PoseId,
     lounge_pose: PoseId,
-    /// Heard something overhead, so it stays lying there to look up at it.
-    heard: bool,
+    /// Something's up there, so it stays lying there to look up at it.
+    looking_up: bool,
     glances: common::Glances,
 }
 
@@ -68,7 +68,7 @@ impl LoungingBehavior {
             rouse_duration: 3.0,
             pose_id: PoseId::KneadingSideNeutral,
             lounge_pose: PoseId::LayingSideNeutral,
-            heard: false,
+            looking_up: false,
             glances: common::Glances::default(),
         }
     }
@@ -117,7 +117,7 @@ impl Behavior for LoungingBehavior {
         self.lounge_pose = common::pick_pose(&mut ctx.rng, pool);
         self.lounge_pose = common::maybe_other_eyes(ctx, self.lounge_pose);
         self.pose_id = PoseId::KneadingSideNeutral;
-        self.heard = false;
+        self.looking_up = false;
         self.glances.stop();
     }
 
@@ -132,8 +132,8 @@ impl Behavior for LoungingBehavior {
             Phase::Lounging
                 if self.phase_timer >= self.lounge_duration && self.glances.settled() =>
             {
-                if looking_up::maybe_hear(ctx).is_some() {
-                    self.heard = true;
+                if looking_up::maybe_look_up(ctx).is_some() {
+                    self.looking_up = true;
                     return BehaviorState::Completed;
                 }
                 self.phase = Phase::Rousing;
@@ -152,7 +152,7 @@ impl Behavior for LoungingBehavior {
     }
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
-        if self.heard {
+        if self.looking_up {
             return Some(NextBehavior::LookingUp);
         }
         let mut rng = ctx.rng;

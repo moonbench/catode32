@@ -1,6 +1,6 @@
 //! A playdate is the invitee (the guest) visiting the inviter's (the
 //! host's) place: while it lasts the guest shows the host's time of day,
-//! weather, season, moon and sky, its weather station, telescope and
+//! weather, season, moon, planets and sky, its weather station, telescope and
 //! crystal ball (to look at, not to use), the plants in each of its rooms,
 //! and the fridge and stars its pet seed lays out.
 //!
@@ -104,6 +104,9 @@ pub struct HostEnv {
     /// The host's in-game year, for laying its decorations out the way it
     /// does (only the low 16 bits travel).
     pub year: u16,
+    /// The day of its year it is there, which with the year says where the
+    /// planets are (`None` if its firmware doesn't say: no planets then).
+    pub day_of_year: Option<u16>,
 }
 
 impl HostEnv {
@@ -128,6 +131,7 @@ impl HostEnv {
             plants_hash: plants_hash(ctx, room),
             holidays: Some(ctx.holidays()),
             year: ctx.holiday_year() as u16,
+            day_of_year: Some(crate::time_system::day_of_year(ctx.day_number, ctx.season_offset) as u16),
         }
     }
 
@@ -156,6 +160,7 @@ impl HostEnv {
             guest.host_litterbox_stage = self.litterbox_stage;
             guest.host_holidays = self.holidays;
             guest.host_year = self.year as u32;
+            guest.host_day_of_year = self.day_of_year;
             guest.host_moon_day = self.moon_day;
             guest.host_eclipse = self.eclipse;
         }
@@ -336,6 +341,9 @@ pub struct GuestWorld {
     pub host_holidays: Option<crate::holidays::Holidays>,
     /// The host's in-game year (low 16 bits).
     pub host_year: u32,
+    /// The day of the host's year (`None` until it says, or if its firmware
+    /// doesn't).
+    pub host_day_of_year: Option<u16>,
     /// Days into its moon phase the host is (`None` until it says, or if
     /// its firmware doesn't).
     pub host_moon_day: Option<u8>,
@@ -376,6 +384,7 @@ pub fn begin_guest(ctx: &mut GameContext) {
             plants: HostPlants::default(),
             host_holidays: None,
             host_year: 0,
+            host_day_of_year: None,
             host_moon_day: None,
             host_eclipse: None,
             ask_cooldown: 0.0,

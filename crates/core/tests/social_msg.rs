@@ -245,6 +245,7 @@ fn the_host_env_frame_still_reads_as_v0_23s() {
         plants_hash: 9,
         holidays: None,
         year: 0,
+        day_of_year: None,
     };
     // v0.23.0 read hour, minute, weather and season from the first four
     // body bytes, and ignored the rest.

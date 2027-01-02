@@ -423,7 +423,7 @@ impl Behavior for IdleBehavior {
             .or_else(|| crate::behaviors::bewitched::maybe_transform(ctx))
             .or_else(|| crate::behaviors::leaf_dive::maybe_dive(ctx))
             .or_else(|| crate::behaviors::critter_play::maybe_play_with_critter(ctx))
-            .or_else(|| crate::behaviors::looking_up::maybe_hear(ctx))
+            .or_else(|| crate::behaviors::looking_up::maybe_look_up(ctx))
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
@@ -449,8 +449,8 @@ pub fn idle_bonus(ctx: &mut GameContext, progress: f32) {
     if common::caught_in_weather(ctx) {
         bonus.add(StatId::Comfort, -5.0);
     }
-    // A meteor shower or an eclipse: the sky putting on a show.
-    if ctx.meteor_shower_happening() || ctx.eclipse_happening() {
+    // The sky putting on a show.
+    if ctx.sky_show_happening() {
         bonus.add(StatId::Serenity, 0.5);
         bonus.add(StatId::Fulfillment, 0.3);
         bonus.add(StatId::Comfort, 0.5);

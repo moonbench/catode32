@@ -219,7 +219,7 @@ pub fn maxed_context() -> GameContext {
         }
         ctx.spirit.faded_day = Some(u32::MAX / 86_400);
         use catode32_core::spirit::moments::{Kind, Moment, SLOTS};
-        let kinds = [Kind::Snow, Kind::NewPlace, Kind::FriendMet, Kind::Reunion, Kind::Nursed, Kind::Meteors, Kind::Eureka];
+        let kinds = [Kind::Snow, Kind::NewPlace, Kind::FriendMet, Kind::Reunion, Kind::Nursed, Kind::Meteors, Kind::Eureka, Kind::Alignment];
         let _ = ctx.spirit.moments.ring.push(Moment { kind: Kind::Adopted, day: 48_000, strength: 255 });
         ctx.spirit.moments.rolled = Some(u32::MAX - 1);
         for i in 1..SLOTS {

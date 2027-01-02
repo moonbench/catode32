@@ -17,7 +17,7 @@
 //!   fresh again, so there's always another to come.
 //! - **The rest** (a new place learned, a friend met, a long-awaited
 //!   reunion, being nursed through a bad illness, working something hard
-//!   out) can happen again and again; the same kind within four weeks is
+//!   out, a night the moon joins the planets) can happen again and again; the same kind within four weeks is
 //!   one moment.
 //!
 //! They surface only through behaviour, never as text: asleep, the cat
@@ -66,6 +66,8 @@ pub enum Kind {
     /// Worked something hard out (`spirit::mind`): a stretch problem, or a
     /// new best hash.
     Eureka = 8,
+    /// The night the moon joined the planets (`planets::Alignment`).
+    Alignment = 9,
 }
 
 impl Kind {
@@ -79,6 +81,7 @@ impl Kind {
             6 => Kind::Nursed,
             7 => Kind::Meteors,
             8 => Kind::Eureka,
+            9 => Kind::Alignment,
             _ => return None,
         })
     }
@@ -92,6 +95,7 @@ impl Kind {
             Kind::Reunion | Kind::Nursed => BubbleIcon::Heart,
             Kind::Meteors => BubbleIcon::Meteor,
             Kind::Eureka => BubbleIcon::Idea,
+            Kind::Alignment => BubbleIcon::Crescent,
         }
     }
 
@@ -105,6 +109,7 @@ impl Kind {
             Kind::Nursed => "nursed",
             Kind::Meteors => "meteors",
             Kind::Eureka => "eureka",
+            Kind::Alignment => "alignment",
         }
     }
 
@@ -298,8 +303,8 @@ pub fn advance(ctx: &mut GameContext) {
     mo.rolled = Some(today);
 }
 
-/// A seasonal moment today, once a day while it lasts.
-fn season(ctx: &mut GameContext, kind: Kind, strength: f32) {
+/// A moment the world brings today, once a day while it lasts.
+fn once_today(ctx: &mut GameContext, kind: Kind, strength: f32) {
     let today = ctx.day_number;
     let mo = &ctx.spirit.moments;
     if mo.find(kind).is_some_and(|i| mo.ring[i].day == today) {
@@ -312,10 +317,15 @@ fn season(ctx: &mut GameContext, kind: Kind, strength: f32) {
 /// `spirit::advance`.
 pub fn watch(ctx: &mut GameContext) {
     if ctx.weather == Weather::Snow {
-        season(ctx, Kind::Snow, 0.8);
+        once_today(ctx, Kind::Snow, 0.8);
     }
     if ctx.meteor_shower_happening() && crate::behaviors::common::is_outdoor(ctx.last_main_scene) {
-        season(ctx, Kind::Meteors, 0.85);
+        once_today(ctx, Kind::Meteors, 0.85);
+    }
+    // Seen through a window too, but best from outdoors.
+    if ctx.moon_alignment_happening() && crate::sky::meteor_weather_ok(ctx.weather) {
+        let outdoors = crate::behaviors::common::is_outdoor(ctx.last_main_scene);
+        once_today(ctx, Kind::Alignment, if outdoors { 0.9 } else { 0.6 });
     }
 
     let visiting = ctx.visit.is_some();

@@ -75,6 +75,7 @@ pub mod pet_names;
 pub mod pet_seed;
 pub mod plant_renderer;
 pub mod places;
+pub mod planets;
 pub mod plant_system;
 #[cfg(feature = "wifi")]
 pub mod radio;
