@@ -5,7 +5,7 @@ resolver = "2"
 
 # Every crate takes these from here, so a release bumps the version once.
 [workspace.package]
-version = "0.34.0"
+version = "0.35.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/moonbench/catode32"
