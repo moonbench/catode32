@@ -45,6 +45,11 @@ const ENEMY_BASE_SPEED: f32 = 15.0; // px per second on each axis
 const ENEMY_SPEED_PER_LEVEL: f32 = 1.0;
 const ENEMY_MAX_SPEED: f32 = 26.0;
 const MAX_ENEMIES: usize = 12;
+/// Least distance between two enemies' centers at spawn, on at least one
+/// axis. A plus is 5px wide, so none start touching.
+const SPAWN_GAP: i32 = 6;
+/// Positions tried per enemy before settling for the last one.
+const SPAWN_TRIES: usize = 20;
 
 /// Pending scanline seeds. Overflow falls back to a slower sweep.
 const FILL_STACK: usize = 256;
@@ -229,12 +234,19 @@ impl HerdingScene {
         self.facing = (0, -1);
         self.player_progress = 0.0;
 
-        // Spawn clear of the walls and away from the cat on the bottom wall.
+        // Spawn clear of the walls, each other, and the cat on the bottom wall.
         self.enemies.clear();
         let count = (self.level.max(1) as usize).min(MAX_ENEMIES);
         for _ in 0..count {
-            let x = 3 + (xorshift32(rng) % (GRID_W - 6) as u32) as i32; // 3..=GRID_W-4
-            let y = 3 + (xorshift32(rng) % (GRID_H - 18) as u32) as i32; // 3..=GRID_H-16
+            let (mut x, mut y) = (0, 0);
+            for _ in 0..SPAWN_TRIES {
+                x = 3 + (xorshift32(rng) % (GRID_W - 6) as u32) as i32; // 3..=GRID_W-4
+                y = 3 + (xorshift32(rng) % (GRID_H - 18) as u32) as i32; // 3..=GRID_H-16
+                let clear = |e: &Enemy| (e.x - x).abs() >= SPAWN_GAP || (e.y - y).abs() >= SPAWN_GAP;
+                if self.enemies.iter().all(clear) {
+                    break;
+                }
+            }
             let dx = if xorshift32(rng) & 1 == 0 { 1 } else { -1 };
             let dy = if xorshift32(rng) & 1 == 0 { 1 } else { -1 };
             let _ = self.enemies.push(Enemy { x, y, dx, dy });
