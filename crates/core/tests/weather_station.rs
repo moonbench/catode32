@@ -115,7 +115,7 @@ fn young_station_survives_any_weather() {
 fn buy_then_repair_at_the_store() {
     let _buttons = own_buttons();
     let mut ctx = from_kitchen();
-    ctx.coins = 200;
+    ctx.coins = 500;
     ctx.day_number = 10;
     ctx.store_section = Some(StoreSection::Weather);
     let mut manager = SceneManager::new(&mut ctx, SceneId::Store);
@@ -126,14 +126,14 @@ fn buy_then_repair_at_the_store() {
     press(&mut manager, &mut ctx, Button::A);
     assert!(ctx.weather_station.working());
     assert_eq!(ctx.weather_station.installed_day, 10);
-    assert_eq!(ctx.coins, 200 - STATION_COST as i32);
+    assert_eq!(ctx.coins, 500 - STATION_COST as i32);
 
     // Working: "Already owned!" and no charge.
     press(&mut manager, &mut ctx, Button::A);
     press(&mut manager, &mut ctx, Button::A);
     press(&mut manager, &mut ctx, Button::A);
     press(&mut manager, &mut ctx, Button::A);
-    assert_eq!(ctx.coins, 200 - STATION_COST as i32);
+    assert_eq!(ctx.coins, 500 - STATION_COST as i32);
 
     // Damaged: the same row repairs it at the repair price, and the wear
     // clock restarts.

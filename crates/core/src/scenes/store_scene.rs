@@ -19,13 +19,13 @@ use crate::{
 
 #[derive(Clone, Copy, Debug)]
 pub enum StoreAction {
-    BuyFood(FoodItem, u8),
-    BuyToy(ToyVariant, u8),
-    BuyPot(PotSize, u8),
-    BuySeeds(SeedKind, u8),
-    BuyTool(ToolKind, u8),
-    BuyFertilizer(u8),
-    BuyTrip(SceneId, u8),
+    BuyFood(FoodItem, u16),
+    BuyToy(ToyVariant, u16),
+    BuyPot(PotSize, u16),
+    BuySeeds(SeedKind, u16),
+    BuyTool(ToolKind, u16),
+    BuyFertilizer(u16),
+    BuyTrip(SceneId, u16),
     /// Buy an accessory, or repair it if it's too damaged to wear (resolved
     /// when picked, see `resolve_action`). Prices come from
     /// `AccessoryId::price`.
@@ -49,11 +49,11 @@ pub enum StationDeal {
 
 const FOOD_USES: u8 = 5;
 const SEEDS_PER_PACK: u8 = 3;
-const FERTILIZER_COST: u8 = 25;
-pub const STATION_COST: u8 = 80;
-pub const STATION_REPAIR_COST: u8 = 40;
-pub const TELESCOPE_COST: u8 = 90;
-pub const CRYSTAL_BALL_COST: u8 = 100;
+const FERTILIZER_COST: u16 = 75;
+pub const STATION_COST: u16 = 250;
+pub const STATION_REPAIR_COST: u16 = 125;
+pub const TELESCOPE_COST: u16 = 1000;
+pub const CRYSTAL_BALL_COST: u16 = 1200;
 
 const MENU_WIDTH: i32 = 60;
 
@@ -130,23 +130,23 @@ const WARDROBE: &[MenuItem<StoreAction>] = &[
 ];
 
 const POTS: &[MenuItem<StoreAction>] = &[
-    pot_item(t!("Small"),   PotSize::Small,   15),
-    pot_item(t!("Medium"),  PotSize::Medium,  25),
-    pot_item(t!("Large"),   PotSize::Large,   40),
-    pot_item(t!("Planter"), PotSize::Planter, 55),
+    pot_item(t!("Small"),   PotSize::Small,   45),
+    pot_item(t!("Medium"),  PotSize::Medium,  75),
+    pot_item(t!("Large"),   PotSize::Large,   120),
+    pot_item(t!("Planter"), PotSize::Planter, 165),
 ];
 
 const SEEDS: &[MenuItem<StoreAction>] = &[
-    seed_item(t!("Grass"),   SeedKind::CatGrass,  4),
-    seed_item(t!("Freesia"), SeedKind::Freesia,   10),
-    seed_item(t!("Sun"),     SeedKind::Sunflower, 12),
-    seed_item(t!("Rose"),    SeedKind::Rose,      15),
-    seed_item(t!("Fern"),    SeedKind::Fern,      12),
+    seed_item(t!("Grass"),   SeedKind::CatGrass,  12),
+    seed_item(t!("Freesia"), SeedKind::Freesia,   30),
+    seed_item(t!("Sun"),     SeedKind::Sunflower, 36),
+    seed_item(t!("Rose"),    SeedKind::Rose,      45),
+    seed_item(t!("Fern"),    SeedKind::Fern,      36),
 ];
 
 const TOOLS: &[MenuItem<StoreAction>] = &[
-    tool_item(t!("Spade"),  ToolKind::Spade,       40),
-    tool_item(t!("W. Can"), ToolKind::WateringCan, 50),
+    tool_item(t!("Spade"),  ToolKind::Spade,       120),
+    tool_item(t!("W. Can"), ToolKind::WateringCan, 150),
 ];
 
 const WEATHER: &[MenuItem<StoreAction>] = &[
@@ -250,15 +250,15 @@ const fn accessory_item(label: &'static str, id: AccessoryId) -> MenuItem<StoreA
     MenuItem::new(label, StoreAction::BuyAccessory(id))
 }
 
-const fn pot_item(label: &'static str, pot: PotSize, cost: u8) -> MenuItem<StoreAction> {
+const fn pot_item(label: &'static str, pot: PotSize, cost: u16) -> MenuItem<StoreAction> {
     MenuItem::new(label, StoreAction::BuyPot(pot, cost))
 }
 
-const fn seed_item(label: &'static str, seed: SeedKind, cost: u8) -> MenuItem<StoreAction> {
+const fn seed_item(label: &'static str, seed: SeedKind, cost: u16) -> MenuItem<StoreAction> {
     MenuItem::new(label, StoreAction::BuySeeds(seed, cost))
 }
 
-const fn tool_item(label: &'static str, tool: ToolKind, cost: u8) -> MenuItem<StoreAction> {
+const fn tool_item(label: &'static str, tool: ToolKind, cost: u16) -> MenuItem<StoreAction> {
     MenuItem::new(label, StoreAction::BuyTool(tool, cost))
 }
 
@@ -333,7 +333,7 @@ impl StoreScene {
     }
 
     /// What `action` costs, in coins.
-    fn cost(action: StoreAction) -> u8 {
+    fn cost(action: StoreAction) -> u16 {
         match action {
             StoreAction::BuyFood(_, cost)
             | StoreAction::BuyToy(_, cost)
@@ -390,8 +390,8 @@ impl StoreScene {
             StoreAction::BuyStation(StationDeal::Repair) => t!("Repair station: {cost}c"),
             _ => t!("{item}: {cost}c"),
         };
-        let number = |n: u8| {
-            let mut s: String<3> = String::new();
+        let number = |n: u16| {
+            let mut s: String<5> = String::new();
             let _ = write!(s, "{n}");
             s
         };
@@ -404,8 +404,8 @@ impl StoreScene {
                 ("item", item),
                 ("dest", item),
                 ("cost", number(Self::cost(action)).as_str()),
-                ("uses", number(FOOD_USES).as_str()),
-                ("n", number(SEEDS_PER_PACK).as_str()),
+                ("uses", number(FOOD_USES.into()).as_str()),
+                ("n", number(SEEDS_PER_PACK.into()).as_str()),
                 ("name", waiting.map_or("", |lm| lm.name.as_str())),
             ],
         );

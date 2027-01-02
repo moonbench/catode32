@@ -272,17 +272,17 @@ pub struct FoodInfo {
     pub kind: FoodKind,
     pub is_snack: bool,
     /// What the store asks for a purchase.
-    pub price: u8,
+    pub price: u16,
 }
 
 impl FoodItem {
     pub const fn info(self) -> FoodInfo {
         use FoodKind::*;
 
-        const fn meal(label: &'static str, icon: &'static [u8], kind: FoodKind, price: u8) -> FoodInfo {
+        const fn meal(label: &'static str, icon: &'static [u8], kind: FoodKind, price: u16) -> FoodInfo {
             FoodInfo { label, store_label: label, icon, kind, is_snack: false, price }
         }
-        const fn snack(label: &'static str, icon: &'static [u8], kind: FoodKind, price: u8) -> FoodInfo {
+        const fn snack(label: &'static str, icon: &'static [u8], kind: FoodKind, price: u16) -> FoodInfo {
             FoodInfo { is_snack: true, ..meal(label, icon, kind, price) }
         }
 
@@ -412,23 +412,23 @@ pub struct ToyInfo {
     pub play: PlayVariant,
     pub max_durability: u8,
     /// What the store asks for a new one.
-    pub price: u8,
+    pub price: u16,
 }
 
 impl ToyVariant {
     pub const fn info(self) -> ToyInfo {
-        const fn toy(label: &'static str, icon: &'static [u8], play: PlayVariant, max_durability: u8, price: u8) -> ToyInfo {
+        const fn toy(label: &'static str, icon: &'static [u8], play: PlayVariant, max_durability: u8, price: u16) -> ToyInfo {
             ToyInfo { label, store_label: label, icon, play, max_durability, price }
         }
 
         match self {
-            ToyVariant::String_ => toy(t!("String"), icons::STRING_ICON, PlayVariant::String, 28, 20),
-            ToyVariant::Feather => toy(t!("Feather"), icons::FEATHER, PlayVariant::Feather, 28, 35),
-            ToyVariant::Mouse => toy(t!("Mouse"), icons::MOUSE, PlayVariant::Mouse, 42, 40),
-            ToyVariant::Ball => ToyInfo { store_label: t!("Yarn"), ..toy(t!("Yarn Ball"), icons::TOYS, PlayVariant::Ball, 42, 50) },
-            ToyVariant::Bubbles => toy(t!("Bubbles"), icons::BUBBLES, PlayVariant::Bubbles, 35, 45),
-            ToyVariant::Laser => toy(t!("Laser"), icons::LASER, PlayVariant::Laser, 100, 75),
-            ToyVariant::FeatherBall => toy(t!("Ball"), icons::FEATHER_BALL, PlayVariant::FeatherBall, 35, 45),
+            ToyVariant::String_ => toy(t!("String"), icons::STRING_ICON, PlayVariant::String, 28, 60),
+            ToyVariant::Feather => toy(t!("Feather"), icons::FEATHER, PlayVariant::Feather, 28, 100),
+            ToyVariant::Mouse => toy(t!("Mouse"), icons::MOUSE, PlayVariant::Mouse, 42, 120),
+            ToyVariant::Ball => ToyInfo { store_label: t!("Yarn"), ..toy(t!("Yarn Ball"), icons::TOYS, PlayVariant::Ball, 42, 150) },
+            ToyVariant::Bubbles => toy(t!("Bubbles"), icons::BUBBLES, PlayVariant::Bubbles, 35, 140),
+            ToyVariant::Laser => toy(t!("Laser"), icons::LASER, PlayVariant::Laser, 100, 250),
+            ToyVariant::FeatherBall => toy(t!("Ball"), icons::FEATHER_BALL, PlayVariant::FeatherBall, 35, 140),
         }
     }
 
@@ -1123,7 +1123,7 @@ pub struct GameContext {
 
 impl GameContext {
     /// Pay `cost` coins. False, and nothing paid, if there aren't enough.
-    pub fn try_spend(&mut self, cost: u8) -> bool {
+    pub fn try_spend(&mut self, cost: u16) -> bool {
         let enough = self.coins >= cost as i32;
         if enough {
             self.coins -= cost as i32;

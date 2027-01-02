@@ -35,11 +35,11 @@ pub enum ServiceKind {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum VetAction {
-    Checkup(u8),
-    BuyMedicine(u8),
-    BuyVaccine(u8),
-    Service(ServiceKind, u8),
-    Rename(u8),
+    Checkup(u16),
+    BuyMedicine(u16),
+    BuyVaccine(u16),
+    Service(ServiceKind, u16),
+    Rename(u16),
     /// The genome lab: free to look at.
     Genome,
     Leave,
@@ -47,12 +47,12 @@ pub enum VetAction {
 
 /// The day's first checkup, the one that gives its boost. Reading the
 /// report again later that day is free.
-pub const CHECKUP_COST: u8 = 5;
-pub const MEDICINE_COST: u8 = 50;
-pub const VACCINE_COST: u8 = 75;
-pub const GROOM_COST: u8 = 50;
-pub const TRAIN_COST: u8 = 100;
-pub const RENAME_COST: u8 = 100;
+pub const CHECKUP_COST: u16 = 5;
+pub const MEDICINE_COST: u16 = 50;
+pub const VACCINE_COST: u16 = 75;
+pub const GROOM_COST: u16 = 150;
+pub const TRAIN_COST: u16 = 300;
+pub const RENAME_COST: u16 = 300;
 
 /// Game days a vaccine protects for.
 pub const VACCINE_DAYS: u32 = 14;

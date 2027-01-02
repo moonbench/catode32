@@ -161,23 +161,23 @@ impl AccessoryId {
 
     /// Store price in coins. A repair costs half, rounded up (see
     /// [`Self::repair_price`]).
-    pub const fn price(self) -> u8 {
+    pub const fn price(self) -> u16 {
         match self {
-            AccessoryId::Bowtie => 30,
-            AccessoryId::Hairbow => 30,
-            AccessoryId::FancyBowtie => 45,
-            AccessoryId::FancyHairbow => 45,
-            AccessoryId::Clover => 25,
-            AccessoryId::Flower => 25,
-            AccessoryId::Headband => 35,
-            AccessoryId::Collar => 30,
-            AccessoryId::CollarTag => 40,
-            AccessoryId::CollarBell => 45,
-            AccessoryId::Bandana => 35,
-            AccessoryId::Scarf => 45,
-            AccessoryId::Cape => 60,
-            AccessoryId::Visor => 50,
-            AccessoryId::Tie => 50,
+            AccessoryId::Bowtie => 90,
+            AccessoryId::Hairbow => 90,
+            AccessoryId::FancyBowtie => 140,
+            AccessoryId::FancyHairbow => 140,
+            AccessoryId::Clover => 75,
+            AccessoryId::Flower => 75,
+            AccessoryId::Headband => 110,
+            AccessoryId::Collar => 90,
+            AccessoryId::CollarTag => 120,
+            AccessoryId::CollarBell => 140,
+            AccessoryId::Bandana => 110,
+            AccessoryId::Scarf => 140,
+            AccessoryId::Cape => 200,
+            AccessoryId::Visor => 150,
+            AccessoryId::Tie => 150,
         }
     }
 
@@ -202,7 +202,7 @@ impl AccessoryId {
         }
     }
 
-    pub const fn repair_price(self) -> u8 {
+    pub const fn repair_price(self) -> u16 {
         self.price().div_ceil(2)
     }
 
