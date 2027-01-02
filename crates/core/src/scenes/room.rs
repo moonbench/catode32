@@ -55,12 +55,17 @@ pub trait Room {
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene);
 }
 
+/// How far a window's outer outline is from its opening.
+pub const FRAME: i32 = 4;
+
 /// A window in the back wall: its opening, in the background layer's world.
 pub struct Window {
     pub x: i32,
     pub y: i32,
     pub w: i32,
     pub h: i32,
+    /// [`FRAME`], or less for a thinner frame below the opening.
+    pub frame_below: i32,
     /// With a sill below the frame.
     pub sill: bool,
 }
@@ -71,13 +76,14 @@ impl Window {
     /// frame, and what the weather does to the glass.
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {
         let x = self.x - base.environment.camera_offset(Layer::Background);
-        let &Window { y, w, h, sill, .. } = self;
+        let &Window { y, w, h, frame_below, sill, .. } = self;
         black_out_wall(renderer, x, y, w, h);
         // Inner outline, outer outline, and a filled sill.
         renderer.draw_rect(Point::new(x, y), Size::new(w as u32, h as u32), false);
-        renderer.draw_rect(Point::new(x - 4, y - 4), Size::new(w as u32 + 8, h as u32 + 8), false);
+        let outer = Size::new((w + 2 * FRAME) as u32, (h + FRAME + frame_below) as u32);
+        renderer.draw_rect(Point::new(x - FRAME, y - FRAME), outer, false);
         if sill {
-            renderer.draw_rect(Point::new(x - 6, y + h + 4), Size::new(w as u32 + 12, 3), true);
+            renderer.draw_rect(Point::new(x - 6, y + h + frame_below), Size::new(w as u32 + 12, 3), true);
         }
         draw_window_cold(renderer, ctx.temperature, x, y, w, h);
         base.window_rain.draw(renderer, x + 1, y + 1);

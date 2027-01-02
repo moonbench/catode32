@@ -604,9 +604,8 @@ impl BehaviorManager {
             return;
         }
         use crate::needs::*;
-        let outdoor = crate::behaviors::common::is_outdoor(ctx.last_main_scene);
-        let mut per_min = weather_sick_per_min(ctx.weather, outdoor, ctx.vaccinated());
-        let bad_weather = per_min > 0.0;
+        let exposure = crate::behaviors::common::weather_exposure(ctx.last_main_scene);
+        let mut per_min = weather_sick_per_min(ctx.weather, exposure, ctx.vaccinated());
         // Hunger starts it; dirt, loneliness, and bad weather make it worse.
         let below = |v: f32, t: f32| ((t - v) / t).clamp(0.0, 1.0);
         let hunger = if ctx.starving_secs >= STARVING_DELAY_H * 3600.0 {
@@ -618,8 +617,8 @@ impl BehaviorManager {
             let mut mult = 1.0;
             mult += DIRTY_SICK_MULT * below(ctx.cleanliness, DIRTY_SICK_BELOW);
             mult += LONELY_SICK_MULT * below(ctx.affection, LONELY_SICK_BELOW);
-            if bad_weather {
-                mult += BAD_WEATHER_SICK_MULT;
+            if ctx.weather.is_bad() {
+                mult += BAD_WEATHER_SICK_MULT * exposure;
             }
             per_min += STARVING_SICK_PER_MIN * hunger * mult;
         }
@@ -1091,19 +1090,17 @@ const SICK_PER_MIN_STORM: f32 = 0.08;
 const SICK_PER_MIN_RAIN: f32 = 0.04;
 const SICK_APPLY_STEP: f32 = 0.05;
 
-/// Sickness per minute awake from the weather (none indoors). The vet's
+/// Sickness per minute awake from the weather, for a cat with this much
+/// `exposure` to it (see `behaviors::common::weather_exposure`). The vet's
 /// vaccine cuts it to `needs::VACCINE_SICK_SCALE`.
-pub fn weather_sick_per_min(weather: crate::time_system::Weather, outdoor: bool, vaccinated: bool) -> f32 {
+pub fn weather_sick_per_min(weather: crate::time_system::Weather, exposure: f32, vaccinated: bool) -> f32 {
     use crate::time_system::Weather;
-    if !outdoor {
-        return 0.0;
-    }
     let rate = match weather {
         Weather::Storm => SICK_PER_MIN_STORM,
         Weather::Rain | Weather::Snow => SICK_PER_MIN_RAIN,
         _ => 0.0,
     };
-    rate * crate::needs::exposure_sick_scale(vaccinated)
+    rate * exposure * crate::needs::exposure_sick_scale(vaccinated)
 }
 
 // When a sleep-type behavior starts in a room with a cat bed and the cat is

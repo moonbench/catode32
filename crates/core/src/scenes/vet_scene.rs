@@ -567,10 +567,10 @@ mod tests {
     #[test]
     fn vaccine_cuts_weather_sickness_but_not_indoors_safety() {
         use crate::{behavior::weather_sick_per_min, time_system::Weather};
-        let open = weather_sick_per_min(Weather::Storm, true, false);
-        let jabbed = weather_sick_per_min(Weather::Storm, true, true);
+        let open = weather_sick_per_min(Weather::Storm, 1.0, false);
+        let jabbed = weather_sick_per_min(Weather::Storm, 1.0, true);
         assert!(jabbed > 0.0 && jabbed < open, "{jabbed} vs {open}");
-        assert_eq!(weather_sick_per_min(Weather::Storm, false, false), 0.0);
+        assert_eq!(weather_sick_per_min(Weather::Storm, 0.0, false), 0.0);
     }
 
     #[test]

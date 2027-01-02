@@ -38,6 +38,12 @@ pub struct FlyerEntity {
     direction_interval: f32,
     /// Seconds left darting away after a swipe; it doesn't wander meanwhile.
     flee: f32,
+    /// On its way in or out: -1 left, +1 right, or 0 just wandering. It
+    /// flutters up and down as usual, but keeps going that way, past the
+    /// sides of its world if need be...
+    course: i8,
+    /// ...for this many more seconds.
+    course_left: f32,
     /// Pinned under a paw: stays perfectly still.
     pub held: bool,
     rng: u32,
@@ -49,6 +55,12 @@ const FLEE_VX: f32 = 1.4;
 const FLEE_VY: f32 = -1.2;
 const FLEE_MIN_S: f32 = 2.0;
 const FLEE_MAX_S: f32 = 3.0;
+/// How fast it goes on its way in or out (fireflies drift along slower),
+/// and for how long it keeps coming in.
+const COURSE_VX: f32 = 0.7;
+const FIREFLY_COURSE_VX: f32 = 0.4;
+const COME_IN_MIN_S: f32 = 2.0;
+const COME_IN_MAX_S: f32 = 7.0;
 
 impl FlyerEntity {
     pub fn new(kind: FlyerKind, x: f32, y: f32, world_width: i32, parent_rng: &mut u32) -> Self {
@@ -83,6 +95,8 @@ impl FlyerEntity {
             direction_timer: 0.0,
             direction_interval,
             flee: 0.0,
+            course: 0,
+            course_left: 0.0,
             held: false,
             rng: local_rng,
         }
@@ -100,12 +114,18 @@ impl FlyerEntity {
             if self.flee <= 0.0 {
                 // Calmed down: back to wandering, from a fresh heading.
                 self.flee = 0.0;
-                self.vx = rand_range_f32(&mut self.rng, -0.5, 0.5);
+                self.vx = self.wander_vx();
                 self.vy = rand_range_f32(&mut self.rng, -0.5, 0.5);
                 self.direction_timer = 0.0;
             }
         } else {
             self.direction_timer += dt;
+            if self.course != 0 {
+                self.course_left -= dt;
+                if self.course_left <= 0.0 && (self.bounds_left..=self.bounds_right).contains(&self.x) {
+                    self.course = 0;
+                }
+            }
         }
         if self.direction_timer >= self.direction_interval {
             self.direction_timer = 0.0;
@@ -115,7 +135,9 @@ impl FlyerEntity {
         self.x += self.vx * dt * 20.0;
         self.y += self.vy * dt * 20.0;
 
-        if self.x < self.bounds_left {
+        if self.course != 0 {
+            // Free to cross the sides.
+        } else if self.x < self.bounds_left {
             self.x = self.bounds_left;
             self.vx = self.vx.abs();
         } else if self.x > self.bounds_right {
@@ -144,6 +166,34 @@ impl FlyerEntity {
         self.flee > 0.0
     }
 
+    /// Fly in from off screen, heading `dir`.
+    pub fn come_in(&mut self, dir: i8) {
+        let secs = rand_range_f32(&mut self.rng, COME_IN_MIN_S, COME_IN_MAX_S);
+        self.set_course(dir, secs);
+    }
+
+    /// Fly off, heading `dir`, and keep going.
+    pub fn leave(&mut self, dir: i8) {
+        self.set_course(dir, f32::INFINITY);
+    }
+
+    fn set_course(&mut self, dir: i8, secs: f32) {
+        self.course = dir;
+        self.course_left = secs;
+        if self.flee <= 0.0 {
+            self.vx = self.wander_vx();
+        }
+    }
+
+    /// A speed to go sideways at: any, unless it's on its way somewhere.
+    fn wander_vx(&mut self) -> f32 {
+        if self.course == 0 {
+            return rand_range_f32(&mut self.rng, -0.5, 0.5);
+        }
+        let speed = if self.kind == FlyerKind::Firefly { FIREFLY_COURSE_VX } else { COURSE_VX };
+        self.course as f32 * speed * rand_range_f32(&mut self.rng, 0.8, 1.2)
+    }
+
     /// Middle of the sprite, in its layer's world.
     pub fn center(&self) -> (f32, f32) {
         (
@@ -157,7 +207,7 @@ impl FlyerEntity {
             self.vy = rand_range_f32(&mut self.rng, -0.5, 0.5);
         }
         if rand_bool(&mut self.rng, 0.3) {
-            self.vx = rand_range_f32(&mut self.rng, -0.5, 0.5);
+            self.vx = self.wander_vx();
         }
         self.direction_interval = rand_range_f32(&mut self.rng, 1.0, 3.0);
     }

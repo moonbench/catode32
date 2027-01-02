@@ -16,7 +16,7 @@ use crate::{
     rand::{child_seed, rand_range_f32, rand_range_u32},
     render::{Renderer, SpriteOpts},
     scene::SceneId,
-    scenes::room::{Room, RoomScene, Window},
+    scenes::room::{Room, RoomScene, Window, FRAME},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
     visit_world::shown_crystal_ball,
 };
@@ -153,7 +153,7 @@ impl Room for Bedroom {
     const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
     const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
     const WINDOW: Option<Window> =
-        Some(Window { x: WINDOW_WORLD_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, sill: true });
+        Some(Window { x: WINDOW_WORLD_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, frame_below: FRAME, sill: true });
     const VISIT_ANCHOR_X: i32 = CHAR_WORLD_X;
 
     fn new() -> Self {

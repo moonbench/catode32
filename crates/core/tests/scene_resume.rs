@@ -13,6 +13,7 @@ use catode32_core::{
     location_scene::SUSPEND_MAX_AWAY_SECS,
     scene::{SceneId, SceneManager},
     storage,
+    time_system::Weather,
 };
 use common::{buttons, fresh};
 
@@ -210,4 +211,21 @@ fn a_balloon_is_still_there_from_the_next_room() {
     // Another place has another sky.
     manager.swap_to(&mut ctx, SceneId::VacationBeach);
     assert_eq!(balloon(&mut manager), None);
+}
+
+#[test]
+fn rain_keeps_building_up_in_the_next_room() {
+    let (mut ctx, mut manager, mut b) = setup(SceneId::Outside);
+    ctx.weather = Weather::Overcast;
+    manager.update(&mut ctx, &mut b, DT);
+    ctx.weather = Weather::Rain;
+    for _ in 0..100 {
+        manager.update(&mut ctx, &mut b, DT);
+    }
+    let rain = |m: &mut SceneManager| m.location_mut().unwrap().sky.rain_heaviness();
+    let outside = rain(&mut manager);
+    assert!(outside > 0.0 && outside < 0.5, "{outside}");
+
+    manager.swap_to(&mut ctx, SceneId::Inside);
+    assert_eq!(rain(&mut manager), outside);
 }

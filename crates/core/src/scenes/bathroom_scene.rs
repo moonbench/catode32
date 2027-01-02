@@ -25,7 +25,7 @@ use crate::{
     plant_system::PlantLayer,
     render::{Renderer, Sprite, SpriteOpts},
     scene::SceneId,
-    scenes::room::{Room, RoomScene, Window},
+    scenes::room::{Room, RoomScene, Window, FRAME},
     ui::burst::{BurstEffect, DEFAULT_STYLE},
     visit_world::shown_litterbox_stage,
 };
@@ -221,7 +221,8 @@ impl Room for Bathroom {
     const WORLD_WIDTH: i32 = WORLD_WIDTH;
     const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
     const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
-    const WINDOW: Option<Window> = Some(Window { x: WINDOW_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, sill: false });
+    const WINDOW: Option<Window> =
+        Some(Window { x: WINDOW_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, frame_below: FRAME, sill: false });
     const VISIT_ANCHOR_X: i32 = VISIT_ANCHOR_X;
     const BACKGROUND_PARALLAX: f32 = BACKGROUND_PARALLAX;
 

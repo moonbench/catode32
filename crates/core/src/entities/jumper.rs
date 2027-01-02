@@ -23,6 +23,9 @@ const HOPS_MIN: u32 = 1;
 const HOPS_MAX: u32 = 3;
 const IDLE_MIN: f32 = 2.0;
 const IDLE_MAX: f32 = 7.0;
+/// Rests on the way out are shorter.
+const LEAVE_IDLE_MIN: f32 = 0.3;
+const LEAVE_IDLE_MAX: f32 = 1.5;
 /// How far past either world edge a jumper goes before it's gone. It
 /// spawns closer in than this, just out of sight.
 const EDGE_MARGIN: f32 = 30.0;
@@ -69,6 +72,8 @@ pub struct JumperEntity {
     pose: u8,
     /// Which way to turn once the hop it was startled in lands (0: none).
     flee_dir: i8,
+    /// Off for good this way (0: staying).
+    leaving: i8,
     rng: u32,
 }
 
@@ -95,6 +100,7 @@ impl JumperEntity {
             arc_offset: 0.0,
             pose: 0,
             flee_dir: 0,
+            leaving: 0,
             rng: local_rng,
         }
     }
@@ -129,6 +135,16 @@ impl JumperEntity {
         self.fleeing
     }
 
+    /// Hop off, heading `dir`, and keep going. It lands first if it's in
+    /// the air.
+    pub fn leave(&mut self, dir: i8) {
+        self.leaving = dir;
+        if !self.hopping {
+            self.direction = dir;
+            self.idle_timer = self.idle_timer.min(rand_range_f32(&mut self.rng, LEAVE_IDLE_MIN, LEAVE_IDLE_MAX));
+        }
+    }
+
     /// Middle of the sprite, in its layer's world.
     pub fn center(&self) -> (f32, f32) {
         let sprite = self.sprites[self.pose as usize];
@@ -154,9 +170,14 @@ impl JumperEntity {
                 if self.hops_remaining == 0 {
                     self.hopping = false;
                     self.fleeing = false;
-                    self.idle_timer = rand_range_f32(&mut self.rng, IDLE_MIN, IDLE_MAX);
-                    if rand_bool(&mut self.rng, 0.25) {
-                        self.direction = -self.direction;
+                    if self.leaving != 0 {
+                        self.direction = self.leaving;
+                        self.idle_timer = rand_range_f32(&mut self.rng, LEAVE_IDLE_MIN, LEAVE_IDLE_MAX);
+                    } else {
+                        self.idle_timer = rand_range_f32(&mut self.rng, IDLE_MIN, IDLE_MAX);
+                        if rand_bool(&mut self.rng, 0.25) {
+                            self.direction = -self.direction;
+                        }
                     }
                 }
             } else {

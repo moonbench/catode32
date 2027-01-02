@@ -34,6 +34,8 @@ pub struct WormEntity {
     frame_timer: f32,
     fps: f32,
     rest: f32,
+    /// Off for good: no more resting or turning back, even at the edge.
+    leaving: bool,
     /// Pinned under a paw: stays perfectly still.
     pub held: bool,
     rng: u32,
@@ -53,6 +55,7 @@ impl WormEntity {
             frame_timer: 0.0,
             fps,
             rest: 0.0,
+            leaving: false,
             held: false,
             rng,
         }
@@ -81,9 +84,19 @@ impl WormEntity {
         }
     }
 
+    /// Inch off, heading `dir`, and keep going.
+    pub fn leave(&mut self, dir: i8) {
+        self.dir = dir;
+        self.rest = 0.0;
+        self.leaving = true;
+    }
+
     /// One wriggle done: it's 1px along. Maybe rest or turn round.
     fn end_loop(&mut self) {
         self.x += self.dir as i32;
+        if self.leaving {
+            return;
+        }
         if (self.x <= 0 && self.dir < 0) || (self.x >= self.x_max && self.dir > 0) {
             self.dir = -self.dir;
         } else if rand_bool(&mut self.rng, TURN_CHANCE) {

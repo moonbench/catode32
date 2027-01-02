@@ -8,7 +8,11 @@ use core::f32::consts::TAU;
 #[cfg(not(feature = "desktop"))]
 use micromath::F32Ext;
 
-use crate::time_system::Weather;
+use crate::{
+    context::GameContext,
+    rand::rand_f32,
+    time_system::{Weather, MOON_PHASE_DAYS},
+};
 
 /// World px from one gust to the next, and how fast they travel (px/s).
 const GUST_LENGTH: f32 = 110.0;
@@ -27,6 +31,8 @@ const FLUTTER: f32 = 0.2;
 /// The furthest plants bend back against the wind, and with it.
 const BEND_MIN: f32 = -0.35;
 const BEND_MAX: f32 = 1.0;
+/// How much harder it blows while new weather is coming in.
+const FRONT_GUST: f32 = 0.4;
 /// How quickly the wind picks up and dies down when the weather changes.
 const EASE: f32 = 0.5;
 /// Any weaker than this is no wind at all.
@@ -38,12 +44,27 @@ const TIP_BASE: f32 = 1.0;
 const TIP_PER_PX: f32 = 0.09;
 const TIP_MAX: f32 = 4.0;
 
-/// How hard the wind blows, and how quickly its gusts go by.
-fn blow(weather: Weather) -> (f32, f32) {
+/// How much harder rain and storms blow in their strongest `hourly` wind
+/// than in their calmest.
+const HOURLY_RANGE: f32 = 0.6;
+
+/// How strong the wind is this hour, in weather whose wind varies: 0 is its
+/// calmest and 1 its strongest. It comes from the clock and the moon where
+/// we are, so it's the same in every room and for both pets on a playdate.
+pub fn hourly(ctx: &GameContext) -> f32 {
+    let day = ctx.moon_phase as u32 * MOON_PHASE_DAYS + ctx.moon_day();
+    let hour = day * 24 + ctx.time_hours as u32;
+    rand_f32(&mut hour.wrapping_mul(2_654_435_761).wrapping_add(1))
+}
+
+/// How hard the wind blows when it's this strong for the hour, and how
+/// quickly its gusts go by.
+fn blow(weather: Weather, hourly: f32) -> (f32, f32) {
+    let varied = |middle: f32| middle + HOURLY_RANGE * (hourly - 0.5);
     match weather {
         Weather::Windy => (1.0, 1.0),
-        Weather::Rain => (0.6, 0.8),
-        Weather::Storm => (1.35, 1.6),
+        Weather::Rain => (varied(0.6), 0.8),
+        Weather::Storm => (varied(1.35), 1.6),
         _ => (0.0, 1.0),
     }
 }
@@ -61,14 +82,17 @@ impl Wind {
         Self { strength: 0.0, gust: 0.0, swell: 0.0, flutter: 0.0 }
     }
 
-    /// Already blowing as hard as `weather` does, on arriving somewhere.
-    /// `None` is indoors.
-    pub fn set(&mut self, weather: Option<Weather>) {
-        self.strength = weather.map_or(0.0, |w| blow(w).0);
+    /// Already blowing as hard as `weather` does this hour (see [`hourly`]),
+    /// on arriving somewhere. `None` is indoors.
+    pub fn set(&mut self, weather: Option<Weather>, hourly: f32) {
+        self.strength = weather.map_or(0.0, |w| blow(w, hourly).0);
     }
 
-    pub fn update(&mut self, weather: Option<Weather>, dt: f32) {
-        let (target, speed) = weather.map_or((0.0, 1.0), blow);
+    /// Blow on for `dt` seconds. `front` is how hard new weather is coming
+    /// in, 0 (not) to 1.
+    pub fn update(&mut self, weather: Option<Weather>, hourly: f32, front: f32, dt: f32) {
+        let (usual, speed) = weather.map_or((0.0, 1.0), |w| blow(w, hourly));
+        let target = if weather.is_some() { usual + FRONT_GUST * front } else { 0.0 };
         self.strength += (target - self.strength) * (dt * EASE).min(1.0);
         let turn = |phase: f32, per_sec: f32| (phase + dt * speed * per_sec * TAU) % TAU;
         self.gust = turn(self.gust, GUST_SPEED / GUST_LENGTH);

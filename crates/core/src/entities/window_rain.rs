@@ -7,18 +7,20 @@ use embedded_graphics::prelude::Point;
 use heapless::Vec;
 
 use crate::{
-    rand::{rand_range_f32, xorshift32},
+    rand::{rand_bool, rand_range_f32, xorshift32},
     render::Renderer,
 };
 
 const MAX_DROPS: usize = 14;
 
-/// Seconds between new drops: rain, then a storm.
+/// Seconds between new drops: rain, then a storm. Longer in a drizzle, up
+/// to as if it were this hard.
 const RAIN_EVERY: (f32, f32) = (0.25, 0.7);
 const STORM_EVERY: (f32, f32) = (0.08, 0.3);
-/// Percent of new drops that run down: rain, then a storm.
-const RAIN_RUNNERS: u32 = 30;
-const STORM_RUNNERS: u32 = 55;
+const LIGHTEST_DRIZZLE: f32 = 0.15;
+/// Chance that a new drop runs down: rain, then a storm.
+const RAIN_RUNNERS: f32 = 0.30;
+const STORM_RUNNERS: f32 = 0.55;
 /// Seconds a runner sits before it goes.
 const SIT_BEFORE_RUN: (f32, f32) = (0.4, 3.0);
 /// Seconds a drop that won't run sits before it dries (half that once the
@@ -98,18 +100,25 @@ impl WindowRain {
         self.drops.clear();
     }
 
-    /// Run the drops `dt` seconds on. `storm` means heavier: more drops, and
-    /// more of them running.
-    pub fn update(&mut self, dt: f32, raining: bool, storm: bool) {
+    /// Run the drops `dt` seconds on. The more `heaviness` (0 is dry, 1 is
+    /// rain and 2 a storm), the more drops, and the more of them running.
+    pub fn update(&mut self, dt: f32, heaviness: f32) {
         let Some(glass) = self.glass else {
             return;
         };
+        let raining = heaviness > 0.0;
         if raining {
             self.next_in -= dt;
             if self.next_in <= 0.0 {
-                let every = if storm { STORM_EVERY } else { RAIN_EVERY };
-                self.next_in = rand_range_f32(&mut self.rng, every.0, every.1);
-                self.spawn(glass, storm);
+                let storm = (heaviness - 1.0).clamp(0.0, 1.0);
+                let between = |rain: f32, stormy: f32| rain + (stormy - rain) * storm;
+                let every = rand_range_f32(
+                    &mut self.rng,
+                    between(RAIN_EVERY.0, STORM_EVERY.0),
+                    between(RAIN_EVERY.1, STORM_EVERY.1),
+                );
+                self.next_in = every / heaviness.clamp(LIGHTEST_DRIZZLE, 1.0);
+                self.spawn(glass, between(RAIN_RUNNERS, STORM_RUNNERS));
             }
         }
         let rng = &mut self.rng;
@@ -192,7 +201,7 @@ impl WindowRain {
         }
     }
 
-    fn spawn(&mut self, glass: Glass, storm: bool) {
+    fn spawn(&mut self, glass: Glass, runners: f32) {
         let top = glass.hidden.max(0) + 1;
         let bottom = glass.h - 6;
         if self.drops.is_full() || glass.w < 4 || bottom <= top {
@@ -201,7 +210,7 @@ impl WindowRain {
         let rng = &mut self.rng;
         let x = (xorshift32(rng) % glass.w as u32) as i16;
         let y = (top + (xorshift32(rng) % (bottom - top) as u32) as i16) as f32;
-        let runner = xorshift32(rng) % 100 < if storm { STORM_RUNNERS } else { RAIN_RUNNERS };
+        let runner = rand_bool(rng, runners);
         let timer = if runner {
             rand_range_f32(rng, SIT_BEFORE_RUN.0, SIT_BEFORE_RUN.1)
         } else {

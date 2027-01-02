@@ -7,10 +7,15 @@
 //! listed in `ctx.critters` for [`crate::behaviors::critter_play`], and a
 //! swipe that connects comes back as `ctx.critter_poke` (the critter
 //! flees) or `ctx.critter_held` (pinned under the paw, it keeps still).
+//!
+//! Critters come and go out of sight: [`Critters::spawn_out_of_view`] brings
+//! one in from just off screen, and [`Critters::see_off`] sends away the ones
+//! that don't belong any more.
 
 use heapless::Vec;
 
 use crate::{
+    board::DISPLAY_W,
     context::{CritterSpot, GameContext},
     entities::{
         flyer::{FlyerEntity, FlyerKind},
@@ -18,13 +23,21 @@ use crate::{
         worm::WormEntity,
     },
     environment::{parallax_offset, Layer},
-    rand::{rand_bool, rand_range_f32},
+    rand::{rand_bool, rand_range_f32, rand_range_u32},
     render::Renderer,
 };
 
 pub const MAX_CRITTERS: usize = 16;
 /// Jumpers that hopped off the edge in one update, for respawning.
 pub const MAX_GONE: usize = 4;
+/// A critter that doesn't belong any more stays up to this many seconds
+/// before it heads off, so they don't all go at once.
+const LINGER_MAX_S: f32 = 20.0;
+/// Half the width of the widest critter: this far past the edge of the
+/// screen it's out of sight.
+const HALF_WIDTH: i32 = 10;
+/// A critter coming in starts up to this much further out.
+const COME_IN_SPREAD: i32 = 12;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CritterKind {
@@ -57,13 +70,49 @@ enum Body {
     Worm(WormEntity),
 }
 
+/// Whether a critter is staying.
+#[derive(Clone, Copy, PartialEq)]
+enum Stay {
+    Staying,
+    /// It doesn't belong any more, and heads off in this many seconds.
+    Lingering(f32),
+    Leaving,
+}
+
 struct Critter {
     id: u8,
     layer: Layer,
     body: Body,
+    stay: Stay,
 }
 
 impl Critter {
+    /// Its middle, in its layer's world.
+    fn center(&self) -> (f32, f32) {
+        match &self.body {
+            Body::Flyer(f) => f.center(),
+            Body::Jumper(j) => j.center(),
+            Body::Worm(w) => w.center(),
+        }
+    }
+
+    fn held(&self) -> bool {
+        match &self.body {
+            Body::Flyer(f) => f.held,
+            Body::Jumper(j) => j.held,
+            Body::Worm(w) => w.held,
+        }
+    }
+
+    fn leave(&mut self, dir: i8) {
+        self.stay = Stay::Leaving;
+        match &mut self.body {
+            Body::Flyer(f) => f.leave(dir),
+            Body::Jumper(j) => j.leave(dir),
+            Body::Worm(w) => w.leave(dir),
+        }
+    }
+
     fn kind(&self) -> CritterKind {
         match &self.body {
             Body::Flyer(f) => CritterKind::Flyer(f.kind),
@@ -136,8 +185,69 @@ impl Critters {
         };
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
-        let _ = self.list.push(Critter { id, layer, body });
+        let _ = self.list.push(Critter { id, layer, body, stay: Stay::Staying });
         true
+    }
+
+    /// Add a critter of `kind` on `layer`, coming in from somewhere out of
+    /// sight with the layer scrolled by `offset`: flyers and worms from just
+    /// off the screen, jumpers from the edge of the world. False if there's
+    /// no room.
+    pub fn spawn_out_of_view(&mut self, kind: CritterKind, layer: Layer, offset: i32, scene: &CritterScene, rng: &mut u32) -> bool {
+        if let CritterKind::Jumper(_) = kind {
+            return self.spawn(kind, layer, scene, rng);
+        }
+        let out = 2 * HALF_WIDTH + rand_range_u32(rng, 0, COME_IN_SPREAD as u32) as i32;
+        let (left, right) = (offset - out, offset + DISPLAY_W + out - 2 * HALF_WIDTH);
+        // Not from beyond the end of the ground.
+        let from_left = if left < 0 {
+            false
+        } else {
+            right + 2 * HALF_WIDTH > scene.layer_width(layer) || rand_bool(rng, 0.5)
+        };
+        let (x, dir) = if from_left { (left, 1) } else { (right, -1) };
+        if !self.spawn_at(kind, layer, x as f32, scene, rng) {
+            return false;
+        }
+        match self.list.last_mut().map(|c| &mut c.body) {
+            Some(Body::Flyer(f)) => f.come_in(dir),
+            Some(Body::Worm(w)) => w.dir = dir,
+            _ => {}
+        }
+        true
+    }
+
+    /// Whether any critters of `kind` are here to stay.
+    pub fn any_staying(&self, kind: CritterKind) -> bool {
+        self.list.iter().any(|c| c.kind() == kind && c.stay != Stay::Leaving)
+    }
+
+    /// Send away the critters that `belongs` says have no place here any
+    /// more. Each soon heads for the nearer side of the screen, and is gone
+    /// once it's out of sight; `offsets` is how far each `Layer` has
+    /// scrolled.
+    pub fn see_off(&mut self, belongs: impl Fn(CritterKind) -> bool, offsets: [i32; 3], dt: f32, rng: &mut u32) {
+        self.list.retain_mut(|c| {
+            // The cat has it: it can go once it's let go.
+            if c.held() {
+                return true;
+            }
+            if c.stay != Stay::Leaving && belongs(c.kind()) {
+                c.stay = Stay::Staying;
+                return true;
+            }
+            let x = c.center().0 as i32 - offsets[c.layer as usize];
+            if !(-HALF_WIDTH..DISPLAY_W + HALF_WIDTH).contains(&x) {
+                return false;
+            }
+            match c.stay {
+                Stay::Staying => c.stay = Stay::Lingering(rand_range_f32(rng, 0.0, LINGER_MAX_S)),
+                Stay::Lingering(left) if left > dt => c.stay = Stay::Lingering(left - dt),
+                Stay::Lingering(_) => c.leave(if x < DISPLAY_W / 2 { -1 } else { 1 }),
+                Stay::Leaving => {}
+            }
+            true
+        });
     }
 
     /// Take in the cat's swipes, move everything along, and list the
@@ -190,11 +300,14 @@ impl Critters {
     fn publish(&self, ctx: &mut GameContext, floor_y: i32) {
         ctx.critters.clear();
         for c in self.list.iter().filter(|c| c.on(Layer::Foreground)) {
-            let ((x, y), fleeing) = match &c.body {
-                Body::Flyer(f) => (f.center(), f.fleeing()),
-                Body::Jumper(j) => (j.center(), j.fleeing()),
-                Body::Worm(w) => (w.center(), false),
-            };
+            let (x, y) = c.center();
+            // One on its way out isn't worth going after either.
+            let fleeing = c.stay == Stay::Leaving
+                || match &c.body {
+                    Body::Flyer(f) => f.fleeing(),
+                    Body::Jumper(j) => j.fleeing(),
+                    Body::Worm(_) => false,
+                };
             let height = floor_y - y as i32;
             let spot = CritterSpot { id: c.id, kind: c.kind(), x: x as i32, height, fleeing };
             if ctx.critters.push(spot).is_err() {

@@ -301,8 +301,13 @@ impl LocationScene {
     /// As the guest: show the host's place, and ask for this room's
     /// plants (and the host's seed) when what we have is out of date.
     fn handle_host_env(&mut self, ctx: &mut GameContext, env: &crate::visit_world::HostEnv) {
-        if crate::visit_world::guest(ctx).is_none() {
+        let Some(guest) = crate::visit_world::guest_mut(ctx) else {
             return;
+        };
+        // Until now the sky showed our own weather: don't watch it turn into
+        // the host's.
+        if !core::mem::replace(&mut guest.host_seen, true) {
+            self.sky.forget_weather();
         }
         env.show(ctx);
         let Some(room) = env.room.filter(|r| *r == self.scene_id) else {

@@ -318,6 +318,8 @@ pub struct GuestWorld {
     pub home: WorldEnv,
     /// The room we were in before the visit; we go back there after.
     pub home_room: SceneId,
+    /// The host has said how its place looks.
+    pub host_seen: bool,
     /// The host's pet seed, once it has said (fridge and stars).
     pub host_seed: Option<u64>,
     /// The host's weather station, as drawn Outside.
@@ -365,6 +367,7 @@ pub fn begin_guest(ctx: &mut GameContext) {
         visit.guest = Some(GuestWorld {
             home,
             home_room,
+            host_seen: false,
             host_seed: None,
             station,
             host_telescope: false,

@@ -3,8 +3,8 @@ use embedded_graphics::prelude::Point;
 use crate::{
     assets::{
         furniture::{
-            counter_w, draw_counter, draw_fridge, draw_trashcan, FridgeLayout, COUNTER_H, COUNTER_OVERHANG, FRIDGE_H,
-            FRIDGE_W,
+            counter_w, draw_counter, draw_fridge, draw_trashcan, FridgeLayout, COUNTER_H, COUNTER_OVERHANG, FAUCET,
+            FRIDGE_H, FRIDGE_W,
         },
         items::{CLOCKFACE, FOOD_BOWL},
     },
@@ -16,7 +16,7 @@ use crate::{
     plant_system::PlantLayer,
     render::{Renderer, SpriteOpts},
     scene::SceneId,
-    scenes::room::{Room, RoomScene},
+    scenes::room::{Room, RoomScene, Window, FRAME},
 };
 
 const PLANT_SURFACES: &[PlantSurface] = &[
@@ -31,10 +31,10 @@ const CHAR_WORLD_X: i32 = 64;
 const CHAR_WORLD_Y: i32 = 64;
 
 // Each layer stands on its own floor line, higher up the further back it
-// is, so the depth reads as you pan. The fridge, counter, bin and clock are
-// on the back wall (background layer); the water bowl stands in front of
-// them on the midground. The back floor is as low as it goes with the whole
-// fridge still on screen.
+// is, so the depth reads as you pan. The fridge, counter, bin, window and
+// clock are on the back wall (background layer); the water bowl stands in
+// front of them on the midground. The back floor is as low as it goes with
+// the whole fridge still on screen.
 const BACKGROUND_FLOOR: i32 = 58;
 const MIDGROUND_FLOOR: i32 = 60;
 
@@ -47,8 +47,16 @@ const COUNTER_X: i32 = COUNTER_X_START - COUNTER_OVERHANG;
 const COUNTER_TOP_Y: i32 = BACKGROUND_FLOOR - COUNTER_H;
 const COUNTER_PAIRS: i32 = 4;
 const FAUCET_WORLD_X: i32 = 104;
-/// Wall clock centred between the fridge's right side and the faucet.
-const CLOCK_WORLD_X: i32 = (FRIDGE_X + FRIDGE_W + FAUCET_WORLD_X - CLOCKFACE.width as i32) / 2;
+/// The window, centred behind the faucet and running off the top of the
+/// screen. It's set high, clear of the sink, with a thin frame below to leave
+/// more glass.
+const WINDOW_W: i32 = 48;
+const WINDOW_H: i32 = 28;
+const WINDOW_X: i32 = FAUCET_WORLD_X + (FAUCET.width as i32 - WINDOW_W) / 2;
+const WINDOW_Y: i32 = -10;
+const WINDOW_FRAME_BELOW: i32 = 2;
+/// Wall clock centred between the fridge's right side and the window's frame.
+const CLOCK_WORLD_X: i32 = (FRIDGE_X + FRIDGE_W + WINDOW_X - FRAME - CLOCKFACE.width as i32) / 2;
 /// The bin stands on the floor just past the end of the counter.
 const TRASH_X: i32 = COUNTER_X_END + 5;
 /// The water bowl stands on the midground floor, left edge in that layer's
@@ -89,8 +97,14 @@ impl Room for Kitchen {
     const WORLD_WIDTH: i32 = WORLD_WIDTH;
     const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
     const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
-    // A closed room.
-    const HAS_SKY: bool = false;
+    const WINDOW: Option<Window> = Some(Window {
+        x: WINDOW_X,
+        y: WINDOW_Y,
+        w: WINDOW_W,
+        h: WINDOW_H,
+        frame_below: WINDOW_FRAME_BELOW,
+        sill: false,
+    });
 
     fn new() -> Self {
         Self { fridge: FridgeLayout::from_seed(0) }

@@ -29,7 +29,11 @@ use crate::{
     time_system::{Season, Weather},
 };
 
-const MAX_RESPAWN_TIMERS: usize = 4;
+const MAX_RESPAWN_TIMERS: usize = critters::MAX_CRITTERS;
+/// Seconds until each critter that a change of weather or the time of day
+/// brings out turns up.
+const ARRIVE_MIN_S: f32 = 10.0;
+const ARRIVE_MAX_S: f32 = 90.0;
 const JUMPER_RESPAWN_CHANCE: f32 = 0.6;
 const JUMPER_RESPAWN_MIN_S: f32 = 5.0;
 const JUMPER_RESPAWN_MAX_S: f32 = 90.0;
@@ -194,14 +198,23 @@ enum When {
     Any,
 }
 
+/// The weather a critter comes out in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Likes {
+    AnyWeather,
+    /// Not rain, storms or snow.
+    Dry,
+    /// Rain and storms.
+    Wet,
+}
+
 struct CritterSpec {
     kind: CritterKind,
     seasons: &'static [Season],
     spawn_weight: f32,
     max_spawn: u32,
     when: When,
-    /// Only out in the rain.
-    wet_only: bool,
+    likes: Likes,
     /// Chance each one is on the midground rather than the foreground.
     midground: f32,
 }
@@ -213,9 +226,12 @@ impl CritterSpec {
             When::Night => !ctx.is_daytime(),
             When::Any => true,
         };
-        time_ok
-            && self.seasons.contains(&ctx.season)
-            && (!self.wet_only || matches!(ctx.weather, Weather::Rain | Weather::Storm))
+        let weather_ok = match self.likes {
+            Likes::AnyWeather => true,
+            Likes::Dry => !ctx.weather.is_bad(),
+            Likes::Wet => matches!(ctx.weather, Weather::Rain | Weather::Storm),
+        };
+        time_ok && weather_ok && self.seasons.contains(&ctx.season)
     }
 
     fn layer(&self, rng: &mut u32) -> Layer {
@@ -234,7 +250,7 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         spawn_weight: 0.65,
         max_spawn: 5,
         when: When::Day,
-        wet_only: false,
+        likes: Likes::Dry,
         midground: 0.5,
     },
     CritterSpec {
@@ -243,7 +259,7 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         spawn_weight: 0.55,
         max_spawn: 4,
         when: When::Night,
-        wet_only: false,
+        likes: Likes::Dry,
         midground: 0.5,
     },
     CritterSpec {
@@ -252,7 +268,7 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         spawn_weight: 0.50,
         max_spawn: 5,
         when: When::Night,
-        wet_only: false,
+        likes: Likes::Dry,
         midground: 0.5,
     },
     CritterSpec {
@@ -261,7 +277,7 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         spawn_weight: 0.30,
         max_spawn: 1,
         when: When::Day,
-        wet_only: false,
+        likes: Likes::AnyWeather,
         midground: 0.33,
     },
     CritterSpec {
@@ -270,7 +286,7 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         spawn_weight: 0.25,
         max_spawn: 1,
         when: When::Day,
-        wet_only: false,
+        likes: Likes::AnyWeather,
         midground: 0.33,
     },
     CritterSpec {
@@ -279,7 +295,7 @@ const CRITTER_SPECS: &[CritterSpec] = &[
         spawn_weight: 0.8,
         max_spawn: 3,
         when: When::Any,
-        wet_only: true,
+        likes: Likes::Wet,
         midground: 0.5,
     },
 ];
@@ -357,9 +373,12 @@ impl Bloom {
 
 pub struct Outside {
     critters: Critters,
+    /// Critters on their way, and the seconds until each turns up.
     respawn_timers: Vec<(f32, &'static CritterSpec), MAX_RESPAWN_TIMERS>,
     rng: u32,
-    last_weather: Option<Weather>,
+    /// The weather, and whether it was day, when critters were last rolled
+    /// for.
+    rolled_for: Option<(Weather, bool)>,
     /// Anemometer frame position, 0..8.
     spin_phase: f32,
     /// Anemometer speed in frames per second, easing toward the weather's.
@@ -547,7 +566,31 @@ impl Outside {
         }
     }
 
-    fn update_critters(&mut self, ctx: &mut GameContext, dt: f32) {
+    /// The weather or the time of day has changed: roll for each kind that
+    /// belongs now and isn't here yet. They turn up one by one.
+    fn invite_critters(&mut self, ctx: &GameContext) {
+        for spec in CRITTER_SPECS {
+            let here = self.critters.any_staying(spec.kind)
+                || self.respawn_timers.iter().any(|(_, coming)| coming.kind == spec.kind);
+            if here || !spec.about(ctx) || !rand_bool(&mut self.rng, spec.spawn_weight) {
+                continue;
+            }
+            for _ in 0..rand_range_u32(&mut self.rng, 1, spec.max_spawn) {
+                let delay = rand_range_f32(&mut self.rng, ARRIVE_MIN_S, ARRIVE_MAX_S);
+                let _ = self.respawn_timers.push((delay, spec));
+            }
+        }
+    }
+
+    fn update_critters(&mut self, ctx: &mut GameContext, base: &LocationScene, dt: f32) {
+        let now = (ctx.weather, ctx.is_daytime());
+        if self.rolled_for != Some(now) {
+            self.rolled_for = Some(now);
+            self.invite_critters(ctx);
+        }
+        let offsets = [Layer::Background, Layer::Midground, Layer::Foreground].map(|l| base.environment.camera_offset(l));
+        let belongs = |kind| CRITTER_SPECS.iter().any(|s| s.kind == kind && s.about(ctx));
+        self.critters.see_off(belongs, offsets, dt, &mut self.rng);
         let gone = self.critters.update(ctx, &CRITTER_SCENE, dt);
 
         // Roll for a replacement on each jumper that hopped away.
@@ -570,7 +613,7 @@ impl Outside {
                 let (_, spec) = self.respawn_timers.swap_remove(i);
                 if spec.about(ctx) {
                     let layer = spec.layer(&mut self.rng);
-                    self.critters.spawn(spec.kind, layer, &CRITTER_SCENE, &mut self.rng);
+                    self.critters.spawn_out_of_view(spec.kind, layer, offsets[layer as usize], &CRITTER_SCENE, &mut self.rng);
                 }
             } else {
                 i += 1;
@@ -595,7 +638,7 @@ impl Room for Outside {
             critters: Critters::new(),
             respawn_timers: Vec::new(),
             rng: 1,
-            last_weather: None,
+            rolled_for: None,
             spin_phase: 0.0,
             spin_speed: 0.0,
             vane: Default::default(),
@@ -615,7 +658,7 @@ impl Room for Outside {
         self.leaves.clear();
         self.pile.reset();
         self.snow.clear();
-        self.last_weather = Some(ctx.weather);
+        self.rolled_for = Some((ctx.weather, ctx.is_daytime()));
         // Already turning at the current weather's speed on arrival.
         self.spin_speed = crate::weather_station::spin_fps(ctx.weather);
         // Listen for other pets nearby.
@@ -632,12 +675,7 @@ impl Room for Outside {
     }
 
     fn tick(&mut self, ctx: &mut GameContext, base: &LocationScene, dt: f32) {
-        if self.last_weather != Some(ctx.weather) {
-            self.respawn_timers.clear();
-            self.spawn_critters(ctx);
-            self.last_weather = Some(ctx.weather);
-        }
-        self.update_critters(ctx, dt);
+        self.update_critters(ctx, base, dt);
         self.update_station(ctx, dt);
         self.update_leaves(ctx, base, dt);
         self.update_pile(ctx, base, dt);

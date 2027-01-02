@@ -16,6 +16,10 @@ use crate::{
     time_system::{day_of_year, Eclipse, Season, Weather, FALL_END, SPRING_START},
 };
 
+mod precip;
+
+use precip::{Falling, Precip};
+
 const SUN_RISE: f32 = 5.0;
 const SUN_SET: f32 = 19.0;
 const SUN_X_START: f32 = -20.0;
@@ -86,6 +90,14 @@ const CLOUD_FAR_DROP: f32 = 0.2;
 // still comes from each cloud's base_speed.
 const CLOUD_DRIFT_SCALE: f32 = 0.15;
 
+/// Seconds new weather takes to blow in: the old clouds are hurried off one
+/// side of the sky as the new ones come in from the other. At their usual
+/// drift that would take 5 to 15 minutes.
+const FRONT_SECS: f32 = 120.0;
+/// How quickly the clouds pick up speed for that and settle again, and take
+/// on the new weather's usual pace.
+const GUST_EASE: f32 = 0.2;
+
 const MAX_PARTICLES: usize = 16;
 const SS_MAX_LIFETIME: f32 = 3.1;
 const SS_GROW_DURATION: f32 = 0.5;
@@ -117,14 +129,6 @@ const BIRD_Y_MAX: u32 = 22;
 const MIGRATION_DAYS: u32 = 30;
 const MIGRATION_BIAS: f32 = 0.7;
 
-const RAIN_PARTICLE_COUNT: usize = 48;
-const SNOW_PARTICLE_COUNT: usize = 40;
-const PRECIP_MAX: usize = 48;
-const RAIN_SPEED_Y: f32 = 100.0;
-const RAIN_SPEED_X: f32 = 10.0;
-const RAIN_STREAK_LENGTH: i32 = 3;
-const SNOW_SPEED_Y: f32 = 15.0;
-const SNOW_DRIFT_SPEED: f32 = 8.0;
 const PRECIP_PARALLAX: f32 = 0.3;
 const SKY_PARALLAX_BG: f32 = 0.3;
 
@@ -278,11 +282,13 @@ struct SkyEventType {
     sprite: &'static Sprite,
     speed: f32,
     mirror_when_right: bool,
+    /// Whether it sets out in rain and storms.
+    out_in_rain: bool,
 }
 
 const SKY_EVENT_TYPES: &[SkyEventType] = &[
-    SkyEventType { sprite: &HOT_AIR_BALLOON, speed: 4.0,  mirror_when_right: false },
-    SkyEventType { sprite: &PLANE_TINY,      speed: 12.0, mirror_when_right: true },
+    SkyEventType { sprite: &HOT_AIR_BALLOON, speed: 4.0,  mirror_when_right: false, out_in_rain: false },
+    SkyEventType { sprite: &PLANE_TINY,      speed: 12.0, mirror_when_right: true,  out_in_rain: true },
 ];
 
 /// The chance of birds each update: mostly mornings and afternoons, few in
@@ -575,56 +581,6 @@ impl ShootingStarEvent {
     }
 }
 
-#[derive(Clone, Copy)]
-enum PrecipType {
-    Rain,
-    Snow,
-}
-
-#[derive(Clone, Copy)]
-struct RainParticle {
-    x: f32,
-    y: f32,
-    speed_var: f32,
-    x_var: f32,
-}
-
-#[derive(Clone, Copy)]
-struct SnowParticle {
-    x: f32,
-    y: f32,
-    drift_offset: f32,
-    drift_speed: f32,
-    speed_var: f32,
-}
-
-fn spawn_rain_particle(rng: &mut u32, world_width: i32, random_y: bool) -> RainParticle {
-    RainParticle {
-        x: (xorshift32(rng) % world_width as u32) as f32,
-        y: if random_y {
-            (xorshift32(rng) % DISPLAY_H as u32) as f32
-        } else {
-            -((xorshift32(rng) % 16) as f32)
-        },
-        speed_var: 0.7 + (xorshift32(rng) % 60) as f32 / 100.0,
-        x_var: 0.8 + (xorshift32(rng) % 40) as f32 / 100.0,
-    }
-}
-
-fn spawn_snow_particle(rng: &mut u32, world_width: i32, random_y: bool) -> SnowParticle {
-    SnowParticle {
-        x: (xorshift32(rng) % world_width as u32) as f32,
-        y: if random_y {
-            (xorshift32(rng) % DISPLAY_H as u32) as f32
-        } else {
-            -((xorshift32(rng) % 16) as f32)
-        },
-        drift_offset: (xorshift32(rng) % 628) as f32 / 100.0,
-        drift_speed: 1.5 + (xorshift32(rng) % 200) as f32 / 100.0,
-        speed_var: 0.6 + (xorshift32(rng) % 80) as f32 / 100.0,
-    }
-}
-
 /// A balloon, plane or flock of birds crossing the sky, in background-parallax world
 /// coordinates (like the sun and moon), which every room shares.
 pub(crate) struct SkyEventEntity {
@@ -904,6 +860,71 @@ impl Cloud {
         let max_camera = (world_width - DISPLAY_W).max(0) as f32;
         DISPLAY_W as f32 + max_camera * self.parallax
     }
+
+    /// How far it goes from drifting in to drifting out.
+    fn crossing(&self, world_width: i32) -> f32 {
+        self.end_x(world_width) - Self::start_x(self.sprite)
+    }
+}
+
+/// New weather's clouds on their way in behind the old ones.
+struct Front {
+    /// How many clouds the new weather has.
+    count: usize,
+    /// How many of them have come in so far.
+    entered: usize,
+    /// How far the sky has blown past, as a share of the way across it.
+    blown: f32,
+    /// How far it'll have blown when the next cloud comes in.
+    next_at: f32,
+}
+
+impl Front {
+    fn new(count: usize, rng: &mut u32) -> Self {
+        let mut front = Self { count, entered: 0, blown: 0.0, next_at: 0.0 };
+        front.plan_next(rng);
+        front
+    }
+
+    /// Each cloud has an even stretch of the sky to come in on, somewhere
+    /// along it.
+    fn plan_next(&mut self, rng: &mut u32) {
+        self.next_at = (self.entered as f32 + crate::rand::rand_f32(rng)) / self.count as f32;
+    }
+
+    fn still_to_enter(&self) -> usize {
+        self.count - self.entered
+    }
+
+    fn done(&self) -> bool {
+        self.blown >= 1.0 && self.still_to_enter() == 0
+    }
+}
+
+/// The weather as one room's sky was showing it, to carry on from in the
+/// next room's.
+#[derive(Clone, Copy)]
+pub(crate) struct ShownWeather {
+    weather: Weather,
+    falling: Falling,
+    /// Seconds the weather has been something else since.
+    behind: f32,
+}
+
+impl ShownWeather {
+    /// Keep up with the real weather while no room shows it. A change
+    /// waits to be seen, but not for ever.
+    pub(crate) fn tick(&mut self, ctx: &GameContext, dt: f32) {
+        let (weather, wind) = (ctx.weather, crate::wind::hourly(ctx));
+        if self.weather == weather {
+            self.falling.ease(weather, wind, true, dt);
+            return;
+        }
+        self.behind += dt;
+        if self.behind >= FRONT_SECS {
+            *self = Self { weather, falling: Falling::of(weather, wind), behind: 0.0 };
+        }
+    }
 }
 
 /// 0 for the slowest, farthest clouds to 1 for the fastest, nearest ones.
@@ -1024,12 +1045,15 @@ pub struct SkyRenderer {
     sun_anim_frame: usize,
     clouds: Vec<Cloud, MAX_CLOUDS>,
     cloud_speed_mult: f32,
+    /// New weather blowing in, until its clouds have replaced the old ones.
+    front: Option<Front>,
+    /// How hard it's blowing, 0 to 1: the clouds hurry along with it.
+    gust: f32,
+    /// The weather being shown, or on its way in.
     last_weather: Option<Weather>,
     shooting_star: Option<ShootingStarEvent>,
     sky_event: Option<SkyEventEntity>,
-    precip_type: Option<PrecipType>,
-    rain_particles: Vec<RainParticle, PRECIP_MAX>,
-    snow_particles: Vec<SnowParticle, PRECIP_MAX>,
+    precip: Precip,
     lightning_active: bool,
     lightning_flashes_remaining: u8,
     lightning_timer: f32,
@@ -1073,12 +1097,12 @@ impl SkyRenderer {
             sun_anim_frame: 0,
             clouds: Vec::new(),
             cloud_speed_mult: 1.0,
+            front: None,
+            gust: 0.0,
             last_weather: None,
             shooting_star: None,
             sky_event: None,
-            precip_type: None,
-            rain_particles: Vec::new(),
-            snow_particles: Vec::new(),
+            precip: Precip::new(),
             lightning_active: false,
             lightning_flashes_remaining: 0,
             lightning_timer: 0.0,
@@ -1158,9 +1182,14 @@ impl SkyRenderer {
         self.just_spawned_ss.take()
     }
 
-    fn spawn_sky_event(&mut self) {
+    /// Send out a balloon or plane. In the rain, nothing comes when it would
+    /// have been a balloon, so planes are no more common than usual.
+    fn spawn_sky_event(&mut self, weather: Weather) {
         let evt_idx = (xorshift32(&mut self.rng) as usize) % SKY_EVENT_TYPES.len();
         let event_type = &SKY_EVENT_TYPES[evt_idx];
+        if matches!(weather, Weather::Rain | Weather::Storm) && !event_type.out_in_rain {
+            return;
+        }
         let going_right = xorshift32(&mut self.rng) % 2 == 0;
         let start_x = if going_right {
             -(event_type.sprite.width as f32) - 10.0
@@ -1300,7 +1329,7 @@ impl SkyRenderer {
         ) {
             let roll = (xorshift32(&mut self.rng) % 1_000_000) as f32 / 1_000_000.0;
             if roll < SKY_EVENT_SPAWN_RATE {
-                self.spawn_sky_event();
+                self.spawn_sky_event(ctx.weather);
                 return;
             }
         }
@@ -1325,23 +1354,13 @@ impl SkyRenderer {
             self.sun_anim_frame = (self.sun_anim_frame + 1) % SUN.frames.len();
         }
 
-        if self.last_weather != Some(ctx.weather) {
-            self.configure_clouds(ctx.weather);
-            self.configure_precipitation(ctx.weather);
+        let wind = crate::wind::hourly(ctx);
+        match self.last_weather {
+            Some(w) if w == ctx.weather => {}
+            Some(_) => self.change_weather(ctx.weather),
+            None => self.settle(ctx.weather, Falling::of(ctx.weather, wind)),
         }
-
-        let mut wrapped = false;
-        for cloud in self.clouds.iter_mut() {
-            cloud.x += dt * cloud.base_speed * self.cloud_speed_mult * CLOUD_DRIFT_SCALE;
-            if cloud.x > cloud.end_x(self.world_width) {
-                // Off screen at both ends, so a different cloud can drift in.
-                *cloud = Cloud::roll(&mut self.rng, ctx.weather);
-                wrapped = true;
-            }
-        }
-        if wrapped {
-            self.sort_clouds();
-        }
+        self.update_clouds(ctx.weather, dt);
 
         if let Some(ss) = self.shooting_star.as_mut() {
             ss.update(dt);
@@ -1363,84 +1382,12 @@ impl SkyRenderer {
             let sky_offset = (self.camera_x as f32 * SKY_PARALLAX_BG) as i32;
             self.fireworks.update(dt, fireworks_on, sky_offset, &mut self.rng);
         }
-        self.update_precipitation(dt);
+        let covered = self.clouds.len() * 2 >= weather_cloud_config(ctx.weather).0 as usize;
+        self.precip.update(ctx.weather, wind, covered, dt, self.elapsed_time, &mut self.rng);
         self.update_lightning(ctx, dt);
 
         // TODO: implement get_star_offset (time-of-night + seasonal drift), a
         // small slow shift of the star field over time.
-    }
-
-    fn configure_precipitation(&mut self, weather: Weather) {
-        self.rain_particles.clear();
-        self.snow_particles.clear();
-        let (kind, intensity) = match weather {
-            Weather::Rain => (Some(PrecipType::Rain), 0.4),
-            Weather::Storm => (Some(PrecipType::Rain), 1.0),
-            Weather::Snow => (Some(PrecipType::Snow), 0.8),
-            _ => (None, 0.0),
-        };
-        self.precip_type = kind;
-        match kind {
-            Some(PrecipType::Rain) => {
-                let count = (RAIN_PARTICLE_COUNT as f32 * intensity) as usize;
-                for _ in 0..count {
-                    let p = spawn_rain_particle(&mut self.rng, self.world_width, true);
-                    let _ = self.rain_particles.push(p);
-                }
-            }
-            Some(PrecipType::Snow) => {
-                let count = (SNOW_PARTICLE_COUNT as f32 * intensity) as usize;
-                for _ in 0..count {
-                    let p = spawn_snow_particle(&mut self.rng, self.world_width, true);
-                    let _ = self.snow_particles.push(p);
-                }
-            }
-            None => {}
-        }
-    }
-
-    fn update_precipitation(&mut self, dt: f32) {
-        let screen_bottom = (DISPLAY_H + 5) as f32;
-        let world_width_f = self.world_width as f32;
-        match self.precip_type {
-            Some(PrecipType::Rain) => {
-                for p in self.rain_particles.iter_mut() {
-                    p.y += RAIN_SPEED_Y * p.speed_var * dt;
-                    p.x += RAIN_SPEED_X * p.x_var * dt;
-                    if p.y > screen_bottom {
-                        p.y = -((xorshift32(&mut self.rng) % 16) as f32);
-                        p.x = (xorshift32(&mut self.rng) % self.world_width as u32) as f32;
-                        p.speed_var = 0.7 + (xorshift32(&mut self.rng) % 60) as f32 / 100.0;
-                        p.x_var = 0.8 + (xorshift32(&mut self.rng) % 40) as f32 / 100.0;
-                    }
-                    if p.x > world_width_f {
-                        p.x -= world_width_f;
-                    }
-                }
-            }
-            Some(PrecipType::Snow) => {
-                for p in self.snow_particles.iter_mut() {
-                    p.y += SNOW_SPEED_Y * p.speed_var * dt;
-                    let drift = (self.elapsed_time * p.drift_speed + p.drift_offset).sin()
-                        * SNOW_DRIFT_SPEED
-                        * dt;
-                    p.x += drift;
-                    if p.y > screen_bottom {
-                        p.y = -((xorshift32(&mut self.rng) % 16) as f32);
-                        p.x = (xorshift32(&mut self.rng) % self.world_width as u32) as f32;
-                        p.drift_offset = (xorshift32(&mut self.rng) % 628) as f32 / 100.0;
-                        p.drift_speed = 1.5 + (xorshift32(&mut self.rng) % 200) as f32 / 100.0;
-                        p.speed_var = 0.6 + (xorshift32(&mut self.rng) % 80) as f32 / 100.0;
-                    }
-                    if p.x < 0.0 {
-                        p.x += world_width_f;
-                    } else if p.x > world_width_f {
-                        p.x -= world_width_f;
-                    }
-                }
-            }
-            None => {}
-        }
     }
 
     fn update_lightning(&mut self, ctx: &GameContext, dt: f32) {
@@ -1465,7 +1412,7 @@ impl SkyRenderer {
                     self.lightning_timer = LIGHTNING_FLASH_INTERVAL;
                 }
             }
-        } else if ctx.weather == Weather::Storm {
+        } else if ctx.weather == Weather::Storm && self.precip.falling().storm_arrived() {
             let roll = (xorshift32(&mut self.rng) % 100_000) as f32 / 100_000.0;
             if roll < LIGHTNING_SPAWN_RATE {
                 self.lightning_active = true;
@@ -1495,22 +1442,113 @@ impl SkyRenderer {
             .sort_unstable_by(|a, b| a.base_speed.partial_cmp(&b.base_speed).unwrap_or(core::cmp::Ordering::Equal));
     }
 
-    fn configure_clouds(&mut self, weather: Weather) {
+    /// Show `weather` as if it had been on all along, with this much
+    /// `falling`.
+    fn settle(&mut self, weather: Weather, falling: Falling) {
         let (min_count, max_count, speed_mult) = weather_cloud_config(weather);
-        let rolled = crate::rand::rand_range_u32(&mut self.rng, min_count as u32, max_count as u32);
-        let count = (rolled as usize).min(MAX_CLOUDS);
+        let count = rand_range_u32(&mut self.rng, min_count as u32, max_count as u32) as usize;
         self.cloud_speed_mult = speed_mult;
+        self.front = None;
+        self.gust = 0.0;
         self.clouds.clear();
         for i in 0..count {
             let mut cloud = Cloud::roll(&mut self.rng, weather);
             // Spread over the whole loop they drift around, so there's no
             // empty stretch waiting to come into view.
             let along = (i as f32 + crate::rand::rand_f32(&mut self.rng)) / count as f32;
-            cloud.x += along * (cloud.end_x(self.world_width) - cloud.x);
+            cloud.x += along * cloud.crossing(self.world_width);
             let _ = self.clouds.push(cloud);
         }
         self.sort_clouds();
+        self.precip.fill(falling, &mut self.rng);
         self.last_weather = Some(weather);
+    }
+
+    /// The weather has just become `weather`: have its clouds blow in, unless
+    /// there are about as many already.
+    fn change_weather(&mut self, weather: Weather) {
+        let (min_count, max_count, _) = weather_cloud_config(weather);
+        let (min_count, max_count) = (min_count as usize, max_count as usize);
+        let count = self.front.as_ref().map_or(self.clouds.len(), |f| f.count);
+        if !(min_count..=max_count).contains(&count) {
+            let count = rand_range_u32(&mut self.rng, min_count as u32, max_count as u32) as usize;
+            self.front = Some(Front::new(count, &mut self.rng));
+        }
+        self.last_weather = Some(weather);
+    }
+
+    fn update_clouds(&mut self, weather: Weather, dt: f32) {
+        let ease = (dt * GUST_EASE).min(1.0);
+        let blowing = if self.front.is_some() { 1.0 } else { 0.0 };
+        self.gust += (blowing - self.gust) * ease;
+        self.cloud_speed_mult += (weather_cloud_config(weather).2 - self.cloud_speed_mult) * ease;
+
+        // Every cloud is blown across in the same time, whatever the room's
+        // width, the nearer ones going further.
+        let blown = dt * self.gust / FRONT_SECS;
+        let mut resort = false;
+        let mut i = 0;
+        while i < self.clouds.len() {
+            // Any of the old clouds still about: what goes now isn't replaced.
+            let old_left = self.front.as_ref().is_some_and(|f| self.clouds.len() > f.entered);
+            let cloud = &mut self.clouds[i];
+            cloud.x += dt * cloud.base_speed * self.cloud_speed_mult * CLOUD_DRIFT_SCALE;
+            cloud.x += blown * cloud.crossing(self.world_width);
+            if cloud.x > cloud.end_x(self.world_width) {
+                if old_left {
+                    self.clouds.remove(i);
+                    continue;
+                }
+                // Off screen at both ends, so a different cloud can drift in.
+                *cloud = Cloud::roll(&mut self.rng, weather);
+                resort = true;
+            }
+            i += 1;
+        }
+
+        if let Some(front) = self.front.as_mut() {
+            front.blown += blown;
+            while front.still_to_enter() > 0 && front.blown >= front.next_at && !self.clouds.is_full() {
+                let _ = self.clouds.push(Cloud::roll(&mut self.rng, weather));
+                front.entered += 1;
+                front.plan_next(&mut self.rng);
+                resort = true;
+            }
+            if front.done() {
+                self.front = None;
+            }
+        }
+        if resort {
+            self.sort_clouds();
+        }
+    }
+
+    /// How hard new weather is blowing in, 0 (not) to 1.
+    pub fn gust(&self) -> f32 {
+        self.gust
+    }
+
+    /// How hard the rain is coming down: 0 is dry, 1 is rain and 2 a storm.
+    pub fn rain_heaviness(&self) -> f32 {
+        self.precip.falling().rain_heaviness()
+    }
+
+    /// Forget the weather shown so far: the next update shows what it is
+    /// then, with no change to watch.
+    pub fn forget_weather(&mut self) {
+        self.last_weather = None;
+    }
+
+    /// The weather as it's showing now, to carry over to the next room's
+    /// sky (see `SceneManager::swap_to`).
+    pub(crate) fn shown_weather(&self) -> Option<ShownWeather> {
+        let weather = self.last_weather?;
+        Some(ShownWeather { weather, falling: self.precip.falling(), behind: 0.0 })
+    }
+
+    /// Carry on from the weather another room's sky was showing.
+    pub(crate) fn resume_weather(&mut self, shown: ShownWeather) {
+        self.settle(shown.weather, shown.falling);
     }
 
     /// Drawn strictly farthest first, by how far away things really are:
@@ -1555,7 +1593,7 @@ impl SkyRenderer {
         }
         // Precipitation falls in front of it all.
         let precip_offset = (camera_x as f32 * PRECIP_PARALLAX) as i32;
-        self.draw_precipitation(renderer, precip_offset);
+        self.precip.draw(renderer, precip_offset);
     }
 
     fn draw_lightning_strike(&self, renderer: &mut Renderer, bg_offset: i32) {
@@ -1572,38 +1610,6 @@ impl SkyRenderer {
                     Point::new(x1 as i32 - bg_offset + dx, y1 as i32),
                 );
             }
-        }
-    }
-
-    fn draw_precipitation(&self, renderer: &mut Renderer, camera_offset: i32) {
-        match self.precip_type {
-            Some(PrecipType::Rain) => {
-                for p in &self.rain_particles {
-                    let mut sx = p.x as i32 - camera_offset;
-                    while sx < 0 { sx += DISPLAY_W; }
-                    while sx >= DISPLAY_W { sx -= DISPLAY_W; }
-                    let sy = p.y as i32;
-                    if sy < -RAIN_STREAK_LENGTH || sy > DISPLAY_H {
-                        continue;
-                    }
-                    renderer.draw_line(
-                        Point::new(sx - 1, sy - RAIN_STREAK_LENGTH),
-                        Point::new(sx, sy),
-                    );
-                }
-            }
-            Some(PrecipType::Snow) => {
-                for p in &self.snow_particles {
-                    let mut sx = p.x as i32 - camera_offset;
-                    while sx < 0 { sx += DISPLAY_W; }
-                    while sx >= DISPLAY_W { sx -= DISPLAY_W; }
-                    let sy = p.y as i32;
-                    if sy >= 0 && sy < DISPLAY_H {
-                        renderer.draw_pixel(Point::new(sx, sy), true);
-                    }
-                }
-            }
-            None => {}
         }
     }
 
@@ -2042,6 +2048,52 @@ mod tests {
                 }
                 ss.update(dt);
             }
+        }
+    }
+
+    /// Between any two weathers, clouds only come and go out of sight of
+    /// every camera position, rain and snow build up drop by drop, and the
+    /// sky ends up as the new weather has it.
+    #[test]
+    fn weather_changes_without_a_jump() {
+        use Weather::*;
+        const WORLD: i32 = 384;
+        let all = [Clear, Cloudy, Overcast, Windy, Rain, Storm, Snow];
+        let same = |a: &Cloud, b: &Cloud| {
+            core::ptr::eq(a.sprite, b.sprite) && a.y == b.y && a.base_speed == b.base_speed
+        };
+        let mut ctx = GameContext::new(crate::led::Led::new());
+        for (n, (from, to)) in all.iter().flat_map(|a| all.iter().map(move |b| (*a, *b))).enumerate() {
+            let mut sky = SkyRenderer::new(WORLD);
+            sky.reseed(n as u32 * 7919 + 1);
+            ctx.weather = from;
+            sky.update(&ctx, 0.0);
+            ctx.weather = to;
+            for frame in 0..200 * 12 {
+                let at = std::format!("{from:?} to {to:?}, frame {frame}");
+                let clouds = sky.clouds.clone();
+                let falling = sky.precip.counts();
+                sky.update(&ctx, 1.0 / 12.0);
+
+                for old in &clouds {
+                    match sky.clouds.iter().find(|c| same(c, old)) {
+                        Some(c) => assert!((0.0..1.0).contains(&(c.x - old.x)), "{at}: a cloud jumped"),
+                        None => assert!(old.x > old.end_x(WORLD) - 1.0, "{at}: a cloud vanished"),
+                    }
+                }
+                for new in sky.clouds.iter().filter(|c| !clouds.iter().any(|old| same(c, old))) {
+                    assert!(new.x <= Cloud::start_x(new.sprite), "{at}: a cloud popped up");
+                }
+                for (was, now) in falling.iter().zip(sky.precip.counts()) {
+                    assert!(now <= was + 1 && now + 4 >= *was, "{at}: {was} to {now} falling");
+                }
+            }
+            let (min, max, _) = weather_cloud_config(to);
+            assert!((min as usize..=max as usize).contains(&sky.clouds.len()), "{from:?} to {to:?}");
+            assert!(sky.front.is_none() && sky.gust < 0.01, "{from:?} to {to:?}");
+            let mut settled = Precip::new();
+            settled.fill(Falling::of(to, 0.0), &mut 1);
+            assert_eq!(sky.precip.counts(), settled.counts(), "{from:?} to {to:?}");
         }
     }
 

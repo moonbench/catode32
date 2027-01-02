@@ -629,8 +629,8 @@ pub fn starter_plants() -> Vec<Plant, MAX_PLANTS> {
         108, 29, PotKind::Small, PlantStage::Growing, 200, false,
     ));
     let _ = v.push(push(
-        Some(SeedKind::CatGrass), SceneId::Kitchen, PlantLayer::Midground,
-        130, 24, PotKind::Medium, PlantStage::Mature, 160, false,
+        Some(SeedKind::CatGrass), SceneId::Kitchen, PlantLayer::Background,
+        148, 24, PotKind::Medium, PlantStage::Mature, 160, false,
     ));
     let _ = v.push(push(
         Some(SeedKind::CatGrass), SceneId::Outside, PlantLayer::Foreground,

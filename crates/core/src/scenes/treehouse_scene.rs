@@ -1,6 +1,7 @@
 use embedded_graphics::prelude::{Point, Size};
 
 use crate::{
+    board::DISPLAY_H,
     cold::{draw_icicles, Icicle},
     assets::{
         furniture::{draw_cat_bed_rim, CAT_BED_RIM_WIDTH, TELESCOPE, TRIPOD, TRIPOD_UNDER_TUBE},
@@ -122,6 +123,9 @@ impl Treehouse {
         if sx >= ex {
             return;
         }
+        // The boards hide the sky, and the rain and snow falling in it, from
+        // their back edge down.
+        renderer.fill_rect_off(Point::new(sx, 57), Size::new((ex - sx) as u32, (DISPLAY_H - 57) as u32));
         renderer.draw_line(Point::new(sx, 57), Point::new(ex, 57));
         for &world_x in &[20, 90, 160, 230] {
             let px = world_x - mg_offset;

@@ -102,15 +102,17 @@ fn seasonal_transitions(season: Season, weather: Weather) -> Option<&'static [We
     Some(opts)
 }
 
+/// The fewest and most game minutes a spell lasts. The first few of rain, a
+/// storm or snow go on it building up on screen.
 fn duration_range(weather: Weather) -> (u32, u32) {
     match weather {
         Weather::Clear => (120, 300),
         Weather::Cloudy => (90, 240),
         Weather::Overcast => (60, 180),
         Weather::Windy => (60, 150),
-        Weather::Rain => (60, 180),
-        Weather::Storm => (30, 90),
-        Weather::Snow => (90, 240),
+        Weather::Rain => (75, 225),
+        Weather::Storm => (40, 110),
+        Weather::Snow => (110, 300),
     }
 }
 

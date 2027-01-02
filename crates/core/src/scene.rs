@@ -351,21 +351,23 @@ pub struct SceneManager {
     suspended: SuspendedPet,
     /// Game seconds stepped with the screen off since it was last on.
     dark_for: f32,
-    /// The balloon, plane or birds from the last room's sky, while the player is
-    /// between rooms. RAM only.
-    held_sky_event: Option<HeldSkyEvent>,
+    /// What was going on in the last room's sky, while the player is between
+    /// rooms. RAM only.
+    held_sky: Option<HeldSky>,
 }
 
-/// A balloon, plane or flock of birds on its way from one room's sky to the next.
-struct HeldSkyEvent {
-    event: crate::sky::SkyEventEntity,
+/// What carries over from one room's sky to the next: a balloon, plane or
+/// flock of birds, and the weather, which may be partway through changing.
+struct HeldSky {
+    event: Option<crate::sky::SkyEventEntity>,
+    weather: Option<crate::sky::ShownWeather>,
     /// The room it was seen from.
     scene: SceneId,
     /// Whether a playdate was on.
     visiting: bool,
 }
 
-impl HeldSkyEvent {
+impl HeldSky {
     /// Whether `scene` looks out on the same sky: the rooms at home share
     /// one, and each vacation spot has its own. A playdate starting or
     /// ending changes it too, so the two pets don't see different things.
@@ -407,7 +409,7 @@ impl SceneManager {
             addr_of_mut!((*p).overlay_pending_close).write(false);
             addr_of_mut!((*p).suspended).write(SuspendedPet::new());
             addr_of_mut!((*p).dark_for).write(0.0);
-            addr_of_mut!((*p).held_sky_event).write(None);
+            addr_of_mut!((*p).held_sky).write(None);
             let manager = slot.assume_init_mut();
             log!(Scene, "starting in {:?}", start);
             manager.current.as_scene_mut().enter(ctx);
@@ -427,7 +429,7 @@ impl SceneManager {
             overlay_pending_close: _,
             suspended: _,
             dark_for: _,
-            held_sky_event: _,
+            held_sky: _,
         } = self;
     }
 
@@ -482,7 +484,7 @@ impl SceneManager {
     ) -> Option<SceneId> {
         self.dark_for = 0.0;
         self.suspended.tick(dt);
-        self.tick_held_sky_event(dt);
+        self.tick_held_sky(ctx, dt);
         if let Some(overlay) = self.overlay.as_mut() {
             // Underlying scene keeps ticking (timers, animations, behaviors)
             // but doesn't receive input or get to request scene swaps.
@@ -569,9 +571,12 @@ impl SceneManager {
         }
         let from = self.current_id;
         if let Some(room) = self.current.as_scene_mut().location_mut() {
-            let visiting = ctx.visit.is_some();
-            self.held_sky_event =
-                room.sky.take_sky_event().map(|event| HeldSkyEvent { event, scene: from, visiting });
+            self.held_sky = Some(HeldSky {
+                event: room.sky.take_sky_event(),
+                weather: room.sky.shown_weather(),
+                scene: from,
+                visiting: ctx.visit.is_some(),
+            });
         }
         self.current.as_scene_mut().exit(ctx);
         if minigame::ALL.contains(&from) {
@@ -589,8 +594,13 @@ impl SceneManager {
         crate::spirit::brain::on_scene(ctx, next);
         self.current.as_scene_mut().enter(ctx);
         if let Some(room) = self.current.as_scene_mut().location_mut() {
-            if let Some(held) = self.held_sky_event.take().filter(|h| h.seen_from(next, ctx)) {
-                room.sky.resume_sky_event(held.event);
+            if let Some(held) = self.held_sky.take().filter(|h| h.seen_from(next, ctx)) {
+                if let Some(event) = held.event {
+                    room.sky.resume_sky_event(event);
+                }
+                if let Some(weather) = held.weather {
+                    room.sky.resume_weather(weather);
+                }
             }
         }
         if self.suspended.scene() == Some(next) {
@@ -602,10 +612,16 @@ impl SceneManager {
         }
     }
 
-    /// A balloon, plane or flock keeps going while no room is showing it.
-    fn tick_held_sky_event(&mut self, dt: f32) {
-        if self.held_sky_event.as_mut().is_some_and(|held| !held.event.update(dt)) {
-            self.held_sky_event = None;
+    /// The sky carries on while no room is showing it.
+    fn tick_held_sky(&mut self, ctx: &GameContext, dt: f32) {
+        let Some(held) = self.held_sky.as_mut() else {
+            return;
+        };
+        if held.event.as_mut().is_some_and(|event| !event.update(dt)) {
+            held.event = None;
+        }
+        if let Some(weather) = held.weather.as_mut() {
+            weather.tick(ctx, dt);
         }
     }
 
@@ -646,7 +662,7 @@ impl SceneManager {
     /// after [`DARK_EXIT_SECS`] this leaves for its room, as Exit would.
     pub fn sleep_update(&mut self, ctx: &mut GameContext, buttons: &mut Buttons, dt: f32) {
         self.suspended.tick(dt);
-        self.tick_held_sky_event(dt);
+        self.tick_held_sky(ctx, dt);
         ctx.screen_dark = true;
         if let Some(next) = self.current.as_scene_mut().update(ctx, buttons, dt) {
             if crate::behaviors::common::is_home_room(next) && next != self.current_id {

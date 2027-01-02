@@ -408,7 +408,7 @@ impl LocationScene {
         // run (lightning can startle the cat) without shifting the game's.
         let mut peek = ctx.rng;
         self.sky.reseed(crate::rand::child_seed(&mut peek));
-        self.wind.set(self.wind_weather(ctx));
+        self.wind.set(self.wind_weather(ctx), crate::wind::hourly(ctx));
         // Default walkable strip. Scenes that need tighter bounds (e.g.
         // treehouse's tree trunks, bedroom's bed) overwrite these after
         // calling `base.enter`.
@@ -689,7 +689,7 @@ impl LocationScene {
 
         self.sky.set_camera_x(self.environment.camera_x);
         self.sky.update(ctx, dt);
-        self.wind.update(self.wind_weather(ctx), dt);
+        self.wind.update(self.wind_weather(ctx), crate::wind::hourly(ctx), self.sky.gust(), dt);
         // Lightning the player can see may make the cat jump. Unseen, it's
         // dropped, so it doesn't startle the cat later either.
         if let Some(bolt) = self.sky.take_flash().filter(|_| foreground) {
@@ -716,9 +716,7 @@ impl LocationScene {
         self.plant_bursts.update(dt);
         self.tick_poof(ctx, dt);
         self.tick_decor(ctx, dt);
-        let storm = ctx.weather == crate::time_system::Weather::Storm;
-        let raining = storm || ctx.weather == crate::time_system::Weather::Rain;
-        self.window_rain.update(dt, raining, storm);
+        self.window_rain.update(dt, self.sky.rain_heaviness());
         if self.placement.active() {
             self.placement.update(dt);
         }

@@ -16,7 +16,7 @@ use crate::{
     plant_system::PlantLayer,
     render::{Renderer, SpriteOpts},
     scene::SceneId,
-    scenes::room::{Room, RoomScene, Window},
+    scenes::room::{Room, RoomScene, Window, FRAME},
     sky::sky_light_now,
 };
 
@@ -184,7 +184,7 @@ impl Room for Garage {
     const START: Point = Point::new(CHAR_WORLD_X, CHAR_WORLD_Y);
     const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
     const WINDOW: Option<Window> =
-        Some(Window { x: WINDOW_WORLD_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, sill: false });
+        Some(Window { x: WINDOW_WORLD_X, y: WINDOW_Y, w: WINDOW_W, h: WINDOW_H, frame_below: FRAME, sill: false });
 
     fn new() -> Self {
         Self { dust: Self::new_dust(0), spider: None }
