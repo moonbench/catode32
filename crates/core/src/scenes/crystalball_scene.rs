@@ -41,8 +41,8 @@
 //!   The mind is a copy, run on fast from where the cat's really is, so
 //!   looking never changes what it thinks.
 //!
-//! A or Menu 2 brings the fog early, onto the next view; B goes back to
-//! the bedroom.
+//! A, Menu 2, Left or Right brings the fog early, onto the next view; B
+//! goes back to the bedroom.
 
 use core::f32::consts::PI;
 
@@ -1436,10 +1436,12 @@ impl Scene for CrystalBallScene {
             View::Clear | View::Board | View::Soul | View::Future => {}
         }
 
-        // Now and then the fog comes by itself; A brings it now. Either
-        // way it clears onto the next view dealt.
+        // Now and then the fog comes by itself; A, Menu 2, Left or Right
+        // brings it now. Either way it clears onto the next view dealt.
         if self.fog.is_none() && self.view != View::Clear {
-            let early = buttons.was_just_pressed(Button::A) || buttons.was_just_pressed(Button::Menu2);
+            let early = [Button::A, Button::Menu2, Button::Left, Button::Right]
+                .into_iter()
+                .any(|b| buttons.was_just_pressed(b));
             if early || self.view_s >= self.view_secs() {
                 let next = self.deal();
                 self.fog_to(next);
