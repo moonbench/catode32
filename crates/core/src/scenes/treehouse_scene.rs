@@ -9,7 +9,10 @@ use crate::{
         nature::COBWEB,
     },
     context::GameContext,
-    entities::spider::{self, Spider},
+    entities::{
+        spider::{self, Spider},
+        splash::RainSplashes,
+    },
     environment::Layer,
     gardening_ui::PlantSurface,
     holiday_decor::{draw_light_string, Anim, Blocker, DecorSpec, HolidayDecorSet, RoomDecor},
@@ -91,8 +94,12 @@ const ICICLES: &[Icicle] = &[
     Icicle { x: 144, late: 0 },
 ];
 
+/// The back edge of the platform's boards.
+const BOARDS_Y: i32 = 57;
+
 pub struct Treehouse {
     spider: Option<Spider>,
+    splashes: RainSplashes,
 }
 
 pub type TreehouseScene = RoomScene<Treehouse>;
@@ -125,12 +132,14 @@ impl Treehouse {
         }
         // The boards hide the sky, and the rain and snow falling in it, from
         // their back edge down.
-        renderer.fill_rect_off(Point::new(sx, 57), Size::new((ex - sx) as u32, (DISPLAY_H - 57) as u32));
-        renderer.draw_line(Point::new(sx, 57), Point::new(ex, 57));
+        renderer.fill_rect_off(Point::new(sx, BOARDS_Y), Size::new((ex - sx) as u32, (DISPLAY_H - BOARDS_Y) as u32));
+        renderer.draw_line(Point::new(sx, BOARDS_Y), Point::new(ex, BOARDS_Y));
+        // The branches keep the rain off all but the back edge.
+        self.splashes.draw(renderer, Layer::Midground, BOARDS_Y - 1, &base.environment);
         for &world_x in &[20, 90, 160, 230] {
             let px = world_x - mg_offset;
             if sx <= px && px <= ex {
-                renderer.draw_line(Point::new(px, 57), Point::new(px, 59));
+                renderer.draw_line(Point::new(px, BOARDS_Y), Point::new(px, 59));
             }
         }
         // Tree trunks framing the platform
@@ -161,7 +170,7 @@ impl Room for Treehouse {
     const PLANT_SURFACES: &'static [PlantSurface] = PLANT_SURFACES;
 
     fn new() -> Self {
-        Self { spider: None }
+        Self { spider: None, splashes: RainSplashes::new() }
     }
 
     fn enter(&mut self, ctx: &mut GameContext, base: &mut LocationScene) {
@@ -184,10 +193,11 @@ impl Room for Treehouse {
         crate::social_link::stop_session(ctx, crate::social_link::Listen::Passive);
     }
 
-    fn tick(&mut self, _ctx: &mut GameContext, _base: &LocationScene, dt: f32) {
+    fn tick(&mut self, _ctx: &mut GameContext, base: &LocationScene, dt: f32) {
         if let Some(spider) = &mut self.spider {
             spider.update(dt);
         }
+        self.splashes.update(dt, base.sky.rain_heaviness(), &[Layer::Midground], &base.environment);
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {

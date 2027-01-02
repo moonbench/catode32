@@ -3,6 +3,12 @@ use embedded_graphics::prelude::Point;
 use crate::assets::accessories::{AccessoryAnchor, AccessoryId};
 use crate::render::{Renderer, Sprite, SpriteOpts};
 
+/// The pixels water gathers at on a part when the cat is wet (in sprite
+/// pixels, unmirrored): just under or beside the outline, so a drop shows.
+/// On parts that move, where they spend most of their frames. See
+/// [`crate::entities::drips`].
+pub type DripPoints = &'static [(i8, i8)];
+
 pub struct CharBody {
     pub sprite: Sprite,
     pub anchor_x: i16,
@@ -13,6 +19,7 @@ pub struct CharBody {
     pub tail_y: i16,
     pub speed: f32,
     pub extra_frames: u8,
+    pub drips: DripPoints,
 }
 
 /// Which drawing of an accessory suits a head. A head whose shape needs
@@ -104,6 +111,16 @@ pub struct CharHead {
     pub headband_mount: Option<Mount>,
     /// Top-left of a collar drawing, around where the head meets the body.
     pub collar_mount: Option<Mount>,
+    pub drips: DripPoints,
+}
+
+pub struct CharTail {
+    pub sprite: Sprite,
+    pub anchor_x: i16,
+    pub anchor_y: i16,
+    pub speed: f32,
+    pub extra_frames: u8,
+    pub drips: DripPoints,
 }
 
 pub struct CharPart {
@@ -117,7 +134,7 @@ pub struct CharPart {
 pub struct Pose {
     pub body: &'static CharBody,
     pub head: &'static CharHead,
-    pub tail: &'static CharPart,
+    pub tail: &'static CharTail,
     pub eyes: Option<&'static CharPart>,
     pub head_first: bool,
     pub tail_last: bool,
@@ -470,6 +487,32 @@ pub fn pose_layout(pose: &Pose, pos: Point, mirror_h: bool) -> PoseLayout {
         tail_attach: (tail_attach_x, tail_attach_y),
         eye_attach,
     }
+}
+
+/// Drip point `i` of `pose`, counting through the head's, the body's and
+/// the tail's, for the pose drawn at `pos`. `None` past the last.
+pub fn drip_point(pose: &Pose, pos: Point, mirror_h: bool, i: usize) -> Option<Point> {
+    let layout = pose_layout(pose, pos, mirror_h);
+    let parts = [
+        (pose.head.drips, layout.head, pose.head.sprite.width),
+        (pose.body.drips, layout.body, pose.body.sprite.width),
+        (pose.tail.drips, layout.tail, pose.tail.sprite.width),
+    ];
+    let mut i = i;
+    for (points, (left, top), width) in parts {
+        if let Some(&(x, y)) = points.get(i) {
+            // A pixel, not an edge: mirrored, column 0 is the last column.
+            let x = if mirror_h { width as i16 - 1 - x as i16 } else { x as i16 };
+            return Some(Point::new((left + x) as i32, (top + y as i16) as i32));
+        }
+        i -= points.len();
+    }
+    None
+}
+
+/// How many drip points `pose` has (see [`drip_point`]).
+pub fn drip_points(pose: &Pose) -> usize {
+    pose.head.drips.len() + pose.body.drips.len() + pose.tail.drips.len()
 }
 
 /// Where `accessory` lands for `pose`, given that pose's `layout`.

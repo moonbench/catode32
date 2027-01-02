@@ -22,7 +22,8 @@ const RUN_MAX_SICKNESS: f32 = 2.0;
 const RUN_CHANCE: (f32, f32) = (0.25, 0.7);
 const LIVELY: (f32, f32) = (40.0, 90.0);
 const RUN_MIN_ENERGY: f32 = 35.0;
-/// Getting in out of the rain, even a little tired.
+/// Getting in out of the weather with the strongest `common::shelter_urge`
+/// (soaked, say), even a little tired. With less, nearer its usual chance.
 const SHELTER_RUN_CHANCE: f32 = 0.85;
 const SHELTER_MIN_ENERGY: f32 = 20.0;
 /// The dash out of the bathroom after using the litterbox.
@@ -82,15 +83,17 @@ fn plan_run(params: &GoToParams, distance: i32, ctx: &mut GameContext) -> Option
         && params.pending_scene.is_some()
         && ctx.recent_behaviors.iter().take(2).any(|b| *b == BehaviorId::Litterbox);
 
+    let lively = (ctx.energy + ctx.playfulness + ctx.fitness) / 3.0;
+    let t = ((lively - LIVELY.0) / (LIVELY.1 - LIVELY.0)).clamp(0.0, 1.0);
+    let usual = RUN_CHANCE.0 + (RUN_CHANCE.1 - RUN_CHANCE.0) * t;
+
     let (chance, min_energy, pose) = if to_shelter {
-        (SHELTER_RUN_CHANCE, SHELTER_MIN_ENERGY, PoseId::RunningSideNeutral)
+        let chance = usual + (SHELTER_RUN_CHANCE - usual) * common::shelter_urge(ctx);
+        (chance, SHELTER_MIN_ENERGY, PoseId::RunningSideNeutral)
     } else if after_litterbox {
         (LITTERBOX_RUN_CHANCE, LITTERBOX_MIN_ENERGY, PoseId::RunningSideCrazy)
     } else {
-        let lively = (ctx.energy + ctx.playfulness + ctx.fitness) / 3.0;
-        let t = ((lively - LIVELY.0) / (LIVELY.1 - LIVELY.0)).clamp(0.0, 1.0);
-        let chance = RUN_CHANCE.0 + (RUN_CHANCE.1 - RUN_CHANCE.0) * t;
-        (chance, RUN_MIN_ENERGY, PoseId::RunningSideNeutral)
+        (usual, RUN_MIN_ENERGY, PoseId::RunningSideNeutral)
     };
     if ctx.energy < min_energy || !rand::rand_bool(&mut ctx.rng, chance) {
         return None;

@@ -591,7 +591,8 @@ impl BehaviorManager {
         }
     }
 
-    /// Accrue sickness over real time spent exposed to bad weather or neglect.
+    /// Accrue sickness over real time spent exposed to bad weather, left wet
+    /// by it, or neglected.
     /// Rested time (sleeping / napping) doesn't count. Applied in small steps
     /// rather than every frame.
     fn accumulate_sickness(&mut self, ctx: &mut GameContext, dt: f32) {
@@ -623,6 +624,7 @@ impl BehaviorManager {
             per_min += STARVING_SICK_PER_MIN * hunger * mult;
         }
         per_min += litterbox_neglect(ctx).sick_per_min;
+        per_min += ctx.wetness.sick_per_min(ctx.vaccinated());
         if per_min <= 0.0 {
             return;
         }

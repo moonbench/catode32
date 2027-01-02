@@ -668,8 +668,21 @@ pub fn caught_in_weather(ctx: &GameContext) -> bool {
     is_outdoor(ctx.last_main_scene) && ctx.weather.is_bad()
 }
 
-/// Caught outdoors in rain/snow/storm: very likely to head indoors right away,
-/// a bit less so from the treehouse.
+/// How much a cat out in bad weather wants to be in, 0 to 1. It hardly minds
+/// a little rain, but more and more as it gets soaked; snow it minds from the
+/// start.
+pub fn shelter_urge(ctx: &GameContext) -> f32 {
+    if !caught_in_weather(ctx) {
+        0.0
+    } else if ctx.weather == Weather::Snow {
+        1.0
+    } else {
+        ctx.wetness.level() * ctx.wetness.level()
+    }
+}
+
+/// Caught outdoors in rain/snow/storm: heads indoors, more likely the
+/// stronger its [`shelter_urge`] and a bit less so from the treehouse.
 /// Ignores the low-energy gate (a tired cat still seeks shelter) and is
 /// guaranteed once the pet is already sick.
 pub fn shelter_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
@@ -681,7 +694,11 @@ pub fn shelter_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
         Weather::Rain | Weather::Snow => 0.7,
         _ => return None,
     };
-    let p = if ctx.sickness >= 2.0 { 1.0 } else { p * weather_exposure(ctx.last_main_scene) };
+    let p = if ctx.sickness >= 2.0 {
+        1.0
+    } else {
+        p * weather_exposure(ctx.last_main_scene) * shelter_urge(ctx)
+    };
     let roll = rand::rand_f32(&mut ctx.rng);
     detail!(Pick, "shelter: chance {:.2}, roll {:.3} ({:?})", p, roll, ctx.last_main_scene);
     if roll > p {
@@ -782,7 +799,7 @@ pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
     }
     if currently_outdoor && outdoor_bad {
         let floor = if ctx.weather == Weather::Storm { 0.70 } else { 0.45 };
-        p = p.max(floor * weather_exposure(current));
+        p = p.max(floor * weather_exposure(current) * shelter_urge(ctx));
     }
     if currently_outdoor && temp_extreme {
         p = p.max(0.35);

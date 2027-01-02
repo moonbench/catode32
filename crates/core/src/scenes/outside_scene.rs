@@ -15,6 +15,7 @@ use crate::{
         leaf_pile::LeafPile,
         leaves::Leaves,
         snow::Snow,
+        splash::RainSplashes,
     },
     environment::Layer,
     gardening_ui::PlantSurface,
@@ -390,6 +391,7 @@ pub struct Outside {
     pile: LeafPile,
     /// Snow on the ground, and the cat's tracks in it.
     snow: Snow,
+    splashes: RainSplashes,
 }
 
 pub type OutsideScene = RoomScene<Outside>;
@@ -544,6 +546,7 @@ impl Outside {
             }
             draw_tuft(renderer, tuft, sx, grass.ground_y, bend);
         }
+        self.splashes.draw(renderer, layer, grass.ground_y, &base.environment);
         // The front layer's leaves fly about the cat, so go on after it.
         if !matches!(layer, Layer::Foreground) {
             self.leaves.draw(renderer, layer as u8, offset);
@@ -645,6 +648,7 @@ impl Room for Outside {
             leaves: Leaves::new(),
             pile: LeafPile::new(),
             snow: Snow::new(),
+            splashes: RainSplashes::new(),
         }
     }
 
@@ -680,6 +684,8 @@ impl Room for Outside {
         self.update_leaves(ctx, base, dt);
         self.update_pile(ctx, base, dt);
         self.update_snow(ctx, base, dt);
+        let layers = [Layer::Background, Layer::Midground, Layer::Foreground];
+        self.splashes.update(dt, base.sky.rain_heaviness(), &layers, &base.environment);
     }
 
     fn draw(&self, ctx: &GameContext, renderer: &mut Renderer, base: &LocationScene) {

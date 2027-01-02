@@ -33,7 +33,7 @@ const VACATIONS: [SceneId; 4] = [
 ];
 
 fn room_round_trip(room: Option<SceneId>) -> Option<SceneId> {
-    decode_vst(&encode_vst(10, PoseId::SittingSideNeutral, false, 0.0, room, 7, None)).unwrap().room
+    decode_vst(&encode_vst(10, PoseId::SittingSideNeutral, false, 0.0, room, 7, None, 0.0)).unwrap().room
 }
 
 #[test]
@@ -68,10 +68,11 @@ fn a_kept_alive_state_stands_still_where_it_was() {
         Some(SceneId::Kitchen),
         4,
         Some(AccessoryId::Scarf),
+        1.0,
     );
     let d = decode_vst(&vst_stopped(&walking).unwrap()).unwrap();
     assert_eq!((d.x, d.pose, d.vx, d.room, d.moves), (-3, PoseId::WalkingSideNeutral, 0.0, Some(SceneId::Kitchen), 4));
-    assert_eq!(d.accessory, Some(AccessoryId::Scarf));
+    assert_eq!((d.accessory, d.wetness), (Some(AccessoryId::Scarf), 1.0));
 }
 
 #[test]
@@ -131,7 +132,7 @@ fn named_frames_without_an_id_are_rejected() {
 #[test]
 fn a_zooming_cat_keeps_its_speed_on_the_wire() {
     for vx in [0.0, 12.0, -14.5, 50.0, -50.0] {
-        let d = decode_vst(&encode_vst(-3, PoseId::WalkingSideNeutral, true, vx, None, 0, None)).unwrap();
+        let d = decode_vst(&encode_vst(-3, PoseId::WalkingSideNeutral, true, vx, None, 0, None, 0.0)).unwrap();
         assert_eq!((d.x, d.pose, d.mirror, d.vx), (-3, PoseId::WalkingSideNeutral, true, vx));
     }
 }
@@ -139,30 +140,41 @@ fn a_zooming_cat_keeps_its_speed_on_the_wire() {
 #[test]
 fn vst_carries_what_the_cat_wears() {
     for worn in ALL_ACCESSORIES.iter().copied().map(Some).chain([None]) {
-        let frame = encode_vst(5, PoseId::SittingSideNeutral, false, 0.0, None, 0, worn);
+        let frame = encode_vst(5, PoseId::SittingSideNeutral, false, 0.0, None, 0, worn, 0.0);
         assert_eq!(decode_vst(&frame).unwrap().accessory, worn);
     }
 }
 
 #[test]
+fn vst_carries_how_wet_the_cat_is() {
+    for wet in [0.0, 1.0] {
+        let frame = encode_vst(5, PoseId::SittingSideNeutral, false, 0.0, None, 0, None, wet);
+        assert_eq!(decode_vst(&frame).unwrap().wetness, wet);
+    }
+    // Older pets leave it off.
+    let frame = encode_vst(5, PoseId::SittingSideNeutral, false, 0.0, None, 0, Some(AccessoryId::Scarf), 1.0);
+    let old = decode_vst(&frame[..frame.len() - 1]).unwrap();
+    assert_eq!((old.x, old.accessory, old.wetness), (5, Some(AccessoryId::Scarf), 0.0));
+}
+
+#[test]
 fn vst_carries_every_pose() {
     for &pose in ALL_POSES {
-        let frame = encode_vst(-3, pose, true, 12.0, Some(SceneId::Kitchen), 4, None);
+        let frame = encode_vst(-3, pose, true, 12.0, Some(SceneId::Kitchen), 4, None, 0.0);
         assert!(frame.len() <= FRAME_MAX);
         let d = decode_vst(&frame).unwrap();
         assert_eq!((d.x, d.pose, d.mirror, d.vx), (-3, pose, true, 12.0));
         assert_eq!((d.room, d.moves), (Some(SceneId::Kitchen), 4));
     }
     // Two bytes, side by side, low one first.
-    assert_eq!(pose_to_wire(ALL_POSES[200]).to_le_bytes(), encode_vst(0, ALL_POSES[200], false, 0.0, None, 0, None)[6..8]);
+    assert_eq!(pose_to_wire(ALL_POSES[200]).to_le_bytes(), encode_vst(0, ALL_POSES[200], false, 0.0, None, 0, None, 0.0)[6..8]);
 }
 
 #[test]
 fn vst_with_an_unknown_accessory_shows_none() {
     // A newer peer's accessory this firmware can't draw.
-    let mut frame = encode_vst(0, PoseId::SittingSideNeutral, false, 0.0, None, 0, None);
-    let last = frame.len() - 1;
-    frame[last] = 200;
+    let mut frame = encode_vst(0, PoseId::SittingSideNeutral, false, 0.0, None, 0, None, 0.0);
+    frame[12] = 200;
     assert_eq!(decode_vst(&frame).unwrap().accessory, None);
 }
 

@@ -66,6 +66,33 @@ const UPSET: &[PoseId] = &[
     PoseId::SittingSillySideIrked,
 ];
 
+/// Wet from the rain (`ctx.wetness`), and not pleased about it.
+const WET: &[PoseId] = &[
+    PoseId::SittingSideIrked,
+    PoseId::SittingSillySideIrked,
+    PoseId::StandingSideIrked,
+    PoseId::SittingSideAnnoyed,
+    PoseId::SittingSillySideAnnoyed,
+    PoseId::StandingSideAnnoyed,
+];
+
+/// Soaked through.
+const SOAKED: &[PoseId] = &[
+    PoseId::SittingSideAnnoyed,
+    PoseId::SittingSillySideAnnoyed,
+    PoseId::StandingSideAnnoyed,
+    PoseId::SittingSideAngry,
+    PoseId::SittingSillySideAngry,
+    PoseId::StandingSideAngry,
+];
+
+/// A wet cat out of the rain often sits just this many seconds, then licks
+/// itself dry.
+const LICK_DRY_CHANCE: f32 = 0.6;
+const LICK_DRY_AFTER: (f32, f32) = (6.0, 14.0);
+/// Too tired to bother with less energy than this.
+const LICK_DRY_ENERGY: f32 = 15.0;
+
 /// Waiting for the player at their usual hour (`spirit::visits`): sitting
 /// looking out of the screen, toward where they'll be.
 const WAITING: &[PoseId] = &[
@@ -161,6 +188,10 @@ pub struct IdleBehavior {
     glance_pose: PoseId,
     /// Waiting for the player (set on enter from `ctx.spirit.waiting`).
     waiting: bool,
+    /// Whether it was wet when it took up `pose_id`.
+    wet: bool,
+    /// It's about to lick itself dry.
+    lick_dry: bool,
     pose_id: PoseId,
     elapsed: f32,
     duration: f32,
@@ -179,6 +210,8 @@ impl IdleBehavior {
             glances: common::Glances::default(),
             glance_pose: PoseId::SittingSideNeutral,
             waiting: false,
+            wet: false,
+            lick_dry: false,
             pose_id: PoseId::SittingSideNeutral,
             elapsed: 0.0,
             duration: 30.0,
@@ -192,6 +225,12 @@ impl IdleBehavior {
     fn pose_pool(ctx: &GameContext) -> &'static [PoseId] {
         if ctx.sickness >= 2.0 {
             return &[SICK_POSE];
+        }
+        if ctx.wetness.is_soaked() {
+            return SOAKED;
+        }
+        if ctx.wetness.is_wet() {
+            return WET;
         }
         match mood(ctx) {
             Mood::Happy => HAPPY,
@@ -259,13 +298,15 @@ impl IdleBehavior {
     }
 
     fn pick_new_pose(&mut self, ctx: &mut GameContext) {
+        self.wet = ctx.wetness.is_wet();
         if self.waiting {
             let i = rand::rand_range_u32(&mut ctx.rng, 0, WAITING.len() as u32 - 1) as usize;
             self.pose_id = WAITING[i];
             return;
         }
         let pool = Self::pose_pool(ctx);
-        let weight = Self::look_away_weight(ctx.last_main_scene) as usize;
+        // A wet cat glares rather than taking in the view.
+        let weight = if self.wet { 0 } else { Self::look_away_weight(ctx.last_main_scene) as usize };
         // The current pose is left out of the candidates when it's in the
         // pool and the pool has at least 2 entries.
         // A pose with its other eyes or its tail wrapped counts as the plain
@@ -352,6 +393,15 @@ impl Behavior for IdleBehavior {
             let tempo = 1.3 - 0.6 * crate::spirit::mood::arousal(ctx);
             rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION * 2.0) * tempo
         };
+        self.lick_dry = !self.waiting
+            && ctx.wetness.is_drying()
+            && ctx.energy > LICK_DRY_ENERGY
+            && ctx.recent_index(BehaviorId::SelfGrooming) != Some(0)
+            && !common::sick_blocks(BehaviorId::SelfGrooming, ctx)
+            && rand::rand_bool(&mut ctx.rng, LICK_DRY_CHANCE);
+        if self.lick_dry {
+            self.duration = rand::rand_range_f32(&mut ctx.rng, LICK_DRY_AFTER.0, LICK_DRY_AFTER.1);
+        }
         self.pose_change_in =
             rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
         self.pick_new_pose(ctx);
@@ -371,10 +421,10 @@ impl Behavior for IdleBehavior {
         // Nothing on its mind but how it sits, and for a while now. (Waiting
         // for the player, it never looks about.)
         let settled = self.watching.is_none() && (self.waiting || self.glances.settled());
-        if self.pose_timer >= self.pose_change_in
-            && settled
-            && self.elapsed + LAST_POSE_SECS <= self.duration
-        {
+        let due = self.pose_timer >= self.pose_change_in && self.elapsed + LAST_POSE_SECS <= self.duration;
+        // Dried off, it has nothing to look cross about (and the reverse).
+        let wet_or_dry = self.wet != ctx.wetness.is_wet() && !self.waiting;
+        if settled && (due || wet_or_dry) {
             self.pose_timer = 0.0;
             self.pose_change_in =
                 rand::rand_range_f32(&mut ctx.rng, MIN_POSE_DURATION, MAX_POSE_DURATION);
@@ -420,6 +470,7 @@ impl Behavior for IdleBehavior {
 
     fn next(&self, ctx: &GameContext) -> Option<NextBehavior> {
         crate::behaviors::crying::maybe_cry(ctx)
+            .or_else(|| (self.lick_dry && ctx.wetness.is_wet()).then_some(NextBehavior::SelfGrooming(false)))
             .or_else(|| crate::behaviors::bewitched::maybe_transform(ctx))
             .or_else(|| crate::behaviors::leaf_dive::maybe_dive(ctx))
             .or_else(|| crate::behaviors::critter_play::maybe_play_with_critter(ctx))

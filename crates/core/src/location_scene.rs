@@ -7,6 +7,7 @@ use crate::{
     context::GameContext,
     entities::{
         character::Character,
+        drips::Drips,
         visitor_cat::{MotionSender, VisitorCat},
     },
     environment::{foreground_x, Environment, Layer},
@@ -201,6 +202,7 @@ pub struct LocationScene {
     decor_ms: u32,
     /// Raindrops on the room's window, for rooms with one.
     pub window_rain: crate::entities::window_rain::WindowRain,
+    drips: Drips,
     scene_id: SceneId,
     plant_surfaces: &'static [PlantSurface],
     /// True while the player is chaining tend actions (Water/Fertilize). The
@@ -302,6 +304,7 @@ impl LocationScene {
             decor_check_in: 0.0,
             decor_ms: 0,
             window_rain: crate::entities::window_rain::WindowRain::new(),
+            drips: Drips::new(),
             scene_id: SceneId::Inside,
             plant_surfaces: &[],
             in_tend_mode: false,
@@ -709,9 +712,16 @@ impl LocationScene {
         self.maybe_scan_sniff(ctx);
         self.sync_perch(ctx);
         let prev_x = self.character.pos.x;
+        let rain = self.sky.rain_heaviness() * crate::behaviors::common::weather_exposure(self.scene_id);
+        ctx.wetness.tick(dt, rain, self.behaviors.current_id() == BehaviorId::SelfGrooming);
         self.behaviors.update(ctx, &mut self.character, dt);
         self.pose_cat(ctx);
         self.character.animate(dt);
+        if !ctx.screen_dark {
+            let c = &self.character;
+            let feet = Point::new(c.pos.x, c.pos.y + c.draw_y_offset);
+            self.drips.update(dt, ctx.wetness.level(), c.pose_id.data(), feet, c.mirror_h);
+        }
         self.character.eye_override = self.behaviors.current_eye_frame_override();
         self.plant_bursts.update(dt);
         self.tick_poof(ctx, dt);
@@ -743,8 +753,12 @@ impl LocationScene {
     /// Put the cat in its behavior's pose, tucked in to fit if it's on a
     /// snug perch.
     fn pose_cat(&mut self, ctx: &GameContext) {
-        use crate::behaviors::climbing::{is_snug, snug_pose};
+        use crate::{assets::character::PoseId, behaviors::climbing::{is_snug, snug_pose}};
         let mut pose = self.behaviors.current_pose();
+        // Wet, it stalks along with its head down.
+        if pose == PoseId::WalkingSideNeutral && ctx.wetness.is_wet() {
+            pose = PoseId::WalkingSideDetermined;
+        }
         if is_snug(ctx) {
             pose = snug_pose(pose);
             self.character.mirror_h = false;
@@ -1096,6 +1110,10 @@ impl LocationScene {
                     );
                 }
             }
+            LocationAction::DryOff => {
+                ctx.wetness = crate::wetness::Wetness::DRY;
+                self.character.play_bursts(&mut ctx.rng, 8);
+            }
             LocationAction::Medicine => {
                 if ctx.medicine > 0 {
                     let first_dose = !ctx.medicine_pending;
@@ -1369,6 +1387,7 @@ impl LocationScene {
         if let Some(t) = self.poof_timer {
             crate::behaviors::bewitched::draw_poof_cloud(renderer, screen, self.character.mirror_h, t);
         }
+        self.drips.draw(renderer, camera_offset, 0);
         self.character.draw_sick_overlay(renderer, camera_offset, ctx);
         self.character.draw_bursts(renderer, screen);
         self.plant_bursts.draw(ctx, renderer, &self.environment);
@@ -1423,6 +1442,7 @@ fn log_action(ctx: &GameContext, action: LocationAction) {
         LocationAction::Affection(v) => log!(Player, "gives affection: {:?}", v),
         LocationAction::Attention(v) => log!(Player, "gets its attention: {:?}", v),
         LocationAction::Groom => log!(Player, "grooms the cat"),
+        LocationAction::DryOff => log!(Player, "dries the cat off (wetness {:.2})", ctx.wetness.level()),
         LocationAction::Medicine => log!(Player, "gives medicine ({} in stock)", ctx.medicine),
         LocationAction::CleanLitterbox => {
             log!(Player, "cleans the litterbox ({} uses in it)", ctx.litterbox.uses);

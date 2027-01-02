@@ -271,7 +271,7 @@ impl LocationScene {
         let Some((room, moves)) = ctx.visit.as_ref().map(|v| v.room.state()) else {
             return;
         };
-        let frame = social_msg::encode_vst(m.x, m.pose, m.mirror, m.vx, room, moves, ctx.accessory_worn);
+        let frame = social_msg::encode_vst(m.x, m.pose, m.mirror, m.vx, room, moves, ctx.accessory_worn, ctx.wetness.level());
         social_link::send_to(ctx, peer_addr, &frame);
     }
 
@@ -300,6 +300,7 @@ impl LocationScene {
         if let Some(OtherPet::Remote(visitor)) = self.other.as_mut() {
             visitor.apply_state(vst.x, vst.pose, vst.mirror, vst.vx);
             visitor.accessory = vst.accessory;
+            visitor.wetness = vst.wetness;
         }
     }
 

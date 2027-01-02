@@ -368,6 +368,7 @@ fn finish_load(ctx: &mut GameContext) {
     ctx.sync_season();
     crate::care_memory::reset(ctx);
     ctx.starving_secs = 0.0;
+    ctx.wetness = crate::wetness::Wetness::DRY;
     ctx.recompute_health();
     ctx.last_save_time = Some(Instant::now());
     mark_saved(ctx);

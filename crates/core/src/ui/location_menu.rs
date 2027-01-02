@@ -90,6 +90,8 @@ pub enum LocationAction {
     Attention(AttentionVariant),
     Eat(FoodItem),
     Groom,
+    /// Towel off a wet cat.
+    DryOff,
     Train(TrainingKind),
     Play(PlayVariant),
     Medicine,
@@ -468,6 +470,9 @@ fn build_page(
             push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Wardrobe)), None, None);
         }
         Page::Affection => {
+            if ctx.wetness.is_damp() {
+                push_item(items, t!("Dry off"), Some(icons::CLEANLINESS), Some(LocationAction::DryOff), None, None);
+            }
             push_item(items, t!("Pets"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::Pets)), None, None);
             push_item(items, t!("Scratch"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::Scratching)), None, None);
             push_item(items, t!("Chin scratch"), Some(icons::HAND), Some(LocationAction::Affection(AffectionVariant::ChinScratch)), None, None);

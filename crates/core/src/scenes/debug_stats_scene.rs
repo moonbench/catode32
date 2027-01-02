@@ -13,6 +13,8 @@ enum Field {
     Stat(StatId),
     Health,
     Sickness,
+    /// In percent.
+    Wetness,
 }
 
 struct Entry {
@@ -41,6 +43,7 @@ const ENTRIES: &[Entry] = &[
     Entry { label: t!("Loyalty"),     field: Field::Stat(StatId::Loyalty),         max: 100 },
     Entry { label: t!("Manners"),     field: Field::Stat(StatId::Manners),         max: 100 },
     Entry { label: t!("Sickness"),    field: Field::Sickness,                      max: 10  },
+    Entry { label: t!("Wetness"),     field: Field::Wetness,                       max: 100 },
 ];
 
 fn read(ctx: &GameContext, field: Field) -> f32 {
@@ -48,6 +51,7 @@ fn read(ctx: &GameContext, field: Field) -> f32 {
         Field::Stat(id) => *stat_ref(ctx, id),
         Field::Health => ctx.health,
         Field::Sickness => ctx.sickness,
+        Field::Wetness => ctx.wetness.level() * 100.0 + 0.5,
     }
 }
 
@@ -59,6 +63,7 @@ fn write(ctx: &mut GameContext, field: Field, value: f32) {
             ctx.sickness = value;
             ctx.recompute_health();
         }
+        Field::Wetness => ctx.wetness.set_level(value / 100.0),
     }
 }
 

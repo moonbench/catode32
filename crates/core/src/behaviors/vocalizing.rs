@@ -227,6 +227,9 @@ fn pick_icon(ctx: &GameContext) -> &'static str {
             _ => {}
         }
     }
+    if ctx.wetness.is_wet() {
+        return "wet";
+    }
     let needs = [
         (ctx.fullness, "hunger"),
         (ctx.comfort, "discomfort"),
@@ -249,8 +252,8 @@ fn log_reason(ctx: &GameContext, icon: &'static str) {
     match icon {
         "home" => log!(Cat, "meowing: home (wants to go home)"),
         "cold" | "hot" | "wet" => log!(
-            Cat, "meowing: {} (temperature: {:.1}, weather: {:?})",
-            icon, ctx.temperature, ctx.weather
+            Cat, "meowing: {} (temperature: {:.1}, weather: {:?}, wetness: {:.2})",
+            icon, ctx.temperature, ctx.weather, ctx.wetness.level()
         ),
         "hunger" => log!(Cat, "meowing: hunger (fullness: {:.0})", ctx.fullness),
         "discomfort" => log!(Cat, "meowing: discomfort (comfort: {:.0})", ctx.comfort),

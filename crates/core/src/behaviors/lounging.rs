@@ -38,6 +38,10 @@ const UPSET_LOUNGE: &[PoseId] = &[
     PoseId::LayingSideAngry,
 ];
 
+/// Lying down wet from the rain (`ctx.wetness`), and soaked through.
+const WET_LOUNGE: &[PoseId] = &[PoseId::LayingSideIrked, PoseId::LayingSideAnnoyed];
+const SOAKED_LOUNGE: &[PoseId] = &[PoseId::LayingSideAnnoyed, PoseId::LayingSideAngry];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Settling,
@@ -53,6 +57,8 @@ pub struct LoungingBehavior {
     rouse_duration: f32,
     pose_id: PoseId,
     lounge_pose: PoseId,
+    /// Whether it was wet when it picked `lounge_pose`.
+    wet: bool,
     /// Something's up there, so it stays lying there to look up at it.
     looking_up: bool,
     glances: common::Glances,
@@ -68,6 +74,7 @@ impl LoungingBehavior {
             rouse_duration: 3.0,
             pose_id: PoseId::KneadingSideNeutral,
             lounge_pose: PoseId::LayingSideNeutral,
+            wet: false,
             looking_up: false,
             glances: common::Glances::default(),
         }
@@ -75,6 +82,19 @@ impl LoungingBehavior {
 
     pub fn can_trigger(ctx: &GameContext) -> bool {
         ctx.focus > 30.0 && ctx.serenity > 30.0
+    }
+
+    fn pick_lounge_pose(&mut self, ctx: &mut GameContext) {
+        self.wet = ctx.wetness.is_wet();
+        let pool = match crate::behaviors::idle::mood(ctx) {
+            _ if ctx.wetness.is_soaked() => SOAKED_LOUNGE,
+            _ if self.wet => WET_LOUNGE,
+            crate::behaviors::idle::Mood::Happy => HAPPY_LOUNGE,
+            crate::behaviors::idle::Mood::Upset => UPSET_LOUNGE,
+            crate::behaviors::idle::Mood::Neutral => NEUTRAL_LOUNGE,
+        };
+        self.lounge_pose = common::pick_pose(&mut ctx.rng, pool);
+        self.lounge_pose = common::maybe_other_eyes(ctx, self.lounge_pose);
     }
 
     pub fn priority(ctx: &GameContext, rng: &mut u32) -> u32 {
@@ -109,13 +129,7 @@ impl Behavior for LoungingBehavior {
         self.settle_duration = rand::rand_range_f32(&mut ctx.rng, 4.0, 10.0);
         self.lounge_duration = rand::rand_range_f32(&mut ctx.rng, 30.0, 120.0);
         self.rouse_duration = rand::rand_range_f32(&mut ctx.rng, 1.0, 5.0);
-        let pool = match crate::behaviors::idle::mood(ctx) {
-            crate::behaviors::idle::Mood::Happy => HAPPY_LOUNGE,
-            crate::behaviors::idle::Mood::Upset => UPSET_LOUNGE,
-            crate::behaviors::idle::Mood::Neutral => NEUTRAL_LOUNGE,
-        };
-        self.lounge_pose = common::pick_pose(&mut ctx.rng, pool);
-        self.lounge_pose = common::maybe_other_eyes(ctx, self.lounge_pose);
+        self.pick_lounge_pose(ctx);
         self.pose_id = PoseId::KneadingSideNeutral;
         self.looking_up = false;
         self.glances.stop();
@@ -141,6 +155,12 @@ impl Behavior for LoungingBehavior {
                 self.pose_id = PoseId::LeaningForwardSideStretch;
             }
             Phase::Lounging => {
+                // Dried off, it has nothing to look cross about (and the
+                // reverse).
+                if self.wet != ctx.wetness.is_wet() && self.glances.settled() {
+                    self.pick_lounge_pose(ctx);
+                    self.glances.stop();
+                }
                 self.pose_id = self.glances.update(&mut ctx.rng, self.lounge_pose, dt);
             }
             Phase::Rousing if self.phase_timer >= self.rouse_duration => {

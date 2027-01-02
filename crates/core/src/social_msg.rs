@@ -59,7 +59,9 @@ pub const TAG_VWAIT: [u8; 4] = *b"vwt ";
 pub const TAG_VST: [u8; 4] = *b"vst ";
 
 /// Wire size of the `vst ` body, after the 4-byte tag.
-pub const VST_BODY_LEN: usize = 9;
+pub const VST_BODY_LEN: usize = 10;
+/// The body from a pet that doesn't say how wet it is.
+const VST_BODY_LEN_NO_WETNESS: usize = 9;
 /// `accessory` byte for "wearing nothing".
 const NO_ACCESSORY: u8 = 0xFF;
 /// `room` byte for "not in a room".
@@ -374,7 +376,9 @@ pub fn pose_from_wire(id: u16) -> PoseId {
 }
 
 /// Encode a `vst ` frame: tag + i16-LE x + u16-LE pose index + u8 mirror
-/// + i8 quantized vx + u8 room + u8 move count + u8 accessory.
+/// + i8 quantized vx + u8 room + u8 move count + u8 accessory + u8 wetness
+/// (0 dry to 255 soaked).
+#[allow(clippy::too_many_arguments)]
 pub fn encode_vst(
     x: i32,
     pose: PoseId,
@@ -383,6 +387,7 @@ pub fn encode_vst(
     room: Option<SceneId>,
     moves: u8,
     accessory: Option<AccessoryId>,
+    wetness: f32,
 ) -> [u8; 4 + VST_BODY_LEN] {
     let mut buf = [0u8; 4 + VST_BODY_LEN];
     buf[0..4].copy_from_slice(&TAG_VST);
@@ -397,6 +402,7 @@ pub fn encode_vst(
     buf[10] = room.and_then(scene_id_to_wire).unwrap_or(NO_ROOM);
     buf[11] = moves;
     buf[12] = accessory.map(AccessoryId::id).unwrap_or(NO_ACCESSORY);
+    buf[13] = (wetness * 255.0) as u8;
     buf
 }
 
@@ -423,12 +429,14 @@ pub struct DecodedVst {
     /// What the cat is wearing. `None` also for an id this firmware
     /// doesn't know (a newer accessory).
     pub accessory: Option<AccessoryId>,
+    /// 0 (dry, or it doesn't say) to 1 (soaked).
+    pub wetness: f32,
 }
 
 /// Decode a `vst ` frame. Returns `None` on a tag mismatch or short
 /// buffer.
 pub fn decode_vst(data: &[u8]) -> Option<DecodedVst> {
-    if data.len() < 4 + VST_BODY_LEN || data[0..4] != TAG_VST {
+    if data.len() < 4 + VST_BODY_LEN_NO_WETNESS || data[0..4] != TAG_VST {
         return None;
     }
     let x = i16::from_le_bytes([data[4], data[5]]) as i32;
@@ -444,6 +452,7 @@ pub fn decode_vst(data: &[u8]) -> Option<DecodedVst> {
         room: scene_id_from_wire(data[10]),
         moves: data[11],
         accessory: AccessoryId::from_id(data[12]),
+        wetness: data.get(13).map_or(0.0, |&w| w as f32 / 255.0),
     })
 }
 
@@ -884,7 +893,9 @@ pub fn decode_vbd(data: &[u8]) -> Option<BirdSpawn> {
 /// (older guests still see whether it smells). Later still it grew the day
 /// of the host's year, for where the planets are: a guest shows none for a
 /// host that doesn't send it. Birds in the host's sky
-/// (`vbd `) needed no bump either: older guests ignore them.
+/// (`vbd `) needed no bump either: older guests ignore them. Nor did how wet
+/// the cat is, on the end of `vst `: older pets ignore it, and one that
+/// doesn't send it shows as dry.
 pub const PLAYDATE_PROTOCOL: u8 = 7;
 /// The first protocol that plays games between players.
 pub const VERSUS_PROTOCOL: u8 = 3;

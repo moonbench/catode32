@@ -1,5 +1,5 @@
 use crate::{
-    character::{AccessoryView, CharBody, CharHead, CharPart, Mount, NeckFit, Play, Pose},
+    character::{AccessoryView, CharBody, CharHead, CharPart, CharTail, Mount, NeckFit, Play, Pose},
     render::Sprite,
 };
 
@@ -26,6 +26,7 @@ pub static BODY_BACKSIDE_SITTING: CharBody = CharBody {
     tail_y: 21,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(4, 9), (20, 14), (8, 18)],
 };
 
 const BODY_BACK_SITTING_FRAMES: &[&[u8]] = &[
@@ -51,6 +52,7 @@ pub static BODY_BACK_SITTING: CharBody = CharBody {
     tail_y: 14,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(3, 8), (15, 8)],
 };
 
 const BODY_FRONT_SITTING_FRAMES: &[&[u8]] = &[
@@ -76,6 +78,7 @@ pub static BODY_FRONT_SITTING: CharBody = CharBody {
     tail_y: 11,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(2, 7), (14, 7)],
 };
 
 const BODY_FRONT_SQUAT_FRAMES: &[&[u8]] = &[
@@ -101,6 +104,7 @@ pub static BODY_FRONT_SQUAT: CharBody = CharBody {
     tail_y: 4,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(10, 18), (28, 16), (33, 9)],
 };
 
 const BODY_SIDE_ARCH_FRAMES: &[&[u8]] = &[
@@ -136,6 +140,7 @@ pub static BODY_SIDE_ARCH: CharBody = CharBody {
     tail_y: 15,
     speed: 6.0,
     extra_frames: 0,
+    drips: &[(13, 18), (0, 19), (27, 19)],
 };
 
 const BODY_SIDE_BEGGING_FRAMES: &[&[u8]] = &[
@@ -161,6 +166,7 @@ pub static BODY_SIDE_BEGGING: CharBody = CharBody {
     tail_y: 12,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(1, 8), (8, 11), (24, 9)],
 };
 
 const BODY_SIDE_PAWING_FRAMES: &[&[u8]] = &[
@@ -192,6 +198,7 @@ pub static BODY_SIDE_PAWING: CharBody = CharBody {
     tail_y: 12,
     speed: 6.0,
     extra_frames: 3,
+    drips: &[(12, 11), (28, 9)],
 };
 
 const BODY_SIDE_FLOP_FRAMES: &[&[u8]] = &[
@@ -223,6 +230,7 @@ pub static BODY_SIDE_FLOP: CharBody = CharBody {
     tail_y: 13,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(21, 5), (23, 9)],
 };
 
 const BODY_SIDE_KNEADING_FRAMES: &[&[u8]] = &[
@@ -270,6 +278,7 @@ pub static BODY_SIDE_KNEADING: CharBody = CharBody {
     tail_y: 0,
     speed: 4.0,
     extra_frames: 0,
+    drips: &[(27, 16), (43, 13), (24, 5)],
 };
 
 const BODY_SIDE_LAYING_FRAMES: &[&[u8]] = &[
@@ -295,6 +304,7 @@ pub static BODY_SIDE_LAYING: CharBody = CharBody {
     tail_y: 13,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(22, 4), (26, 9)],
 };
 
 const BODY_SIDE_LAYING2_FRAMES: &[&[u8]] = &[
@@ -320,6 +330,7 @@ pub static BODY_SIDE_LAYING2: CharBody = CharBody {
     tail_y: 12,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(23, 4), (26, 8)],
 };
 
 const BODY_SIDE_LEANING_FRAMES: &[&[u8]] = &[
@@ -345,6 +356,7 @@ pub static BODY_SIDE_LEANING: CharBody = CharBody {
     tail_y: 0,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(27, 16), (43, 13), (24, 5)],
 };
 
 const BODY_SIDE_RUNNING_FRAMES: &[&[u8]] = &[
@@ -378,6 +390,7 @@ pub static BODY_SIDE_RUNNING: CharBody = CharBody {
     tail_y: 4,
     speed: 10.0,
     extra_frames: 0,
+    drips: &[(7, 7), (20, 13), (31, 8)],
 };
 
 const BODY_SIDE_SITTING_FRAMES: &[&[u8]] = &[
@@ -403,6 +416,7 @@ pub static BODY_SIDE_SITTING: CharBody = CharBody {
     tail_y: 12,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(3, 7), (19, 9)],
 };
 
 const BODY_SIDE_SITTING2_FRAMES: &[&[u8]] = &[
@@ -428,6 +442,7 @@ pub static BODY_SIDE_SITTING2: CharBody = CharBody {
     tail_y: 15,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(4, 5), (21, 10)],
 };
 
 const BODY_SIDE_SITTING_LEGOUT_FRAMES: &[&[u8]] = &[
@@ -453,6 +468,7 @@ pub static BODY_SIDE_SITTING_LEGOUT: CharBody = CharBody {
     tail_y: 12,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(10, 7), (29, 10)],
 };
 
 const BODY_SIDE_STANDING_FRAMES: &[&[u8]] = &[
@@ -478,6 +494,7 @@ pub static BODY_SIDE_STANDING: CharBody = CharBody {
     tail_y: 4,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(14, 14), (28, 16), (23, 2)],
 };
 
 const BODY_SIDE_WALKING_FRAMES: &[&[u8]] = &[
@@ -511,6 +528,7 @@ pub static BODY_SIDE_WALKING: CharBody = CharBody {
     tail_y: 4,
     speed: 8.0,
     extra_frames: 0,
+    drips: &[(14, 13), (26, 11), (23, 2)],
 };
 
 const BODY_SIDE_WITCH_FRAMES: &[&[u8]] = &[
@@ -536,6 +554,7 @@ pub static BODY_SIDE_WITCH: CharBody = CharBody {
     tail_y: 12,
     speed: 1.0,
     extra_frames: 0,
+    drips: &[(8, 13), (33, 15)],
 };
 
 const EYES_FRONT_ALOOF_FRAMES: &[&[u8]] = &[
@@ -1828,6 +1847,7 @@ pub static HEAD_BACKSIDE_NEUTRAL: CharHead = CharHead {
     ear_mount: Some(Mount { x: 8, y: 8, view: AccessoryView::Back }),
     headband_mount: Some(Mount { x: 5, y: 11, view: AccessoryView::BackSide }),
     collar_mount: Some(Mount { x: 10, y: 21, view: AccessoryView::BackSide }),
+    drips: &[(1, 20), (20, 22), (20, 3)],
 };
 
 const HEAD_BACK_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -1855,6 +1875,7 @@ pub static HEAD_BACK_NEUTRAL: CharHead = CharHead {
     ear_mount: Some(Mount { x: 2, y: 8, view: AccessoryView::Back }),
     headband_mount: Some(Mount { x: 1, y: 11, view: AccessoryView::Back }),
     collar_mount: Some(Mount { x: 9, y: 24, view: AccessoryView::Back }),
+    drips: &[(1, 23), (25, 23), (7, 4)],
 };
 
 const HEAD_FRONT_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -1882,6 +1903,7 @@ pub static HEAD_FRONT_NEUTRAL: CharHead = CharHead {
     ear_mount: Some(Mount { x: 23, y: 9, view: AccessoryView::Front }),
     headband_mount: Some(Mount { x: 1, y: 11, view: AccessoryView::Front }),
     collar_mount: Some(Mount { x: 9, y: 24, view: AccessoryView::Front }),
+    drips: &[(1, 23), (23, 23), (7, 24), (17, 24)],
 };
 
 const HEAD_FRONT_SHOCKED_FRAMES: &[&[u8]] = &[
@@ -1909,6 +1931,7 @@ pub static HEAD_FRONT_SHOCKED: CharHead = CharHead {
     ear_mount: Some(Mount { x: 24, y: 9, view: AccessoryView::Front }),
     headband_mount: Some(Mount { x: 2, y: 12, view: AccessoryView::Front }),
     collar_mount: Some(Mount { x: 10, y: 25, view: AccessoryView::Front }),
+    drips: &[(1, 25), (25, 25), (8, 25)],
 };
 
 const HEAD_FRONT_SQUAT_FRAMES: &[&[u8]] = &[
@@ -1936,6 +1959,7 @@ pub static HEAD_FRONT_SQUAT: CharHead = CharHead {
     ear_mount: Some(Mount { x: 28, y: 7, view: AccessoryView::Front }),
     headband_mount: Some(Mount { x: 4, y: 8, view: AccessoryView::FrontFlipped }),
     collar_mount: Some(Mount { x: 11, y: 21, view: AccessoryView::FrontFlipped }),
+    drips: &[(1, 19), (29, 19), (10, 21)],
 };
 
 const HEAD_LAYING_SIDE_FLOP_FRAMES: &[&[u8]] = &[
@@ -1963,6 +1987,7 @@ pub static HEAD_LAYING_SIDE_FLOP: CharHead = CharHead {
     ear_mount: Some(Mount { x: 7, y: 3, view: AccessoryView::SideFlop }),
     headband_mount: Some(Mount { x: 7, y: 11, view: AccessoryView::SideFlop }),
     collar_mount: Some(Mount { x: 23, y: 7, view: AccessoryView::SideFlop }),
+    drips: &[(3, 8), (5, 9)],
 };
 
 const HEAD_SIDE_AIRPLANE_FRAMES: &[&[u8]] = &[
@@ -1990,6 +2015,7 @@ pub static HEAD_SIDE_AIRPLANE: CharHead = CharHead {
     ear_mount: Some(Mount { x: 26, y: 8, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 4, y: 9, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 18, y: 13, view: AccessoryView::SideAngry }),
+    drips: &[(10, 21), (2, 19), (28, 5)],
 };
 
 const HEAD_SIDE_AIRPLANE2_FRAMES: &[&[u8]] = &[
@@ -2017,6 +2043,7 @@ pub static HEAD_SIDE_AIRPLANE2: CharHead = CharHead {
     ear_mount: Some(Mount { x: 26, y: 8, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 4, y: 9, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 19, y: 13, view: AccessoryView::SideThin }),
+    drips: &[(10, 21), (2, 19), (28, 5)],
 };
 
 const HEAD_SIDE_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -2044,6 +2071,7 @@ pub static HEAD_SIDE_NEUTRAL: CharHead = CharHead {
     ear_mount: Some(Mount { x: 19, y: 8, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 3, y: 10, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 11, y: 19, view: AccessoryView::Side }),
+    drips: &[(7, 24), (1, 21), (22, 17), (5, 1)],
 };
 
 const HEAD_SIDE_SNIFF_FRAMES: &[&[u8]] = &[
@@ -2076,6 +2104,7 @@ pub static HEAD_SIDE_SNIFF: CharHead = CharHead {
     ear_mount: Some(Mount { x: 19, y: 8, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 3, y: 10, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 11, y: 19, view: AccessoryView::Side }),
+    drips: &[(7, 24), (1, 21), (22, 17), (5, 1)],
 };
 
 const HEAD_SIDE_NEUTRAL2_FRAMES: &[&[u8]] = &[
@@ -2103,6 +2132,7 @@ pub static HEAD_SIDE_NEUTRAL2: CharHead = CharHead {
     ear_mount: Some(Mount { x: 27, y: 10, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 5, y: 10, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 15, y: 19, view: AccessoryView::Side }),
+    drips: &[(9, 24), (1, 21), (28, 8)],
 };
 
 const HEAD_SIDE_NOM_FRAMES: &[&[u8]] = &[
@@ -2132,6 +2162,7 @@ pub static HEAD_SIDE_NOM: CharHead = CharHead {
     ear_mount: Some(Mount { x: 27, y: 10, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 5, y: 10, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 15, y: 19, view: AccessoryView::Side }),
+    drips: &[(1, 21), (28, 8)],
 };
 
 const HEAD_SIDE_SLEEP1_FRAMES: &[&[u8]] = &[
@@ -2159,6 +2190,7 @@ pub static HEAD_SIDE_SLEEP1: CharHead = CharHead {
     ear_mount: Some(Mount { x: 30, y: 7, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 7, y: 10, view: AccessoryView::FrontFlipped }),
     collar_mount: Some(Mount { x: 30, y: 8, view: AccessoryView::Lay }),
+    drips: &[(5, 4), (32, 4)],
 };
 
 const HEAD_SIDE_SLEEP2_FRAMES: &[&[u8]] = &[
@@ -2186,6 +2218,7 @@ pub static HEAD_SIDE_SLEEP2: CharHead = CharHead {
     ear_mount: Some(Mount { x: 28, y: 8, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 3, y: 11, view: AccessoryView::FrontFlipped }),
     collar_mount: Some(Mount { x: 26, y: 14, view: AccessoryView::Lay }),
+    drips: &[(0, 4), (1, 18), (28, 11)],
 };
 
 const HEAD_SIDE_SLEEP3_FRAMES: &[&[u8]] = &[
@@ -2213,6 +2246,7 @@ pub static HEAD_SIDE_SLEEP3: CharHead = CharHead {
     ear_mount: Some(Mount { x: 26, y: 7, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 2, y: 9, view: AccessoryView::FrontFlipped }),
     collar_mount: Some(Mount { x: 25, y: 10, view: AccessoryView::Lay }),
+    drips: &[(0, 5), (1, 20)],
 };
 
 const HEAD_SIDE_CURLED_FRAMES: &[&[u8]] = &[
@@ -2242,6 +2276,7 @@ pub static HEAD_SIDE_CURLED: CharHead = CharHead {
     ear_mount: Some(Mount { x: 27, y: 7, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 1, y: 9, view: AccessoryView::FrontFlipped }),
     collar_mount: Some(Mount { x: 25, y: 10, view: AccessoryView::Lay }),
+    drips: &[(0, 5), (29, 4), (1, 21)],
 };
 
 const HEAD_SIDE_WITCH_FRAMES: &[&[u8]] = &[
@@ -2269,6 +2304,7 @@ pub static HEAD_SIDE_WITCH: CharHead = CharHead {
     ear_mount: None,
     headband_mount: None,
     collar_mount: Some(Mount { x: 15, y: 24, view: AccessoryView::Side }),
+    drips: &[(0, 13), (35, 13), (13, 29)],
 };
 
 // --- Open-mouthed side heads --------------------------------------------------
@@ -2311,6 +2347,7 @@ pub static HEAD_SIDE_YAWN1: CharHead = CharHead {
     // On the forehead's outline, which rose as the face tilted up.
     headband_mount: Some(Mount { x: 2, y: 8, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+    drips: &[(8, 22), (1, 13), (28, 5)],
 };
 
 const HEAD_SIDE_YAWN1_SITTING_FRAMES: &[&[u8]] = &[
@@ -2340,6 +2377,7 @@ pub static HEAD_SIDE_YAWN1_SITTING: CharHead = CharHead {
     // On the forehead's outline, which rose as the face tilted up.
     headband_mount: Some(Mount { x: 2, y: 8, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+    drips: &[(8, 22), (1, 13), (28, 5)],
 };
 
 const HEAD_SIDE_YAWN2_FRAMES: &[&[u8]] = &[
@@ -2369,6 +2407,7 @@ pub static HEAD_SIDE_YAWN2: CharHead = CharHead {
     ear_mount: Some(Mount { x: 27, y: 7, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 7, y: 1, view: AccessoryView::SideTilted }),
     collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+    drips: &[(10, 18), (2, 7), (29, 9)],
 };
 
 const HEAD_SIDE_YAWN2_SITTING_FRAMES: &[&[u8]] = &[
@@ -2397,6 +2436,7 @@ pub static HEAD_SIDE_YAWN2_SITTING: CharHead = CharHead {
     ear_mount: Some(Mount { x: 27, y: 7, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 7, y: 1, view: AccessoryView::SideTilted }),
     collar_mount: Some(Mount { x: 17, y: 14, view: AccessoryView::SideAngry }),
+    drips: &[(10, 18), (2, 7), (29, 9)],
 };
 
 /// The angry head's drawing for open eyes (neutral, huge), which hang from
@@ -2421,6 +2461,7 @@ pub static HEAD_SIDE_AIRPLANE_OPEN_EYES: CharHead = CharHead {
     ear_mount: Some(Mount { x: 26, y: 8, view: AccessoryView::Side }),
     headband_mount: Some(Mount { x: 6, y: 7, view: AccessoryView::Side }),
     collar_mount: Some(Mount { x: 18, y: 13, view: AccessoryView::SideAngry }),
+    drips: &[(10, 21), (2, 19), (28, 5)],
 };
 
 const TAIL_ANNOYED_FRAMES: &[&[u8]] = &[
@@ -2441,7 +2482,7 @@ const TAIL_ANNOYED_FILL_FRAMES: &[&[u8]] = &[
     b"\xe0\x00\x00\xff\x00\x00\xff\xe0\x00\xff\xfc\x00\x3f\xff\xc0\x00\xff\xe0\x00\x1f\xc0\x00\x00\x00",
 ];
 
-pub static TAIL_ANNOYED: CharPart = CharPart {
+pub static TAIL_ANNOYED: CharTail = CharTail {
     sprite: Sprite {
         width: 19,
         height: 8,
@@ -2452,6 +2493,7 @@ pub static TAIL_ANNOYED: CharPart = CharPart {
     anchor_y: 2,
     speed: 12.0,
     extra_frames: 12,
+    drips: &[(5, 5), (9, 6)],
 };
 
 const TAIL_ARCH_FRAMES: &[&[u8]] = &[
@@ -2473,7 +2515,7 @@ const TAIL_ARCH_FILL_FRAMES: &[&[u8]] = &[
 ];
 
 /// The arched pose's tail: the puff runs from the base toward the tip.
-pub static TAIL_ARCH: CharPart = CharPart {
+pub static TAIL_ARCH: CharTail = CharTail {
     sprite: Sprite {
         width: 17,
         height: 17,
@@ -2484,6 +2526,7 @@ pub static TAIL_ARCH: CharPart = CharPart {
     anchor_y: 7,
     speed: 6.0,
     extra_frames: 0,
+    drips: &[(4, 7), (13, 16)],
 };
 
 const TAIL_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -2524,7 +2567,7 @@ const TAIL_NEUTRAL_FILL_FRAMES: &[&[u8]] = &[
     b"\x00\x00\x00\x00\x00\x00\x00\x00\x3c\x00\x7e\x00\x3f\x00\x0f\x80\x07\xc0\x03\xe0\x01\xe0\x01\xe0\x01\xe0\x01\xe0\x01\xe0\x07\xe0\x3f\xc0\x3f\x80\x3f\x00\x3e\x00\x38\x00",
 ];
 
-pub static TAIL_NEUTRAL: CharPart = CharPart {
+pub static TAIL_NEUTRAL: CharTail = CharTail {
     sprite: Sprite {
         width: 15,
         height: 21,
@@ -2535,6 +2578,7 @@ pub static TAIL_NEUTRAL: CharPart = CharPart {
     anchor_y: 18,
     speed: 4.0,
     extra_frames: 0,
+    drips: &[(9, 7), (8, 12)],
 };
 
 const TAIL_NEUTRAL2_FRAMES: &[&[u8]] = &[
@@ -2563,7 +2607,7 @@ const TAIL_NEUTRAL2_FILL_FRAMES: &[&[u8]] = &[
     b"\x00\x00\x18\x00\x3c\x00\x3e\x00\x1f\x00\x0f\x00\x07\x80\x07\x80\x03\xc0\x03\xc0\x03\xc0\x03\xc0\x01\xe0\x01\xe0\x01\xe0\x03\xc0\x03\xc0\x03\xc0\x03\xc0\x03\x80\x03\x80\x03\x00\x02\x00",
 ];
 
-pub static TAIL_NEUTRAL2: CharPart = CharPart {
+pub static TAIL_NEUTRAL2: CharTail = CharTail {
     sprite: Sprite {
         width: 13,
         height: 23,
@@ -2574,6 +2618,7 @@ pub static TAIL_NEUTRAL2: CharPart = CharPart {
     anchor_y: 19,
     speed: 4.0,
     extra_frames: 0,
+    drips: &[(8, 7), (8, 13)],
 };
 
 const TAIL_SHOCKED_FRAMES: &[&[u8]] = &[
@@ -2598,7 +2643,7 @@ const TAIL_SHOCKED_FILL_FRAMES: &[&[u8]] = &[
     b"\x02\x00\x07\x00\x07\x80\x0f\x00\x0f\x00\x1f\x00\x1e\x00\x1e\x00\x3e\x00\x3c\x00\x7c\x00\x78\x00\xf8\x00\xf8\x00\xf0\x00\xf0\x00\xf0\x00\xe0\x00\xc0\x00",
 ];
 
-pub static TAIL_SHOCKED: CharPart = CharPart {
+pub static TAIL_SHOCKED: CharTail = CharTail {
     sprite: Sprite {
         width: 9,
         height: 19,
@@ -2609,6 +2654,7 @@ pub static TAIL_SHOCKED: CharPart = CharPart {
     anchor_y: 16,
     speed: 8.0,
     extra_frames: 20,
+    drips: &[(3, 12)],
 };
 
 const TAIL_SICK_FRAMES: &[&[u8]] = &[
@@ -2629,7 +2675,7 @@ const TAIL_SICK_FILL_FRAMES: &[&[u8]] = &[
     b"\x80\x00\xc0\x00\xf0\x00\xff\x80\xff\xfe\x3f\xff\x07\xfe",
 ];
 
-pub static TAIL_SICK: CharPart = CharPart {
+pub static TAIL_SICK: CharTail = CharTail {
     sprite: Sprite {
         width: 16,
         height: 7,
@@ -2640,6 +2686,7 @@ pub static TAIL_SICK: CharPart = CharPart {
     anchor_y: 3,
     speed: 4.0,
     extra_frames: 16,
+    drips: &[(7, 7), (13, 7)],
 };
 
 const TAIL_UP_NEUTRAL_FRAMES: &[&[u8]] = &[
@@ -2676,7 +2723,7 @@ const TAIL_UP_NEUTRAL_FILL_FRAMES: &[&[u8]] = &[
     b"\x02\x00\x07\x00\x0f\x80\x0f\x80\x0f\x80\x0f\x80\x0f\x80\x0f\x80\x07\xc0\x07\xc0\x07\xc0\x07\xc0\x07\xc0\x07\xc0\x07\xc0\x03\xe0\x03\xe0\x03\xe0\x03\xe0\x03\xe0\x03\xe0\x03\xe0",
 ];
 
-pub static TAIL_UP_NEUTRAL: CharPart = CharPart {
+pub static TAIL_UP_NEUTRAL: CharTail = CharTail {
     sprite: Sprite {
         width: 14,
         height: 22,
@@ -2687,6 +2734,7 @@ pub static TAIL_UP_NEUTRAL: CharPart = CharPart {
     anchor_y: 22,
     speed: 8.0,
     extra_frames: 0,
+    drips: &[(7, 7), (8, 13)],
 };
 
 const TAIL_UP_NEUTRAL2_FRAMES: &[&[u8]] = &[
@@ -2723,7 +2771,7 @@ const TAIL_UP_NEUTRAL2_FILL_FRAMES: &[&[u8]] = &[
     b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\xc0\x00\x07\xff\xe0\x07\xff\xff\xf0\x1f\xff\xff\xe0\x3f\xff\xff\xc0\x7f\xff\xf0\x00\xff\xf8\x00\x00\xfe\x00\x00\x00\xfc\x00\x00\x00\x00\x00\x00\x00",
 ];
 
-pub static TAIL_UP_NEUTRAL2: CharPart = CharPart {
+pub static TAIL_UP_NEUTRAL2: CharTail = CharTail {
     sprite: Sprite {
         width: 28,
         height: 14,
@@ -2734,6 +2782,7 @@ pub static TAIL_UP_NEUTRAL2: CharPart = CharPart {
     anchor_y: 13,
     speed: 8.0,
     extra_frames: 0,
+    drips: &[(8, 11), (18, 9)],
 };
 
 const TAIL_WRAP_1: &[u8] = b"\x00\x00\xc0\x00\x00\x20\x00\x00\x10\x60\x00\x08\x98\x00\x88\x87\xff\x08\x40\x00\x10\x30\x00\x20\x0f\xff\xc0";
@@ -2755,7 +2804,7 @@ const TAIL_WRAP_FILL_FRAMES: &[&[u8]] = &[
 /// Tail curled down around the front of the feet, made for
 /// `BODY_SIDE_SITTING`. It crosses in front of the body, so poses using it
 /// set `tail_last`. The tip lies flat and lazily flicks every few seconds.
-pub static TAIL_WRAP: CharPart = CharPart {
+pub static TAIL_WRAP: CharTail = CharTail {
     sprite: Sprite {
         width: 21,
         height: 9,
@@ -2766,12 +2815,13 @@ pub static TAIL_WRAP: CharPart = CharPart {
     anchor_y: 2,
     speed: 4.0,
     extra_frames: 16,
+    drips: &[(19, 4), (17, 2)],
 };
 
 /// `TAIL_WRAP` for the curled-up sleep on `BODY_SIDE_LAYING`, whose tail
 /// point sits lower than the sitting body's. Asleep, the tip flicks about
 /// half as often.
-pub static TAIL_WRAP_CURLED: CharPart = CharPart {
+pub static TAIL_WRAP_CURLED: CharTail = CharTail {
     sprite: Sprite {
         width: 21,
         height: 9,
@@ -2782,6 +2832,7 @@ pub static TAIL_WRAP_CURLED: CharPart = CharPart {
     anchor_y: 5,
     speed: 2.0,
     extra_frames: 16,
+    drips: &[(19, 4), (17, 2)],
 };
 
 pub static POSE_SITTING_SIDE_NEUTRAL: Pose = Pose {

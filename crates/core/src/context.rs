@@ -785,6 +785,8 @@ pub struct GameContext {
     /// Real seconds the cat has been hungry enough to get sick (fullness
     /// below `needs::HUNGER_SICK_BELOW`). RAM only, not saved.
     pub starving_secs: f32,
+    /// How wet the rain has left the cat. RAM only, not saved.
+    pub wetness: crate::wetness::Wetness,
     /// Set when the player administers a dose; cleared by a sleep/nap cycle.
     /// Drives the healing tick during the next rest.
     pub medicine_pending: bool,
@@ -1189,6 +1191,7 @@ impl GameContext {
             care: crate::care_memory::CareMemory::new(),
             spirit: crate::spirit::Spirit::new(),
             starving_secs: 0.0,
+            wetness: crate::wetness::Wetness::DRY,
             zoomies_high_score: 0,
             maze_best_time: 0,
             snake_high_score: 0,
@@ -1528,6 +1531,7 @@ impl GameContext {
         crate::care_memory::reset(self);
         crate::spirit::reset_for_new_pet(self);
         self.starving_secs = 0.0;
+        self.wetness = crate::wetness::Wetness::DRY;
         self.recompute_health();
     }
 

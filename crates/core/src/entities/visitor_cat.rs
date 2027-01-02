@@ -20,6 +20,7 @@ use micromath::F32Ext;
 use crate::{
     assets::{accessories::AccessoryId, character::PoseId},
     character::{draw_pose, PoseAnim},
+    entities::drips::Drips,
     render::Renderer,
 };
 
@@ -60,6 +61,9 @@ pub struct VisitorCat {
     pub anim: PoseAnim,
     /// What the visiting cat is wearing, from the peer's `vst ` frames.
     pub accessory: Option<AccessoryId>,
+    /// How wet it is (0 to 1), from the peer's `vst ` frames.
+    pub wetness: f32,
+    drips: Drips,
 }
 
 impl VisitorCat {
@@ -81,6 +85,8 @@ impl VisitorCat {
             vx: 0.0,
             anim,
             accessory: None,
+            wetness: 0.0,
+            drips: Drips::new(),
         }
     }
 
@@ -113,6 +119,7 @@ impl VisitorCat {
         self.x = (self.x + self.vx * dt + eased).clamp(x_min as f32, x_max as f32);
         self.pos.x = self.x.round() as i32;
         self.anim.update(self.pose_id.data(), dt);
+        self.drips.update(dt, self.wetness, self.pose_id.data(), self.pos, self.mirror_h);
     }
 
     /// Drawn `raise` pixels up from where it stands.
@@ -127,6 +134,7 @@ impl VisitorCat {
             None,
             self.accessory,
         );
+        self.drips.draw(renderer, camera_x, raise);
     }
 }
 

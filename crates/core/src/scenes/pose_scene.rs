@@ -5,8 +5,9 @@ use crate::t;
 use crate::{
     assets::accessories::AccessoryId,
     assets::character::{PoseId, ALL_POSES},
-    character::{accessory_layout, draw_pose, pose_layout, PoseAnim},
+    character::{accessory_layout, draw_pose, drip_point, pose_layout, PoseAnim},
     context::GameContext,
+    entities::drips::Drips,
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
@@ -23,7 +24,19 @@ const GRID_SPEED: f32 = 16.0;
 enum PoseAction {
     Flip,
     Accessory(Option<AccessoryId>),
+    /// An index into `WETNESS_LEVELS`.
+    Wetness(usize),
 }
+
+/// How wet each choice makes the pet.
+const WETNESS_LEVELS: [(&str, f32); 4] = [(t!("Dry"), 0.0), (t!("Damp"), 0.15), (t!("Wet"), 0.5), (t!("Soaked"), 1.0)];
+
+const WETNESS_ITEMS: &[MenuItem<PoseAction>] = &[
+    MenuItem::new(WETNESS_LEVELS[0].0, PoseAction::Wetness(0)),
+    MenuItem::new(WETNESS_LEVELS[1].0, PoseAction::Wetness(1)),
+    MenuItem::new(WETNESS_LEVELS[2].0, PoseAction::Wetness(2)),
+    MenuItem::new(WETNESS_LEVELS[3].0, PoseAction::Wetness(3)),
+];
 
 /// One row per entry in `ALL_ACCESSORIES`, plus None.
 const ACCESSORY_ITEMS: &[MenuItem<PoseAction>] = &[
@@ -48,6 +61,7 @@ const ACCESSORY_ITEMS: &[MenuItem<PoseAction>] = &[
 const OPTIONS_ITEMS: &[MenuItem<PoseAction>] = &[
     MenuItem::new(t!("Flip pet"), PoseAction::Flip),
     MenuItem::submenu(t!("Accessory"), ACCESSORY_ITEMS),
+    MenuItem::submenu(t!("Wetness"), WETNESS_ITEMS),
 ];
 
 pub struct PoseScene {
@@ -57,6 +71,9 @@ pub struct PoseScene {
     grid_offset: f32,
     anim: PoseAnim,
     accessory: Option<AccessoryId>,
+    /// An index into `WETNESS_LEVELS`.
+    wetness: usize,
+    drips: Drips,
     mirror_h: bool,
     options_menu: OptionsMenu<PoseAction>,
 }
@@ -70,6 +87,8 @@ impl PoseScene {
             grid_offset: 0.0,
             anim: PoseAnim::new(1),
             accessory: None,
+            wetness: 0,
+            drips: Drips::new(),
             mirror_h: false,
             options_menu: OptionsMenu::new(),
         }
@@ -84,6 +103,7 @@ impl PoseScene {
         match action {
             PoseAction::Flip => self.mirror_h = !self.mirror_h,
             PoseAction::Accessory(acc) => self.accessory = acc,
+            PoseAction::Wetness(i) => self.wetness = i,
         }
     }
 }
@@ -134,6 +154,13 @@ impl Scene for PoseScene {
         }
 
         self.anim.update(self.current_pose().data(), dt);
+        self.drips.update(
+            dt,
+            WETNESS_LEVELS[self.wetness].1,
+            self.current_pose().data(),
+            Point::new(CHAR_X, CHAR_Y),
+            self.mirror_h,
+        );
         if self.show_grid {
             self.grid_offset = (self.grid_offset + dt * GRID_SPEED) % GRID_SPACING as f32;
         }
@@ -177,6 +204,11 @@ impl Scene for PoseScene {
             self.accessory,
         );
 
+        self.drips.draw(renderer, 0, 0);
+        if self.wetness > 0 {
+            renderer.draw_text_right(WETNESS_LEVELS[self.wetness].0, 128, 8);
+        }
+
         let layout = pose_layout(pose_data, Point::new(CHAR_X, CHAR_Y), self.mirror_h);
         let acc_placed = self
             .accessory
@@ -202,6 +234,13 @@ impl Scene for PoseScene {
                 draw_anchor_rect(renderer, x as i32, y as i32);
                 draw_x_marker(renderer, x as i32, y as i32);
             }
+            // Where the drips start, on a wet pet.
+            if self.wetness > 0 {
+                let at = Point::new(CHAR_X, CHAR_Y);
+                for p in (0..).map_while(|i| drip_point(pose_data, at, self.mirror_h, i)) {
+                    draw_plus_marker(renderer, p);
+                }
+            }
         }
     }
 }
@@ -216,6 +255,13 @@ fn draw_anchor_rect(renderer: &mut Renderer, cx: i32, cy: i32) {
         for dy in -1..=1 {
             renderer.draw_pixel(Point::new(cx + dx, cy + dy), false);
         }
+    }
+}
+
+fn draw_plus_marker(renderer: &mut Renderer, at: Point) {
+    for d in -1..=1 {
+        renderer.draw_pixel(at + Point::new(d, 0), true);
+        renderer.draw_pixel(at + Point::new(0, d), true);
     }
 }
 
