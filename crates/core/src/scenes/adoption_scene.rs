@@ -579,9 +579,9 @@ fn profile_text(cand: &Candidate) -> String<PROFILE_TEXT_CAP> {
 
     let temper_lower: String<24> = to_lower(temper.label());
     let sign_lower: String<24> = to_lower(cand.favs.star_sign.label());
-    let meal_lower: String<24> = to_lower(food_label(cand.favs.fav_meal));
-    let snack_lower: String<24> = to_lower(food_label(cand.favs.fav_snack));
-    let toy_lower: String<24> = to_lower(toy_label(cand.favs.fav_toy));
+    let meal_lower: String<24> = to_lower(cand.favs.fav_meal.label());
+    let snack_lower: String<24> = to_lower(cand.favs.fav_snack.label());
+    let toy_lower: String<24> = to_lower(cand.favs.fav_toy.label());
 
     let mut s: String<PROFILE_TEXT_CAP> = String::new();
     substitute(
@@ -607,12 +607,4 @@ fn profile_text(cand: &Candidate) -> String<PROFILE_TEXT_CAP> {
         ],
     );
     s
-}
-
-fn food_label(item: crate::context::FoodItem) -> &'static str {
-    item.label()
-}
-
-fn toy_label(toy: crate::context::ToyVariant) -> &'static str {
-    toy.label()
 }

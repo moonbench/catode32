@@ -396,8 +396,7 @@ fn food(source: EatingSource) -> Food {
             FoodItem::Liver => meal(&FOOD_BOWL, 0.45, 0.65, &[(Fullness, 55.0), (Energy, 5.0), (Affection, 3.0)]),
             FoodItem::Beef => meal(&FOOD_BOWL, 0.45, 0.7, &[(Fullness, 55.0), (Energy, 4.0), (Affection, 4.0), (Comfort, 2.0)]),
             FoodItem::Lamb => meal(&FOOD_BOWL, 0.45, 0.85, &[(Fullness, 55.0), (Energy, 3.0), (Affection, 4.0), (Comfort, 4.0), (Serenity, 2.0)]),
-            // Not in the store, so it never got numbers of its own.
-            FoodItem::Mackerel => meal(&FOOD_BOWL, 0.4, 0.5, &[(Fullness, 8.0)]),
+            FoodItem::Mackerel => meal(&FOOD_BOWL, 0.45, 0.75, &[(Fullness, 50.0), (Energy, 4.0), (Affection, 3.0)]),
             FoodItem::Carrots => snack(&CHEW_STICKS, 1.0, 0.15, 0.15, &[(Fullness, 2.0), (Affection, 1.0)]),
             FoodItem::Pumpkin => snack(&TREAT_PILE, 1.0, 0.25, 0.05, &[(Fullness, 3.0)]),
             FoodItem::Treats => snack(&TREAT_PILE, 1.25, 0.75, 0.55, &[(Fullness, 2.0), (Affection, 3.0), (Playfulness, 1.0)]),

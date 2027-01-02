@@ -9,7 +9,7 @@
 use crate::assets::accessories::AccessoryId;
 use crate::behavior::BehaviorId;
 use crate::care_memory::CareKind;
-use crate::context::{FoodItem, GameContext, ToyVariant};
+use crate::context::{FoodItem, FoodKind, GameContext, ToyVariant};
 use crate::scene::SceneId;
 use crate::time_system::{Season, Weather};
 use crate::ui::bubble::BubbleIcon;
@@ -425,26 +425,14 @@ pub fn care(kind: CareKind) -> Option<Sense> {
 }
 
 pub fn food(f: FoodItem) -> Sense {
-    match f {
-        FoodItem::Kibble => Sense::Kibble,
-        FoodItem::Cod
-        | FoodItem::Haddock
-        | FoodItem::Trout
-        | FoodItem::Shrimp
-        | FoodItem::Herring
-        | FoodItem::Tuna
-        | FoodItem::Salmon
-        | FoodItem::Mackerel => Sense::Fish,
-        FoodItem::Turkey | FoodItem::Chicken | FoodItem::Liver | FoodItem::Beef | FoodItem::Lamb => Sense::Meat,
-        FoodItem::Carrots
-        | FoodItem::Pumpkin
-        | FoodItem::Treats
-        | FoodItem::FishBite
-        | FoodItem::Eggs
-        | FoodItem::Nugget
-        | FoodItem::Milk
-        | FoodItem::ChewStick
-        | FoodItem::Puree => Sense::Snack,
+    if f.is_snack() {
+        return Sense::Snack;
+    }
+    match f.kind() {
+        FoodKind::Kibble => Sense::Kibble,
+        FoodKind::Fish => Sense::Fish,
+        FoodKind::WetFood => Sense::Meat,
+        FoodKind::Treat | FoodKind::CaughtSnack => Sense::Snack,
     }
 }
 

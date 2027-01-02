@@ -6,8 +6,11 @@ use crate::platform::radio::{WifiController, WIFI};
 use crate::platform::{analog::Analog, rng::Rng, time::Instant};
 
 use crate::{
-    assets::plants::{PlantStage, PotKind},
-    behavior::BehaviorId,
+    assets::{
+        icons,
+        plants::{PlantStage, PotKind},
+    },
+    behavior::{BehaviorId, PlayVariant},
     led::Led,
     pet_seed::{PetGender, StarSign},
     plant_system::{Plant, PlantLayer},
@@ -224,7 +227,7 @@ pub enum FoodKind {
     CaughtSnack,
 }
 
-/// Specific food/snack items the player can purchase and keep stock of.
+/// Specific food/snack items the player can keep stock of.
 /// Distinct from `FoodKind`, which is the coarse category used for meal variety.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
@@ -258,78 +261,70 @@ pub enum FoodItem {
 
 pub const FOOD_ITEM_COUNT: usize = 23;
 
+/// What's fixed about a food, apart from what eating it does for the cat
+/// (see `behaviors::eating`).
+#[derive(Clone, Copy)]
+pub struct FoodInfo {
+    pub label: &'static str,
+    /// The label for the store's narrow menu, where a long one won't fit.
+    pub store_label: &'static str,
+    pub icon: &'static [u8],
+    pub kind: FoodKind,
+    pub is_snack: bool,
+    /// What the store asks for a purchase.
+    pub price: u8,
+}
+
 impl FoodItem {
-    /// Map a specific food item to the coarse `FoodKind` used by the eating
-    /// behavior for its bonus table.
-    pub fn kind(self) -> FoodKind {
+    pub const fn info(self) -> FoodInfo {
+        use FoodKind::*;
+
+        const fn meal(label: &'static str, icon: &'static [u8], kind: FoodKind, price: u8) -> FoodInfo {
+            FoodInfo { label, store_label: label, icon, kind, is_snack: false, price }
+        }
+        const fn snack(label: &'static str, icon: &'static [u8], kind: FoodKind, price: u8) -> FoodInfo {
+            FoodInfo { is_snack: true, ..meal(label, icon, kind, price) }
+        }
+
         match self {
-            FoodItem::Kibble => FoodKind::Kibble,
-            FoodItem::Cod
-            | FoodItem::Haddock
-            | FoodItem::Trout
-            | FoodItem::Shrimp
-            | FoodItem::Herring
-            | FoodItem::Tuna
-            | FoodItem::Salmon
-            | FoodItem::Mackerel
-            | FoodItem::FishBite => FoodKind::Fish,
-            FoodItem::Turkey
-            | FoodItem::Chicken
-            | FoodItem::Liver
-            | FoodItem::Beef
-            | FoodItem::Lamb => FoodKind::WetFood,
-            FoodItem::Treats
-            | FoodItem::ChewStick
-            | FoodItem::Nugget
-            | FoodItem::Eggs => FoodKind::Treat,
-            FoodItem::Puree
-            | FoodItem::Milk
-            | FoodItem::Pumpkin
-            | FoodItem::Carrots => FoodKind::CaughtSnack,
+            FoodItem::Kibble => meal(t!("Kibble"), icons::KIBBLE, Kibble, 5),
+            FoodItem::Cod => meal(t!("Cod"), icons::FISH, Fish, 6),
+            FoodItem::Haddock => meal(t!("Haddock"), icons::FISH, Fish, 7),
+            FoodItem::Trout => meal(t!("Trout"), icons::FISH, Fish, 8),
+            FoodItem::Shrimp => meal(t!("Shrimp"), icons::FISH, Fish, 9),
+            FoodItem::Herring => meal(t!("Herring"), icons::FISH, Fish, 10),
+            FoodItem::Turkey => meal(t!("Turkey"), icons::CHICKEN, WetFood, 10),
+            FoodItem::Tuna => meal(t!("Tuna"), icons::FISH, Fish, 12),
+            FoodItem::Salmon => meal(t!("Salmon"), icons::FISH, Fish, 12),
+            FoodItem::Chicken => meal(t!("Chicken"), icons::CHICKEN, WetFood, 13),
+            FoodItem::Liver => meal(t!("Liver"), icons::MEAL, WetFood, 14),
+            FoodItem::Beef => meal(t!("Beef"), icons::MEAL, WetFood, 14),
+            FoodItem::Lamb => meal(t!("Lamb"), icons::MEAL, WetFood, 15),
+            FoodItem::Mackerel => meal(t!("Mackerel"), icons::FISH, Fish, 12),
+            FoodItem::Carrots => snack(t!("Carrots"), icons::KIBBLE, CaughtSnack, 2),
+            FoodItem::Pumpkin => snack(t!("Pumpkin"), icons::KIBBLE, CaughtSnack, 2),
+            FoodItem::Treats => snack(t!("Treats"), icons::KIBBLE, Treat, 3),
+            // "Bytes" on purpose: it's a digital cat.
+            FoodItem::FishBite => FoodInfo { store_label: t!("Bytes"), ..snack(t!("Fish Bite"), icons::FISH, Fish, 4) },
+            FoodItem::Eggs => snack(t!("Eggs"), icons::KIBBLE, Treat, 5),
+            FoodItem::Nugget => FoodInfo { store_label: t!("Nuggets"), ..snack(t!("Nugget"), icons::KIBBLE, Treat, 5) },
+            FoodItem::Milk => snack(t!("Milk"), icons::KIBBLE, CaughtSnack, 6),
+            FoodItem::ChewStick => FoodInfo { store_label: t!("Sticks"), ..snack(t!("Chew Stick"), icons::KIBBLE, Treat, 6) },
+            FoodItem::Puree => snack(t!("Puree"), icons::KIBBLE, CaughtSnack, 8),
         }
     }
 
-    pub fn label(self) -> &'static str {
-        match self {
-            FoodItem::Kibble => t!("Kibble"),
-            FoodItem::Cod => t!("Cod"),
-            FoodItem::Haddock => t!("Haddock"),
-            FoodItem::Trout => t!("Trout"),
-            FoodItem::Shrimp => t!("Shrimp"),
-            FoodItem::Herring => t!("Herring"),
-            FoodItem::Turkey => t!("Turkey"),
-            FoodItem::Tuna => t!("Tuna"),
-            FoodItem::Salmon => t!("Salmon"),
-            FoodItem::Chicken => t!("Chicken"),
-            FoodItem::Liver => t!("Liver"),
-            FoodItem::Beef => t!("Beef"),
-            FoodItem::Lamb => t!("Lamb"),
-            FoodItem::Mackerel => t!("Mackerel"),
-            FoodItem::Carrots => t!("Carrots"),
-            FoodItem::Pumpkin => t!("Pumpkin"),
-            FoodItem::Treats => t!("Treats"),
-            FoodItem::FishBite => t!("Fish Bite"),
-            FoodItem::Eggs => t!("Eggs"),
-            FoodItem::Nugget => t!("Nugget"),
-            FoodItem::Milk => t!("Milk"),
-            FoodItem::ChewStick => t!("Chew Stick"),
-            FoodItem::Puree => t!("Puree"),
-        }
+    /// The coarse category that meal variety is judged by.
+    pub const fn kind(self) -> FoodKind {
+        self.info().kind
     }
 
-    pub fn is_snack(self) -> bool {
-        matches!(
-            self,
-            FoodItem::Carrots
-                | FoodItem::Pumpkin
-                | FoodItem::Treats
-                | FoodItem::FishBite
-                | FoodItem::Eggs
-                | FoodItem::Nugget
-                | FoodItem::Milk
-                | FoodItem::ChewStick
-                | FoodItem::Puree
-        )
+    pub const fn label(self) -> &'static str {
+        self.info().label
+    }
+
+    pub const fn is_snack(self) -> bool {
+        self.info().is_snack
     }
 }
 
@@ -406,55 +401,47 @@ pub enum ToyVariant {
 
 pub const TOY_VARIANT_COUNT: usize = 7;
 
+/// What's fixed about a toy.
+#[derive(Clone, Copy)]
+pub struct ToyInfo {
+    pub label: &'static str,
+    /// The label for the store's narrow menu, where a long one won't fit.
+    pub store_label: &'static str,
+    pub icon: &'static [u8],
+    /// How the cat plays with it.
+    pub play: PlayVariant,
+    pub max_durability: u8,
+    /// What the store asks for a new one.
+    pub price: u8,
+}
+
 impl ToyVariant {
-    pub const fn max_durability(self) -> u8 {
+    pub const fn info(self) -> ToyInfo {
+        const fn toy(label: &'static str, icon: &'static [u8], play: PlayVariant, max_durability: u8, price: u8) -> ToyInfo {
+            ToyInfo { label, store_label: label, icon, play, max_durability, price }
+        }
+
         match self {
-            ToyVariant::String_ => 28,
-            ToyVariant::Feather => 28,
-            ToyVariant::Mouse => 42,
-            ToyVariant::Ball => 42,
-            ToyVariant::Bubbles => 35,
-            ToyVariant::Laser => 100,
-            ToyVariant::FeatherBall => 35,
+            ToyVariant::String_ => toy(t!("String"), icons::STRING_ICON, PlayVariant::String, 28, 20),
+            ToyVariant::Feather => toy(t!("Feather"), icons::FEATHER, PlayVariant::Feather, 28, 35),
+            ToyVariant::Mouse => toy(t!("Mouse"), icons::MOUSE, PlayVariant::Mouse, 42, 40),
+            ToyVariant::Ball => ToyInfo { store_label: t!("Yarn"), ..toy(t!("Yarn Ball"), icons::TOYS, PlayVariant::Ball, 42, 50) },
+            ToyVariant::Bubbles => toy(t!("Bubbles"), icons::BUBBLES, PlayVariant::Bubbles, 35, 45),
+            ToyVariant::Laser => toy(t!("Laser"), icons::LASER, PlayVariant::Laser, 100, 75),
+            ToyVariant::FeatherBall => toy(t!("Ball"), icons::FEATHER_BALL, PlayVariant::FeatherBall, 35, 45),
         }
     }
 
     pub const fn label(self) -> &'static str {
-        match self {
-            ToyVariant::String_ => t!("String"),
-            ToyVariant::Feather => t!("Feather"),
-            ToyVariant::Mouse => t!("Mouse"),
-            ToyVariant::Ball => t!("Yarn Ball"),
-            ToyVariant::Bubbles => t!("Bubbles"),
-            ToyVariant::Laser => t!("Laser"),
-            ToyVariant::FeatherBall => t!("Ball"),
-        }
+        self.info().label
     }
 
-    pub fn icon(self) -> &'static [u8] {
-        use crate::assets::icons;
-        match self {
-            ToyVariant::String_ => icons::STRING_ICON,
-            ToyVariant::Feather => icons::FEATHER,
-            ToyVariant::Mouse => icons::MOUSE,
-            ToyVariant::Ball => icons::TOYS,
-            ToyVariant::Bubbles => icons::BUBBLES,
-            ToyVariant::Laser => icons::LASER,
-            ToyVariant::FeatherBall => icons::FEATHER_BALL,
-        }
+    pub const fn max_durability(self) -> u8 {
+        self.info().max_durability
     }
 
-    pub fn to_play_variant(self) -> crate::behavior::PlayVariant {
-        use crate::behavior::PlayVariant;
-        match self {
-            ToyVariant::String_ => PlayVariant::String,
-            ToyVariant::Feather => PlayVariant::Feather,
-            ToyVariant::Mouse => PlayVariant::Mouse,
-            ToyVariant::Ball => PlayVariant::Ball,
-            ToyVariant::Bubbles => PlayVariant::Bubbles,
-            ToyVariant::Laser => PlayVariant::Laser,
-            ToyVariant::FeatherBall => PlayVariant::FeatherBall,
-        }
+    pub const fn to_play_variant(self) -> PlayVariant {
+        self.info().play
     }
 }
 

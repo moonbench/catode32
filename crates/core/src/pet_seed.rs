@@ -187,7 +187,7 @@ pub fn fav_weather_from_index(idx: u32) -> crate::context::FavWeather {
     }
 }
 
-const MEALS: [FoodItem; 13] = [
+const MEALS: [FoodItem; 14] = [
     FoodItem::Kibble,
     FoodItem::Cod,
     FoodItem::Haddock,
@@ -201,6 +201,7 @@ const MEALS: [FoodItem; 13] = [
     FoodItem::Liver,
     FoodItem::Beef,
     FoodItem::Lamb,
+    FoodItem::Mackerel,
 ];
 
 const SNACKS: [FoodItem; 9] = [

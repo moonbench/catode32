@@ -8,9 +8,11 @@ use crate::{
     assets::accessories::AccessoryId,
     assets::store as art,
     context::{FoodItem, GameContext, PotSize, SeedKind, ToolKind, ToyVariant},
+    i18n::substitute,
     input::{Button, Buttons},
     render::Renderer,
     scene::{Scene, SceneId},
+    ui::confirm::{Confirm, ConfirmResult},
     ui::menu::{Menu, MenuItem, MenuResult},
     ui::popup::Popup,
 };
@@ -54,47 +56,47 @@ pub const TELESCOPE_COST: u8 = 90;
 pub const CRYSTAL_BALL_COST: u8 = 100;
 
 const MENU_WIDTH: i32 = 60;
-const ART_PANEL_X: i32 = 64;
 
 const COIN_X: i32 = 84;
 const COIN_Y: i32 = 29;
 
 const FOOD: &[MenuItem<StoreAction>] = &[
-    food_item(t!("Kibble"),  FoodItem::Kibble,  5),
-    food_item(t!("Cod"),     FoodItem::Cod,     6),
-    food_item(t!("Haddock"), FoodItem::Haddock, 7),
-    food_item(t!("Trout"),   FoodItem::Trout,   8),
-    food_item(t!("Shrimp"),  FoodItem::Shrimp,  9),
-    food_item(t!("Herring"), FoodItem::Herring, 10),
-    food_item(t!("Turkey"),  FoodItem::Turkey,  10),
-    food_item(t!("Tuna"),    FoodItem::Tuna,    12),
-    food_item(t!("Salmon"),  FoodItem::Salmon,  12),
-    food_item(t!("Chicken"), FoodItem::Chicken, 13),
-    food_item(t!("Liver"),   FoodItem::Liver,   14),
-    food_item(t!("Beef"),    FoodItem::Beef,    14),
-    food_item(t!("Lamb"),    FoodItem::Lamb,    15),
+    food_item(FoodItem::Kibble),
+    food_item(FoodItem::Cod),
+    food_item(FoodItem::Haddock),
+    food_item(FoodItem::Trout),
+    food_item(FoodItem::Shrimp),
+    food_item(FoodItem::Herring),
+    food_item(FoodItem::Turkey),
+    food_item(FoodItem::Tuna),
+    food_item(FoodItem::Salmon),
+    food_item(FoodItem::Mackerel),
+    food_item(FoodItem::Chicken),
+    food_item(FoodItem::Liver),
+    food_item(FoodItem::Beef),
+    food_item(FoodItem::Lamb),
 ];
 
 const SNACKS: &[MenuItem<StoreAction>] = &[
-    food_item(t!("Carrots"), FoodItem::Carrots,  2),
-    food_item(t!("Pumpkin"), FoodItem::Pumpkin,  2),
-    food_item(t!("Treats"),  FoodItem::Treats,   3),
-    food_item(t!("Bytes"),   FoodItem::FishBite, 4),
-    food_item(t!("Eggs"),    FoodItem::Eggs,     5),
-    food_item(t!("Nuggets"), FoodItem::Nugget,   5),
-    food_item(t!("Milk"),    FoodItem::Milk,     6),
-    food_item(t!("Sticks"),  FoodItem::ChewStick, 6),
-    food_item(t!("Puree"),   FoodItem::Puree,    8),
+    food_item(FoodItem::Carrots),
+    food_item(FoodItem::Pumpkin),
+    food_item(FoodItem::Treats),
+    food_item(FoodItem::FishBite),
+    food_item(FoodItem::Eggs),
+    food_item(FoodItem::Nugget),
+    food_item(FoodItem::Milk),
+    food_item(FoodItem::ChewStick),
+    food_item(FoodItem::Puree),
 ];
 
 const TOYS: &[MenuItem<StoreAction>] = &[
-    toy_item(t!("String"),  ToyVariant::String_, 20),
-    toy_item(t!("Feather"), ToyVariant::Feather, 35),
-    toy_item(t!("Mouse"),   ToyVariant::Mouse,   40),
-    toy_item(t!("Yarn"),    ToyVariant::Ball,    50),
-    toy_item(t!("Bubbles"), ToyVariant::Bubbles, 45),
-    toy_item(t!("Laser"),   ToyVariant::Laser,   75),
-    toy_item(t!("Ball"),    ToyVariant::FeatherBall, 45),
+    toy_item(ToyVariant::String_),
+    toy_item(ToyVariant::Feather),
+    toy_item(ToyVariant::Mouse),
+    toy_item(ToyVariant::Ball),
+    toy_item(ToyVariant::Bubbles),
+    toy_item(ToyVariant::Laser),
+    toy_item(ToyVariant::FeatherBall),
 ];
 
 const NECKWEAR: &[MenuItem<StoreAction>] = &[
@@ -234,14 +236,14 @@ fn row_opening(list: &[MenuItem<StoreAction>], items: &'static [MenuItem<StoreAc
         .position(|row| row.submenu.is_some_and(|s| core::ptr::eq(s, items)))
 }
 
-// Per-item confirm strings are built at action time by `confirm_text` so they
-// can pull from translation keys like "{item}({uses}): {cost}c".
-const fn food_item(label: &'static str, item: FoodItem, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem::new(label, StoreAction::BuyFood(item, cost))
+const fn food_item(item: FoodItem) -> MenuItem<StoreAction> {
+    let info = item.info();
+    MenuItem::new(info.store_label, StoreAction::BuyFood(item, info.price))
 }
 
-const fn toy_item(label: &'static str, variant: ToyVariant, cost: u8) -> MenuItem<StoreAction> {
-    MenuItem::new(label, StoreAction::BuyToy(variant, cost))
+const fn toy_item(variant: ToyVariant) -> MenuItem<StoreAction> {
+    let info = variant.info();
+    MenuItem::new(info.store_label, StoreAction::BuyToy(variant, info.price))
 }
 
 const fn accessory_item(label: &'static str, id: AccessoryId) -> MenuItem<StoreAction> {
@@ -265,7 +267,7 @@ pub struct StoreScene {
     popup: Popup,
     popup_active: bool,
     pending_scene: Option<SceneId>,
-    confirm: crate::ui::confirm::Confirm,
+    confirm: Confirm,
     pending_action: Option<StoreAction>,
 }
 
@@ -276,7 +278,7 @@ impl StoreScene {
             popup: Popup::new(14, 20, 100, 24),
             popup_active: false,
             pending_scene: None,
-            confirm: crate::ui::confirm::Confirm::new(),
+            confirm: Confirm::new(),
             pending_action: None,
         }
     }
@@ -299,8 +301,8 @@ impl StoreScene {
     }
 
     /// Turn a picked action into what it should do now, or a message to show
-    /// instead. Only the weather station, the telescope, the crystal ball
-    /// and accessories depend on state.
+    /// instead: things the player can only have one of may be owned already,
+    /// or need replacing or repairing.
     fn resolve_action(ctx: &GameContext, action: StoreAction) -> Result<StoreAction, &'static str> {
         match action {
             StoreAction::BuyStation(_) => {
@@ -313,6 +315,10 @@ impl StoreScene {
                     Err(t!("Already owned!"))
                 }
             }
+            StoreAction::BuyToy(variant, _) if ctx.find_toy(variant).is_some_and(|i| ctx.toys[i].durability > 0) => {
+                Err(t!("Already owned!"))
+            }
+            StoreAction::BuyTool(tool, _) if ctx.owns_tool(tool) => Err(t!("Already owned!")),
             StoreAction::BuyTelescope if ctx.telescope => Err(t!("Already owned!")),
             StoreAction::BuyCrystalBall if ctx.crystal_ball => Err(t!("Already owned!")),
             StoreAction::BuyAccessory(id) | StoreAction::RepairAccessory(id) => {
@@ -326,134 +332,84 @@ impl StoreScene {
         }
     }
 
-    /// Build the localized confirm prompt for a store action. Returns `None`
-    /// for actions that fire immediately without confirmation (e.g. `Leave`).
-    fn confirm_text(ctx: &GameContext, action: StoreAction) -> Option<heapless::String<48>> {
-        use crate::i18n::substitute;
-        let mut buf: heapless::String<48> = heapless::String::new();
+    /// What `action` costs, in coins.
+    fn cost(action: StoreAction) -> u8 {
         match action {
-            StoreAction::Leave => return None,
-            StoreAction::BuyTelescope => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", TELESCOPE_COST);
-                substitute(&mut buf, t!("{item}: {cost}c"), &[("item", t!("Telescope")), ("cost", cost_b.as_str())]);
-            }
-            StoreAction::BuyCrystalBall => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", CRYSTAL_BALL_COST);
-                substitute(&mut buf, t!("{item}: {cost}c"), &[("item", t!("Crystal ball")), ("cost", cost_b.as_str())]);
-            }
-            StoreAction::BuyFood(item, cost) => {
-                let mut uses_b: heapless::String<8> = heapless::String::new();
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(uses_b, "{}", FOOD_USES);
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("{item}({uses}): {cost}c"),
-                    &[("item", item.label()), ("uses", uses_b.as_str()), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyToy(variant, cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("{item}: {cost}c"),
-                    &[("item", variant.label()), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyPot(pot, cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("{item}: {cost}c"),
-                    &[("item", pot.label()), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuySeeds(seed, cost) => {
-                let mut n_b: heapless::String<8> = heapless::String::new();
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(n_b, "{}", SEEDS_PER_PACK);
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("{item}x{n}: {cost}c"),
-                    &[("item", seed.label()), ("n", n_b.as_str()), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyTool(tool, cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("{item}: {cost}c"),
-                    &[("item", tool.label()), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyFertilizer(cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    t!("Fertilizer: {cost}c"),
-                    &[("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyTrip(dest, cost) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let _ = write!(cost_b, "{}", cost);
-                // A littermate waiting at the park: say who before the
-                // player pays. Kept to the box's three lines.
-                let waiting = (dest == SceneId::VacationPark)
-                    .then(|| crate::littermates::at_park_now(ctx))
-                    .flatten();
-                if let Some(lm) = waiting {
-                    substitute(
-                        &mut buf,
-                        t!("Park trip: {cost}c\n{name} is there!"),
-                        &[("cost", cost_b.as_str()), ("name", lm.name.as_str())],
-                    );
-                    return Some(buf);
-                }
-                let dest_label = match dest {
-                    SceneId::VacationPark => t!("Park"),
-                    SceneId::VacationForest => t!("Forest"),
-                    SceneId::VacationAquarium => t!("Aquarium"),
-                    SceneId::VacationBeach => t!("Beach"),
-                    _ => "?",
-                };
-                substitute(
-                    &mut buf,
-                    t!("A trip to the {dest}: {cost}c"),
-                    &[("dest", dest_label), ("cost", cost_b.as_str())],
-                );
-            }
-            StoreAction::BuyAccessory(id) | StoreAction::RepairAccessory(id) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let (template, cost) = match action {
-                    StoreAction::RepairAccessory(_) => (t!("Repair {item}: {cost}c"), id.repair_price()),
-                    _ => (t!("{item}: {cost}c"), id.price()),
-                };
-                let _ = write!(cost_b, "{}", cost);
-                substitute(&mut buf, template, &[("item", id.name()), ("cost", cost_b.as_str())]);
-            }
-            StoreAction::BuyStation(deal) => {
-                let mut cost_b: heapless::String<8> = heapless::String::new();
-                let (template, cost) = match deal {
-                    StationDeal::Buy => (t!("{item}: {cost}c"), STATION_COST),
-                    StationDeal::Repair => (t!("Repair station: {cost}c"), STATION_REPAIR_COST),
-                };
-                let _ = write!(cost_b, "{}", cost);
-                substitute(
-                    &mut buf,
-                    template,
-                    &[("item", t!("Weather Station")), ("cost", cost_b.as_str())],
-                );
-            }
+            StoreAction::BuyFood(_, cost)
+            | StoreAction::BuyToy(_, cost)
+            | StoreAction::BuyPot(_, cost)
+            | StoreAction::BuySeeds(_, cost)
+            | StoreAction::BuyTool(_, cost)
+            | StoreAction::BuyFertilizer(cost)
+            | StoreAction::BuyTrip(_, cost) => cost,
+            StoreAction::BuyAccessory(id) => id.price(),
+            StoreAction::RepairAccessory(id) => id.repair_price(),
+            StoreAction::BuyStation(StationDeal::Buy) => STATION_COST,
+            StoreAction::BuyStation(StationDeal::Repair) => STATION_REPAIR_COST,
+            StoreAction::BuyTelescope => TELESCOPE_COST,
+            StoreAction::BuyCrystalBall => CRYSTAL_BALL_COST,
+            StoreAction::Leave => 0,
         }
-        Some(buf)
+    }
+
+    /// The full name of what `action` is about, for `{item}` in messages.
+    fn item_name(action: StoreAction) -> &'static str {
+        match action {
+            StoreAction::BuyFood(item, _) => item.label(),
+            StoreAction::BuyToy(variant, _) => variant.label(),
+            StoreAction::BuyPot(pot, _) => pot.label(),
+            StoreAction::BuySeeds(seed, _) => seed.label(),
+            StoreAction::BuyTool(tool, _) => tool.label(),
+            StoreAction::BuyAccessory(id) | StoreAction::RepairAccessory(id) => id.name(),
+            StoreAction::BuyStation(_) => t!("Weather Station"),
+            StoreAction::BuyTelescope => t!("Telescope"),
+            StoreAction::BuyCrystalBall => t!("Crystal ball"),
+            StoreAction::BuyTrip(SceneId::VacationPark, _) => t!("Park"),
+            StoreAction::BuyTrip(SceneId::VacationForest, _) => t!("Forest"),
+            StoreAction::BuyTrip(SceneId::VacationAquarium, _) => t!("Aquarium"),
+            StoreAction::BuyTrip(SceneId::VacationBeach, _) => t!("Beach"),
+            // Their messages name them already.
+            StoreAction::BuyTrip(..) | StoreAction::BuyFertilizer(_) | StoreAction::Leave => "",
+        }
+    }
+
+    /// Build the localized confirm prompt for a store action.
+    fn confirm_text(ctx: &GameContext, action: StoreAction) -> String<48> {
+        // A littermate waiting at the park: say who before the player pays.
+        // Kept to the box's three lines.
+        let waiting = matches!(action, StoreAction::BuyTrip(SceneId::VacationPark, _))
+            .then(|| crate::littermates::at_park_now(ctx))
+            .flatten();
+        let template = match action {
+            StoreAction::BuyFood(..) => t!("{item}({uses}): {cost}c"),
+            StoreAction::BuySeeds(..) => t!("{item}x{n}: {cost}c"),
+            StoreAction::BuyFertilizer(_) => t!("Fertilizer: {cost}c"),
+            StoreAction::BuyTrip(..) if waiting.is_some() => t!("Park trip: {cost}c\n{name} is there!"),
+            StoreAction::BuyTrip(..) => t!("A trip to the {dest}: {cost}c"),
+            StoreAction::RepairAccessory(_) => t!("Repair {item}: {cost}c"),
+            StoreAction::BuyStation(StationDeal::Repair) => t!("Repair station: {cost}c"),
+            _ => t!("{item}: {cost}c"),
+        };
+        let number = |n: u8| {
+            let mut s: String<3> = String::new();
+            let _ = write!(s, "{n}");
+            s
+        };
+        let item = Self::item_name(action);
+        let mut buf = String::new();
+        substitute(
+            &mut buf,
+            template,
+            &[
+                ("item", item),
+                ("dest", item),
+                ("cost", number(Self::cost(action)).as_str()),
+                ("uses", number(FOOD_USES).as_str()),
+                ("n", number(SEEDS_PER_PACK).as_str()),
+                ("name", waiting.map_or("", |lm| lm.name.as_str())),
+            ],
+        );
+        buf
     }
 
     fn set_popup(&mut self, text: &str) {
@@ -461,170 +417,77 @@ impl StoreScene {
         self.popup_active = true;
     }
 
-    /// Build `template` with `item` substituted in, then show it as a popup.
-    /// Template is expected to contain a `{item}` placeholder.
-    fn set_popup_with_item(&mut self, template: &str, item: &str) {
-        let mut buf: heapless::String<48> = heapless::String::new();
-        crate::i18n::substitute(&mut buf, template, &[("item", item)]);
-        self.set_popup(buf.as_str());
-    }
-
-    fn handle_store_action(&mut self, ctx: &mut GameContext, action: StoreAction) -> Option<SceneId> {
-        let had = ctx.coins;
-        let to = self.carry_out(ctx, action);
-        if ctx.coins < had {
-            log!(Store, "{:?}: paid {} coins, {} left", action, had - ctx.coins, ctx.coins);
-        } else if !matches!(action, StoreAction::Leave) {
-            log!(Store, "{:?}: not bought ({} coins)", action, had);
+    /// Pay for `action` (already resolved and confirmed) and hand it over.
+    fn carry_out(&mut self, ctx: &mut GameContext, action: StoreAction) {
+        let cost = Self::cost(action);
+        if !ctx.try_spend(cost) {
+            log!(Store, "{:?}: not bought ({} coins)", action, ctx.coins);
+            self.set_popup(t!("Can't afford!"));
+            return;
         }
-        to
-    }
-
-    fn carry_out(&mut self, ctx: &mut GameContext, action: StoreAction) -> Option<SceneId> {
-        match action {
-            StoreAction::Leave => return Some(ctx.last_main_scene),
-
-            StoreAction::BuyTelescope => match Self::resolve_action(ctx, action) {
-                Err(msg) => self.set_popup(msg),
-                Ok(_) => {
-                    if ctx.try_spend(TELESCOPE_COST) {
-                        ctx.telescope = true;
-                        self.set_popup(t!("Telescope placed in the treehouse!"));
-                    } else {
-                        self.set_popup(t!("Can't afford!"));
-                    }
-                }
-            },
-
-            StoreAction::BuyCrystalBall => match Self::resolve_action(ctx, action) {
-                Err(msg) => self.set_popup(msg),
-                Ok(_) => {
-                    if ctx.try_spend(CRYSTAL_BALL_COST) {
-                        ctx.crystal_ball = true;
-                        self.set_popup(t!("Crystal ball in the bedroom!"));
-                    } else {
-                        self.set_popup(t!("Can't afford!"));
-                    }
-                }
-            },
-
-            StoreAction::BuyFood(item, cost) => {
-                if ctx.try_spend(cost) {
-                    ctx.add_food_stock(item, FOOD_USES);
-                    self.set_popup_with_item(t!("{item} purchased!"), item.label());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+        log!(Store, "{:?}: paid {} coins, {} left", action, cost, ctx.coins);
+        let message = match action {
+            StoreAction::Leave => return,
+            StoreAction::BuyFood(item, _) => {
+                ctx.add_food_stock(item, FOOD_USES);
+                t!("{item} purchased!")
             }
-
-            StoreAction::BuyToy(variant, cost) => {
-                let existing = ctx.find_toy(variant);
-                if let Some(idx) = existing {
-                    if ctx.toys[idx].durability > 0 {
-                        self.set_popup(t!("Already owned!"));
-                    } else if ctx.try_spend(cost) {
-                        ctx.refresh_toy(variant);
-                        self.set_popup_with_item(t!("{item} replaced!"), variant.label());
-                    } else {
-                        self.set_popup(t!("Can't afford!"));
-                    }
-                } else if ctx.try_spend(cost) {
+            StoreAction::BuyToy(variant, _) => {
+                if ctx.refresh_toy(variant) {
+                    t!("{item} replaced!")
+                } else {
                     ctx.add_toy(variant);
-                    self.set_popup_with_item(t!("{item} purchased!"), variant.label());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
+                    t!("{item} purchased!")
                 }
             }
-
-            StoreAction::BuyPot(pot, cost) => {
-                if ctx.try_spend(cost) {
-                    ctx.add_pot(pot);
-                    self.set_popup_with_item(t!("{item} bought!"), pot.label());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+            StoreAction::BuyPot(pot, _) => {
+                ctx.add_pot(pot);
+                t!("{item} bought!")
             }
-
-            StoreAction::BuySeeds(seed, cost) => {
-                if ctx.try_spend(cost) {
-                    ctx.add_seeds(seed, SEEDS_PER_PACK);
-                    self.set_popup_with_item(t!("{item} bought!"), seed.label());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+            StoreAction::BuySeeds(seed, _) => {
+                ctx.add_seeds(seed, SEEDS_PER_PACK);
+                t!("{item} bought!")
             }
-
-            StoreAction::BuyTool(tool, cost) => {
-                if ctx.owns_tool(tool) {
-                    self.set_popup(t!("Already owned!"));
-                } else if ctx.try_spend(cost) {
-                    ctx.set_tool(tool, true);
-                    self.set_popup_with_item(t!("{item} bought!"), tool.label());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+            StoreAction::BuyTool(tool, _) => {
+                ctx.set_tool(tool, true);
+                t!("{item} bought!")
             }
-
-            StoreAction::BuyFertilizer(cost) => {
-                if ctx.try_spend(cost) {
-                    ctx.fertilizer = ctx.fertilizer.saturating_add(1);
-                    self.set_popup(t!("Fertilizer bought!"));
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+            StoreAction::BuyFertilizer(_) => {
+                ctx.fertilizer = ctx.fertilizer.saturating_add(1);
+                t!("Fertilizer bought!")
             }
-
-            StoreAction::BuyTrip(dest, cost) => {
-                if ctx.try_spend(cost) {
-                    self.pending_scene = Some(dest);
-                    self.set_popup(t!("Enjoy the trip!"));
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+            StoreAction::BuyTrip(dest, _) => {
+                self.pending_scene = Some(dest);
+                t!("Enjoy the trip!")
             }
-
             StoreAction::BuyAccessory(id) => {
-                if ctx.try_spend(id.price()) {
-                    ctx.add_accessory(id);
-                    self.set_popup_with_item(t!("{item} bought!"), id.name());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+                ctx.add_accessory(id);
+                t!("{item} bought!")
             }
-
             StoreAction::RepairAccessory(id) => {
-                if ctx.try_spend(id.repair_price()) {
-                    ctx.repair_accessory(id);
-                    self.set_popup_with_item(t!("{item} repaired!"), id.name());
-                } else {
-                    self.set_popup(t!("Can't afford!"));
-                }
+                ctx.repair_accessory(id);
+                t!("{item} repaired!")
             }
-
-            StoreAction::BuyStation(_) => {
-                let day = ctx.day_number;
-                match Self::resolve_action(ctx, action) {
-                    Err(msg) => self.set_popup(msg),
-                    Ok(StoreAction::BuyStation(StationDeal::Buy)) => {
-                        if ctx.try_spend(STATION_COST) {
-                            ctx.weather_station.install(day);
-                            self.set_popup(t!("Weather station now outside!"));
-                        } else {
-                            self.set_popup(t!("Can't afford!"));
-                        }
-                    }
-                    Ok(_) => {
-                        if ctx.try_spend(STATION_REPAIR_COST) {
-                            ctx.weather_station.repair(day);
-                            self.set_popup_with_item(t!("{item} repaired!"), t!("Weather Station"));
-                        } else {
-                            self.set_popup(t!("Can't afford!"));
-                        }
-                    }
-                }
+            StoreAction::BuyStation(StationDeal::Buy) => {
+                ctx.weather_station.install(ctx.day_number);
+                t!("Weather station now outside!")
             }
-        }
-        None
+            StoreAction::BuyStation(StationDeal::Repair) => {
+                ctx.weather_station.repair(ctx.day_number);
+                t!("{item} repaired!")
+            }
+            StoreAction::BuyTelescope => {
+                ctx.telescope = true;
+                t!("Telescope placed in the treehouse!")
+            }
+            StoreAction::BuyCrystalBall => {
+                ctx.crystal_ball = true;
+                t!("Crystal ball in the bedroom!")
+            }
+        };
+        let mut text: String<64> = String::new();
+        substitute(&mut text, message, &[("item", Self::item_name(action))]);
+        self.set_popup(&text);
     }
 
     fn draw_store_art(&self, renderer: &mut Renderer) {
@@ -706,28 +569,9 @@ impl StoreScene {
 
     fn draw_coins(&self, ctx: &GameContext, renderer: &mut Renderer) {
         let mut buf: String<8> = String::new();
-        let coins = ctx.coins.clamp(0, 9999);
-        let _ = write_u16(&mut buf, coins as u16);
-        let _ = buf.push('c');
+        let _ = write!(buf, "{}c", ctx.coins.clamp(0, 9999));
         renderer.draw_text(buf.as_str(), Point::new(COIN_X, COIN_Y));
     }
-}
-
-fn write_u16<const N: usize>(buf: &mut String<N>, mut v: u16) -> Result<(), ()> {
-    if v == 0 {
-        return buf.push('0').map_err(|_| ());
-    }
-    let mut digits = [0u8; 5];
-    let mut n = 0;
-    while v > 0 {
-        digits[n] = b'0' + (v % 10) as u8;
-        v /= 10;
-        n += 1;
-    }
-    for i in (0..n).rev() {
-        buf.push(digits[i] as char).map_err(|_| ())?;
-    }
-    Ok(())
 }
 
 impl Scene for StoreScene {
@@ -761,40 +605,30 @@ impl Scene for StoreScene {
         }
 
         if self.confirm.is_open() {
-            use crate::ui::confirm::ConfirmResult;
             match self.confirm.handle_input(buttons) {
-                ConfirmResult::Pending => return None,
+                ConfirmResult::Pending => {}
                 ConfirmResult::Confirmed => {
                     if let Some(action) = self.pending_action.take() {
-                        return self.handle_store_action(ctx, action);
+                        self.carry_out(ctx, action);
                     }
-                    return None;
                 }
-                ConfirmResult::Cancelled => {
-                    self.pending_action = None;
-                    return None;
-                }
+                ConfirmResult::Cancelled => self.pending_action = None,
             }
+            return None;
         }
 
         match self.menu.handle_input(buttons, false) {
             MenuResult::Continue => None,
-            MenuResult::Closed => Some(ctx.last_main_scene),
+            MenuResult::Closed | MenuResult::Action(StoreAction::Leave) => Some(ctx.last_main_scene),
             MenuResult::Action(action) => {
-                let action = match Self::resolve_action(ctx, action) {
-                    Ok(a) => a,
-                    Err(msg) => {
-                        self.set_popup(msg);
-                        return None;
+                match Self::resolve_action(ctx, action) {
+                    Ok(action) => {
+                        self.pending_action = Some(action);
+                        self.confirm.open(&Self::confirm_text(ctx, action));
                     }
-                };
-                if let Some(text) = Self::confirm_text(ctx, action) {
-                    self.pending_action = Some(action);
-                    self.confirm.open(text.as_str());
-                    None
-                } else {
-                    self.handle_store_action(ctx, action)
+                    Err(msg) => self.set_popup(msg),
                 }
+                None
             }
         }
     }
@@ -809,9 +643,6 @@ impl Scene for StoreScene {
         if self.confirm.is_open() {
             self.confirm.draw(renderer);
         }
-        // Silence unused-import lint when ART_PANEL_X is not actively used as a
-        // const expression at runtime. Kept as documentation of the layout.
-        let _ = ART_PANEL_X;
     }
 }
 

@@ -17,7 +17,7 @@ use crate::{
         plants::{PlantStage, PotKind},
     },
     behavior::{AffectionVariant, AttentionVariant, PlayVariant, TrainingKind},
-    context::{FoodItem, GameContext, PotSize, SeedKind},
+    context::{FoodItem, GameContext, PotSize, SeedKind, FOOD_ITEM_COUNT},
     input::{Button, Buttons},
     plant_system::{self, Plant},
     render::Renderer,
@@ -485,14 +485,11 @@ fn build_page(
             push_item(items, t!("Sociability"), Some(icons::HAND), Some(LocationAction::Train(TrainingKind::Sociability)), None, None);
         }
         Page::Feed => {
-            let has_meals = (0..FoodItem::Mackerel as usize + 1)
-                .any(|i| ctx.food_stock[i] > 0);
-            let has_snacks = (FoodItem::Carrots as usize..FoodItem::Puree as usize + 1)
-                .any(|i| ctx.food_stock[i] > 0);
-            if has_meals {
+            let any_of = |foods: &[FoodItem]| foods.iter().any(|&f| ctx.food_stock[f as usize] > 0);
+            if any_of(MEAL_ORDER) {
                 push_item(items, t!("Meals"), Some(icons::MEAL), None, Some(Page::FeedMeals), None);
             }
-            if has_snacks {
+            if any_of(SNACK_ORDER) {
                 push_item(items, t!("Snacks"), Some(icons::KIBBLE), None, Some(Page::FeedSnacks), None);
             }
             if ctx.medicine > 0 {
@@ -509,10 +506,10 @@ fn build_page(
             push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Food)), None, None);
         }
         Page::FeedMeals => {
-            push_food_items(items, ctx, true);
+            push_food_items(items, ctx, MEAL_ORDER);
         }
         Page::FeedSnacks => {
-            push_food_items(items, ctx, false);
+            push_food_items(items, ctx, SNACK_ORDER);
         }
         Page::Play => {
             push_item(
@@ -524,10 +521,8 @@ fn build_page(
                 None,
             );
             for toy in ctx.toys.iter() {
-                let icon = toy.variant.icon();
-                let label = toy.variant.label();
-                let action = LocationAction::Play(toy.variant.to_play_variant());
-                push_item(items, label, Some(icon), Some(action), None, None);
+                let info = toy.variant.info();
+                push_item(items, info.label, Some(info.icon), Some(LocationAction::Play(info.play)), None, None);
             }
             push_item(items, t!("Store..."), None, Some(LocationAction::GoToStore(StoreSection::Toys)), None, None);
         }
@@ -778,6 +773,7 @@ fn build_repot_items(items: &mut Vec<Item, MAX_PAGE_ITEMS>, ctx: &GameContext, p
 const MEAL_ORDER: &[FoodItem] = &[
     FoodItem::Chicken,
     FoodItem::Salmon,
+    FoodItem::Mackerel,
     FoodItem::Tuna,
     FoodItem::Shrimp,
     FoodItem::Trout,
@@ -788,7 +784,6 @@ const MEAL_ORDER: &[FoodItem] = &[
     FoodItem::Beef,
     FoodItem::Lamb,
     FoodItem::Liver,
-    FoodItem::Mackerel,
     FoodItem::Kibble,
 ];
 
@@ -804,32 +799,16 @@ const SNACK_ORDER: &[FoodItem] = &[
     FoodItem::Carrots,
 ];
 
-fn push_food_items(items: &mut Vec<Item, MAX_PAGE_ITEMS>, ctx: &GameContext, meals: bool) {
-    let order = if meals { MEAL_ORDER } else { SNACK_ORDER };
+/// Every food has to be in one of the lists, or it could never be fed.
+const _: () = assert!(MEAL_ORDER.len() + SNACK_ORDER.len() == FOOD_ITEM_COUNT);
+
+fn push_food_items(items: &mut Vec<Item, MAX_PAGE_ITEMS>, ctx: &GameContext, order: &[FoodItem]) {
     for &item in order {
         let count = ctx.food_stock[item as usize];
         if count == 0 {
             continue;
         }
-        let icon = food_icon(item);
-        push_count(items, item.label(), count, Some(icon), LocationAction::Eat(item));
-    }
-}
-
-fn food_icon(item: FoodItem) -> &'static [u8] {
-    match item {
-        FoodItem::Chicken | FoodItem::Turkey => icons::CHICKEN,
-        FoodItem::Cod
-        | FoodItem::Haddock
-        | FoodItem::Trout
-        | FoodItem::Shrimp
-        | FoodItem::Herring
-        | FoodItem::Tuna
-        | FoodItem::Salmon
-        | FoodItem::Mackerel
-        | FoodItem::FishBite => icons::FISH,
-        FoodItem::Beef | FoodItem::Lamb | FoodItem::Liver => icons::MEAL,
-        FoodItem::Kibble => icons::KIBBLE,
-        _ => icons::KIBBLE,
+        let info = item.info();
+        push_count(items, info.label, count, Some(info.icon), LocationAction::Eat(item));
     }
 }

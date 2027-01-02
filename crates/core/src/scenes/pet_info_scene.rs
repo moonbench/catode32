@@ -91,9 +91,9 @@ impl PetInfoScene {
         // Body paragraphs. Each label is translated then lowercased so it
         // reads naturally embedded in a sentence (e.g. "favorite meal is
         // kibble").
-        let meal: String<24> = to_lower(food_label(ctx.fav_meal));
-        let snack: String<24> = to_lower(food_label(ctx.fav_snack));
-        let toy: String<24> = to_lower(toy_label(ctx.fav_toy));
+        let meal: String<24> = to_lower(ctx.fav_meal.map_or("?", FoodItem::label));
+        let snack: String<24> = to_lower(ctx.fav_snack.map_or("?", FoodItem::label));
+        let toy: String<24> = to_lower(ctx.fav_toy.map_or("?", ToyVariant::label));
         let room: String<24> = to_lower(location_label(ctx.fav_location));
         let weather = weather_label(ctx.fav_weather);
 
@@ -224,20 +224,6 @@ fn current_temperament(ctx: &GameContext) -> Temperament {
 // at the use-site so embedded forms ("favorite meal is kibble") work in
 // languages whose translated label differs in form from the source key.
 // ----------------------------------------------------------------------
-
-fn food_label(item: Option<FoodItem>) -> &'static str {
-    match item {
-        None => "?",
-        Some(i) => i.label(),
-    }
-}
-
-fn toy_label(toy: Option<ToyVariant>) -> &'static str {
-    match toy {
-        None => "?",
-        Some(t) => t.label(),
-    }
-}
 
 pub(crate) fn location_label(loc: Option<SceneId>) -> &'static str {
     match loc {
