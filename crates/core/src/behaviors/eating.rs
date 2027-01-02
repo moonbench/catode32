@@ -9,6 +9,7 @@ use crate::{
         },
     },
     behavior::{Behavior, BehaviorId, BehaviorState, EatingSource, NextBehavior},
+    behaviors::common,
     context::{FoodItem, GameContext, MealEntry, StatId},
     entities::character::Character,
     rand,
@@ -47,9 +48,7 @@ enum Phase {
 
 pub struct EatingBehavior {
     source: EatingSource,
-    sprite: &'static Sprite,
-    eating_speed: f32,
-    is_snack: bool,
+    food: Food,
     phase: Phase,
     phase_timer: f32,
     food_y_progress: f32,
@@ -62,12 +61,9 @@ pub struct EatingBehavior {
 
 impl EatingBehavior {
     pub fn new(source: EatingSource) -> Self {
-        let cfg = food_cfg(source);
         Self {
             source,
-            sprite: cfg.sprite,
-            eating_speed: cfg.eating_speed,
-            is_snack: cfg.is_snack,
+            food: food(source),
             phase: Phase::Lowering,
             phase_timer: 0.0,
             food_y_progress: 0.0,
@@ -99,7 +95,7 @@ impl Behavior for EatingBehavior {
         BehaviorId::Eating
     }
     fn progress(&self) -> f32 {
-        let n = self.sprite.frames.len().max(1) as f32;
+        let n = self.food.sprite.frames.len().max(1) as f32;
         (self.food_frame / n).clamp(0.0, 1.0)
     }
     fn pose(&self) -> PoseId {
@@ -112,9 +108,7 @@ impl Behavior for EatingBehavior {
         self.food_y_progress = 0.0;
         self.food_frame = 0.0;
 
-        let cfg = food_cfg(self.source);
-        let appeal = cfg.appeal;
-        let chance = Self::rejection_chance(ctx.fullness, appeal, self.is_snack);
+        let chance = Self::rejection_chance(ctx.fullness, self.food.appeal, self.food.is_snack);
         self.rejecting = rand::rand_f32(&mut ctx.rng) < chance;
         if self.rejecting {
             log!(Cat, "turns its nose up at it (fullness {:.0})", ctx.fullness);
@@ -131,7 +125,7 @@ impl Behavior for EatingBehavior {
         if let Some(bowl_x) = ctx.water_bowl_fg_x() {
             let dir = if character.mirror_h { 1 } else { -1 };
             let food_x = character.pos.x + dir * FOOD_OFFSET_X;
-            let clearance = (self.sprite.width + FOOD_BOWL.width) as i32 / 2;
+            let clearance = (self.food.sprite.width + FOOD_BOWL.width) as i32 / 2;
             if (food_x - bowl_x).abs() < clearance {
                 character.mirror_h = !character.mirror_h;
             }
@@ -155,15 +149,10 @@ impl Behavior for EatingBehavior {
                     self.phase_timer = 0.0;
                     if self.rejecting {
                         self.phase = Phase::Rejecting;
-                        let i = rand::rand_range_u32(
-                            &mut ctx.rng,
-                            0,
-                            (REJECTION_POSES.len() as u32) - 1,
-                        ) as usize;
-                        self.pose_id = REJECTION_POSES[i];
+                        self.pose_id = common::pick_pose(&mut ctx.rng, REJECTION_POSES);
                     } else {
                         self.phase = Phase::PreEating;
-                        self.pose_id = crate::behaviors::common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
+                        self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
                     }
                 }
             }
@@ -175,13 +164,13 @@ impl Behavior for EatingBehavior {
                 }
             }
             Phase::Eating => {
-                let n = self.sprite.frames.len() as f32;
-                self.food_frame += dt * self.eating_speed;
+                let n = self.food.sprite.frames.len() as f32;
+                self.food_frame += dt * self.food.eating_speed;
                 if self.food_frame >= n {
                     self.food_frame = n;
                     self.phase = Phase::PostEating;
                     self.phase_timer = 0.0;
-                    self.pose_id = crate::behaviors::common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
+                    self.pose_id = common::vary_down(&mut ctx.rng, PoseId::LeaningForwardSideNeutral);
                 }
             }
             Phase::Rejecting => {
@@ -244,8 +233,7 @@ impl Behavior for EatingBehavior {
             ctx.post_meal_groom_in = Some(rand::rand_range_u32(&mut ctx.rng, 1, 5) as u8);
         }
 
-        let cfg = food_cfg(self.source);
-        let mut bonus = (cfg.bonus_table)();
+        let mut bonus = common::Bonus::new(self.food.stats);
 
         // Variety penalty: scale all non-exempt stats by the repeat multiplier.
         let entry = source_to_meal_entry(self.source);
@@ -255,7 +243,7 @@ impl Behavior for EatingBehavior {
             .filter(|m| **m == entry)
             .count() as f32;
         if repeat_count > 0.0 {
-            let multiplier = (1.0 - repeat_count * 0.18 * (1.0 - cfg.appeal)).max(0.25);
+            let multiplier = (1.0 - repeat_count * 0.18 * (1.0 - self.food.appeal)).max(0.25);
             for (stat, val) in bonus.iter_mut() {
                 if !matches!(stat, StatId::Fullness | StatId::Energy) {
                     *val *= multiplier;
@@ -264,36 +252,28 @@ impl Behavior for EatingBehavior {
         }
 
         // Meals (not snacks, not caught) award loyalty.
-        if !self.is_snack && !matches!(self.source, EatingSource::CaughtSnack) {
+        if !self.food.is_snack && !matches!(self.source, EatingSource::CaughtSnack) {
             let loyalty = if repeat_count == 0.0 { 0.5 } else { 0.15 };
-            add_to(&mut bonus, StatId::Loyalty, loyalty);
+            bonus.add(StatId::Loyalty, loyalty);
         }
 
         // Being fed by the owner is a small social interaction.
         if !matches!(self.source, EatingSource::CaughtSnack) {
-            add_to(&mut bonus, StatId::Sociability, 0.1);
+            bonus.add(StatId::Sociability, 0.1);
         }
 
         ctx.record_meal(entry);
 
         // Snack streak adds sickness once you've eaten 4+ snacks in the
         // recent-meals window.
-        if self.is_snack {
-            let recent_snacks: heapless::Vec<MealEntry, 8> = ctx
-                .recent_meals
-                .iter()
-                .copied()
-                .filter(|m| matches!(m, MealEntry::Item(it) if it.is_snack()))
-                .collect();
-            let n = recent_snacks.len();
+        if self.food.is_snack {
+            let snacks = ctx.recent_meals.iter().filter_map(|m| match m {
+                MealEntry::Item(it) if it.is_snack() => Some(food(EatingSource::Item(*it)).unhealthiness),
+                _ => None,
+            });
+            let n = snacks.clone().count();
             if n >= 4 {
-                let mut sum = 0.0;
-                for m in &recent_snacks {
-                    if let MealEntry::Item(it) = m {
-                        sum += unhealthiness(*it);
-                    }
-                }
-                let avg = sum / n as f32;
+                let avg = snacks.sum::<f32>() / n as f32;
                 let base = if n >= 5 { 2.0 } else { 1.0 };
                 let scale = crate::needs::exposure_sick_scale(ctx.vaccinated());
                 let was = ctx.sickness;
@@ -304,27 +284,25 @@ impl Behavior for EatingBehavior {
 
         // Kitchen location bonus: 1.2x to fullness/energy.
         if matches!(ctx.last_main_scene, crate::scene::SceneId::Kitchen) {
-            scale(&mut bonus, StatId::Fullness, 1.2);
-            scale(&mut bonus, StatId::Energy, 1.2);
+            bonus.scale(StatId::Fullness, 1.2);
+            bonus.scale(StatId::Energy, 1.2);
         }
 
         // Favorite / least-favorite affection multiplier.
         if let EatingSource::Item(item) = self.source {
-            let (fav, dislike) = if self.is_snack {
+            let (fav, dislike) = if self.food.is_snack {
                 (ctx.fav_snack, ctx.least_fav_snack)
             } else {
                 (ctx.fav_meal, ctx.least_fav_meal)
             };
             if fav == Some(item) {
-                scale(&mut bonus, StatId::Affection, 1.2);
+                bonus.scale(StatId::Affection, 1.2);
             } else if dislike == Some(item) {
-                scale(&mut bonus, StatId::Affection, 0.85);
+                bonus.scale(StatId::Affection, 0.85);
             }
         }
 
-        for (_, val) in bonus.iter_mut() {
-            *val *= progress;
-        }
+        bonus.scale_all(progress);
         // A caught mouse is the cat's own doing; anything from the
         // inventory was served by the player.
         if matches!(self.source, EatingSource::CaughtSnack) {
@@ -341,8 +319,8 @@ impl Behavior for EatingBehavior {
         char_screen: Point,
         mirror_h: bool,
     ) {
-        let food_w = self.sprite.width as i32;
-        let food_h = self.sprite.height as i32;
+        let food_w = self.food.sprite.width as i32;
+        let food_h = self.food.sprite.height as i32;
 
         let ground_y = char_screen.y - food_h;
         let start_y = ground_y - 40;
@@ -356,9 +334,9 @@ impl Behavior for EatingBehavior {
         };
 
         let frame =
-            (self.food_frame as usize).min(self.sprite.frames.len().saturating_sub(1));
+            (self.food_frame as usize).min(self.food.sprite.frames.len().saturating_sub(1));
         renderer.draw_sprite(
-            self.sprite,
+            self.food.sprite,
             Point::new(food_x, food_y),
             SpriteOpts {
                 frame,
@@ -368,336 +346,67 @@ impl Behavior for EatingBehavior {
     }
 }
 
-// --- per-item config ----------------------------------------------------
+// --- the foods ----------------------------------------------------------
 
-struct EatCfg {
+/// How one food looks and goes down.
+#[derive(Clone, Copy)]
+struct Food {
+    sprite: &'static Sprite,
+    /// Frames of `sprite` a second as it's eaten.
+    eating_speed: f32,
+    /// How much cats like it, 0 to 1: a tastier one is refused less, and
+    /// bores less when it's had again and again.
+    appeal: f32,
+    is_snack: bool,
+    /// How bad for it a run of snacks with this one is, 0 to 1.
+    unhealthiness: f32,
+    /// What eating all of it does for the cat.
+    stats: &'static [(StatId, f32)],
+}
+
+const fn meal(sprite: &'static Sprite, eating_speed: f32, appeal: f32, stats: &'static [(StatId, f32)]) -> Food {
+    Food { sprite, eating_speed, appeal, is_snack: false, unhealthiness: 0.0, stats }
+}
+
+const fn snack(
     sprite: &'static Sprite,
     eating_speed: f32,
     appeal: f32,
-    is_snack: bool,
-    bonus_table: fn() -> Bonus,
+    unhealthiness: f32,
+    stats: &'static [(StatId, f32)],
+) -> Food {
+    Food { sprite, eating_speed, appeal, is_snack: true, unhealthiness, stats }
 }
 
-type Bonus = heapless::Vec<(StatId, f32), 8>;
-
-fn food_cfg(source: EatingSource) -> EatCfg {
+fn food(source: EatingSource) -> Food {
+    use StatId::*;
     match source {
-        EatingSource::CaughtSnack => EatCfg {
-            sprite: &MOUSE_TOY,
-            eating_speed: 0.5,
-            appeal: 1.0,
-            is_snack: false,
-            bonus_table: || {
-                let mut b: Bonus = heapless::Vec::new();
-                let _ = b.push((StatId::Fullness, 20.0));
-                b
-            },
-        },
+        EatingSource::CaughtSnack => meal(&MOUSE_TOY, 0.5, 1.0, &[(Fullness, 20.0)]),
         EatingSource::Item(item) => match item {
-            FoodItem::Kibble => EatCfg {
-                sprite: &FOOD_BOWL_KIBBLE,
-                eating_speed: 0.45,
-                appeal: 0.2,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 45.0));
-                    let _ = b.push((StatId::Energy, 2.0));
-                    b
-                },
-            },
-            FoodItem::Cod => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.4,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 45.0));
-                    let _ = b.push((StatId::Energy, 2.0));
-                    let _ = b.push((StatId::Affection, 2.0));
-                    let _ = b.push((StatId::Curiosity, 1.0));
-                    b
-                },
-            },
-            FoodItem::Haddock => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.5,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 45.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Affection, 2.0));
-                    b
-                },
-            },
-            FoodItem::Trout => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.6,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 45.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Affection, 3.0));
-                    b
-                },
-            },
-            FoodItem::Shrimp => EatCfg {
-                sprite: &FOOD_BOWL_KIBBLE,
-                eating_speed: 0.5,
-                appeal: 0.65,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 25.0));
-                    let _ = b.push((StatId::Energy, 2.0));
-                    let _ = b.push((StatId::Affection, 4.0));
-                    let _ = b.push((StatId::Playfulness, 3.0));
-                    let _ = b.push((StatId::Curiosity, 2.0));
-                    b
-                },
-            },
-            FoodItem::Herring => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.5,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 45.0));
-                    let _ = b.push((StatId::Energy, 4.0));
-                    let _ = b.push((StatId::Affection, 2.0));
-                    b
-                },
-            },
-            FoodItem::Turkey => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.4,
-                appeal: 0.6,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 50.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Serenity, 3.0));
-                    b
-                },
-            },
-            FoodItem::Tuna => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.9,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 40.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Affection, 7.0));
-                    let _ = b.push((StatId::Playfulness, 2.0));
-                    let _ = b.push((StatId::Manners, -1.0));
-                    b
-                },
-            },
-            FoodItem::Salmon => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.8,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 50.0));
-                    let _ = b.push((StatId::Energy, 5.0));
-                    let _ = b.push((StatId::Affection, 2.0));
-                    b
-                },
-            },
-            FoodItem::Chicken => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.5,
-                appeal: 0.7,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 55.0));
-                    let _ = b.push((StatId::Energy, 6.0));
-                    let _ = b.push((StatId::Affection, 4.0));
-                    b
-                },
-            },
-            FoodItem::Liver => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.65,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 55.0));
-                    let _ = b.push((StatId::Energy, 5.0));
-                    let _ = b.push((StatId::Affection, 3.0));
-                    b
-                },
-            },
-            FoodItem::Beef => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.7,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 55.0));
-                    let _ = b.push((StatId::Energy, 4.0));
-                    let _ = b.push((StatId::Affection, 4.0));
-                    let _ = b.push((StatId::Comfort, 2.0));
-                    b
-                },
-            },
-            FoodItem::Lamb => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.45,
-                appeal: 0.85,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 55.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Affection, 4.0));
-                    let _ = b.push((StatId::Comfort, 4.0));
-                    let _ = b.push((StatId::Serenity, 2.0));
-                    b
-                },
-            },
-            // Mackerel uses the default config: fullness 8, eating_speed 0.4, appeal 0.5.
-            FoodItem::Mackerel => EatCfg {
-                sprite: &FOOD_BOWL,
-                eating_speed: 0.4,
-                appeal: 0.5,
-                is_snack: false,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 8.0));
-                    b
-                },
-            },
-            FoodItem::Carrots => EatCfg {
-                sprite: &CHEW_STICKS,
-                eating_speed: 1.0,
-                appeal: 0.15,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 2.0));
-                    let _ = b.push((StatId::Affection, 1.0));
-                    b
-                },
-            },
-            FoodItem::Pumpkin => EatCfg {
-                sprite: &TREAT_PILE,
-                eating_speed: 1.0,
-                appeal: 0.25,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 3.0));
-                    b
-                },
-            },
-            FoodItem::Treats => EatCfg {
-                sprite: &TREAT_PILE,
-                eating_speed: 1.25,
-                appeal: 0.75,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 2.0));
-                    let _ = b.push((StatId::Affection, 3.0));
-                    let _ = b.push((StatId::Playfulness, 1.0));
-                    b
-                },
-            },
-            FoodItem::FishBite => EatCfg {
-                sprite: &TREAT_PILE,
-                eating_speed: 1.25,
-                appeal: 0.8,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 4.0));
-                    let _ = b.push((StatId::Affection, 2.0));
-                    let _ = b.push((StatId::Playfulness, 1.0));
-                    let _ = b.push((StatId::Curiosity, 2.0));
-                    b
-                },
-            },
-            FoodItem::Eggs => EatCfg {
-                sprite: &TREAT_PILE,
-                eating_speed: 1.25,
-                appeal: 0.5,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 8.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    b
-                },
-            },
-            FoodItem::Nugget => EatCfg {
-                sprite: &TREAT_PILE,
-                eating_speed: 1.25,
-                appeal: 0.55,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 12.0));
-                    let _ = b.push((StatId::Energy, 3.0));
-                    let _ = b.push((StatId::Affection, 2.0));
-                    b
-                },
-            },
-            FoodItem::Milk => EatCfg {
-                sprite: &FOOD_BOWL_ALT,
-                eating_speed: 0.25,
-                appeal: 0.7,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 8.0));
-                    let _ = b.push((StatId::Affection, 3.0));
-                    let _ = b.push((StatId::Comfort, 5.0));
-                    let _ = b.push((StatId::Manners, -1.0));
-                    b
-                },
-            },
-            FoodItem::ChewStick => EatCfg {
-                sprite: &CHEW_STICKS,
-                eating_speed: 1.0,
-                appeal: 0.4,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 6.0));
-                    let _ = b.push((StatId::Playfulness, 2.0));
-                    let _ = b.push((StatId::Comfort, 3.0));
-                    b
-                },
-            },
-            FoodItem::Puree => EatCfg {
-                sprite: &SNACK_PUREE,
-                eating_speed: 1.5,
-                appeal: 0.85,
-                is_snack: true,
-                bonus_table: || {
-                    let mut b: Bonus = heapless::Vec::new();
-                    let _ = b.push((StatId::Fullness, 8.0));
-                    let _ = b.push((StatId::Affection, 4.0));
-                    let _ = b.push((StatId::Comfort, 4.0));
-                    let _ = b.push((StatId::Fulfillment, 2.0));
-                    b
-                },
-            },
+            FoodItem::Kibble => meal(&FOOD_BOWL_KIBBLE, 0.45, 0.2, &[(Fullness, 45.0), (Energy, 2.0)]),
+            FoodItem::Cod => meal(&FOOD_BOWL, 0.45, 0.4, &[(Fullness, 45.0), (Energy, 2.0), (Affection, 2.0), (Curiosity, 1.0)]),
+            FoodItem::Haddock => meal(&FOOD_BOWL, 0.45, 0.5, &[(Fullness, 45.0), (Energy, 3.0), (Affection, 2.0)]),
+            FoodItem::Trout => meal(&FOOD_BOWL, 0.45, 0.6, &[(Fullness, 45.0), (Energy, 3.0), (Affection, 3.0)]),
+            FoodItem::Shrimp => meal(&FOOD_BOWL_KIBBLE, 0.5, 0.65, &[(Fullness, 25.0), (Energy, 2.0), (Affection, 4.0), (Playfulness, 3.0), (Curiosity, 2.0)]),
+            FoodItem::Herring => meal(&FOOD_BOWL, 0.45, 0.5, &[(Fullness, 45.0), (Energy, 4.0), (Affection, 2.0)]),
+            FoodItem::Turkey => meal(&FOOD_BOWL, 0.4, 0.6, &[(Fullness, 50.0), (Energy, 3.0), (Serenity, 3.0)]),
+            FoodItem::Tuna => meal(&FOOD_BOWL, 0.45, 0.9, &[(Fullness, 40.0), (Energy, 3.0), (Affection, 7.0), (Playfulness, 2.0), (Manners, -1.0)]),
+            FoodItem::Salmon => meal(&FOOD_BOWL, 0.45, 0.8, &[(Fullness, 50.0), (Energy, 5.0), (Affection, 2.0)]),
+            FoodItem::Chicken => meal(&FOOD_BOWL, 0.5, 0.7, &[(Fullness, 55.0), (Energy, 6.0), (Affection, 4.0)]),
+            FoodItem::Liver => meal(&FOOD_BOWL, 0.45, 0.65, &[(Fullness, 55.0), (Energy, 5.0), (Affection, 3.0)]),
+            FoodItem::Beef => meal(&FOOD_BOWL, 0.45, 0.7, &[(Fullness, 55.0), (Energy, 4.0), (Affection, 4.0), (Comfort, 2.0)]),
+            FoodItem::Lamb => meal(&FOOD_BOWL, 0.45, 0.85, &[(Fullness, 55.0), (Energy, 3.0), (Affection, 4.0), (Comfort, 4.0), (Serenity, 2.0)]),
+            // Not in the store, so it never got numbers of its own.
+            FoodItem::Mackerel => meal(&FOOD_BOWL, 0.4, 0.5, &[(Fullness, 8.0)]),
+            FoodItem::Carrots => snack(&CHEW_STICKS, 1.0, 0.15, 0.15, &[(Fullness, 2.0), (Affection, 1.0)]),
+            FoodItem::Pumpkin => snack(&TREAT_PILE, 1.0, 0.25, 0.05, &[(Fullness, 3.0)]),
+            FoodItem::Treats => snack(&TREAT_PILE, 1.25, 0.75, 0.55, &[(Fullness, 2.0), (Affection, 3.0), (Playfulness, 1.0)]),
+            FoodItem::FishBite => snack(&TREAT_PILE, 1.25, 0.8, 0.2, &[(Fullness, 4.0), (Affection, 2.0), (Playfulness, 1.0), (Curiosity, 2.0)]),
+            FoodItem::Eggs => snack(&TREAT_PILE, 1.25, 0.5, 0.1, &[(Fullness, 8.0), (Energy, 3.0)]),
+            FoodItem::Nugget => snack(&TREAT_PILE, 1.25, 0.55, 0.7, &[(Fullness, 12.0), (Energy, 3.0), (Affection, 2.0)]),
+            FoodItem::Milk => snack(&FOOD_BOWL_ALT, 0.25, 0.7, 0.65, &[(Fullness, 8.0), (Affection, 3.0), (Comfort, 5.0), (Manners, -1.0)]),
+            FoodItem::ChewStick => snack(&CHEW_STICKS, 1.0, 0.4, 0.25, &[(Fullness, 6.0), (Playfulness, 2.0), (Comfort, 3.0)]),
+            FoodItem::Puree => snack(&SNACK_PUREE, 1.5, 0.85, 0.35, &[(Fullness, 8.0), (Affection, 4.0), (Comfort, 4.0), (Fulfillment, 2.0)]),
         },
     }
 }
@@ -710,38 +419,9 @@ fn eat_pose(source: EatingSource) -> PoseId {
     }
 }
 
-fn unhealthiness(item: FoodItem) -> f32 {
-    match item {
-        FoodItem::Carrots => 0.15,
-        FoodItem::Pumpkin => 0.05,
-        FoodItem::Treats => 0.55,
-        FoodItem::FishBite => 0.2,
-        FoodItem::Eggs => 0.1,
-        FoodItem::Nugget => 0.7,
-        FoodItem::Milk => 0.65,
-        FoodItem::ChewStick => 0.25,
-        FoodItem::Puree => 0.35,
-        _ => 0.5,
-    }
-}
-
 fn source_to_meal_entry(source: EatingSource) -> MealEntry {
     match source {
         EatingSource::Item(item) => MealEntry::Item(item),
         EatingSource::CaughtSnack => MealEntry::CaughtSnack,
-    }
-}
-
-fn add_to(bonus: &mut Bonus, stat: StatId, delta: f32) {
-    if let Some(entry) = bonus.iter_mut().find(|e| e.0 == stat) {
-        entry.1 += delta;
-    } else {
-        let _ = bonus.push((stat, delta));
-    }
-}
-
-fn scale(bonus: &mut Bonus, stat: StatId, factor: f32) {
-    if let Some(entry) = bonus.iter_mut().find(|e| e.0 == stat) {
-        entry.1 *= factor;
     }
 }

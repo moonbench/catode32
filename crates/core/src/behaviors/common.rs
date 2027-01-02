@@ -13,31 +13,63 @@ use crate::{
     time_system::{Season, Weather},
 };
 
-/// Aggregate `delta` into `bonus` under `stat`, summing with any existing entry
-/// rather than appending a duplicate. This way the final `apply_stat_changes`
-/// sees a single delta per stat. This is important because damping is non-linear
-/// and stacking duplicates would drift away from the intended balance.
-pub fn bonus_add<const N: usize>(
-    bonus: &mut heapless::Vec<(StatId, f32), N>,
-    stat: StatId,
-    delta: f32,
-) {
-    if let Some(entry) = bonus.iter_mut().find(|e| e.0 == stat) {
-        entry.1 += delta;
-    } else {
-        let _ = bonus.push((stat, delta));
+/// The changes a behavior makes to the cat's stats, added up before they're
+/// applied. One entry a stat: big changes are damped, so a stat applied in
+/// two goes would end up somewhere else than with their sum.
+pub struct Bonus(heapless::Vec<(StatId, f32), { StatId::COUNT }>);
+
+impl Bonus {
+    pub fn new(changes: &[(StatId, f32)]) -> Self {
+        let mut bonus = Self(heapless::Vec::new());
+        for &(stat, delta) in changes {
+            bonus.add(stat, delta);
+        }
+        bonus
+    }
+
+    pub fn add(&mut self, stat: StatId, delta: f32) {
+        if let Some(entry) = self.0.iter_mut().find(|e| e.0 == stat) {
+            entry.1 += delta;
+        } else {
+            let _ = self.0.push((stat, delta));
+        }
+    }
+
+    /// Add `changes` at `strength`, or nothing if that's 0.
+    pub fn add_at(&mut self, strength: f32, changes: &[(StatId, f32)]) {
+        if strength != 0.0 {
+            for &(stat, delta) in changes {
+                self.add(stat, delta * strength);
+            }
+        }
+    }
+
+    /// Multiply what's there for `stat` so far.
+    pub fn scale(&mut self, stat: StatId, factor: f32) {
+        if let Some(entry) = self.0.iter_mut().find(|e| e.0 == stat) {
+            entry.1 *= factor;
+        }
+    }
+
+    /// Multiply everything so far.
+    pub fn scale_all(&mut self, factor: f32) {
+        for entry in &mut self.0 {
+            entry.1 *= factor;
+        }
     }
 }
 
-/// Multiply the existing entry for `stat` by `factor`. If no entry exists,
-/// the result would be 0, and applying a 0 delta is a no-op, so we just skip.
-pub fn bonus_scale<const N: usize>(
-    bonus: &mut heapless::Vec<(StatId, f32), N>,
-    stat: StatId,
-    factor: f32,
-) {
-    if let Some(entry) = bonus.iter_mut().find(|e| e.0 == stat) {
-        entry.1 *= factor;
+impl core::ops::Deref for Bonus {
+    type Target = [(StatId, f32)];
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl core::ops::DerefMut for Bonus {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
     }
 }
 
@@ -388,6 +420,19 @@ pub fn aloof_stop(rng: &mut u32) -> PoseId {
 /// (`storming_off`) rather than lying down angry where it is.
 const STORM_OFF_CHANCE: f32 = 0.5;
 
+/// Chance the cat refuses the player, from the stats it minds: 0 with each at
+/// or over its threshold, rising to 1 as any of them nears 0.
+pub fn refusal_chance(ctx: &GameContext, thresholds: &[(StatId, f32)]) -> f32 {
+    let mut willing = 1.0_f32;
+    for &(stat, threshold) in thresholds {
+        let value = ctx.stat(stat);
+        if value < threshold {
+            willing *= 1.0 - (threshold - value) / threshold;
+        }
+    }
+    1.0 - willing
+}
+
 /// How a cat refuses the player (play, petting, a psst...). Returns the
 /// pose to hold, and whether to storm off once the refusal is over. A cat
 /// that's merely not in the mood picks from `calm`; an upset one either
@@ -604,10 +649,13 @@ pub fn is_home_room(scene: SceneId) -> bool {
     !transitions_for(scene).is_empty()
 }
 
-const SICK_OUTDOOR: &[SceneId] = &[SceneId::Outside, SceneId::Treehouse];
-
 pub fn is_outdoor(scene: SceneId) -> bool {
-    SICK_OUTDOOR.iter().any(|s| *s == scene)
+    matches!(scene, SceneId::Outside | SceneId::Treehouse)
+}
+
+/// Out in rain, a storm or snow.
+pub fn caught_in_weather(ctx: &GameContext) -> bool {
+    is_outdoor(ctx.last_main_scene) && ctx.weather.is_bad()
 }
 
 /// Caught outdoors in rain/snow/storm: very likely to head indoors right away.
@@ -675,7 +723,7 @@ pub fn auto_select_scene_exit(ctx: &mut GameContext) -> Option<NextBehavior> {
         return None;
     }
 
-    let outdoor_bad = matches!(ctx.weather, Weather::Rain | Weather::Storm | Weather::Snow);
+    let outdoor_bad = ctx.weather.is_bad();
     let temp_extreme = ctx.temperature < -1.0 || ctx.temperature > 33.0;
     let currently_outdoor = is_outdoor(current);
 
@@ -803,7 +851,7 @@ pub fn sick_blocks(id: BehaviorId, ctx: &GameContext) -> bool {
     false
 }
 
-/// Used by base.apply_location_bonus for the favourite-weather bonus.
+/// Comfort and serenity from the cat's favourite weather, 0 in any other.
 pub fn fav_weather_bonus(ctx: &GameContext) -> (f32, f32) {
     use crate::context::FavWeather;
     if let Some(fav) = ctx.fav_weather {
@@ -819,6 +867,13 @@ pub fn fav_weather_bonus(ctx: &GameContext) -> (f32, f32) {
         }
     }
     (0.0, 0.0)
+}
+
+/// What the cat's favourite weather adds, while it lasts.
+pub fn add_fav_weather(bonus: &mut Bonus, ctx: &GameContext) {
+    let (comfort, serenity) = fav_weather_bonus(ctx);
+    bonus.add(StatId::Comfort, comfort);
+    bonus.add(StatId::Serenity, serenity);
 }
 
 /// 0..1 multiplier for serenity gains based on how well the pet's needs are met.
@@ -846,43 +901,60 @@ pub fn serenity_wellbeing_factor(ctx: &GameContext) -> f32 {
 pub fn apply_rest(ctx: &mut GameContext, rest: &crate::needs::Rest, secs: f32) {
     let minutes = secs / 60.0;
     let scene = ctx.last_main_scene;
-    let mut bonus: heapless::Vec<(StatId, f32), 6> = heapless::Vec::new();
-    for &(stat, per_min) in rest.per_min {
-        bonus_add(&mut bonus, stat, per_min * minutes);
-    }
+    let mut bonus = Bonus::new(rest.per_min);
+    bonus.scale_all(minutes);
     let mut energy = 1.0;
     if ctx.fullness > crate::needs::WELL_FED {
         energy *= rest.well_fed_energy;
     }
     if ctx.playfulness > 75.0 {
-        bonus_scale(&mut bonus, StatId::Playfulness, 0.5);
+        bonus.scale(StatId::Playfulness, 0.5);
     }
     if ctx.focus > 75.0 {
-        bonus_scale(&mut bonus, StatId::Focus, 0.5);
+        bonus.scale(StatId::Focus, 0.5);
     } else if ctx.focus < rest.low_focus_below {
-        bonus_scale(&mut bonus, StatId::Focus, rest.low_focus_mult);
+        bonus.scale(StatId::Focus, rest.low_focus_mult);
     }
     // A sick or starving cat sleeps badly: everything it restores shrinks.
     let quality = crate::needs::rest_quality(ctx.sickness, ctx.fullness);
-    for e in bonus.iter_mut() {
-        e.1 *= quality;
-    }
+    bonus.scale_all(quality);
     if scene == SceneId::Bedroom {
         energy *= rest.bedroom_energy;
-        bonus_scale(&mut bonus, StatId::Comfort, rest.bedroom_comfort);
+        bonus.scale(StatId::Comfort, rest.bedroom_comfort);
     }
     // Cold concrete floor.
     if scene == SceneId::Garage {
-        bonus_scale(&mut bonus, StatId::Comfort, 0.85);
+        bonus.scale(StatId::Comfort, 0.85);
     }
     if !ctx.in_familiar_location {
-        bonus_scale(&mut bonus, StatId::Comfort, 0.85);
+        bonus.scale(StatId::Comfort, 0.85);
     }
     if ctx.in_cat_bed {
         energy *= 1.15;
     }
-    bonus_scale(&mut bonus, StatId::Energy, energy);
+    bonus.scale(StatId::Energy, energy);
     ctx.apply_rest_changes(&bonus);
+}
+
+/// What the end of a nap or sleep of `secs` does, `progress` of the way in:
+/// healing, medicine and wear.
+pub fn rested(ctx: &mut GameContext, progress: f32, secs: f32) {
+    // Medicine only works on a full rest; an interrupted one keeps it
+    // pending. Plain healing is per minute asleep (`needs::rest_healing`).
+    let use_medicine = ctx.medicine_pending && progress >= 1.0;
+    if use_medicine {
+        ctx.medicine_pending = false;
+    }
+    // A full rest is when worn accessories may wear (once a day).
+    if progress >= 1.0 {
+        ctx.wear_accessory_after_rest();
+    }
+    if ctx.sickness > 0.0 {
+        let recovery = crate::needs::rest_healing(progress * secs / 60.0, ctx.fullness, use_medicine);
+        let was = ctx.sickness;
+        ctx.sickness = (was - recovery).max(0.0);
+        crate::needs::log_sickness(was, ctx.sickness);
+    }
 }
 
 /// Log how rested it is as a nap or sleep ends.

@@ -21,6 +21,14 @@ const BRUSH_STROKE: Stroke = Stroke { sweeps_per_sec: 0.7, span: 32.0, lift: 6.0
 
 const REJECTION_STAT_MULTIPLIER: f32 = 0.5;
 
+/// It may refuse with any of these lower (`common::refusal_chance`).
+const REFUSES_UNDER: &[(StatId, f32)] = &[
+    (StatId::Affection, 25.0),
+    (StatId::Comfort, 30.0),
+    (StatId::Sociability, 25.0),
+    (StatId::Courage, 20.0),
+];
+
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideNeutral2,
     PoseId::LayingSideBored,
@@ -60,23 +68,6 @@ impl BeingGroomedBehavior {
             storm: false,
         }
     }
-
-    fn rejection_chance(ctx: &GameContext) -> f32 {
-        let mut complement = 1.0_f32;
-        let thresholds = [
-            (ctx.affection, 25.0),
-            (ctx.comfort, 30.0),
-            (ctx.sociability, 25.0),
-            (ctx.courage, 20.0),
-        ];
-        for (val, threshold) in thresholds {
-            if val < threshold {
-                let deficit = (threshold - val) / threshold;
-                complement *= 1.0 - deficit;
-            }
-        }
-        1.0 - complement
-    }
 }
 
 impl Behavior for BeingGroomedBehavior {
@@ -97,7 +88,7 @@ impl Behavior for BeingGroomedBehavior {
     fn enter(&mut self, ctx: &mut GameContext, character: &mut Character) {
         self.phase_timer = 0.0;
         self.enjoy_duration = rand::rand_range_u32(&mut ctx.rng, 10, 30) as f32;
-        let chance = Self::rejection_chance(ctx);
+        let chance = common::refusal_chance(ctx, REFUSES_UNDER);
         self.rejecting = rand::rand_f32(&mut ctx.rng) < chance && !ctx.was_crying;
 
         if self.rejecting {
@@ -182,44 +173,37 @@ impl Behavior for BeingGroomedBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 12> = heapless::Vec::new();
-        let _ = bonus.push((StatId::Focus, -1.0));
-        let _ = bonus.push((StatId::Playfulness, 2.5));
-        let _ = bonus.push((StatId::Comfort, 2.0));
         // Proportional to how dirty the cat is: a filthy cat gets a big
         // clean-up, an already clean one a touch-up, and grooming again
         // right away adds next to nothing.
         let dirt = (100.0 - ctx.cleanliness).max(0.0);
         let fresh = ctx.care.freshness(crate::care_memory::CareKind::Groom);
-        let _ = bonus.push((StatId::Cleanliness, GROOM_CLEAN_SHARE * dirt * fresh));
-        let _ = bonus.push((StatId::Affection, 2.0));
-        let _ = bonus.push((StatId::Sociability, 2.5));
-        let _ = bonus.push((StatId::Fulfillment, 2.5));
-        let _ = bonus.push((StatId::Maturity, 0.25));
-        let _ = bonus.push((StatId::Serenity, 1.0));
-        let _ = bonus.push((StatId::Manners, 0.1));
-        let _ = bonus.push((StatId::Courage, 0.15));
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Focus, -1.0),
+            (StatId::Playfulness, 2.5),
+            (StatId::Comfort, 2.0),
+            (StatId::Cleanliness, GROOM_CLEAN_SHARE * dirt * fresh),
+            (StatId::Affection, 2.0),
+            (StatId::Sociability, 2.5),
+            (StatId::Fulfillment, 2.5),
+            (StatId::Maturity, 0.25),
+            (StatId::Serenity, 1.0),
+            (StatId::Manners, 0.1),
+            (StatId::Courage, 0.15),
+        ]);
 
         // Location bonus.
         if ctx.in_familiar_location {
-            if let Some(e) = bonus.iter_mut().find(|e| e.0 == StatId::Affection) {
-                e.1 *= 1.2;
-            }
-            if let Some(e) = bonus.iter_mut().find(|e| e.0 == StatId::Serenity) {
-                e.1 += 0.5;
-            }
-        } else if let Some(e) = bonus.iter_mut().find(|e| e.0 == StatId::Serenity) {
-            e.1 *= 0.7;
+            bonus.scale(StatId::Affection, 1.2);
+            bonus.add(StatId::Serenity, 0.5);
+        } else {
+            bonus.scale(StatId::Serenity, 0.7);
         }
 
         if self.rejecting {
-            for entry in bonus.iter_mut() {
-                entry.1 *= REJECTION_STAT_MULTIPLIER;
-            }
+            bonus.scale_all(REJECTION_STAT_MULTIPLIER);
         }
-        for entry in bonus.iter_mut() {
-            entry.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_care(crate::care_memory::CareKind::Groom, &bonus);
     }
 

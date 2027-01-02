@@ -165,18 +165,17 @@ impl Behavior for ZoomiesBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 10> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Energy, -3.5);
-        common::bonus_add(&mut bonus, StatId::Fullness, -0.5);
-        common::bonus_add(&mut bonus, StatId::Playfulness, -0.3);
-        common::bonus_add(&mut bonus, StatId::Cleanliness, -0.3);
-        common::bonus_add(&mut bonus, StatId::Maturity, -0.1);
-        common::bonus_add(&mut bonus, StatId::Comfort, -0.2);
-        common::bonus_add(&mut bonus, StatId::Intelligence, -0.005);
-        common::bonus_add(&mut bonus, StatId::Fitness, 0.02);
-        for e in bonus.iter_mut() {
-            e.1 *= progress;
-        }
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Energy, -3.5),
+            (StatId::Fullness, -0.5),
+            (StatId::Playfulness, -0.3),
+            (StatId::Cleanliness, -0.3),
+            (StatId::Maturity, -0.1),
+            (StatId::Comfort, -0.2),
+            (StatId::Intelligence, -0.005),
+            (StatId::Fitness, 0.02),
+        ]);
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 }

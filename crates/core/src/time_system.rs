@@ -218,6 +218,11 @@ impl Weather {
             Weather::Snow => Weather::Clear,
         }
     }
+
+    /// Rain, a storm or snow: no weather to be out in.
+    pub fn is_bad(self) -> bool {
+        matches!(self, Weather::Rain | Weather::Storm | Weather::Snow)
+    }
 }
 
 pub struct TimeSystem {

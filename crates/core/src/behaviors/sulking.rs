@@ -181,25 +181,23 @@ impl Behavior for SulkingBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 10> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Comfort, 0.2);
-        common::bonus_add(&mut bonus, StatId::Affection, -0.025);
-        common::bonus_add(&mut bonus, StatId::Maturity, -0.025);
-        common::bonus_add(&mut bonus, StatId::Sociability, -0.1);
-        common::bonus_add(&mut bonus, StatId::Loyalty, -0.02);
-        common::bonus_add(&mut bonus, StatId::Courage, -0.005);
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Comfort, 0.2),
+            (StatId::Affection, -0.025),
+            (StatId::Maturity, -0.025),
+            (StatId::Sociability, -0.1),
+            (StatId::Loyalty, -0.02),
+            (StatId::Courage, -0.005),
+        ]);
 
-        let hf = common::hungry_factor(ctx);
-        if hf > 0.0 {
-            common::bonus_add(&mut bonus, StatId::Loyalty, -0.05 * hf);
-            common::bonus_add(&mut bonus, StatId::Affection, -0.05 * hf);
-            common::bonus_add(&mut bonus, StatId::Serenity, -0.75 * hf);
-            common::bonus_add(&mut bonus, StatId::Fulfillment, -0.05 * hf);
-        }
+        bonus.add_at(common::hungry_factor(ctx), &[
+            (StatId::Loyalty, -0.05),
+            (StatId::Affection, -0.05),
+            (StatId::Serenity, -0.75),
+            (StatId::Fulfillment, -0.05),
+        ]);
 
-        for e in bonus.iter_mut() {
-            e.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 

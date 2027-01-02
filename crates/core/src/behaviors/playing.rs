@@ -237,6 +237,19 @@ fn pick_eyes_follow(rng: &mut u32) -> Option<PoseId> {
     }
 }
 
+/// It may refuse with any of these lower (`common::refusal_chance`).
+const REFUSES_UNDER: &[(StatId, f32)] = &[
+    (StatId::Energy, 35.0),
+    (StatId::Playfulness, 35.0),
+    (StatId::Fullness, 25.0),
+    (StatId::Comfort, 30.0),
+    (StatId::Focus, 25.0),
+    (StatId::Curiosity, 25.0),
+    (StatId::Affection, 30.0),
+    (StatId::Sociability, 25.0),
+    (StatId::Courage, 25.0),
+];
+
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
     PoseId::SittingSideLookingDown,
@@ -426,28 +439,6 @@ impl PlayingBehavior {
             base *= 0.85;
         }
         base.max(0.0) as u32
-    }
-
-    fn rejection_chance(ctx: &GameContext) -> f32 {
-        let mut complement = 1.0_f32;
-        let thresholds = [
-            (ctx.energy, 35.0),
-            (ctx.playfulness, 35.0),
-            (ctx.fullness, 25.0),
-            (ctx.comfort, 30.0),
-            (ctx.focus, 25.0),
-            (ctx.curiosity, 25.0),
-            (ctx.affection, 30.0),
-            (ctx.sociability, 25.0),
-            (ctx.courage, 25.0),
-        ];
-        for (val, threshold) in thresholds {
-            if val < threshold {
-                let deficit = (threshold - val) / threshold;
-                complement *= 1.0 - deficit;
-            }
-        }
-        1.0 - complement
     }
 
     fn scene_bounds(ctx: &GameContext) -> (i32, i32) {
@@ -1394,8 +1385,7 @@ impl PlayingBehavior {
         }
     }
 
-    fn play_bonus_table(&self) -> heapless::Vec<(StatId, f32), 10> {
-        let mut b: heapless::Vec<(StatId, f32), 10> = heapless::Vec::new();
+    fn play_bonus(&self) -> common::Bonus {
         let (play, energy, focus, fit, ful, cour) = match self.variant {
             PlayVariant::String => (-8.0, -3.0, -1.0, 1.5, 1.5, 0.4),
             PlayVariant::Feather => (-6.0, -5.0, -1.0, 1.5, 1.5, 0.4),
@@ -1406,15 +1396,16 @@ impl PlayingBehavior {
             PlayVariant::Laser => (-6.0, -3.0, -1.0, 1.5, 1.5, 0.4),
             PlayVariant::Bubbles => (-6.0, -3.0, -1.0, 1.5, 1.5, 0.4),
         };
-        // Working out how to catch it is a little mental exercise too.
-        let _ = b.push((StatId::Intelligence, PLAY_INTELLIGENCE));
-        let _ = b.push((StatId::Playfulness, play));
-        let _ = b.push((StatId::Energy, energy));
-        let _ = b.push((StatId::Focus, focus));
-        let _ = b.push((StatId::Fitness, fit));
-        let _ = b.push((StatId::Fulfillment, ful));
-        let _ = b.push((StatId::Courage, cour));
-        b
+        common::Bonus::new(&[
+            // Working out how to catch it is a little mental exercise too.
+            (StatId::Intelligence, PLAY_INTELLIGENCE),
+            (StatId::Playfulness, play),
+            (StatId::Energy, energy),
+            (StatId::Focus, focus),
+            (StatId::Fitness, fit),
+            (StatId::Fulfillment, ful),
+            (StatId::Courage, cour),
+        ])
     }
 }
 
@@ -1446,7 +1437,7 @@ impl Behavior for PlayingBehavior {
         self.completed_natural = false;
         self.bubbles.clear();
 
-        let chance = Self::rejection_chance(ctx);
+        let chance = common::refusal_chance(ctx, REFUSES_UNDER);
         self.rejecting = !self.self_initiated && rand::rand_f32(&mut ctx.rng) < chance;
         self.storm = false;
 
@@ -1592,20 +1583,19 @@ impl Behavior for PlayingBehavior {
         if self.rejecting {
             return;
         }
-        let mut bonus = self.play_bonus_table();
+        let mut bonus = self.play_bonus();
 
-        // apply_location_bonus (does NOT call super, no fav_weather)
         if matches!(
             ctx.last_main_scene,
             SceneId::Outside | SceneId::Treehouse | SceneId::Inside
         ) {
-            common::bonus_scale(&mut bonus, StatId::Energy, 0.75);
-            common::bonus_scale(&mut bonus, StatId::Playfulness, 0.75);
-            common::bonus_add(&mut bonus, StatId::Fitness, 1.0);
+            bonus.scale(StatId::Energy, 0.75);
+            bonus.scale(StatId::Playfulness, 0.75);
+            bonus.add(StatId::Fitness, 1.0);
         }
         // Loyalty is about the player; batting a toy around alone earns none.
         if !self.self_initiated {
-            common::bonus_add(&mut bonus, StatId::Loyalty, 0.5);
+            bonus.add(StatId::Loyalty, 0.5);
         }
 
         // Favourite / least-favourite toy modifier (after location bonus, before
@@ -1618,28 +1608,24 @@ impl Behavior for PlayingBehavior {
             .least_fav_toy
             .map(|tv| tv.to_play_variant() == self.variant)
             .unwrap_or(false);
-        if fav_match {
-            common::bonus_scale(&mut bonus, StatId::Fitness, 1.2);
-            common::bonus_scale(&mut bonus, StatId::Fulfillment, 1.2);
-            common::bonus_scale(&mut bonus, StatId::Courage, 1.2);
-            common::bonus_scale(&mut bonus, StatId::Loyalty, 1.2);
+        let liking = if fav_match {
+            1.2
         } else if least_match {
-            common::bonus_scale(&mut bonus, StatId::Fitness, 0.85);
-            common::bonus_scale(&mut bonus, StatId::Fulfillment, 0.85);
-            common::bonus_scale(&mut bonus, StatId::Courage, 0.85);
-            common::bonus_scale(&mut bonus, StatId::Loyalty, 0.85);
+            0.85
+        } else {
+            1.0
+        };
+        for stat in [StatId::Fitness, StatId::Fulfillment, StatId::Courage, StatId::Loyalty] {
+            bonus.scale(stat, liking);
         }
 
-        for entry in bonus.iter_mut() {
-            entry.1 *= progress;
-        }
+        bonus.scale_all(progress);
         if self.self_initiated {
             // Batting a toy around alone keeps the cat in some shape, but
             // much less than play with the player.
-            common::bonus_scale(&mut bonus, StatId::Fitness, 0.5);
-            common::bonus_scale(&mut bonus, StatId::Courage, 0.5);
-            common::bonus_scale(&mut bonus, StatId::Fulfillment, 0.5);
-            common::bonus_scale(&mut bonus, StatId::Intelligence, 0.5);
+            for stat in [StatId::Fitness, StatId::Courage, StatId::Fulfillment, StatId::Intelligence] {
+                bonus.scale(stat, 0.5);
+            }
             ctx.apply_own(crate::care_memory::CareKind::OwnPlay, &bonus);
         } else {
             ctx.apply_care(crate::care_memory::CareKind::Play, &bonus);

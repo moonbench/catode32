@@ -22,6 +22,14 @@ const PET_STROKE: Stroke = Stroke { sweeps_per_sec: 1.2, span: 30.0, lift: 5.0, 
 
 const SICK_POSES: &[PoseId] = &[PoseId::LayingSideSulking, PoseId::LayingSideSulking2];
 
+/// It may refuse with any of these lower (`common::refusal_chance`).
+const REFUSES_UNDER: &[(StatId, f32)] = &[
+    (StatId::Affection, 25.0),
+    (StatId::Comfort, 30.0),
+    (StatId::Sociability, 25.0),
+    (StatId::Courage, 20.0),
+];
+
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::LayingSideNeutral2,
     PoseId::LayingSideBored,
@@ -33,6 +41,8 @@ const REJECTION_POSES: &[PoseId] = &[
 struct VariantCfg {
     pose: PoseId,
     duration: f32,
+    /// What it does for the cat.
+    stats: &'static [(StatId, f32)],
 }
 
 impl AffectionVariant {
@@ -41,14 +51,56 @@ impl AffectionVariant {
             AffectionVariant::Kiss => VariantCfg {
                 pose: PoseId::SittingSideHappy,
                 duration: 2.5,
+                stats: &[
+                    (StatId::Affection, 8.0),
+                    (StatId::Fulfillment, 2.5),
+                    (StatId::Comfort, 5.0),
+                    (StatId::Focus, 3.0),
+                    (StatId::Playfulness, 2.0),
+                    (StatId::Curiosity, 2.0),
+                    (StatId::Sociability, 2.0),
+                    (StatId::Serenity, 0.25),
+                    (StatId::Maturity, 0.2),
+                    (StatId::Loyalty, 1.0),
+                    (StatId::Manners, 0.1),
+                    (StatId::Courage, 0.3),
+                ],
             },
             AffectionVariant::Pets => VariantCfg {
                 pose: PoseId::SittingSillySideHappy,
                 duration: 5.0,
+                stats: &[
+                    (StatId::Affection, 4.0),
+                    (StatId::Fulfillment, 1.5),
+                    (StatId::Comfort, 5.0),
+                    (StatId::Focus, 1.0),
+                    (StatId::Playfulness, 3.5),
+                    (StatId::Curiosity, 2.0),
+                    (StatId::Sociability, 1.0),
+                    (StatId::Serenity, 0.25),
+                    (StatId::Maturity, 0.2),
+                    (StatId::Loyalty, 1.0),
+                    (StatId::Manners, 0.1),
+                    (StatId::Courage, 0.3),
+                ],
             },
             AffectionVariant::Scratching | AffectionVariant::ChinScratch => VariantCfg {
                 pose: PoseId::SittingSillySideHappy,
                 duration: 6.0,
+                stats: &[
+                    (StatId::Affection, 3.0),
+                    (StatId::Fulfillment, 2.0),
+                    (StatId::Comfort, 9.0),
+                    (StatId::Focus, 0.5),
+                    (StatId::Playfulness, 4.5),
+                    (StatId::Curiosity, 1.5),
+                    (StatId::Sociability, 1.0),
+                    (StatId::Serenity, 0.5),
+                    (StatId::Maturity, 0.1),
+                    (StatId::Loyalty, 1.0),
+                    (StatId::Manners, -0.1),
+                    (StatId::Courage, 0.4),
+                ],
             },
         }
     }
@@ -79,23 +131,6 @@ impl AffectionBehavior {
             show_bubble: false,
         }
     }
-
-    fn rejection_chance(ctx: &GameContext) -> f32 {
-        let mut complement = 1.0f32;
-        let thresholds = [
-            (ctx.affection, 25.0),
-            (ctx.comfort, 30.0),
-            (ctx.sociability, 25.0),
-            (ctx.courage, 20.0),
-        ];
-        for (val, threshold) in thresholds {
-            if val < threshold {
-                let deficit = (threshold - val) / threshold;
-                complement *= 1.0 - deficit;
-            }
-        }
-        1.0 - complement
-    }
 }
 
 impl Behavior for AffectionBehavior {
@@ -114,7 +149,7 @@ impl Behavior for AffectionBehavior {
         self.duration = cfg.duration;
         self.phase_timer = 0.0;
 
-        let chance = Self::rejection_chance(ctx);
+        let chance = common::refusal_chance(ctx, REFUSES_UNDER);
         self.rejecting = rand::rand_f32(&mut ctx.rng) < chance && !ctx.was_crying;
         self.sick = ctx.sickness >= 2.0;
 
@@ -127,8 +162,7 @@ impl Behavior for AffectionBehavior {
             self.pose_id = character.pose_id;
         } else if self.sick {
             self.show_bubble = true;
-            let i = rand::rand_range_u32(&mut ctx.rng, 0, (SICK_POSES.len() as u32) - 1) as usize;
-            self.pose_id = SICK_POSES[i];
+            self.pose_id = common::pick_pose(&mut ctx.rng, SICK_POSES);
         } else {
             self.show_bubble = true;
             // Just as it is, if it can be.
@@ -166,56 +200,42 @@ impl Behavior for AffectionBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus = match self.variant {
-            AffectionVariant::Kiss => kiss_bonus(),
-            AffectionVariant::Pets => pets_bonus(),
-            AffectionVariant::Scratching | AffectionVariant::ChinScratch => scratching_bonus(),
-        };
+        let mut bonus = common::Bonus::new(self.variant.cfg().stats);
 
         // Loose hair and dander come away under the hand: a little of what
         // a groom would do.
         if self.variant != AffectionVariant::Kiss {
             let dirt = (100.0 - ctx.cleanliness).max(0.0);
             let fresh = ctx.care.freshness(CareKind::Affection);
-            add_to(
-                &mut bonus,
-                StatId::Cleanliness,
-                PETTING_CLEAN_SHARE * GROOM_CLEAN_SHARE * dirt * fresh,
-            );
+            bonus.add(StatId::Cleanliness, PETTING_CLEAN_SHARE * GROOM_CLEAN_SHARE * dirt * fresh);
         }
 
         // Well-fed boost.
-        let fed_factor = ((ctx.fullness - 90.0) / 10.0).max(0.0);
-        if fed_factor > 0.0 {
-            add_to(&mut bonus, StatId::Affection, 2.0 * fed_factor);
-            add_to(&mut bonus, StatId::Loyalty, 0.2 * fed_factor);
-            add_to(&mut bonus, StatId::Fulfillment, 0.5 * fed_factor);
-        }
+        bonus.add_at(common::fed_factor(ctx), &[
+            (StatId::Affection, 2.0),
+            (StatId::Loyalty, 0.2),
+            (StatId::Fulfillment, 0.5),
+        ]);
 
         // Familiar-location modifier.
         if ctx.in_familiar_location {
-            scale(&mut bonus, StatId::Affection, 1.2);
-            add_to(&mut bonus, StatId::Serenity, 0.5);
+            bonus.scale(StatId::Affection, 1.2);
+            bonus.add(StatId::Serenity, 0.5);
         } else {
-            scale(&mut bonus, StatId::Affection, 0.85);
+            bonus.scale(StatId::Affection, 0.85);
         }
 
         // Scene plant health bonus / penalty.
-        let ph = ctx.scene_plant_health as f32;
-        if ph != 0.0 {
-            add_to(&mut bonus, StatId::Affection, ph * 0.1);
-            add_to(&mut bonus, StatId::Comfort, ph * 0.1);
-            add_to(&mut bonus, StatId::Fulfillment, ph * 0.05);
-        }
+        bonus.add_at(ctx.scene_plant_health as f32, &[
+            (StatId::Affection, 0.1),
+            (StatId::Comfort, 0.1),
+            (StatId::Fulfillment, 0.05),
+        ]);
 
         if self.rejecting {
-            for entry in bonus.iter_mut() {
-                entry.1 *= REJECTION_STAT_MULTIPLIER;
-            }
+            bonus.scale_all(REJECTION_STAT_MULTIPLIER);
         }
-        for entry in bonus.iter_mut() {
-            entry.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_care(CareKind::Affection, &bonus);
     }
 
@@ -313,73 +333,4 @@ impl Behavior for AffectionBehavior {
             AffectionVariant::Kiss => {}
         }
     }
-}
-
-// --- bonus tables -------------------------------------------------------
-
-type Bonus = heapless::Vec<(StatId, f32), 14>;
-
-fn add_to(bonus: &mut Bonus, stat: StatId, delta: f32) {
-    if let Some(entry) = bonus.iter_mut().find(|e| e.0 == stat) {
-        entry.1 += delta;
-    } else {
-        let _ = bonus.push((stat, delta));
-    }
-}
-
-fn scale(bonus: &mut Bonus, stat: StatId, factor: f32) {
-    if let Some(entry) = bonus.iter_mut().find(|e| e.0 == stat) {
-        entry.1 *= factor;
-    }
-}
-
-fn kiss_bonus() -> Bonus {
-    let mut b: Bonus = heapless::Vec::new();
-    let _ = b.push((StatId::Affection, 8.0));
-    let _ = b.push((StatId::Fulfillment, 2.5));
-    let _ = b.push((StatId::Comfort, 5.0));
-    let _ = b.push((StatId::Focus, 3.0));
-    let _ = b.push((StatId::Playfulness, 2.0));
-    let _ = b.push((StatId::Curiosity, 2.0));
-    let _ = b.push((StatId::Sociability, 2.0));
-    let _ = b.push((StatId::Serenity, 0.25));
-    let _ = b.push((StatId::Maturity, 0.2));
-    let _ = b.push((StatId::Loyalty, 1.0));
-    let _ = b.push((StatId::Manners, 0.1));
-    let _ = b.push((StatId::Courage, 0.3));
-    b
-}
-
-fn pets_bonus() -> Bonus {
-    let mut b: Bonus = heapless::Vec::new();
-    let _ = b.push((StatId::Affection, 4.0));
-    let _ = b.push((StatId::Fulfillment, 1.5));
-    let _ = b.push((StatId::Comfort, 5.0));
-    let _ = b.push((StatId::Focus, 1.0));
-    let _ = b.push((StatId::Playfulness, 3.5));
-    let _ = b.push((StatId::Curiosity, 2.0));
-    let _ = b.push((StatId::Sociability, 1.0));
-    let _ = b.push((StatId::Serenity, 0.25));
-    let _ = b.push((StatId::Maturity, 0.2));
-    let _ = b.push((StatId::Loyalty, 1.0));
-    let _ = b.push((StatId::Manners, 0.1));
-    let _ = b.push((StatId::Courage, 0.3));
-    b
-}
-
-fn scratching_bonus() -> Bonus {
-    let mut b: Bonus = heapless::Vec::new();
-    let _ = b.push((StatId::Affection, 3.0));
-    let _ = b.push((StatId::Fulfillment, 2.0));
-    let _ = b.push((StatId::Comfort, 9.0));
-    let _ = b.push((StatId::Focus, 0.5));
-    let _ = b.push((StatId::Playfulness, 4.5));
-    let _ = b.push((StatId::Curiosity, 1.5));
-    let _ = b.push((StatId::Sociability, 1.0));
-    let _ = b.push((StatId::Serenity, 0.5));
-    let _ = b.push((StatId::Maturity, 0.1));
-    let _ = b.push((StatId::Loyalty, 1.0));
-    let _ = b.push((StatId::Manners, -0.1));
-    let _ = b.push((StatId::Courage, 0.4));
-    b
 }

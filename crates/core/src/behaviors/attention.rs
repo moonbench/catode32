@@ -58,6 +58,14 @@ const FACE_PLAYER: f32 = 0.5;
 const EXCLAIM_RISE_DURATION: f32 = 1.0;
 const EXCLAIM_RISE_AMOUNT: i32 = 15;
 
+/// It may refuse with any of these lower (`common::refusal_chance`).
+const REFUSES_UNDER: &[(StatId, f32)] = &[
+    (StatId::Affection, 25.0),
+    (StatId::Comfort, 30.0),
+    (StatId::Sociability, 25.0),
+    (StatId::Courage, 20.0),
+];
+
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
     PoseId::SittingSideLookingDown,
@@ -132,23 +140,6 @@ impl AttentionBehavior {
         }
     }
 
-    /// Product-of-deficits rejection chance: each stat below its threshold
-    /// shaves away `(1 - deficit)` from the complement.
-    fn rejection_chance(ctx: &GameContext) -> f32 {
-        let mut complement = 1.0_f32;
-        for (val, threshold) in [
-            (ctx.affection, 25.0_f32),
-            (ctx.comfort, 30.0),
-            (ctx.sociability, 25.0),
-            (ctx.courage, 20.0),
-        ] {
-            if val < threshold {
-                let deficit = (threshold - val) / threshold;
-                complement *= 1.0 - deficit;
-            }
-        }
-        1.0 - complement
-    }
 }
 
 impl Behavior for AttentionBehavior {
@@ -190,7 +181,7 @@ impl Behavior for AttentionBehavior {
         };
         // It never refuses point_bird.
         self.rejected = !matches!(self.variant, AttentionVariant::PointBird)
-            && rand::rand_f32(&mut ctx.rng) < Self::rejection_chance(ctx)
+            && rand::rand_f32(&mut ctx.rng) < common::refusal_chance(ctx, REFUSES_UNDER)
             && !ctx.was_crying;
         self.phase_timer = 0.0;
         self.storm = false;
@@ -276,55 +267,53 @@ impl Behavior for AttentionBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 10> = heapless::Vec::new();
-        match self.variant {
-            AttentionVariant::Psst => {
-                common::bonus_add(&mut bonus, StatId::Curiosity, 3.0);
-                common::bonus_add(&mut bonus, StatId::Playfulness, 1.5);
-                common::bonus_add(&mut bonus, StatId::Focus, 3.0);
-                common::bonus_add(&mut bonus, StatId::Courage, 0.05);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 0.5);
-            }
-            AttentionVariant::PointBird => {
-                common::bonus_add(&mut bonus, StatId::Curiosity, 5.0);
-                common::bonus_add(&mut bonus, StatId::Playfulness, 2.5);
-                common::bonus_add(&mut bonus, StatId::Focus, 2.0);
-                common::bonus_add(&mut bonus, StatId::Courage, 0.05);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 0.5);
-            }
+        let changes: &[(StatId, f32)] = match self.variant {
+            AttentionVariant::Psst => &[
+                (StatId::Curiosity, 3.0),
+                (StatId::Playfulness, 1.5),
+                (StatId::Focus, 3.0),
+                (StatId::Courage, 0.05),
+                (StatId::Intelligence, 0.5),
+            ],
+            AttentionVariant::PointBird => &[
+                (StatId::Curiosity, 5.0),
+                (StatId::Playfulness, 2.5),
+                (StatId::Focus, 2.0),
+                (StatId::Courage, 0.05),
+                (StatId::Intelligence, 0.5),
+            ],
             // No comfort or playfulness in these: raising either counts as
             // a whole care toward its everyday level (`CARE_LEVELS`).
-            AttentionVariant::Talk => {
-                common::bonus_add(&mut bonus, StatId::Affection, 2.5);
-                common::bonus_add(&mut bonus, StatId::Focus, 2.0);
-                common::bonus_add(&mut bonus, StatId::Sociability, 1.5);
-                common::bonus_add(&mut bonus, StatId::Curiosity, 1.5);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 0.5);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 0.3);
-            }
-            AttentionVariant::Sing => {
-                common::bonus_add(&mut bonus, StatId::Affection, 2.5);
-                common::bonus_add(&mut bonus, StatId::Serenity, 1.0);
-                common::bonus_add(&mut bonus, StatId::Fulfillment, 1.0);
-                common::bonus_add(&mut bonus, StatId::Focus, 1.0);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 0.5);
-            }
-            AttentionVariant::SlowBlink => {
-                common::bonus_add(&mut bonus, StatId::Affection, 3.0);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 1.0);
-                common::bonus_add(&mut bonus, StatId::Serenity, 0.75);
-                common::bonus_add(&mut bonus, StatId::Sociability, 0.5);
-                common::bonus_add(&mut bonus, StatId::Courage, 0.3);
-            }
-        }
+            AttentionVariant::Talk => &[
+                (StatId::Affection, 2.5),
+                (StatId::Focus, 2.0),
+                (StatId::Sociability, 1.5),
+                (StatId::Curiosity, 1.5),
+                (StatId::Loyalty, 0.5),
+                (StatId::Intelligence, 0.3),
+            ],
+            AttentionVariant::Sing => &[
+                (StatId::Affection, 2.5),
+                (StatId::Serenity, 1.0),
+                (StatId::Fulfillment, 1.0),
+                (StatId::Focus, 1.0),
+                (StatId::Loyalty, 0.5),
+            ],
+            AttentionVariant::SlowBlink => &[
+                (StatId::Affection, 3.0),
+                (StatId::Loyalty, 1.0),
+                (StatId::Serenity, 0.75),
+                (StatId::Sociability, 0.5),
+                (StatId::Courage, 0.3),
+            ],
+        };
+        let mut bonus = common::Bonus::new(changes);
         let mult = if self.rejected {
             REJECTION_STAT_MULTIPLIER
         } else {
             1.0
         };
-        for e in bonus.iter_mut() {
-            e.1 *= mult * progress;
-        }
+        bonus.scale_all(mult * progress);
         ctx.apply_care(crate::care_memory::CareKind::Attention, &bonus);
     }
 

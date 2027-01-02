@@ -284,27 +284,26 @@ impl Behavior for HuntingBehavior {
             ctx.coins = (ctx.coins + coins).min(9999);
         }
 
-        let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Fullness, -0.5);
-        common::bonus_add(&mut bonus, StatId::Energy, -2.0);
-        common::bonus_add(&mut bonus, StatId::Comfort, -0.6);
-        common::bonus_add(&mut bonus, StatId::Playfulness, -0.25);
-        common::bonus_add(&mut bonus, StatId::Fulfillment, 0.05);
-        common::bonus_add(&mut bonus, StatId::Intelligence, 0.015);
-        common::bonus_add(&mut bonus, StatId::Cleanliness, -0.3);
-        common::bonus_add(&mut bonus, StatId::Fitness, 0.02);
-        common::bonus_add(&mut bonus, StatId::Serenity, -0.05);
-        common::bonus_add(&mut bonus, StatId::Manners, -0.02);
-        common::bonus_add(&mut bonus, StatId::Courage, 0.0075);
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Fullness, -0.5),
+            (StatId::Energy, -2.0),
+            (StatId::Comfort, -0.6),
+            (StatId::Playfulness, -0.25),
+            (StatId::Fulfillment, 0.05),
+            (StatId::Intelligence, 0.015),
+            (StatId::Cleanliness, -0.3),
+            (StatId::Fitness, 0.02),
+            (StatId::Serenity, -0.05),
+            (StatId::Manners, -0.02),
+            (StatId::Courage, 0.0075),
+        ]);
 
         if common::is_outdoor(ctx.last_main_scene) {
-            common::bonus_scale(&mut bonus, StatId::Fitness, 1.5);
-            common::bonus_add(&mut bonus, StatId::Fulfillment, 0.05);
+            bonus.scale(StatId::Fitness, 1.5);
+            bonus.add(StatId::Fulfillment, 0.05);
         }
 
-        for entry in bonus.iter_mut() {
-            entry.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 }

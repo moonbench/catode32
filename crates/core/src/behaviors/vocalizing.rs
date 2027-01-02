@@ -34,6 +34,12 @@ pub struct VocalizingBehavior {
     side: bool,
 }
 
+/// Out in bad weather, or too cold or hot out there.
+fn weather_complaint(ctx: &GameContext) -> bool {
+    common::is_outdoor(ctx.last_main_scene)
+        && (ctx.weather.is_bad() || ctx.temperature < 2.0 || ctx.temperature > 30.0)
+}
+
 impl VocalizingBehavior {
     pub fn new() -> Self {
         Self {
@@ -59,18 +65,7 @@ impl VocalizingBehavior {
             || ctx.fulfillment < NEED
             || ctx.affection < NEED
             || ctx.sociability < NEED;
-        // Outdoor weather / temperature complaint. Must mirror the
-        // complaint branch in `priority` so it can always fire.
-        if common::is_outdoor(ctx.last_main_scene)
-            && (matches!(
-                ctx.weather,
-                Weather::Rain | Weather::Storm | Weather::Snow
-            ) || ctx.temperature < 2.0
-                || ctx.temperature > 30.0)
-        {
-            return true;
-        }
-        happy || needs_unmet
+        happy || needs_unmet || weather_complaint(ctx)
     }
 
     pub fn priority(ctx: &GameContext, rng: &mut u32) -> u32 {
@@ -78,27 +73,15 @@ impl VocalizingBehavior {
         if ctx.wants_to_go_home {
             return rand::rand_range_f32(rng, 2.0, 8.0).max(0.0) as u32;
         }
-        // Outdoor weather complaint.
-        if common::is_outdoor(ctx.last_main_scene) {
-            let weather_bad = matches!(
-                ctx.weather,
-                Weather::Rain | Weather::Storm | Weather::Snow
-            );
-            let temp_complaint = ctx.temperature < 2.0 || ctx.temperature > 30.0;
-            if (weather_bad || temp_complaint)
-                && ctx
-                    .recent_index(BehaviorId::Vocalizing)
-                    .is_none()
-            {
-                let mut urgency = 1.0_f32;
-                if ctx.weather == Weather::Storm {
-                    urgency = 1.5;
-                }
-                if ctx.temperature < -1.0 || ctx.temperature > 33.0 {
-                    urgency = urgency.max(2.0);
-                }
-                return (rand::rand_range_f32(rng, 12.0, 22.0) / urgency).max(0.0) as u32;
+        if weather_complaint(ctx) && ctx.recent_index(BehaviorId::Vocalizing).is_none() {
+            let mut urgency = 1.0_f32;
+            if ctx.weather == Weather::Storm {
+                urgency = 1.5;
             }
+            if ctx.temperature < -1.0 || ctx.temperature > 33.0 {
+                urgency = urgency.max(2.0);
+            }
+            return (rand::rand_range_f32(rng, 12.0, 22.0) / urgency).max(0.0) as u32;
         }
         // Outdoor chatty: listening for other pets (typically outdoor scenes).
         #[cfg(feature = "ble")]

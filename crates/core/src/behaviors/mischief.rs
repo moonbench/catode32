@@ -203,27 +203,25 @@ impl Behavior for MischiefBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 10> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Energy, -1.0);
-        common::bonus_add(&mut bonus, StatId::Focus, -1.0);
-        common::bonus_add(&mut bonus, StatId::Playfulness, -0.25);
-        common::bonus_add(&mut bonus, StatId::Maturity, -0.1);
-        common::bonus_add(&mut bonus, StatId::Sociability, -0.2);
-        common::bonus_add(&mut bonus, StatId::Affection, -0.02);
-        common::bonus_add(&mut bonus, StatId::Manners, -0.03);
-        common::bonus_add(&mut bonus, StatId::Loyalty, -0.1);
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Energy, -1.0),
+            (StatId::Focus, -1.0),
+            (StatId::Playfulness, -0.25),
+            (StatId::Maturity, -0.1),
+            (StatId::Sociability, -0.2),
+            (StatId::Affection, -0.02),
+            (StatId::Manners, -0.03),
+            (StatId::Loyalty, -0.1),
+        ]);
 
-        let hf = common::hungry_factor(ctx);
-        if hf > 0.0 {
-            common::bonus_add(&mut bonus, StatId::Loyalty, -0.15 * hf);
-            common::bonus_add(&mut bonus, StatId::Focus, -0.5 * hf);
-            common::bonus_add(&mut bonus, StatId::Affection, -0.03 * hf);
-            common::bonus_add(&mut bonus, StatId::Manners, -0.04 * hf);
-        }
+        bonus.add_at(common::hungry_factor(ctx), &[
+            (StatId::Loyalty, -0.15),
+            (StatId::Focus, -0.5),
+            (StatId::Affection, -0.03),
+            (StatId::Manners, -0.04),
+        ]);
 
-        for e in bonus.iter_mut() {
-            e.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 }

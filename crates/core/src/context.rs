@@ -99,6 +99,8 @@ fn log_stats(from: &str, changed: &[(StatId, f32)]) {
 }
 
 impl StatId {
+    pub const COUNT: usize = StatId::Sociability as usize + 1;
+
     pub fn name(self) -> &'static str {
         match self {
             StatId::Fullness => "fullness",
@@ -1675,7 +1677,7 @@ impl GameContext {
         let sickness = self.sickness;
         let loss = condition_loss(self.sickness, self.fullness, self.affection, self.cleanliness);
         // What changed, for one line in the log.
-        let mut changed: heapless::Vec<(StatId, f32), 17> = heapless::Vec::new();
+        let mut changed: heapless::Vec<(StatId, f32), { StatId::COUNT }> = heapless::Vec::new();
         let tell = tell && crate::log::on();
         for &(stat, delta) in changes {
             if delta == 0.0 {

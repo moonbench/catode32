@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use catode32_core::behaviors::AUTO_SELECT_NAMES;
+use catode32_core::behaviors::CHOICES;
 use catode32_core::context::StatId;
 
 use crate::expectations::*;
@@ -706,8 +706,9 @@ fn s9_all_used(c: &mut Checker, results: &[ScenarioResult], complete: bool) {
         }
     }
     let total: f64 = time.values().sum();
-    let mut shares: Vec<(&str, f64)> = AUTO_SELECT_NAMES
+    let mut shares: Vec<(&str, f64)> = CHOICES
         .iter()
+        .map(|c| c.id)
         .map(|id| (id.name(), time.get(id.name()).copied().unwrap_or(0.0) / total.max(1e-9)))
         .collect();
     shares.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(b.0)));

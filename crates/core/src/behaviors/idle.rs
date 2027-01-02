@@ -10,7 +10,6 @@ use crate::{
     render::Renderer,
     scene::SceneId,
     spirit::brain,
-    time_system::Weather,
     ui::bubble::{self, BubbleIcon},
 };
 
@@ -435,49 +434,32 @@ impl Behavior for IdleBehavior {
 /// Idle's stat changes for `progress` of a full idle. Shared with the
 /// witch-costume idle, which stands in for an ordinary one.
 pub fn idle_bonus(ctx: &mut GameContext, progress: f32) {
-    let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
-    common::bonus_add(&mut bonus, StatId::Energy, -0.1);
-    common::bonus_add(&mut bonus, StatId::Comfort, -0.4);
-    common::bonus_add(&mut bonus, StatId::Playfulness, -0.05);
-    common::bonus_add(&mut bonus, StatId::Focus, -0.05);
-    common::bonus_add(&mut bonus, StatId::Fulfillment, -0.02);
-    common::bonus_add(&mut bonus, StatId::Curiosity, 0.02);
-    common::bonus_add(&mut bonus, StatId::Intelligence, -0.005);
-    common::bonus_add(&mut bonus, StatId::Fitness, -0.015);
-    common::bonus_add(&mut bonus, StatId::Serenity, 0.0075);
+    let mut bonus = common::Bonus::new(&[
+        (StatId::Energy, -0.1),
+        (StatId::Comfort, -0.4),
+        (StatId::Playfulness, -0.05),
+        (StatId::Focus, -0.05),
+        (StatId::Fulfillment, -0.02),
+        (StatId::Curiosity, 0.02),
+        (StatId::Intelligence, -0.005),
+        (StatId::Fitness, -0.015),
+        (StatId::Serenity, 0.0075),
+    ]);
 
-    let outdoor = matches!(
-        ctx.last_main_scene,
-        SceneId::Outside | SceneId::Treehouse
-    );
-    if outdoor
-        && matches!(
-            ctx.weather,
-            Weather::Rain | Weather::Storm | Weather::Snow
-        )
-    {
-        common::bonus_add(&mut bonus, StatId::Comfort, -5.0);
+    if common::caught_in_weather(ctx) {
+        bonus.add(StatId::Comfort, -5.0);
     }
     // A meteor shower or an eclipse: the sky putting on a show.
     if ctx.meteor_shower_happening() || ctx.eclipse_happening() {
-        common::bonus_add(&mut bonus, StatId::Serenity, 0.5);
-        common::bonus_add(&mut bonus, StatId::Fulfillment, 0.3);
-        common::bonus_add(&mut bonus, StatId::Comfort, 0.5);
+        bonus.add(StatId::Serenity, 0.5);
+        bonus.add(StatId::Fulfillment, 0.3);
+        bonus.add(StatId::Comfort, 0.5);
     }
-    if ctx.scene_plant_health != 0 {
-        let ph = ctx.scene_plant_health as f32;
-        common::bonus_add(&mut bonus, StatId::Serenity, ph * 0.15);
-        common::bonus_add(&mut bonus, StatId::Comfort, ph * 0.1);
-    }
-    let (c, s) = common::fav_weather_bonus(ctx);
-    if c != 0.0 {
-        common::bonus_add(&mut bonus, StatId::Comfort, c);
-    }
-    if s != 0.0 {
-        common::bonus_add(&mut bonus, StatId::Serenity, s);
-    }
-    for entry in bonus.iter_mut() {
-        entry.1 *= progress;
-    }
+    bonus.add_at(ctx.scene_plant_health as f32, &[
+        (StatId::Serenity, 0.15),
+        (StatId::Comfort, 0.1),
+    ]);
+    common::add_fav_weather(&mut bonus, ctx);
+    bonus.scale_all(progress);
     ctx.apply_stat_changes(&bonus);
 }

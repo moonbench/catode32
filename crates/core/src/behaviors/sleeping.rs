@@ -10,7 +10,6 @@ use crate::{
     rand,
     render::Renderer,
     scene::SceneId,
-    time_system::Weather,
     ui::bubble::{self, BubbleIcon},
 };
 
@@ -211,82 +210,53 @@ impl Behavior for SleepingBehavior {
         // minute while asleep (`common::apply_rest`); fullness and
         // cleanliness drain through metabolism. This is the rest.
         common::log_rested(ctx);
-        let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Curiosity, 0.2);
-        common::bonus_add(&mut bonus, StatId::Intelligence, -0.05);
-        common::bonus_add(&mut bonus, StatId::Fitness, -0.2);
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Curiosity, 0.2),
+            (StatId::Intelligence, -0.05),
+            (StatId::Fitness, -0.2),
+        ]);
 
-        let hf = common::hungry_factor(ctx);
-        if hf > 0.0 {
-            common::bonus_add(&mut bonus, StatId::Focus, -4.0 * hf);
-            common::bonus_add(&mut bonus, StatId::Serenity, -1.5 * hf);
-            common::bonus_add(&mut bonus, StatId::Fulfillment, -0.5 * hf);
-        }
-        let ff = common::fed_factor(ctx);
-        if ff > 0.0 {
-            common::bonus_add(&mut bonus, StatId::Focus, 3.0 * ff);
-            common::bonus_add(&mut bonus, StatId::Serenity, 1.5 * ff);
-            common::bonus_add(&mut bonus, StatId::Fulfillment, 0.5 * ff);
-            common::bonus_add(&mut bonus, StatId::Loyalty, 0.15 * ff);
-        }
+        bonus.add_at(common::hungry_factor(ctx), &[
+            (StatId::Focus, -4.0),
+            (StatId::Serenity, -1.5),
+            (StatId::Fulfillment, -0.5),
+        ]);
+        bonus.add_at(common::fed_factor(ctx), &[
+            (StatId::Focus, 3.0),
+            (StatId::Serenity, 1.5),
+            (StatId::Fulfillment, 0.5),
+            (StatId::Loyalty, 0.15),
+        ]);
 
-        // Medicine only works on a full rest; an interrupted one keeps it
-        // pending. Plain healing is per minute asleep (`needs::rest_healing`).
-        let use_medicine = ctx.medicine_pending && progress >= 1.0;
-        if use_medicine {
-            ctx.medicine_pending = false;
-        }
-        // A full rest is when worn accessories may wear (once a day).
-        if progress >= 1.0 {
-            ctx.wear_accessory_after_rest();
-        }
-        if ctx.sickness > 0.0 {
-            let minutes = progress * self.sleep_duration / 60.0;
-            let recovery = crate::needs::rest_healing(minutes, ctx.fullness, use_medicine);
-            let was = ctx.sickness;
-            ctx.sickness = (was - recovery).max(0.0);
-            crate::needs::log_sickness(was, ctx.sickness);
-        }
+        common::rested(ctx, progress, self.sleep_duration);
 
-        // apply_location_bonus
-        let scene = ctx.last_main_scene;
-        if matches!(scene, SceneId::Outside | SceneId::Treehouse)
-            && matches!(ctx.weather, Weather::Rain | Weather::Storm | Weather::Snow)
-        {
-            common::bonus_add(&mut bonus, StatId::Comfort, -10.0);
+        // Where it slept.
+        if common::caught_in_weather(ctx) {
+            bonus.add(StatId::Comfort, -10.0);
         }
         let wf = common::serenity_wellbeing_factor(ctx);
         if ctx.in_familiar_location {
-            common::bonus_add(&mut bonus, StatId::Serenity, 2.25 * wf);
+            bonus.add(StatId::Serenity, 2.25 * wf);
         } else {
-            common::bonus_add(&mut bonus, StatId::Serenity, -2.0);
-            common::bonus_scale(&mut bonus, StatId::Comfort, 0.85);
+            bonus.add(StatId::Serenity, -2.0);
+            bonus.scale(StatId::Comfort, 0.85);
         }
         // A meteor shower or an eclipse: the sky putting on a show.
         if ctx.meteor_shower_happening() || ctx.eclipse_happening() {
-            common::bonus_add(&mut bonus, StatId::Serenity, 3.0);
-            common::bonus_add(&mut bonus, StatId::Fulfillment, 1.5);
+            bonus.add(StatId::Serenity, 3.0);
+            bonus.add(StatId::Fulfillment, 1.5);
         }
         if ctx.in_cat_bed {
-            common::bonus_add(&mut bonus, StatId::Comfort, 5.0);
-            common::bonus_add(&mut bonus, StatId::Serenity, 1.5 * wf);
+            bonus.add(StatId::Comfort, 5.0);
+            bonus.add(StatId::Serenity, 1.5 * wf);
         }
-        let ph = ctx.scene_plant_health as f32;
-        if ph != 0.0 {
-            common::bonus_add(&mut bonus, StatId::Serenity, ph * 0.15);
-            common::bonus_add(&mut bonus, StatId::Comfort, ph * 0.1);
-        }
-        let (fc, fs) = common::fav_weather_bonus(ctx);
-        if fc != 0.0 {
-            common::bonus_add(&mut bonus, StatId::Comfort, fc);
-        }
-        if fs != 0.0 {
-            common::bonus_add(&mut bonus, StatId::Serenity, fs);
-        }
+        bonus.add_at(ctx.scene_plant_health as f32, &[
+            (StatId::Serenity, 0.15),
+            (StatId::Comfort, 0.1),
+        ]);
+        common::add_fav_weather(&mut bonus, ctx);
 
-        for entry in bonus.iter_mut() {
-            entry.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 

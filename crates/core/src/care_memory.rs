@@ -473,7 +473,7 @@ pub fn take_care(
     ctx: &mut GameContext,
     kind: CareKind,
     changes: &[(StatId, f32)],
-) -> heapless::Vec<(StatId, f32), 17> {
+) -> heapless::Vec<(StatId, f32), { StatId::COUNT }> {
     ensure_ready(ctx);
     let k = kind as usize;
     let fresh = 1.0 - ctx.care.recent[k];
@@ -551,7 +551,7 @@ pub fn take_own_care(
     ctx: &mut GameContext,
     kind: CareKind,
     changes: &[(StatId, f32)],
-) -> heapless::Vec<(StatId, f32), 17> {
+) -> heapless::Vec<(StatId, f32), { StatId::COUNT }> {
     ensure_ready(ctx);
     let k = kind as usize;
     let fresh = 1.0 - ctx.care.recent[k];

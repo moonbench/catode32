@@ -9,7 +9,6 @@ use crate::{
     entities::character::Character,
     rand,
     scene::SceneId,
-    time_system::Weather,
 };
 
 /// Shortest trip (px) worth running any of: about a screen.
@@ -77,8 +76,7 @@ fn plan_run(params: &GoToParams, distance: i32, ctx: &mut GameContext) -> Option
         return None;
     }
     let room = ctx.last_main_scene;
-    let to_shelter = common::is_outdoor(room)
-        && matches!(ctx.weather, Weather::Rain | Weather::Snow | Weather::Storm)
+    let to_shelter = common::caught_in_weather(ctx)
         && params.pending_scene.is_some_and(|to| to != SceneId::Treehouse);
     let after_litterbox = room == SceneId::Bathroom
         && params.pending_scene.is_some()

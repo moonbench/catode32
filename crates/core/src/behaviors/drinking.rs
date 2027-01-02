@@ -203,12 +203,11 @@ impl Behavior for DrinkingBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 4> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Comfort, 1.0);
-        common::bonus_add(&mut bonus, StatId::Serenity, 0.5);
-        for e in bonus.iter_mut() {
-            e.1 *= progress;
-        }
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Comfort, 1.0),
+            (StatId::Serenity, 0.5),
+        ]);
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 }

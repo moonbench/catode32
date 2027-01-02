@@ -448,14 +448,16 @@ impl Behavior for TogetherBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 4> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Sociability, 0.3 * progress);
-        common::bonus_add(&mut bonus, StatId::Affection, 0.2 * progress);
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Sociability, 0.3),
+            (StatId::Affection, 0.2),
+        ]);
         let plan = self.part.plan();
         if matches!(plan.activity, Activity::Chase | Activity::ZoomWatch) && (plan.lead || self.part.joined()) {
-            common::bonus_add(&mut bonus, StatId::Energy, -1.0 * progress);
-            common::bonus_add(&mut bonus, StatId::Playfulness, 0.5 * progress);
+            bonus.add(StatId::Energy, -1.0);
+            bonus.add(StatId::Playfulness, 0.5);
         }
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 

@@ -134,16 +134,15 @@ impl Behavior for PuzzledBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 4> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Focus, -0.2);
-        common::bonus_add(&mut bonus, StatId::Curiosity, -0.1);
-        common::bonus_add(&mut bonus, StatId::Intelligence, 0.05);
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Focus, -0.2),
+            (StatId::Curiosity, -0.1),
+            (StatId::Intelligence, 0.05),
+        ]);
         if self.solved {
-            common::bonus_add(&mut bonus, StatId::Fulfillment, 0.05);
+            bonus.add(StatId::Fulfillment, 0.05);
         }
-        for e in bonus.iter_mut() {
-            e.1 *= progress;
-        }
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 

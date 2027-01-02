@@ -31,6 +31,14 @@ use crate::{
 
 const REJECTION_DURATION: f32 = 5.0;
 
+/// It may refuse with any of these lower (`common::refusal_chance`).
+const REFUSES_UNDER: &[(StatId, f32)] = &[
+    (StatId::Energy, 30.0),
+    (StatId::Focus, 30.0),
+    (StatId::Courage, 25.0),
+    (StatId::Sociability, 25.0),
+];
+
 const REJECTION_POSES: &[PoseId] = &[
     PoseId::StandingSideNeutralLookingDown,
     PoseId::SittingSideLookingDown,
@@ -50,24 +58,6 @@ const WARMUP_SECS: f32 = 1.5;
 /// How long a round's result shows (the cat's reaction, the game frozen)
 /// before the next round.
 const FEEDBACK_SECS: f32 = 0.7;
-
-fn rejection_chance(ctx: &GameContext) -> f32 {
-    // Rejection thresholds: energy 30, focus 30, courage 25, sociability 25.
-    let mut complement: f32 = 1.0;
-    let checks = [
-        (ctx.energy, 30.0_f32),
-        (ctx.focus, 30.0),
-        (ctx.courage, 25.0),
-        (ctx.sociability, 25.0),
-    ];
-    for (val, threshold) in checks {
-        if val < threshold {
-            let deficit = (threshold - val) / threshold;
-            complement *= 1.0 - deficit;
-        }
-    }
-    1.0 - complement
-}
 
 /// How a round went.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -344,7 +334,7 @@ impl Behavior for TrainingBehavior {
     }
 
     fn enter(&mut self, ctx: &mut GameContext, _: &mut Character) {
-        let p = rejection_chance(ctx);
+        let p = common::refusal_chance(ctx, REFUSES_UNDER);
         self.rejected = rand::rand_f32(&mut ctx.rng) < p;
         self.storm = false;
         self.phase_timer = 0.0;
@@ -473,59 +463,59 @@ impl Behavior for TrainingBehavior {
             return;
         }
         // Stat tables per training_type.
-        let mut bonus: heapless::Vec<(StatId, f32), 14> = heapless::Vec::new();
-        match self.kind {
-            TrainingKind::Intelligence => {
-                common::bonus_add(&mut bonus, StatId::Energy, -3.0);
-                common::bonus_add(&mut bonus, StatId::Focus, -1.0);
-                common::bonus_add(&mut bonus, StatId::Playfulness, -4.0);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 4.0);
-                common::bonus_add(&mut bonus, StatId::Fulfillment, 2.0);
-                common::bonus_add(&mut bonus, StatId::Maturity, 1.0);
-                common::bonus_add(&mut bonus, StatId::Courage, 1.0);
-                common::bonus_add(&mut bonus, StatId::Sociability, 0.5);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 1.0);
-                common::bonus_add(&mut bonus, StatId::Manners, 1.0);
-            }
-            TrainingKind::Behavior => {
-                common::bonus_add(&mut bonus, StatId::Energy, -3.5);
-                common::bonus_add(&mut bonus, StatId::Focus, -2.0);
-                common::bonus_add(&mut bonus, StatId::Playfulness, -5.0);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 3.5);
-                common::bonus_add(&mut bonus, StatId::Courage, 2.5);
-                common::bonus_add(&mut bonus, StatId::Maturity, 2.0);
-                common::bonus_add(&mut bonus, StatId::Sociability, 1.5);
-                common::bonus_add(&mut bonus, StatId::Fulfillment, 2.0);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 1.0);
-                common::bonus_add(&mut bonus, StatId::Fitness, 0.5);
-                common::bonus_add(&mut bonus, StatId::Manners, 1.5);
-            }
-            TrainingKind::Fitness => {
-                common::bonus_add(&mut bonus, StatId::Energy, -5.0);
-                common::bonus_add(&mut bonus, StatId::Focus, -3.0);
-                common::bonus_add(&mut bonus, StatId::Playfulness, -8.0);
-                common::bonus_add(&mut bonus, StatId::Fitness, 5.0);
-                common::bonus_add(&mut bonus, StatId::Courage, 2.0);
-                common::bonus_add(&mut bonus, StatId::Fulfillment, 2.0);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 1.0);
-                common::bonus_add(&mut bonus, StatId::Maturity, 0.5);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 0.5);
-                common::bonus_add(&mut bonus, StatId::Sociability, 0.5);
-                common::bonus_add(&mut bonus, StatId::Manners, 0.5);
-            }
-            TrainingKind::Sociability => {
-                common::bonus_add(&mut bonus, StatId::Energy, -2.0);
-                common::bonus_add(&mut bonus, StatId::Focus, -1.0);
-                common::bonus_add(&mut bonus, StatId::Playfulness, -3.0);
-                common::bonus_add(&mut bonus, StatId::Sociability, 4.0);
-                common::bonus_add(&mut bonus, StatId::Loyalty, 2.5);
-                common::bonus_add(&mut bonus, StatId::Fulfillment, 3.0);
-                common::bonus_add(&mut bonus, StatId::Courage, 1.5);
-                common::bonus_add(&mut bonus, StatId::Intelligence, 1.0);
-                common::bonus_add(&mut bonus, StatId::Maturity, 0.5);
-                common::bonus_add(&mut bonus, StatId::Manners, 0.5);
-            }
-        }
+        let changes: &[(StatId, f32)] = match self.kind {
+            TrainingKind::Intelligence => &[
+                (StatId::Energy, -3.0),
+                (StatId::Focus, -1.0),
+                (StatId::Playfulness, -4.0),
+                (StatId::Intelligence, 4.0),
+                (StatId::Fulfillment, 2.0),
+                (StatId::Maturity, 1.0),
+                (StatId::Courage, 1.0),
+                (StatId::Sociability, 0.5),
+                (StatId::Loyalty, 1.0),
+                (StatId::Manners, 1.0),
+            ],
+            TrainingKind::Behavior => &[
+                (StatId::Energy, -3.5),
+                (StatId::Focus, -2.0),
+                (StatId::Playfulness, -5.0),
+                (StatId::Loyalty, 3.5),
+                (StatId::Courage, 2.5),
+                (StatId::Maturity, 2.0),
+                (StatId::Sociability, 1.5),
+                (StatId::Fulfillment, 2.0),
+                (StatId::Intelligence, 1.0),
+                (StatId::Fitness, 0.5),
+                (StatId::Manners, 1.5),
+            ],
+            TrainingKind::Fitness => &[
+                (StatId::Energy, -5.0),
+                (StatId::Focus, -3.0),
+                (StatId::Playfulness, -8.0),
+                (StatId::Fitness, 5.0),
+                (StatId::Courage, 2.0),
+                (StatId::Fulfillment, 2.0),
+                (StatId::Loyalty, 1.0),
+                (StatId::Maturity, 0.5),
+                (StatId::Intelligence, 0.5),
+                (StatId::Sociability, 0.5),
+                (StatId::Manners, 0.5),
+            ],
+            TrainingKind::Sociability => &[
+                (StatId::Energy, -2.0),
+                (StatId::Focus, -1.0),
+                (StatId::Playfulness, -3.0),
+                (StatId::Sociability, 4.0),
+                (StatId::Loyalty, 2.5),
+                (StatId::Fulfillment, 3.0),
+                (StatId::Courage, 1.5),
+                (StatId::Intelligence, 1.0),
+                (StatId::Maturity, 0.5),
+                (StatId::Manners, 0.5),
+            ],
+        };
+        let mut bonus = common::Bonus::new(changes);
         // Costs follow the time put in; gains follow how well it went.
         for e in bonus.iter_mut() {
             e.1 *= if e.1 > 0.0 { share * score } else { share };

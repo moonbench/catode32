@@ -292,7 +292,7 @@ pub enum NextBehavior {
 }
 
 impl NextBehavior {
-    pub fn id(&self) -> BehaviorId {
+    pub const fn id(&self) -> BehaviorId {
         match self {
             NextBehavior::Idle => BehaviorId::Idle,
             NextBehavior::Sleeping => BehaviorId::Sleeping,

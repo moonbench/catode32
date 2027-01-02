@@ -153,21 +153,19 @@ impl Behavior for ObservingBehavior {
     }
 
     fn apply_completion_bonus(&self, ctx: &mut GameContext, progress: f32) {
-        let mut bonus: heapless::Vec<(StatId, f32), 8> = heapless::Vec::new();
-        common::bonus_add(&mut bonus, StatId::Focus, -0.4);
-        common::bonus_add(&mut bonus, StatId::Playfulness, -0.15);
-        common::bonus_add(&mut bonus, StatId::Curiosity, -0.05);
-        common::bonus_add(&mut bonus, StatId::Maturity, 0.025);
-        common::bonus_add(&mut bonus, StatId::Serenity, -0.02);
-        let ph = ctx.scene_plant_health as f32;
-        if ph != 0.0 {
-            common::bonus_add(&mut bonus, StatId::Serenity, ph * 0.1);
-            common::bonus_add(&mut bonus, StatId::Fulfillment, ph * 0.05);
-            common::bonus_add(&mut bonus, StatId::Curiosity, ph * 0.05);
-        }
-        for e in bonus.iter_mut() {
-            e.1 *= progress;
-        }
+        let mut bonus = common::Bonus::new(&[
+            (StatId::Focus, -0.4),
+            (StatId::Playfulness, -0.15),
+            (StatId::Curiosity, -0.05),
+            (StatId::Maturity, 0.025),
+            (StatId::Serenity, -0.02),
+        ]);
+        bonus.add_at(ctx.scene_plant_health as f32, &[
+            (StatId::Serenity, 0.1),
+            (StatId::Fulfillment, 0.05),
+            (StatId::Curiosity, 0.05),
+        ]);
+        bonus.scale_all(progress);
         ctx.apply_stat_changes(&bonus);
     }
 
